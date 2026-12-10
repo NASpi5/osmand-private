@@ -1,0 +1,10 @@
+// Private fork build customisations. Applied by one line in OsmAnd/build.gradle; see FORK.md.
+
+// Package the legacy native core (libosmand.so). Upstream only makes javaCompile depend on
+// buildOsmAndCore, so on a clean checkout AGP merges jni libs before the .so exists and the
+// APK ships without it. Make the jni/native lib merge tasks wait for the core build.
+tasks.configureEach { task ->
+	if (task.name ==~ /merge\w+(JniLibFolders|NativeLibs)/) {
+		task.dependsOn 'buildOsmAndCore', 'cleanupDuplicatesInCore'
+	}
+}
