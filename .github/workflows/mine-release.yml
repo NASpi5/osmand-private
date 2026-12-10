@@ -1,0 +1,161 @@
+name: Release APK (private fork)
+
+# Builds androidFullOpenglArm64Release, signs it with our own key and attaches it to a GitHub
+# Release for Obtainium. Runs only by hand (Actions tab) or on a v* tag, to save Actions minutes.
+#
+# Secrets (repository, Actions):
+#   MINE_KEYSTORE_B64       the release keystore (PKCS12), base64
+#   MINE_KEYSTORE_PASSWORD  password for the store and the key
+#   MINE_KEY_ALIAS          key alias
+# Failure email: GitHub's own Actions notifications (Settings > Notifications > Actions), as for naspify.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub Release (tag v<versionName>-<run>)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+env:
+  # Upstream release branch for the sibling repos. tools and misc have no release branches.
+  OSMAND_BRANCH: r5.5
+  VARIANT_DIR: androidFullOpenglArm64/release
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        # resources + Gradle cache + NDK build outgrow the runner's free space otherwise.
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune -af >/dev/null
+          df -h /
+
+      - uses: actions/checkout@v5
+        with:
+          path: android
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-resources
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: resources
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-core
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: core
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-core-legacy
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: core-legacy
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-build
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: build
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-tools
+          path: tools
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-misc
+          path: misc
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          # Only manual and tag runs exist, so let them write the cache too.
+          cache-read-only: false
+
+      - name: Version
+        working-directory: android
+        run: |
+          BASE_CODE="$(sed -nE 's/^\s*versionCode ([0-9]+)\s*$/\1/p' OsmAnd/build.gradle | head -1)"
+          BASE_NAME="$(sed -nE 's/^\s*versionName "([^"]+)"\s*$/\1/p' OsmAnd/build.gradle | head -1)"
+          [ -n "$BASE_CODE" ] && [ -n "$BASE_NAME" ] || { echo "versionCode/versionName not found"; exit 1; }
+          CODE=$(( BASE_CODE * 1000 + GITHUB_RUN_NUMBER ))
+          echo "APK_NUMBER_VERSION=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$BASE_NAME" >> "$GITHUB_ENV"
+          echo "versionName $BASE_NAME, versionCode $CODE"
+
+      - name: Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.MINE_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "MINE_KEYSTORE_B64 secret missing"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+
+      - name: Build
+        working-directory: android
+        env:
+          KS_PASS: ${{ secrets.MINE_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.MINE_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          printf "\norg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+          # Injected signing replaces build.gradle's Jenkins signingConfig without editing it.
+          ./gradlew assembleAndroidFullOpenglArm64Release --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="$KS_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KS_PASS"
+
+      - name: Check APK
+        run: |
+          APK="$(ls android/OsmAnd/build/outputs/apk/$VARIANT_DIR/*.apk | head -1)"
+          echo "APK: $APK"
+          LIBS="$(unzip -Z1 "$APK" 'lib/*')"
+          echo "$LIBS"
+          # Legacy core (ndk-build, exits 0 silently without the NDK) and the OpenGL core (prebuilt AAR).
+          for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so; do
+            grep -qx "$so" <<<"$LIBS" || { echo "::error::$so missing from APK"; exit 1; }
+          done
+          if grep -v '^lib/arm64-v8a/' <<<"$LIBS" | grep -q .; then
+            echo "::warning::APK contains non-arm64 libs"
+          fi
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          CERTS="$("$BT/apksigner" verify --print-certs "$APK")"
+          echo "$CERTS"
+          grep -q "CN=Android Debug" <<<"$CERTS" && { echo "::error::signed with the debug key"; exit 1; }
+          mkdir -p out
+          OUT="out/osmand-private-$VERSION_NAME-$APK_NUMBER_VERSION.apk"
+          cp "$APK" "$OUT"
+          (cd out && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: apk
+          path: out/
+          retention-days: 14
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) TAG="v$VERSION_NAME-$GITHUB_RUN_NUMBER" ;; esac
+          gh release create "$TAG" out/*.apk out/*.sha256 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$TAG" \
+            --notes "Private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION. Not for distribution."
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
