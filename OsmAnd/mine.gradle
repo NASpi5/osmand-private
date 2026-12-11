@@ -16,6 +16,8 @@ android {
 		androidFull {
 			applicationId "net.osmand.mapsand"
 			resValue "string", "app_name", "Mapsand~"
+			// TfL Unified API key from the TFL_APP_KEY Actions secret; empty: anonymous, about 50 requests a minute
+			resValue "string", "mine_tfl_key", (System.getenv("TFL_APP_KEY") ?: "")
 		}
 	}
 	sourceSets {

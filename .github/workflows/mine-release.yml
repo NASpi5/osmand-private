@@ -7,6 +7,7 @@ name: Release APK (private fork)
 #   MINE_KEYSTORE_B64       the release keystore (PKCS12), base64
 #   MINE_KEYSTORE_PASSWORD  password for the store and the key
 #   MINE_KEY_ALIAS          key alias
+#   TFL_APP_KEY             optional TfL Unified API key (api-portal.tfl.gov.uk); without it the app asks anonymously
 # Failure email: GitHub's own Actions notifications (Settings > Notifications > Actions), as for naspify.
 on:
   push:
@@ -144,6 +145,7 @@ jobs:
         env:
           KS_PASS: ${{ secrets.MINE_KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.MINE_KEY_ALIAS }}
+          TFL_APP_KEY: ${{ secrets.TFL_APP_KEY }}
         run: |
           chmod +x gradlew
           printf "\norg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties

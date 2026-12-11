@@ -60,7 +60,7 @@ class BoardRow(val lineName: String, val color: Int, val destination: String, va
 /** Live TfL departures on top of the details of a London station or stop, like Google's departure board. */
 class Departures {
 
-	private val tfl = Tfl(null)
+	private var tfl: Tfl? = null
 	private var cachedPlace: LatLon? = null
 	private var cachedBoard: Board? = null
 	private var cachedAt = 0L
@@ -68,6 +68,9 @@ class Departures {
 	/** Called each time the sheet builds its details. Places that are not London stations or stops get nothing. */
 	fun show(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
 		val place = placeOf(menu) ?: return
+		if (tfl == null) {
+			tfl = Tfl.forApp(details.context)
+		}
 		val lifecycle = menu.mapActivity?.lifecycle
 		val board = ComposeView(details.context).apply {
 			setContent {
@@ -110,7 +113,8 @@ class Departures {
 
 	@Throws(IOException::class)
 	private fun fetch(place: BoardPlace): Board {
-		val stops = stopsFor(place)
+		val tfl = tfl ?: return Board(null, null, emptyList())
+		val stops = stopsFor(tfl, place)
 		if (stops.isEmpty()) {
 			return Board(null, null, emptyList())
 		}
@@ -131,7 +135,7 @@ class Departures {
 	}
 
 	/** The stations named like the place (an interchange has one per network), or the bus stop at it. */
-	private fun stopsFor(place: BoardPlace): List<StopPoint> {
+	private fun stopsFor(tfl: Tfl, place: BoardPlace): List<StopPoint> {
 		if (place.rail) {
 			val stations = tfl.stopsNear(place.latLon, Tfl.STATIONS, STATION_RADIUS_M)
 			val wanted = words(place.name)

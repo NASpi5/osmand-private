@@ -1,6 +1,8 @@
 package net.osmand.plus.mine.transit
 
+import android.content.Context
 import net.osmand.data.LatLon
+import net.osmand.plus.R
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -244,6 +246,9 @@ class Tfl(private val appKey: String?) {
 
 		/** "Charing Cross Underground Station" as people say it: "Charing Cross". */
 		fun shortName(name: String): String = name.replace(STATION_SUFFIX, "")
+
+		/** With the key the release build got from its TFL_APP_KEY secret, if any. */
+		fun forApp(context: Context): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null })
 
 		/** Where TfL plans journeys well: Greater London and the lines running out of it. */
 		@JvmStatic

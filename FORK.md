@@ -54,6 +54,8 @@ These hooks reference src-mine, so only the androidFull flavour compiles.
 
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.
+- TfL: optional Actions secret TFL_APP_KEY becomes the string resource mine_tfl_key (mine.gradle). Without it the app calls TfL anonymously (about 50 requests a minute).
+- Engine CI builds SWIG 4.0.2 from source (cached): Ubuntu 24.04's SWIG 4.2 rejects OsmAnd-core's enum constants and writes no Java wrappers.
 - versionCode: upstream versionCode * 1000 + run number, via APK_NUMBER_VERSION.
 - protobuf 2.5.0 (native core) comes from protobuf's GitHub release with a pinned checksum: OsmAnd's mirror returns 404. Drop the step if upstream fixes it.
 - Sibling checkouts use OSMAND_BRANCH in the workflow; bump it with each upstream release merge.
@@ -63,6 +65,7 @@ These hooks reference src-mine, so only the androidFull flavour compiles.
 ## mine.gradle contents
 - merge*JniLibFolders / merge*NativeLibs depend on buildOsmAndCore and cleanupDuplicatesInCore. Upstream only hooks the core build to javaCompile, so a clean build packages the APK without libosmand.so.
 - Identity: applicationId net.osmand.mapsand, app name "Mapsand~".
+- String resource mine_tfl_key from the TFL_APP_KEY environment variable (empty without it).
 - jniLibs folder libs-mine for androidFull, where the release workflow puts our map engine.
 - Removes Play services, Play billing and Play in-app review from androidFull. Four upstream classes that need them are left out of compilation and replaced by src-mine (list `replacedByMine`). Other flavours are unaffected.
 

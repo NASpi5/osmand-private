@@ -34,7 +34,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	val state = TransitState()
 
 	private val app = activity.getApp()
-	private val tfl = Tfl(null)
+	private val tfl = Tfl.forApp(app)
 	private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 	private var request = 0
 	private var from: LatLon? = null
