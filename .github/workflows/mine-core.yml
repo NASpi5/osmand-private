@@ -27,6 +27,9 @@ env:
   CCACHE_COMPRESS: "true"
   # Checkouts and patched externals are new files each run; their times must not stop cache hits
   CCACHE_SLOPPINESS: include_file_ctime,include_file_mtime,time_macros,pch_defines
+  # The NDK is not on the runner image, so sdkmanager installs it afresh each run, and ccache's
+  # default check (the compiler's file time) then missed every time. The cache key names the NDK.
+  CCACHE_COMPILERCHECK: "string:ndk-28.2.13676358"
 
 jobs:
   engine:
