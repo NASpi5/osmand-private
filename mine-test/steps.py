@@ -80,6 +80,7 @@ def _():
     shot("transit"); dump("transit")
     tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
+    tap("Show on map", 4); shot("transit-on-map")
     tap("Driving|Car", 4); back(); back()
 
 @step("menu")
