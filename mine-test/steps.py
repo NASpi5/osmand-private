@@ -30,6 +30,8 @@ def _():
 @step("search")
 def _():
     tap("Search here", 3); shot("search-empty"); dump("search-empty")
+    # Which view the keyboard serves: typing must go to our search field, not to the map
+    print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindowClient' | head -4"), flush=True)
     type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
     sh("input keyevent 66"); time.sleep(8); shot("search-pins"); dump("search-pins")
     swipe(800, 1400, 300, 1100, 400); time.sleep(3); shot("search-moved"); dump("search-moved")

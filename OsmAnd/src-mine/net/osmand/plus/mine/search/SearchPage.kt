@@ -100,6 +100,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		loadSuggestions()
 		view.visibility = View.VISIBLE
+		// Keys go to the page from now on, not to the map behind it; the field then takes them
+		view.requestFocus()
 		state.open = true
 		closeOnBack.isEnabled = true
 	}

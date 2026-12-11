@@ -45,12 +45,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -60,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.search.core.ObjectType
@@ -100,9 +106,19 @@ private fun SearchField(page: SearchPage) {
 	val text = page.state.text
 	val focus = remember { FocusRequester() }
 	val keyboard = LocalSoftwareKeyboardController.current
+	var focused by remember { mutableStateOf(false) }
 	LaunchedEffect(Unit) {
-		focus.requestFocus()
-		keyboard?.show()
+		// What the user types must land here: keys that reach the map open OsmAnd's own search instead.
+		// A request made before the page is laid out over the map can come to nothing, so try again
+		repeat(FOCUS_TRIES) {
+			withFrameNanos { }
+			focus.requestFocus()
+			keyboard?.show()
+			delay(FOCUS_CHECK_MS)
+			if (focused) {
+				return@LaunchedEffect
+			}
+		}
 	}
 	Surface(
 		modifier = Modifier
@@ -126,7 +142,7 @@ private fun SearchField(page: SearchPage) {
 				BasicTextField(
 					value = text,
 					onValueChange = page::onTextEdited,
-					modifier = Modifier.fillMaxWidth().focusRequester(focus),
+					modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
 					textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
 					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
 					keyboardActions = KeyboardActions(onSearch = { page.submit() }),
@@ -293,3 +309,6 @@ private fun ResultIcon(result: SearchResult, page: SearchPage) {
 		icon?.draw(drawContext.canvas.nativeCanvas)
 	})
 }
+
+private const val FOCUS_TRIES = 5
+private const val FOCUS_CHECK_MS = 120L
