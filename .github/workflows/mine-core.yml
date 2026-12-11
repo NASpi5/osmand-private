@@ -77,6 +77,10 @@ jobs:
           [ -d "$NDK/toolchains/llvm" ] || { echo "::error::NDK $NDK_VERSION missing"; exit 1; }
           echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
+          # Qt's CMake files look for build-tools next to the NDK unless told the version
+          TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          [ -n "$TOOLS" ] || { echo "::error::no Android build-tools"; exit 1; }
+          echo "ANDROID_SDK_BUILD_TOOLS_REVISION=$TOOLS" >> "$GITHUB_ENV"
           # Computed once: the Qt folder holds the whole Qt build by the time it is saved
           echo "QT_KEY=qt-arm64-$NDK_VERSION-$(cd core/externals/qtbase-android && cat configure.sh build.sh stamp patches/* | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
 
