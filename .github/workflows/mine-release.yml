@@ -35,7 +35,7 @@ env:
   OSMAND_BRANCH: r5.5
   VARIANT_DIR: androidFullOpenglArm64/release
   # Map engine built by mine-core.yml (prerelease engine-<run>). Empty: OsmAnd's prebuilt engine.
-  ENGINE_TAG: ""
+  ENGINE_TAG: "engine-4"
 
 jobs:
   apk:
