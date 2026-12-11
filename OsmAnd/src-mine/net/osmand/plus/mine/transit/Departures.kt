@@ -42,6 +42,7 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.transport.TransportStopType
 import java.io.IOException
@@ -64,6 +65,8 @@ class Departures {
 	private var cachedPlace: LatLon? = null
 	private var cachedBoard: Board? = null
 	private var cachedAt = 0L
+	private var raisedFor: LatLon? = null
+	private var raisedAt = 0L
 
 	/** Called each time the sheet builds its details. Places that are not London stations or stops get nothing. */
 	fun show(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
@@ -75,11 +78,28 @@ class Departures {
 		val board = ComposeView(details.context).apply {
 			setContent {
 				MineTheme(nightMode) {
-					DeparturesBoard(this@Departures, place, nightMode, lifecycle) { menu.updateLayout() }
+					DeparturesBoard(this@Departures, place, nightMode, lifecycle, { menu.updateLayout() }) {
+						raise(menu, place)
+					}
 				}
 			}
 		}
 		details.addView(board, 0, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+	}
+
+	/**
+	 * A sheet showing only its title rises to half height when departures come in, as Google's does for a
+	 * station. Once per opening: not again when the sheet rebuilds after the user has lowered it.
+	 */
+	private fun raise(menu: MapContextMenu, place: BoardPlace) {
+		val now = System.currentTimeMillis()
+		if (raisedFor != place.latLon || now - raisedAt > REOPEN_MS) {
+			raisedFor = place.latLon
+			raisedAt = now
+			if (menu.currentMenuState == MenuState.HEADER_ONLY) {
+				menu.openMenuHalfScreen()
+			}
+		}
 	}
 
 	/** The board for a place, from TfL unless the sheet fetched it moments ago. */
@@ -172,6 +192,8 @@ class Departures {
 		const val MAX_ROWS = 8
 		const val TIMES = 3
 		const val FRESH_MS = 20_000L
+		/** Longer than a sheet rebuild takes, shorter than closing and opening the place again. */
+		const val REOPEN_MS = 90_000L
 
 		val RAIL_SUBTYPES = setOf("railway_station", "subway_station", "subway_entrance", "public_transport_station",
 			"tram_stop", "railway_halt", "light_rail_station", "station", "halt")
@@ -189,7 +211,7 @@ class Departures {
 /** The board itself: refreshed every half minute while the sheet is open and the app is on screen. */
 @Composable
 private fun DeparturesBoard(departures: Departures, place: BoardPlace, night: Boolean, lifecycle: Lifecycle?,
-	resized: () -> Unit) {
+	resized: () -> Unit, arrived: () -> Unit) {
 	var board by remember { mutableStateOf<Board?>(null) }
 	var failed by remember { mutableStateOf(false) }
 	LaunchedEffect(place) {
@@ -211,6 +233,11 @@ private fun DeparturesBoard(departures: Departures, place: BoardPlace, night: Bo
 	LaunchedEffect(shape) {
 		if (shape != -1) {
 			resized()
+		}
+		if (shape > 0) {
+			// After the sheet has measured the board, so half height shows it
+			delay(RAISE_DELAY_MS)
+			arrived()
 		}
 	}
 	if (current != null && current.stopName == null) {
@@ -287,4 +314,5 @@ private fun DepartureRow(row: BoardRow, live: Color) {
 }
 
 private const val REFRESH_MS = 30_000L
+private const val RAISE_DELAY_MS = 250L
 private const val BADGE_MAX_DP = 132
