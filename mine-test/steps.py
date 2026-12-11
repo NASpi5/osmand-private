@@ -62,6 +62,17 @@ def _():
     time.sleep(6); shot("navigation-later")
     tap("Stop navigation", 4); shot("navigation-stopped")
 
+@step("transit")
+def _():
+    # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
+    sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
+    time.sleep(10); tap("Directions", 8)
+    tap("Public transport", 3); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
+    shot("transit"); dump("transit")
+    tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
+    swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
+    tap("Driving|Car", 4); back(); back()
+
 @step("menu")
 def _():
     fresh(); tap("Menu", 4); shot("menu"); dump("menu"); back()
