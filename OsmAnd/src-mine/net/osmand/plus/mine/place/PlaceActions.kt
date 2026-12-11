@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
 import androidx.annotation.DrawableRes
@@ -39,6 +40,7 @@ import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.transit.Departures
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.layers.PlaceDetailsObject
 
@@ -50,6 +52,7 @@ class PlaceActions {
 
 	private var actions by mutableStateOf(emptyList<Action>())
 	private var night by mutableStateOf(false)
+	private val departures = Departures()
 
 	/** Called each time the sheet refreshes its buttons. */
 	fun show(sheet: View, menu: MapContextMenu, nightMode: Boolean) {
@@ -71,6 +74,10 @@ class PlaceActions {
 			setOnClickListener { menu.close() }
 		}
 	}
+
+	/** Called each time the sheet builds its details: live departures go on top for London stations and stops. */
+	fun showDetails(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) =
+		departures.show(details, menu, nightMode)
 
 	private fun collect(context: Context, menu: MapContextMenu, nightMode: Boolean): List<Action> = buildList {
 		val place = menu.`object`

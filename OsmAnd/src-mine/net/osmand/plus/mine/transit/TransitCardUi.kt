@@ -146,22 +146,21 @@ private fun LegChips(journey: Journey) {
 				Text(leg.minutes.toString(), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
 			} else {
 				Icon(painterResource(modeIcon(leg.mode)), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-				LineBadge(leg)
+				LineBadge(leg.lineName ?: leg.mode, TflColors.of(leg))
 			}
 		}
 	}
 }
 
+/** A line's name or a bus number on the line's colour. */
 @Composable
-private fun LineBadge(leg: Leg) {
-	val color = TflColors.of(leg)
+internal fun LineBadge(name: String, color: Int) {
 	Box(
 		Modifier
 			.background(Color(color), RoundedCornerShape(4.dp))
 			.padding(horizontal = 6.dp, vertical = 2.dp)
 	) {
-		Text(leg.lineName ?: leg.mode, color = Color(TflColors.textOn(color)), style = MaterialTheme.typography.labelLarge,
-			maxLines = 1)
+		Text(name, color = Color(TflColors.textOn(color)), style = MaterialTheme.typography.labelLarge, maxLines = 1)
 	}
 }
 
@@ -190,7 +189,7 @@ private fun LegList(journey: Journey, time: (Date) -> String) {
 					} else {
 						Text(leg.from, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
 						Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-							LineBadge(leg)
+							LineBadge(leg.lineName ?: leg.mode, TflColors.of(leg))
 							leg.direction?.let {
 								Text(stringResource(R.string.mine_transit_towards, it), Modifier.padding(start = 8.dp),
 									style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

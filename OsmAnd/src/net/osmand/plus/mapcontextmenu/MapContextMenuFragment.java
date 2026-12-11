@@ -1355,6 +1355,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			ViewGroup bottomView = view.findViewById(R.id.context_menu_bottom_view);
 			if (menu.isExtended()) {
 				menu.build(bottomView);
+				// Mapsand: live departures for London stations and stops
+				placeActions.showDetails(bottomView, menu, nightMode);
 			}
 		}
 	}

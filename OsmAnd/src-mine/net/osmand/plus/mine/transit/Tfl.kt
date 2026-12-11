@@ -51,6 +51,26 @@ class Leg(
 	val isWalk: Boolean get() = mode == Tfl.WALKING || mode == Tfl.CYCLE
 }
 
+/** A TfL stop or station. */
+class StopPoint(
+	val id: String,
+	val name: String,
+	/** A bus stop's letter, like "Stop K". */
+	val indicator: String?,
+	val type: String,
+	val distance: Double
+)
+
+/** A bus or train due at a stop. */
+class Arrival(
+	val lineId: String?,
+	val lineName: String,
+	val mode: String,
+	val destination: String,
+	val platform: String?,
+	val seconds: Int
+)
+
 /** TfL answered, but not with journeys. */
 class TflException(val code: Int) : IOException("TfL answered $code")
 
@@ -60,17 +80,55 @@ class Tfl(private val appKey: String?) {
 	@Throws(IOException::class)
 	fun journeys(from: LatLon, to: LatLon): List<Journey> {
 		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
-			"?mode=$MODES&journeyPreference=leasttime&timeIs=Departing" + key()
-		val journeys = try {
-			JSONObject(get(url)).optJSONArray("journeys")
-		} catch (e: JSONException) {
-			throw IOException(e)
-		} ?: return emptyList()
+			"?mode=$MODES&journeyPreference=leasttime&timeIs=Departing" + key('&')
+		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
 	}
 
-	private fun key(): String =
-		if (appKey.isNullOrEmpty()) "" else "&app_key=" + URLEncoder.encode(appKey, "UTF-8")
+	/** Stops and stations of the given NaPTAN types, nearest first. */
+	@Throws(IOException::class)
+	fun stopsNear(latLon: LatLon, types: String, radiusMeters: Int): List<StopPoint> {
+		val url = "$BASE/StopPoint?lat=${coordinate(latLon.latitude)}&lon=${coordinate(latLon.longitude)}" +
+			"&stopTypes=$types&radius=$radiusMeters&returnLines=false" + key('&')
+		val stops = json { JSONObject(get(url)).optJSONArray("stopPoints") } ?: return emptyList()
+		return (0 until stops.length()).mapNotNull { i ->
+			val o = stops.optJSONObject(i) ?: return@mapNotNull null
+			val id = text(o, "naptanId").ifEmpty { text(o, "id") }
+			if (id.isEmpty()) null
+			else StopPoint(id, text(o, "commonName"), text(o, "indicator").ifEmpty { null }, text(o, "stopType"),
+				o.optDouble("distance", Double.MAX_VALUE))
+		}.sortedBy { it.distance }
+	}
+
+	/** What is due at a stop or station, soonest first. */
+	@Throws(IOException::class)
+	fun arrivals(stopId: String): List<Arrival> {
+		val url = "$BASE/StopPoint/${URLEncoder.encode(stopId, "UTF-8")}/Arrivals" + key('?')
+		val array = json { JSONArray(get(url)) }
+		return (0 until array.length()).mapNotNull { i ->
+			val o = array.optJSONObject(i) ?: return@mapNotNull null
+			val line = text(o, "lineName").ifEmpty { text(o, "lineId") }
+			if (line.isEmpty()) null
+			else Arrival(
+				lineId = text(o, "lineId").ifEmpty { null },
+				lineName = line,
+				mode = text(o, "modeName"),
+				destination = text(o, "destinationName").ifEmpty { text(o, "towards") },
+				platform = text(o, "platformName").takeIf { it.isNotEmpty() && it != "null" },
+				seconds = o.optInt("timeToStation"))
+		}.sortedBy { it.seconds }
+	}
+
+	private inline fun <T> json(parse: () -> T): T = try {
+		parse()
+	} catch (e: JSONException) {
+		throw IOException(e)
+	}
+
+	private fun key(separator: Char): String =
+		if (appKey.isNullOrEmpty()) "" else separator + "app_key=" + URLEncoder.encode(appKey, "UTF-8")
+
+	private fun coordinate(value: Double): String = String.format(Locale.US, "%.6f", value)
 
 	private fun point(latLon: LatLon): String =
 		String.format(Locale.US, "%.6f,%.6f", latLon.latitude, latLon.longitude)
@@ -176,6 +234,8 @@ class Tfl(private val appKey: String?) {
 		const val CYCLE = "cycle"
 		private const val BASE = "https://api.tfl.gov.uk"
 		private const val MODES = "tube,dlr,overground,elizabeth-line,tram,bus,national-rail,cable-car,river-bus,walking"
+		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
+		const val BUS_STOPS = "NaptanPublicBusCoachTram"
 		private const val TIMEOUT_MS = 15000
 		private const val TIME_PATTERN = "yyyy-MM-dd'T'HH:mm:ss"
 		private val LONDON: TimeZone = TimeZone.getTimeZone("Europe/London")
@@ -208,13 +268,9 @@ object TflColors {
 	private const val WALK = 0xFF80868B
 	private const val OTHER = 0xFF3C4043
 
-	fun of(leg: Leg): Int {
-		if (leg.isWalk) {
-			return WALK.toInt()
-		}
-		val color = leg.lineId?.let { LINES[it] } ?: MODES[leg.mode] ?: OTHER
-		return color.toInt()
-	}
+	fun of(leg: Leg): Int = if (leg.isWalk) WALK.toInt() else of(leg.lineId, leg.mode)
+
+	fun of(lineId: String?, mode: String): Int = (lineId?.let { LINES[it] } ?: MODES[mode] ?: OTHER).toInt()
 
 	/** Dark text on the light lines (Circle, Hammersmith & City, Waterloo & City, Lioness), white on the rest. */
 	fun textOn(color: Int): Int {
