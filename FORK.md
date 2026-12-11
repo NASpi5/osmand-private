@@ -32,6 +32,7 @@ These hooks reference src-mine, so only the androidFull flavour compiles.
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.
 - versionCode: upstream versionCode * 1000 + run number, via APK_NUMBER_VERSION.
+- protobuf 2.5.0 (native core) comes from protobuf's GitHub release with a pinned checksum: OsmAnd's mirror returns 404. Drop the step if upstream fixes it.
 - Sibling checkouts use OSMAND_BRANCH in the workflow; bump it with each upstream release merge.
 
 ## mine.gradle contents

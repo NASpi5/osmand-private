@@ -85,6 +85,20 @@ jobs:
           repository: osmandapp/OsmAnd-misc
           path: misc
 
+      # OsmAnd's dependency mirror answers 404 for this file since 2026-12-11, and their script
+      # carries on without it. Same version from protobuf's own release, checksum pinned.
+      - name: Protobuf source
+        env:
+          URL: https://github.com/protocolbuffers/protobuf/releases/download/v2.5.0/protobuf-2.5.0.tar.bz2
+          SHA256: 13bfc5ae543cf3aa180ac2485c0bc89495e3ae711fc6fab4f8ffe90dfb4bb677
+        run: |
+          FILE="$RUNNER_TEMP/protobuf-2.5.0.tar.bz2"
+          curl -fsSL --retry 5 "$URL" -o "$FILE"
+          echo "$SHA256  $FILE" | sha256sum -c
+          SCRIPT=core-legacy/externals/protobuf/configure.sh
+          sed -i "s#https://builder.osmand.net/dependencies-mirror/protobuf-2.5.0.tar.bz2#file://$FILE#" "$SCRIPT"
+          grep -qF "file://$FILE" "$SCRIPT" || { echo "::error::protobuf URL changed upstream"; exit 1; }
+
       - name: Version
         working-directory: android
         run: |
