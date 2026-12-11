@@ -89,6 +89,11 @@ public class MultiColoringGeometryWayDrawer<T extends MultiColoringGeometryWayCo
 		Paint borderPaint = getContext().getBorderPaint();
 		int borderColor = coloringType.isGradient() ? borderPaint.getColor() : 0;
 		float borderWidth = coloringType.isGradient() ? borderPaint.getStrokeWidth() : 0;
+		if (borderColor == 0 && style instanceof GeometrySolidWayStyle && getContext() instanceof RouteGeometryWayContext) {
+			// Mapsand: a darker edge along the solid route line, 1.5 dp on each side
+			borderColor = androidx.core.graphics.ColorUtils.blendARGB(style.getColor(0), Color.BLACK, 0.3f) | 0xFF000000;
+			borderWidth = style.getWidth(0) + 3 * getContext().getDensity();
+		}
 
 		Bitmap pointBitmap = getArrowBitmap(style, false);
 		Bitmap specialPointBitmap = getArrowBitmap(style, true);

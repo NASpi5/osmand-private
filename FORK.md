@@ -43,6 +43,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
 | OsmAnd/src/.../search/dialogs/QuickSearchDialogFragment.java | Hooks: corrected query runs by itself, submitted search goes to the map, pins layer draws the results; status bar and toolbar colours | Typos and pins; its restyled layout |
 | OsmAnd-java/src/.../search/core/spatial/SpatialTypoSuggestions.java | Words of 7+ letters may be two edits away | Typos like "restaraunt" |
+| OsmAnd/src/.../layers/geometry/MultiColoringGeometryWayDrawer.java | Solid route line gets a darker edge | Google-style route line; upstream only edges gradient lines |
 | OsmAnd/src/.../views/AnimateDraggingMapThread.java | Ease out instead of linear for moves and zooms; no jump when a move interrupts another one | Smooth camera. Navigation-following stays linear |
 
 These hooks reference src-mine, so only the androidFull flavour compiles.

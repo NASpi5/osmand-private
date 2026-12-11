@@ -8,6 +8,11 @@
 		<case nightMode="true" attrColorValue="#212a33"/>
 		<case attrColorValue="#f7f6f4"/>
 	</renderingAttribute>
+	<!-- Route line: solid blue with white turn arrows. The route layer adds a darker edge (MultiColoringGeometryWayDrawer). -->
+	<renderingAttribute name="route">
+		<case nightMode="true" color="#ff6ea4f6" color_2="#cc1f2023" color_3="#ff1f2023" strokeWidth="12:8" strokeWidth_3="5:7"/>
+		<case color="#ff2f78ed" color_2="#ccffffff" color_3="#ffffffff" strokeWidth="12:8" strokeWidth_3="5:7"/>
+	</renderingAttribute>
 	<renderingAttribute name="motorwayRoadColor">
 		<case hideOverground="true" attrColorValue="#00000000"/>
 		<case nightMode="true" attrColorValue="#5a7186"/>
