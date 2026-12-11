@@ -152,10 +152,10 @@ class Departures {
 	}
 
 	private fun rows(arrivals: List<Arrival>): List<BoardRow> =
-		arrivals.groupBy { it.lineName to it.destination }
+		arrivals.groupBy { it.lineName to it.heading }
 			.map { (_, due) ->
 				val first = due.first()
-				BoardRow(first.lineName, TflColors.of(first.lineId, first.mode), Tfl.shortName(first.destination),
+				BoardRow(first.lineName, TflColors.of(first.lineId, first.mode), first.heading,
 					first.platform.takeIf { first.mode != BUS },
 					due.map { it.seconds }.sorted().distinct().take(TIMES))
 			}

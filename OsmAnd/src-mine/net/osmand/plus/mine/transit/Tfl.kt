@@ -69,9 +69,15 @@ class Arrival(
 	val lineName: String,
 	val mode: String,
 	val destination: String,
+	/** TfL's short form, like "Morden via Bank". */
+	val towards: String,
 	val platform: String?,
 	val seconds: Int
-)
+) {
+	/** Where it goes as Google says it: the branch when the line splits, the end of the line otherwise. */
+	val heading: String
+		get() = if (towards.contains(" via ")) towards else Tfl.shortName(destination).ifEmpty { towards }
+}
 
 /** TfL answered, but not with journeys. */
 class TflException(val code: Int) : IOException("TfL answered $code")
@@ -87,11 +93,11 @@ class Tfl(private val appKey: String?) {
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
 	}
 
-	/** Stops and stations of the given NaPTAN types, nearest first. */
+	/** Stops and stations of the given NaPTAN types, nearest first. Flat: a hub or a stop cluster has no arrivals. */
 	@Throws(IOException::class)
 	fun stopsNear(latLon: LatLon, types: String, radiusMeters: Int): List<StopPoint> {
 		val url = "$BASE/StopPoint?lat=${coordinate(latLon.latitude)}&lon=${coordinate(latLon.longitude)}" +
-			"&stopTypes=$types&radius=$radiusMeters&returnLines=false" + key('&')
+			"&stopTypes=$types&radius=$radiusMeters&useStopPointHierarchy=false&returnLines=false" + key('&')
 		val stops = json { JSONObject(get(url)).optJSONArray("stopPoints") } ?: return emptyList()
 		return (0 until stops.length()).mapNotNull { i ->
 			val o = stops.optJSONObject(i) ?: return@mapNotNull null
@@ -115,7 +121,8 @@ class Tfl(private val appKey: String?) {
 				lineId = text(o, "lineId").ifEmpty { null },
 				lineName = line,
 				mode = text(o, "modeName"),
-				destination = text(o, "destinationName").ifEmpty { text(o, "towards") },
+				destination = text(o, "destinationName"),
+				towards = text(o, "towards"),
 				platform = text(o, "platformName").takeIf { it.isNotEmpty() && it != "null" },
 				seconds = o.optInt("timeToStation"))
 		}.sortedBy { it.seconds }
