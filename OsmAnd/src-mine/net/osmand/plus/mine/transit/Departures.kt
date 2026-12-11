@@ -151,7 +151,7 @@ class Departures {
 		arrivals.groupBy { it.lineName to it.destination }
 			.map { (_, due) ->
 				val first = due.first()
-				BoardRow(first.lineName, TflColors.of(first.lineId, first.mode), short(first.destination),
+				BoardRow(first.lineName, TflColors.of(first.lineId, first.mode), Tfl.shortName(first.destination),
 					first.platform.takeIf { first.mode != BUS },
 					due.map { it.seconds }.sorted().distinct().take(TIMES))
 			}
@@ -176,12 +176,9 @@ class Departures {
 		val COMMON_WORDS = setOf("station", "underground", "rail", "railway", "dlr", "overground", "line", "elizabeth",
 			"london", "the", "and", "st", "tube", "stn", "international", "tram", "stop", "road", "street", "lane")
 		val NOT_LETTERS = Regex("[^\\p{L}\\p{N}]+")
-		val STATION_SUFFIX = Regex(" (Underground|Rail|DLR|Overground|Tram) Station$| Station$| \\(London\\)$")
 
 		fun words(name: String): Set<String> =
 			name.lowercase(Locale.UK).split(NOT_LETTERS).filter { it.length > 1 && it !in COMMON_WORDS }.toSet()
-
-		fun short(destination: String): String = destination.replace(STATION_SUFFIX, "")
 	}
 }
 

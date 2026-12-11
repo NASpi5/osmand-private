@@ -178,9 +178,9 @@ class Tfl(private val appKey: String?) {
 			lineName = if (walk) null else (line?.let { text(it, "name") }?.ifEmpty { null }
 				?: option?.let { text(it, "name") }?.ifEmpty { null }),
 			direction = option?.optJSONArray("directions")?.let { if (it.isNull(0)) null else it.optString(0) }
-				?.ifEmpty { null },
-			from = o.optJSONObject("departurePoint")?.let { text(it, "commonName") }.orEmpty(),
-			to = o.optJSONObject("arrivalPoint")?.let { text(it, "commonName") }.orEmpty(),
+				?.ifEmpty { null }?.let { shortName(it) },
+			from = shortName(o.optJSONObject("departurePoint")?.let { text(it, "commonName") }.orEmpty()),
+			to = shortName(o.optJSONObject("arrivalPoint")?.let { text(it, "commonName") }.orEmpty()),
 			departure = departure,
 			arrival = arrival,
 			minutes = o.optInt("duration"),
@@ -239,6 +239,11 @@ class Tfl(private val appKey: String?) {
 		private const val TIMEOUT_MS = 15000
 		private const val TIME_PATTERN = "yyyy-MM-dd'T'HH:mm:ss"
 		private val LONDON: TimeZone = TimeZone.getTimeZone("Europe/London")
+
+		private val STATION_SUFFIX = Regex(" (Underground|Rail|DLR|Overground|Tram) Station$| Station$| \\(London\\)$")
+
+		/** "Charing Cross Underground Station" as people say it: "Charing Cross". */
+		fun shortName(name: String): String = name.replace(STATION_SUFFIX, "")
 
 		/** Where TfL plans journeys well: Greater London and the lines running out of it. */
 		@JvmStatic
