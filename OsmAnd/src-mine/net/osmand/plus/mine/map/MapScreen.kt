@@ -109,6 +109,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun transitRect(): QuadRect? = transit.rect()
 
+	fun showTransitOnMap(): Boolean = transit.showOnMap()
+
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,

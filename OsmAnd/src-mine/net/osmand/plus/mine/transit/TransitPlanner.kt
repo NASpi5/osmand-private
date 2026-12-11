@@ -108,6 +108,17 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		shownCard?.setLayoutNeeded()
 	}
 
+	/** Lowers the sheet so the chosen journey shows on the map. False when there is none. */
+	fun showOnMap(): Boolean {
+		if (state.journeys.getOrNull(state.selected) == null) {
+			return false
+		}
+		activity.mapRouteInfoMenu.openMenuHeaderOnly()
+		// After the sheet has gone down, so the journey fits the map left above it
+		app.runInUIThread({ fitMap() }, SHEET_MOVE_MS)
+		return true
+	}
+
 	/** Called as the map changes: the journey leaves the map with the sheet or the transport mode. */
 	fun followMenu() {
 		if (!app.routingHelper.isPublicTransportMode || !activity.mapRouteInfoMenu.isVisible) {
@@ -136,6 +147,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		}
 		showSelected()
 		fitMap()
+		// The sheet's buttons follow: "Show on map" turns active with journeys
+		activity.mapRouteInfoMenu.updateMenu()
 		shownCard?.setLayoutNeeded()
 	}
 
@@ -168,6 +181,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		/** A start or end that moved less than this keeps the journeys. */
 		const val MOVED_M = 150.0
 		const val RETRY_MS = 30_000L
+		const val SHEET_MOVE_MS = 350L
 	}
 }
 

@@ -1192,7 +1192,10 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		int color1;
 		int color2;
 		if (publicTransportMode) {
-			if (routeCalculated && hasTransportRoutes()) {
+			// Mapsand: TfL journeys count as calculated routes
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (routeCalculated && hasTransportRoutes() || mine != null && mine.transitRect() != null) {
 				color1 = ColorUtilities.getActiveColorId(nightMode);
 				AndroidUtils.setBackground(app, startButton, ColorUtilities.getCardAndListBackgroundColorId(nightMode));
 			} else {
@@ -1618,6 +1621,12 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		if (mapActivity != null) {
 			OsmandApplication app = mapActivity.getApp();
 			if (app.getRoutingHelper().isPublicTransportMode()) {
+				// Mapsand: the sheet goes down over the chosen TfL journey
+				net.osmand.plus.mine.map.MapScreenPlugin mine =
+						net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				if (mine != null && mine.showTransitOnMap(mapActivity)) {
+					return;
+				}
 				if (isTransportRouteCalculated() && hasTransportRoutes()) {
 					showRouteOnMap(mapActivity, app.getTransportRoutingHelper().getCurrentRoute());
 				}

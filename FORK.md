@@ -39,7 +39,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../core/android/MapRendererContext.java | No limit on parallel map reads when the thread setting is 0 (its default); setFewIcons | Upstream reads at most two tiles at a time; icons out of the way of search results |
 | OsmAnd/src/.../mapcontextmenu/MapContextMenuFragment.java | Buttons come from our PlaceActions; PlaceActions adds live departures on top of the details | Google-style button row and departure board on the place sheet |
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenuFragment.java | Background of the top view | Rounded directions sheet |
-| OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, and getRouteRect fits the TfL journey | TfL journeys around London |
+| OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, getRouteRect fits the TfL journey, and "Show on map" lowers the sheet over it | TfL journeys around London |
 | OsmAnd/src/.../routing/TransportRoutingHelper.java | No OsmAnd transport search when TfL covers both ends | TfL plans those trips; OsmAnd's search would only cost time and battery |
 | OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
 | OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets hidden while our navigation panels show | Same information twice otherwise |

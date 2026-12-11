@@ -89,6 +89,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** Where the TfL journey on the map is, for the directions sheet to fit the map to it. */
 	fun transitRect(): QuadRect? = screen?.transitRect()
 
+	/** The directions sheet's "Show on map" in public transport mode; false when there is no TfL journey. */
+	fun showTransitOnMap(activity: MapActivity): Boolean =
+		screen?.takeIf { it.activity === activity }?.showTransitOnMap() ?: false
+
 	/** True if the map screen has its own version of this OsmAnd button right now. */
 	fun replaces(button: MapButton): Boolean = screen?.replaces(button) == true
 
