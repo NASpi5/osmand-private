@@ -11,6 +11,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 
 import net.osmand.PlatformUtil;
+import net.osmand.data.Amenity;
 import net.osmand.data.PointDescription;
 import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
@@ -31,6 +32,8 @@ public class GeoIntentActivity extends OsmandListActivity {
 	private static final Log LOG = PlatformUtil.getLog(GeoIntentActivity.class);
 
 	private ProgressDialog progressDialog;
+	// Mapsand: the zoom of a place opened from a link that gives none
+	private static final int PLACE_ZOOM = 16;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +63,9 @@ public class GeoIntentActivity extends OsmandListActivity {
 
 		private final Intent intent;
 		private final ProgressDialog progress;
+		// Mapsand: the map's place for the link, found off the UI thread
+		@Nullable
+		private Amenity place;
 
 		private GeoIntentTask(@NonNull Intent intent, @Nullable ProgressDialog progress) {
 			this.intent = intent;
@@ -93,7 +99,14 @@ public class GeoIntentActivity extends OsmandListActivity {
 							url = target;
 						}
 					}
-					return GeoPointParserUtil.parsePoints(url);
+					List<GeoParsedPoint> points = GeoPointParserUtil.parsePoints(url);
+					// Mapsand: the place of that name by the pin, so that its sheet shows the place itself
+					GeoParsedPoint first = Algorithms.isEmpty(points) ? null : points.get(0);
+					if (first != null && first.isGeoPoint()) {
+						place = new net.osmand.plus.mine.place.SharedPlace(app)
+								.find(first.getLabel(), first.getLatitude(), first.getLongitude());
+					}
+					return points;
 				}
 			} catch (Exception e) {
 				LOG.error(e);
@@ -116,12 +129,19 @@ public class GeoIntentActivity extends OsmandListActivity {
 			try {
 				GeoParsedPoint point = points.get(0);
 				if (point != null && point.isGeoPoint()) {
-					PointDescription pd = new PointDescription(point.getLatitude(), point.getLongitude());
-					if (!Algorithms.isEmpty(point.getLabel())) {
-						pd.setName(point.getLabel());
+					// Mapsand: close up, as Google Maps opens a place, unless the link gives a zoom
+					int zoom = point.getZoom() != GeoParsedPoint.NO_ZOOM ? point.getZoom()
+							: Math.max(settings.getLastKnownMapZoom(), PLACE_ZOOM);
+					if (place != null) {
+						settings.setMapLocationToShow(place.getLocation().getLatitude(), place.getLocation().getLongitude(),
+								zoom, new net.osmand.plus.mine.place.SharedPlace(app).describe(place), true, place);
+					} else {
+						PointDescription pd = new PointDescription(point.getLatitude(), point.getLongitude());
+						if (!Algorithms.isEmpty(point.getLabel())) {
+							pd.setName(point.getLabel());
+						}
+						settings.setMapLocationToShow(point.getLatitude(), point.getLongitude(), zoom, pd);
 					}
-					settings.setMapLocationToShow(point.getLatitude(), point.getLongitude(),
-							settings.getLastKnownMapZoom(), pd);
 				} else {
 					Uri uri = intent.getData();
 					String searchString = point != null && point.isGeoAddress() ? point.getQuery() : uri.toString();

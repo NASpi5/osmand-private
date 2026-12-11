@@ -32,7 +32,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/build.gradle | Last line: `apply from: 'mine.gradle'` | Hook for our build customisations. Last, so it overrides upstream's flavour settings |
 | OsmAnd/AndroidManifest.xml | FileProvider authority is `${applicationId}.fileprovider` | Hard-coded net.osmand.plus clashes with OsmAnd~ and breaks sharing |
 | OsmAnd/AndroidManifest-androidFull.xml | GeoIntentActivity also opens maps.app.goo.gl and goo.gl/maps links | Google Maps share links open in the app, not in the browser |
-| OsmAnd/src/.../activities/search/GeoIntentActivity.java | A short Google Maps link is followed to its long form before parsing | The short link holds no coordinates |
+| OsmAnd/src/.../activities/search/GeoIntentActivity.java | A short Google Maps link is followed to its long form before parsing; a linked point opens close up, as the map's place of that name when there is one nearby (mine.place.SharedPlace) | The short link holds no coordinates; OsmAnd kept the last zoom and showed a bare point |
 | OsmAnd/res/xml/global_settings.xml | `location_source` hidden | Play services location is gone, so the choice does nothing |
 | OsmAnd/src/.../plugins/PluginsHelper.java | One line registers MapScreenPlugin | Hook for our map screen |
 | OsmAnd/src/.../maphudbuttons/MapButton.java | updateVisibility asks MapScreenPlugin whether it replaces the button | Hides OsmAnd's duplicate buttons; they return when the plugin is off |
