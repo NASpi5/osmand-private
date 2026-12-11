@@ -233,6 +233,16 @@ jobs:
           wc -l jni-old.txt jni-new.txt
           MISSING="$(comm -23 jni-old.txt jni-new.txt)"
           if [ -n "$MISSING" ]; then echo "$MISSING" | head -40; echo "::error::JNI functions missing"; exit 1; fi
+          # Every symbol ours needs that the prebuilt does not must come from the Qt libraries the app
+          # ships (OsmAndCore_android AAR), or the engine fails to load
+          JAVA_AAR=https://builder.osmand.net/ivy/net.osmand/OsmAndCore_android/5.5/OsmAndCore_android-5.5.aar
+          curl -fsSL --retry 3 "$JAVA_AAR" -o java.aar
+          unzip -o -q java.aar 'jni/arm64-v8a/*' -d shipped
+          "$NM" -D --undefined-only "$OLD" | awk '{print $NF}' | sort -u > undef-old.txt
+          "$NM" -D --undefined-only "$SO" | awk '{print $NF}' | sort -u > undef-new.txt
+          for lib in shipped/jni/arm64-v8a/*.so; do "$NM" -D --defined-only "$lib" | awk '{print $NF}'; done | sort -u > shipped.txt
+          UNRESOLVED="$(comm -13 undef-old.txt undef-new.txt | comm -23 - shipped.txt)"
+          if [ -n "$UNRESOLVED" ]; then echo "$UNRESOLVED" | head -40; echo "::error::symbols the app does not ship"; exit 1; fi
           strings -n 8 "$OLD" | grep -E '^SwigDirector_' | sort -u > dir-old.txt
           strings -n 8 "$SO" | grep -E '^SwigDirector_' | sort -u > dir-new.txt
           if ! diff dir-old.txt dir-new.txt; then echo "::error::Java callbacks differ"; exit 1; fi
