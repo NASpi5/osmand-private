@@ -21,6 +21,15 @@ jobs:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: mine-test
+      # The runner starts with about 10 GB free; the emulator's data partition needs more than that left
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift "$ANDROID_HOME/ndk"
+          sudo docker image prune -af >/dev/null
+          df -h /
+          # Emulator 37's qemu links libpulse even with -no-audio
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpulse0 >/dev/null
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -44,7 +53,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force
-          printf 'hw.ramSize=4096\ndisk.dataPartition.size=8G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
+          printf 'hw.ramSize=4096\ndisk.dataPartition.size=6G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
           # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout.
           # A second try renders in the guest, in case the host GPU emulation is what broke.
           boot() {
