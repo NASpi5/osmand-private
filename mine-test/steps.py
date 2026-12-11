@@ -69,6 +69,9 @@ def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
     fresh(); tap("Search here", 3); type_text("kings cross st pancras"); time.sleep(10)
     shot("station-results"); dump("station-results")
+    # Whether the field kept focus once results came in
+    print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown' | head -3; "
+             "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -2"), flush=True)
     tap(r"King.s Cross.*", 8); shot("station-sheet"); dump("station-sheet")
     swipe(540, 2000, 540, 800, 400); time.sleep(8); shot("departures"); dump("departures")
     back(); back(); back()

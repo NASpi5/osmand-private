@@ -254,7 +254,7 @@ public class WidgetsVisibilityHelper {
 	}
 
 	public boolean shouldShowSpeedometer() {
-		return !isInAppearancePreviewMode() && shouldShowElementOnActiveScreen(SPEEDOMETER);
+		return !isInAppearancePreviewMode() && !isMineNavigationShown() && shouldShowElementOnActiveScreen(SPEEDOMETER);
 	}
 
 	public static boolean isWidgetEnabled(@NonNull MapActivity activity, @NonNull WidgetsPanel panel,

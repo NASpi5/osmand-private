@@ -44,7 +44,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, getRouteRect fits the TfL journey, and "Show on map" lowers the sheet over it | TfL journeys around London |
 | OsmAnd/src/.../routing/TransportRoutingHelper.java | No OsmAnd transport search when TfL covers both ends | TfL plans those trips; OsmAnd's search would only cost time and battery |
 | OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
-| OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets hidden while our navigation panels show | Same information twice otherwise |
+| OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets, and OsmAnd's speedometer, hidden while our navigation panels show | Same information twice otherwise |
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
 | OsmAnd/src/.../search/dialogs/QuickSearchDialogFragment.java | Hooks: corrected query runs by itself, submitted search goes to the map, pins layer draws the results; status bar and toolbar colours | Typos and pins; its restyled layout |
 | OsmAnd-java/src/.../search/core/spatial/SpatialTypoSuggestions.java | Words of 7+ letters may be two edits away | Typos like "restaraunt" |
