@@ -85,7 +85,15 @@ public class GeoIntentActivity extends OsmandListActivity {
 				}
 				Uri uri = intent.getData();
 				if (uri != null) {
-					return GeoPointParserUtil.parsePoints(uri.toString());
+					String url = uri.toString();
+					// Mapsand: a short Google Maps link (maps.app.goo.gl) gives the place only in its redirect
+					if (GeoPointParserUtil.isGooGlUrl(url)) {
+						String target = net.osmand.shared.util.PlatformUtil.INSTANCE.getNetworkAPI().resolveRedirectUrl(url);
+						if (target != null) {
+							url = target;
+						}
+					}
+					return GeoPointParserUtil.parsePoints(url);
 				}
 			} catch (Exception e) {
 				LOG.error(e);

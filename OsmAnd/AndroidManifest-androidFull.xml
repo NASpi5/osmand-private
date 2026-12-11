@@ -4,4 +4,27 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <application>
+        <!-- Mapsand: short Google Maps links, merged into the activity's own filters.
+             GeoIntentActivity follows their redirect to the long link it can read. -->
+        <activity android:name="net.osmand.plus.activities.search.GeoIntentActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="maps.app.goo.gl" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="goo.gl" android:pathPrefix="/maps" />
+            </intent-filter>
+        </activity>
+    </application>
+
 </manifest>
