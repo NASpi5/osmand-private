@@ -46,9 +46,12 @@ jobs:
           printf 'hw.ramSize=4096\ndisk.dataPartition.size=8G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd shots -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -cores 4 -memory 4096 > emulator.log 2>&1 &
-          adb wait-for-device
-          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
-          adb root; sleep 3; adb wait-for-device
+          # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout
+          if ! timeout 300 adb wait-for-device || ! timeout 600 bash -c \
+            'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; then
+            tail -40 emulator.log; echo "::error::emulator did not boot"; exit 1
+          fi
+          adb root; sleep 3; timeout 120 adb wait-for-device
       - name: Screenshots
         run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
       - name: Logs
