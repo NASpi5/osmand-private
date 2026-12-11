@@ -16,10 +16,10 @@ class PlaceFinder(private val app: OsmandApplication) {
 
 	private var current: Search? = null
 
-	/** Calls [onFound] on the UI thread with everything found so far, best first. */
+	/** Calls [onFound] on the UI thread with everything found so far, best first: see [NameRanking]. */
 	fun find(text: String, around: LatLon, onFound: (results: List<SearchResult>, finished: Boolean) -> Unit) {
 		cancel()
-		val search = Search(onFound)
+		val search = Search(NameRanking(text), onFound)
 		current = search
 		if (app.isApplicationInitializing) {
 			// The maps are not open yet
@@ -53,6 +53,7 @@ class PlaceFinder(private val app: OsmandApplication) {
 	}
 
 	private inner class Search(
+		private val ranking: NameRanking,
 		private val onFound: (List<SearchResult>, Boolean) -> Unit
 	) : ResultMatcher<SearchResult> {
 
@@ -91,7 +92,7 @@ class PlaceFinder(private val app: OsmandApplication) {
 		}
 
 		private fun show(collection: SearchResultCollection?, finished: Boolean) {
-			val results = collection?.visibleSpatialSearchResults?.toList().orEmpty()
+			val results = ranking.rank(collection?.visibleSpatialSearchResults?.toList().orEmpty())
 			app.runInUIThread {
 				if (!cancelled) {
 					onFound(results, finished)
