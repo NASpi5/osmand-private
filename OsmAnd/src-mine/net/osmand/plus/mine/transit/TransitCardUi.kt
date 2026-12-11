@@ -2,8 +2,6 @@ package net.osmand.plus.mine.transit
 
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -52,7 +50,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 	MineTheme(state.night) {
 		val colors = MaterialTheme.colorScheme
 		Surface(color = colors.surface, contentColor = colors.onSurface) {
-			Column(Modifier.fillMaxWidth().animateContentSize()) {
+			Column(Modifier.fillMaxWidth()) {
 				val error = state.error
 				when {
 					state.loading && state.journeys.isEmpty() -> Status(stringResource(R.string.mine_transit_loading), null)
@@ -121,7 +119,7 @@ private fun JourneyRow(journey: Journey, selected: Boolean, expanded: Boolean, o
 		journey.fare?.let { parts.add(String.format(Locale.UK, "£%.2f", it / 100.0)) }
 		Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, maxLines = 2,
 			overflow = TextOverflow.Ellipsis, color = if (journey.disrupted) colors.error else colors.onSurfaceVariant)
-		AnimatedVisibility(expanded) {
+		if (expanded) {
 			LegList(journey, time)
 		}
 	}

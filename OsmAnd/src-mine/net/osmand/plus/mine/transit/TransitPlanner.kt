@@ -39,6 +39,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private var request = 0
 	private var from: LatLon? = null
 	private var to: LatLon? = null
+	private var failedAt = 0L
+	private var shownCard: TransitCard? = null
 
 	/** A card for the sheet, or null when the trip is not around London: OsmAnd's own routes show then. */
 	fun card(night: Boolean): BaseCard? {
@@ -50,7 +52,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		state.night = night
 		val start = from
 		val end = to
-		if (start == null || end == null || state.error != null
+		// The sheet refreshes often: after a failure, ask TfL again only now and then
+		val retry = state.error != null && System.currentTimeMillis() - failedAt > RETRY_MS
+		if (start == null || end == null || retry
 			|| MapUtils.getDistance(start, ends.first) > MOVED_M || MapUtils.getDistance(end, ends.second) > MOVED_M) {
 			from = ends.first
 			to = ends.second
@@ -58,7 +62,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		} else {
 			showSelected()
 		}
-		return TransitCard(activity, this)
+		return TransitCard(activity, this).also { shownCard = it }
 	}
 
 	/** Where the journey on the map is, so the sheet can fit the map to it. */
@@ -100,6 +104,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		}
 		showSelected()
 		fitMap()
+		// The sheet measures its cards once; the legs make this one taller
+		shownCard?.setLayoutNeeded()
 	}
 
 	/** Called as the map changes: the journey leaves the map with the sheet or the transport mode. */
@@ -125,8 +131,12 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 			journeys.isEmpty() -> app.getString(R.string.mine_transit_none)
 			else -> null
 		}
+		if (state.error != null) {
+			failedAt = System.currentTimeMillis()
+		}
 		showSelected()
 		fitMap()
+		shownCard?.setLayoutNeeded()
 	}
 
 	private fun hide() = layer.show(null)
@@ -157,6 +167,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private companion object {
 		/** A start or end that moved less than this keeps the journeys. */
 		const val MOVED_M = 150.0
+		const val RETRY_MS = 30_000L
 	}
 }
 
