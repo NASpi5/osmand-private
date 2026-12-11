@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
@@ -234,11 +236,13 @@ private fun DeparturesBoard(departures: Departures, place: BoardPlace, night: Bo
 		if (shape != -1) {
 			resized()
 		}
-		if (shape > 0) {
-			// After the sheet has measured the board, so half height shows it
-			delay(RAISE_DELAY_MS)
-			arrived()
-		}
+	}
+	// Once, when the first departures come in; not when a refresh changes their number
+	LaunchedEffect(Unit) {
+		snapshotFlow { board?.rows?.size ?: 0 }.first { it > 0 }
+		// After the sheet has measured the board, so that half height shows it
+		delay(RAISE_DELAY_MS)
+		arrived()
 	}
 	if (current != null && current.stopName == null) {
 		return
