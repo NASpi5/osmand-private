@@ -124,7 +124,7 @@ class Departures {
 				tfl.arrivals(stop.id)
 			} catch (e: IOException) {
 				failure = e
-				emptyList()
+				emptyList<Arrival>()
 			}
 		}
 		if (arrivals.isEmpty()) {
