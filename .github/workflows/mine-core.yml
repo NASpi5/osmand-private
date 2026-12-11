@@ -67,8 +67,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq swig ccache >/dev/null
-          swig -version | grep -i version
+          sudo apt-get install -y -qq ccache >/dev/null
           cmake --version | head -1
           NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
           if [ ! -d "$NDK" ]; then
@@ -83,6 +82,34 @@ jobs:
           echo "ANDROID_SDK_BUILD_TOOLS_REVISION=$TOOLS" >> "$GITHUB_ENV"
           # Computed once: the Qt folder holds the whole Qt build by the time it is saved
           echo "QT_KEY=qt-arm64-$NDK_VERSION-$(cd core/externals/qtbase-android && cat configure.sh build.sh stamp patches/* | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
+
+      # Ubuntu's SWIG 4.2 rejects OsmAnd-core's enum constants ("Expecting an integral type") and
+      # then writes no swig.cpp; OsmAnd's own builds use SWIG 4.0
+      - name: Restore SWIG
+        id: swig
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/swig
+          key: swig-4.0.2-ubuntu-24.04
+      - name: SWIG
+        run: |
+          if [ ! -x "$HOME/swig/bin/swig" ]; then
+            FILE="$RUNNER_TEMP/swig-4.0.2.tar.gz"
+            curl -fsSL --retry 5 https://downloads.sourceforge.net/project/swig/swig/swig-4.0.2/swig-4.0.2.tar.gz -o "$FILE"
+            echo "d53be9730d8d58a16bf0cbd1f8ac0c0c3e1090573168bfa151b01eb47fa906fc  $FILE" | sha256sum -c
+            tar -xzf "$FILE" -C "$RUNNER_TEMP"
+            (cd "$RUNNER_TEMP/swig-4.0.2" && ./configure --prefix="$HOME/swig" --without-pcre --without-alllang >/dev/null \
+              && make -j$(nproc) >/dev/null && make install >/dev/null)
+          fi
+          echo "$HOME/swig/bin" >> "$GITHUB_PATH"
+          echo "SWIG=$HOME/swig/bin/swig" >> "$GITHUB_ENV"
+          "$HOME/swig/bin/swig" -version | grep -i version
+      - name: Save SWIG
+        if: steps.swig.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/swig
+          key: swig-4.0.2-ubuntu-24.04
 
       - name: Patches
         run: |
@@ -147,6 +174,9 @@ jobs:
         # A step timeout, not the job's, so the caches below are still saved
         timeout-minutes: 280
         run: |
+          # The Java wrappers first: SWIG errors do not stop make, which then fails only at the very end
+          (cd "$BAKED" && make OsmAndCore_swig_java)
+          [ -s "$BAKED/core/wrappers/java/gen/cpp/swig.cpp" ] || { echo "::error::SWIG wrote no swig.cpp"; exit 1; }
           (cd "$BAKED" && make -j$(nproc) OsmAndCoreWithJNI)
           ccache -s
 
