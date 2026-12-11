@@ -62,6 +62,15 @@ def _():
     time.sleep(6); shot("navigation-later")
     tap("Stop navigation", 4); shot("navigation-stopped")
 
+@step("departures")
+def _():
+    # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
+    fresh(); tap("Search here", 3); type_text("kings cross st pancras"); time.sleep(10)
+    shot("station-results"); dump("station-results")
+    tap(r"King.s Cross.*", 8); shot("station-sheet"); dump("station-sheet")
+    swipe(540, 2000, 540, 800, 400); time.sleep(8); shot("departures"); dump("departures")
+    back(); back(); back()
+
 @step("transit")
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
