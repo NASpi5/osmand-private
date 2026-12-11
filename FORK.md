@@ -10,13 +10,16 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 |---|---|
 | CLAUDE.md | Project brief for Claude Code; imports AGENTS.md |
 | FORK.md | This file |
+| OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
 
 ## Upstream files touched
 | File | Change | Why |
 |---|---|---|
-| OsmAnd/build.gradle | One line after `apply from: 'build-common.gradle'`: `apply from: 'mine.gradle'` | Hook for our build customisations |
+| OsmAnd/build.gradle | Last line: `apply from: 'mine.gradle'` | Hook for our build customisations. Last, so it overrides upstream's flavour settings |
+| OsmAnd/AndroidManifest.xml | FileProvider authority is `${applicationId}.fileprovider` | Hard-coded net.osmand.plus clashes with OsmAnd~ and breaks sharing |
+| OsmAnd/res/xml/global_settings.xml | `location_source` hidden | Play services location is gone, so the choice does nothing |
 
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.
@@ -25,3 +28,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 
 ## mine.gradle contents
 - merge*JniLibFolders / merge*NativeLibs depend on buildOsmAndCore and cleanupDuplicatesInCore. Upstream only hooks the core build to javaCompile, so a clean build packages the APK without libosmand.so.
+- Identity: applicationId net.osmand.mapsand, app name "Mapsand~".
+- Removes Play services, Play billing and Play in-app review from androidFull. Four upstream classes that need them are left out of compilation and replaced by src-mine (list `replacedByMine`). Other flavours are unaffected.
+
+OpenGL (Version 2) needs no change: upstream already defaults to it on Android 9+ with a 64-bit core (OsmandSettings.USE_OPENGL_RENDER).

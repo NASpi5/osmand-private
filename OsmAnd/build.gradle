@@ -1,6 +1,5 @@
 apply plugin: 'com.android.application'
 apply from: 'build-common.gradle'
-apply from: 'mine.gradle' // private fork, see FORK.md
 apply from: rootProject.file("versions.gradle")
 
 apply plugin: 'kotlin-android'
@@ -299,3 +298,5 @@ afterEvaluate {
 		dependencies.add("opengldebugImplementation", "net.osmand:OsmAndCore_android:${remoteAarSnapshot}@aar")
 	}
 }
+
+apply from: 'mine.gradle' // private fork, see FORK.md

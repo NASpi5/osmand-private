@@ -8,3 +8,44 @@ tasks.configureEach { task ->
 		task.dependsOn 'buildOsmAndCore', 'cleanupDuplicatesInCore'
 	}
 }
+
+// Identity: own ID, so it installs beside OsmAnd~. The "~" in the name unlocks the paid
+// features (Version.isDeveloperBuild).
+android {
+	productFlavors {
+		androidFull {
+			applicationId "net.osmand.mapsand"
+			resValue "string", "app_name", "Mapsand~"
+		}
+	}
+	sourceSets {
+		androidFull {
+			java.srcDir "src-mine"
+		}
+	}
+}
+
+// No Google libraries in our variant: Play services location, Play billing, Play in-app review.
+configurations.matching { it.name ==~ /androidFull\w*(Compile|Runtime)Classpath/ }.configureEach {
+	exclude group: 'com.google.android.gms'
+	exclude group: 'com.google.android.play'
+	exclude group: 'com.android.billingclient'
+}
+
+// Upstream classes that need those libraries. src-mine has replacements under the same names.
+def replacedByMine = files(
+	"src/net/osmand/plus/helpers/GmsLocationServiceHelper.java",
+	"src/net/osmand/plus/feedback/RateUsHelper.java",
+	"src-google/net/osmand/plus/inapp/InAppPurchaseHelperImpl.java",
+	"src-google/net/osmand/plus/inapp/util/BillingManager.java").files
+// Fail early if an upstream merge moves one of them
+replacedByMine.each {
+	if (!it.exists()) {
+		throw new GradleException("mine.gradle: $it is gone, update replacedByMine and src-mine")
+	}
+}
+tasks.withType(JavaCompile).configureEach { task ->
+	if (task.name.startsWith('compileAndroidFull')) {
+		task.exclude { it.file in replacedByMine }
+	}
+}

@@ -135,8 +135,30 @@ jobs:
           CERTS="$("$BT/apksigner" verify --print-certs "$APK")"
           echo "$CERTS"
           grep -q "CN=Android Debug" <<<"$CERTS" && { echo "::error::signed with the debug key"; exit 1; }
+          # Identity and de-Googling (OsmAnd/mine.gradle)
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          MANIFEST="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
+          grep -E "^package:|^application-label:" <<<"$BADGING"
+          grep -F "authorities" <<<"$MANIFEST"
+          grep -q "^package: name='net.osmand.mapsand' versionCode='$APK_NUMBER_VERSION'" <<<"$BADGING" \
+            || { echo "::error::wrong application ID or versionCode"; exit 1; }
+          grep -q "^application-label:'Mapsand~'" <<<"$BADGING" || { echo "::error::wrong app name"; exit 1; }
+          grep -qF '"net.osmand.mapsand.fileprovider"' <<<"$MANIFEST" \
+            || { echo "::error::FileProvider authority does not match the application ID"; exit 1; }
+          if grep -E 'authorities.*"net\.osmand\.plus\.' <<<"$MANIFEST"; then
+            echo "::error::provider authority clashes with OsmAnd~"; exit 1
+          fi
+          if grep -qF 'com.android.vending.BILLING' <<<"$MANIFEST"; then
+            echo "::error::billing permission in manifest"; exit 1
+          fi
+          GOOGLE="$(unzip -p "$APK" 'classes*.dex' \
+            | grep -aoE 'Lcom/(google/android/(gms|play)|android/billingclient)/[A-Za-z0-9_/$]+;' | grep -vF 'Lcom/android/billingclient/api/ProductDetails;' | sort -u || true)"
+          if [ -n "$GOOGLE" ]; then
+            echo "$GOOGLE" | head -20
+            echo "::error::Google Play classes still in the APK"; exit 1
+          fi
           mkdir -p out
-          OUT="out/osmand-private-$VERSION_NAME-$APK_NUMBER_VERSION.apk"
+          OUT="out/mapsand-$VERSION_NAME-$APK_NUMBER_VERSION.apk"
           cp "$APK" "$OUT"
           (cd out && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
 
@@ -155,7 +177,7 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) ;; *) TAG="v$VERSION_NAME-$GITHUB_RUN_NUMBER" ;; esac
           gh release create "$TAG" out/*.apk out/*.sha256 --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$TAG" \
-            --notes "Private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION. Not for distribution."
+            --notes "Mapsand~, a private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION. Not for distribution."
 
       - name: Remove keystore
         if: always()
