@@ -1,13 +1,17 @@
 package net.osmand.plus.mine.navigation
 
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -36,7 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -56,6 +65,9 @@ private const val REFRESH_MILLIS = 500L
 
 /** Size of OsmAnd's turn arrows before scaling. */
 private const val ARROW_UNITS = 72f
+
+private const val LANE_DP = 32
+private const val DIM_LANE_ALPHA = 0.4f
 
 @Composable
 fun TurnPanel(panels: NavigationPanels) {
@@ -86,21 +98,24 @@ fun TurnPanel(panels: NavigationPanels) {
 				contentColor = white,
 				shadowElevation = 6.dp
 			) {
-				Row(
-					modifier = Modifier.heightIn(min = 88.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					state.turn?.let {
-						TurnArrow(it)
-						Spacer(Modifier.width(16.dp))
-					}
-					Column {
-						if (state.distance.isNotEmpty()) {
-							Text(state.distance, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+				Column {
+					Row(
+						modifier = Modifier.heightIn(min = 88.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						state.turn?.let {
+							TurnArrow(it)
+							Spacer(Modifier.width(16.dp))
 						}
-						Text(state.street, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 2,
-							overflow = TextOverflow.Ellipsis)
+						Column {
+							if (state.distance.isNotEmpty()) {
+								Text(state.distance, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+							}
+							Text(state.street, fontSize = 20.sp, lineHeight = 24.sp, maxLines = 2,
+								overflow = TextOverflow.Ellipsis)
+						}
 					}
+					state.lanes?.let { LaneStrip(it, state.leftSide) }
 				}
 			}
 		}
@@ -120,6 +135,69 @@ private fun TurnArrow(turn: TurnType) {
 			drawPath(arrow, color)
 		}
 	}
+}
+
+/** Lanes under the turn, as on a road sign: the ones to take bright, the others dim. */
+@Composable
+private fun LaneStrip(lanes: IntArray, leftSide: Boolean) {
+	val color = colorResource(R.color.mine_nav_on_banner)
+	val slot = with(LocalDensity.current) { LANE_DP.dp.toPx() }
+	val paths = remember(lanes, leftSide, slot) { lanePaths(lanes, slot, leftSide) }
+	val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.background(colorResource(R.color.mine_nav_lanes))
+			.padding(vertical = 8.dp),
+		horizontalArrangement = Arrangement.Center
+	) {
+		Canvas(Modifier.width((LANE_DP * lanes.size).dp).height(LANE_DP.dp)) {
+			drawIntoCanvas { canvas ->
+				for (lane in paths) {
+					paint.color = (if (lane.bright) color else color.copy(alpha = DIM_LANE_ALPHA)).toArgb()
+					canvas.nativeCanvas.drawPath(lane.path, paint)
+				}
+			}
+		}
+	}
+}
+
+private class LanePath(val path: Path, val bright: Boolean)
+
+/** OsmAnd's lane arrows, each lane centred in its slot. Combined lanes (straight and right) get all their arrows. */
+private fun lanePaths(lanes: IntArray, slot: Float, leftSide: Boolean): List<LanePath> {
+	val result = ArrayList<LanePath>()
+	lanes.forEachIndexed { index, lane ->
+		val active = lane and 1 == 1
+		val first = TurnType.getPrimaryTurn(lane)
+		val second = TurnType.getSecondaryTurn(lane)
+		val third = TurnType.getTertiaryTurn(lane)
+		val parts = ArrayList<LanePath>()
+		if (third > 0) {
+			TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.THIRD_TURN, slot, leftSide, true)
+				?.let { parts.add(LanePath(it, false)) }
+		}
+		if (second > 0) {
+			TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.SECOND_TURN, slot, leftSide, true)
+				?.let { parts.add(LanePath(it, false)) }
+		}
+		TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.FIRST_TURN, slot, leftSide, true)
+			?.let { parts.add(LanePath(it, active)) }
+		if (parts.isEmpty()) {
+			return@forEachIndexed
+		}
+		val bounds = RectF()
+		val partBounds = RectF()
+		parts.forEachIndexed { i, part ->
+			part.path.computeBounds(partBounds, true)
+			if (i == 0) bounds.set(partBounds) else bounds.union(partBounds)
+		}
+		val dx = index * slot + (slot - bounds.width()) / 2 - bounds.left
+		val dy = (slot - bounds.height()) / 2 - bounds.top
+		parts.forEach { it.path.offset(dx, dy) }
+		result.addAll(parts)
+	}
+	return result
 }
 
 @Composable
