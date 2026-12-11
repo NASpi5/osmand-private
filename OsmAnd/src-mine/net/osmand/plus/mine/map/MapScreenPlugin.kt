@@ -51,6 +51,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	override fun mapActivityCreate(activity: MapActivity) {
 		requestFastestRefreshRate(activity)
+		// OsmAnd asks once, over the first route, whether to keep speed camera alerts. They are legal in the
+		// UK, so keep them without asking. Uninstalling them stays possible in OsmAnd's settings
+		app.settings.SPEED_CAMERAS_ALERT_SHOWED.set(true)
 		attach(activity)
 	}
 
