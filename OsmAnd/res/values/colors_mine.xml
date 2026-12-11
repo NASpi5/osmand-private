@@ -18,6 +18,9 @@
 	<color name="mine_nav_banner">#0F7A4A</color>
 	<color name="mine_nav_on_banner">#FFFFFF</color>
 	<color name="mine_nav_lanes">#0B6139</color>
+	<color name="mine_limit_ring">#D93025</color>
+	<color name="mine_over_limit_light">#D93025</color>
+	<color name="mine_over_limit_dark">#F28B82</color>
 	<color name="mine_eta_light">#188038</color>
 	<color name="mine_eta_dark">#81C995</color>
 	<color name="mine_surface_variant_light">#F1F3F4</color>

@@ -9,14 +9,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
@@ -212,37 +216,103 @@ fun TripPanel(panels: NavigationPanels) {
 			exit = slideOutVertically { it } + fadeOut()
 		) {
 			val colors = MaterialTheme.colorScheme
-			Surface(
-				onClick = { panels.openRoute() },
-				modifier = Modifier.fillMaxWidth(),
-				shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-				color = colors.surface,
-				shadowElevation = 12.dp
-			) {
-				Row(
-					modifier = Modifier.windowInsetsPadding(insets)
-						.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-					verticalAlignment = Alignment.CenterVertically
+			Column {
+				SpeedBadges(state)
+				Surface(
+					onClick = { panels.openRoute() },
+					modifier = Modifier.fillMaxWidth(),
+					shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+					color = colors.surface,
+					shadowElevation = 12.dp
 				) {
-					PanelButton(R.drawable.ic_action_close, stringResource(R.string.mine_stop_navigation)) {
-						panels.stop()
+					Row(
+						modifier = Modifier.windowInsetsPadding(insets)
+							.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						PanelButton(R.drawable.ic_action_close, stringResource(R.string.mine_stop_navigation)) {
+							panels.stop()
+						}
+						Column(Modifier.weight(1f).padding(horizontal = 12.dp),
+							horizontalAlignment = Alignment.CenterHorizontally) {
+							Text(state.timeLeft, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+								color = colorResource(if (state.night) R.color.mine_eta_dark else R.color.mine_eta_light))
+							Text("${state.distanceLeft} · ${state.arrival}", style = MaterialTheme.typography.bodyLarge,
+								color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
+						}
+						PanelButton(
+							if (state.muted) R.drawable.ic_action_volume_mute else R.drawable.ic_action_volume_up,
+							stringResource(if (state.muted) R.string.mine_unmute else R.string.mine_mute)
+						) { panels.toggleVoice() }
 					}
-					Column(Modifier.weight(1f).padding(horizontal = 12.dp),
-						horizontalAlignment = Alignment.CenterHorizontally) {
-						Text(state.timeLeft, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-							color = colorResource(if (state.night) R.color.mine_eta_dark else R.color.mine_eta_light))
-						Text("${state.distanceLeft} · ${state.arrival}", style = MaterialTheme.typography.bodyLarge,
-							color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
-					}
-					PanelButton(
-						if (state.muted) R.drawable.ic_action_volume_mute else R.drawable.ic_action_volume_up,
-						stringResource(if (state.muted) R.string.mine_unmute else R.string.mine_mute)
-					) { panels.toggleVoice() }
 				}
 			}
 		}
 	}
 }
+
+/** The road's limit as a sign and the current speed beside it, red when over: bottom left, as in Google Maps. */
+@Composable
+private fun SpeedBadges(state: NavigationState) {
+	val limit = state.limit
+	if (state.speed.isEmpty() && limit == null) {
+		return
+	}
+	Row(
+		Modifier.padding(start = 16.dp, bottom = 12.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(8.dp)
+	) {
+		if (limit != null) {
+			LimitSign(limit, state.americanSigns)
+		}
+		if (state.speed.isNotEmpty()) {
+			SpeedBox(state.speed, state.speedUnit, state.overLimit, state.night)
+		}
+	}
+}
+
+@Composable
+private fun LimitSign(limit: String, american: Boolean) {
+	if (american) {
+		Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(2.dp, Color.Black),
+			shadowElevation = 4.dp) {
+			Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+				Text(stringResource(R.string.mine_speed_limit_sign), color = Color.Black, fontSize = 8.sp,
+					lineHeight = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+				Text(limit, color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+			}
+		}
+	} else {
+		Surface(Modifier.size(SIGN_DP.dp), shape = CircleShape, color = Color.White,
+			border = BorderStroke(5.dp, colorResource(R.color.mine_limit_ring)), shadowElevation = 4.dp) {
+			Box(contentAlignment = Alignment.Center) {
+				Text(limit, color = Color.Black, fontSize = if (limit.length > 2) 17.sp else 21.sp,
+					fontWeight = FontWeight.Bold)
+			}
+		}
+	}
+}
+
+@Composable
+private fun SpeedBox(speed: String, unit: String, over: Boolean, night: Boolean) {
+	val colors = MaterialTheme.colorScheme
+	Surface(Modifier.defaultMinSize(minWidth = SIGN_DP.dp, minHeight = SIGN_DP.dp), shape = RoundedCornerShape(12.dp),
+		color = colors.surface, shadowElevation = 4.dp) {
+		Column(
+			Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+			horizontalAlignment = Alignment.CenterHorizontally,
+			verticalArrangement = Arrangement.Center
+		) {
+			Text(speed, fontSize = 21.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold,
+				color = if (over) colorResource(if (night) R.color.mine_over_limit_dark else R.color.mine_over_limit_light)
+				else colors.onSurface)
+			Text(unit, fontSize = 11.sp, lineHeight = 12.sp, color = colors.onSurfaceVariant)
+		}
+	}
+}
+
+private const val SIGN_DP = 54
 
 @Composable
 private fun PanelButton(iconId: Int, description: String, onClick: () -> Unit) {

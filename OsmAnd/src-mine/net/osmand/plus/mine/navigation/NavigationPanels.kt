@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import net.osmand.binary.RouteDataObject
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.routing.CurrentStreetName
@@ -33,6 +34,13 @@ class NavigationState {
 	var distanceLeft by mutableStateOf("")
 	var arrival by mutableStateOf("")
 	var muted by mutableStateOf(false)
+	/** Current speed without its unit; empty when the location has none. */
+	var speed by mutableStateOf("")
+	var speedUnit by mutableStateOf("")
+	/** The road's limit without its unit; null when unknown or there is none. */
+	var limit by mutableStateOf<String?>(null)
+	var overLimit by mutableStateOf(false)
+	var americanSigns by mutableStateOf(false)
 }
 
 /** While a route is followed: the next turn at the top of the map, the rest of the trip at the bottom. */
@@ -88,6 +96,30 @@ class NavigationPanels(private val activity: MapActivity) {
 		state.distanceLeft = format(routing.leftDistance)
 		state.arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
 		state.muted = routing.voiceRouter.isMute
+		refreshSpeed()
+	}
+
+	/** Speed and limit as Google shows them at the bottom left; the limit as OsmAnd's max speed widget finds it. */
+	private fun refreshSpeed() {
+		val routing = app.routingHelper
+		val location = app.locationProvider.lastKnownLocation
+		val speed = if (location != null && location.hasSpeed()) location.speed else -1f
+		val limit = if (routing.isFollowingMode && !routing.isDeviatedFromRoute) {
+			routing.currentMaxSpeed
+		} else {
+			val segment = app.locationProvider.lastKnownRouteSegment
+			if (segment != null && location != null) {
+				segment.getMaximumSpeed(segment.bearingVsRouteDirection(location), app.settings.applicationMode.routeTypeProfile)
+			} else {
+				0f
+			}
+		}
+		val known = limit > 0f && limit != RouteDataObject.NONE_MAX_SPEED
+		state.speed = if (speed >= 0f) OsmAndFormatter.getFormattedSpeedValue(speed, app).value else ""
+		state.speedUnit = OsmAndFormatter.getFormattedSpeedValue(speed.coerceAtLeast(0f), app).unit
+		state.limit = if (known) OsmAndFormatter.getFormattedSpeedValue(limit, app).value else null
+		state.overLimit = known && speed > limit + OVER_LIMIT_MPS
+		state.americanSigns = app.settings.DRIVING_REGION.get().isAmericanTypeSigns
 	}
 
 	/** As OsmAnd's lanes widget: only when the turn is close enough to matter. */
@@ -113,4 +145,9 @@ class NavigationPanels(private val activity: MapActivity) {
 	fun stop() = activity.mapActions.stopNavigationWithoutConfirm()
 
 	fun openRoute() = activity.mapRouteInfoMenu.showHideMenu()
+
+	private companion object {
+		/** About 1 mph or 2 km/h over before the speed turns red. */
+		const val OVER_LIMIT_MPS = 0.5f
+	}
 }
