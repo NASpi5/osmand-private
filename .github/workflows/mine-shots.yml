@@ -41,6 +41,7 @@ jobs:
           IMG="system-images;android-34;google_apis;x86_64"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
+          "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force
           printf 'hw.ramSize=4096\ndisk.dataPartition.size=8G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
@@ -49,7 +50,7 @@ jobs:
           # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout
           if ! timeout 300 adb wait-for-device || ! timeout 600 bash -c \
             'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; then
-            tail -40 emulator.log; echo "::error::emulator did not boot"; exit 1
+            tail -80 emulator.log; echo "::error::emulator did not boot"; exit 1
           fi
           adb root; sleep 3; timeout 120 adb wait-for-device
       - name: Screenshots
@@ -58,8 +59,9 @@ jobs:
         if: always()
         run: |
           mkdir -p shots
-          adb logcat -d > shots/logcat.txt || true
-          adb logcat -b crash -d > shots/crash.txt || true
+          # Bounded: adb waits for a device forever when the emulator is gone
+          timeout 60 adb logcat -d > shots/logcat.txt || true
+          timeout 60 adb logcat -b crash -d > shots/crash.txt || true
           cp emulator.log shots/ || true
       - uses: actions/upload-artifact@v6
         if: always()
