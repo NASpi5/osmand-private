@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colours of the private fork. The map has its own night mode, so both sets live here. -->
+<resources>
+	<color name="mine_accent_light">#00796B</color>
+	<color name="mine_accent_dark">#5FD9C8</color>
+	<color name="mine_on_accent_light">#FFFFFF</color>
+	<color name="mine_on_accent_dark">#00332C</color>
+	<color name="mine_surface_light">#FFFFFF</color>
+	<color name="mine_surface_dark">#202625</color>
+	<color name="mine_on_surface_light">#1B1F1E</color>
+	<color name="mine_on_surface_dark">#E3E8E6</color>
+	<color name="mine_on_surface_variant_light">#56605D</color>
+	<color name="mine_on_surface_variant_dark">#A9B5B2</color>
+</resources>

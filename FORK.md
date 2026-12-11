@@ -11,6 +11,8 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | CLAUDE.md | Project brief for Claude Code; imports AGENTS.md |
 | FORK.md | This file |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
+| OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons (Compose), as an OsmAnd plugin |
+| OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
 
@@ -20,6 +22,12 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/build.gradle | Last line: `apply from: 'mine.gradle'` | Hook for our build customisations. Last, so it overrides upstream's flavour settings |
 | OsmAnd/AndroidManifest.xml | FileProvider authority is `${applicationId}.fileprovider` | Hard-coded net.osmand.plus clashes with OsmAnd~ and breaks sharing |
 | OsmAnd/res/xml/global_settings.xml | `location_source` hidden | Play services location is gone, so the choice does nothing |
+| OsmAnd/src/.../plugins/PluginsHelper.java | One line registers MapScreenPlugin | Hook for our map screen |
+| OsmAnd/src/.../maphudbuttons/MapButton.java | updateVisibility asks MapScreenPlugin whether it replaces the button | Hides OsmAnd's duplicate buttons; they return when the plugin is off |
+| OsmAnd/src/.../views/OsmandMapTileView.java | ANIMATION_MAX_FRAME_RATE 60 to 120 | Smooth camera on a 120 Hz screen |
+| OsmAnd/src/.../views/AnimateDraggingMapThread.java | Ease out instead of linear for moves and zooms; no jump when a move interrupts another one | Smooth camera. Navigation-following stays linear |
+
+These hooks reference src-mine, so only the androidFull flavour compiles.
 
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.

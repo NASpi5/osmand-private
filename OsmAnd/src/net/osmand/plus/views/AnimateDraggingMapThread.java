@@ -523,7 +523,8 @@ public class AnimateDraggingMapThread implements TouchListener {
 		// check if animation needed
 		skipAnimation = skipAnimation || (Math.abs(moveZoom - startZoom) >= ZOOM_DIFF_SKIP_ANIMATION || Math.abs(endZoom - moveZoom) > ZOOM_DIFF_SKIP_ANIMATION);
 		boolean joinAnimation = allowAnimationJoin && interpolation >= MIN_INTERPOLATION_TO_JOIN_ANIMATION;
-		if (skipAnimation || wasAnimating && !joinAnimation) {
+		// The OpenGL animator carries on from where the camera is, so only the old renderer has to jump
+		if (skipAnimation || tileView.getMapRenderer() == null && wasAnimating && !joinAnimation) {
 			tileView.setLatLonAnimate(finalLat, finalLon, notifyListener);
 			tileView.setFractionalZoom(endZoom, endZoomFloatPart, notifyListener);
 			if (finishAnimationCallback != null) {
@@ -565,12 +566,12 @@ public class AnimateDraggingMapThread implements TouchListener {
 				float duration = animationTime / 1000f;
 				if (targetAnimation != null) {
 					animator.cancelAnimation(targetAnimation);
-					duration = targetAnimation.getDuration() - targetAnimation.getTimePassed();
+					duration = Math.min(duration, Math.max(0.3f, targetAnimation.getDuration() - targetAnimation.getTimePassed()));
 				}
 				if (animateZoom) {
 					animator.animateZoomToAndPan(endZoom + endZoomFloatPart, finish31, duration, TimingFunction.EaseOutQuadratic, locationServicesAnimationKey);
 				} else {
-					animator.animateTargetTo(finish31, duration, TimingFunction.Linear, locationServicesAnimationKey);
+					animator.animateTargetTo(finish31, duration, TimingFunction.EaseOutQuadratic, locationServicesAnimationKey);
 				}
 			} else if (animateZoom) {
 				animator.animateZoomTo(endZoom + endZoomFloatPart, ZOOM_MOVE_ANIMATION_TIME / 1000f,
@@ -912,7 +913,7 @@ public class AnimateDraggingMapThread implements TouchListener {
 			if (duration > 0) {
 				animator.animateZoomTo(zoomEnd + (float) zoomPart,
 						duration,
-						TimingFunction.Linear,
+						TimingFunction.EaseOutQuadratic,
 						userInteractionAnimationKey);
 			} else {
 				tileView.setFractionalZoom(zoomEnd, zoomPart, notifyListener);

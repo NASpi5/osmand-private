@@ -116,7 +116,7 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 
 	private static final int LIMITED_MAX_FRAME_RATE = 20;
 	private static final int USER_INTERACTION_MAX_FRAME_RATE = 120;
-	private static final int ANIMATION_MAX_FRAME_RATE = 60;
+	private static final int ANIMATION_MAX_FRAME_RATE = 120;
 
 	private boolean MEASURE_FPS;
 	private final FPSMeasurement main = new FPSMeasurement();

@@ -437,7 +437,13 @@ public abstract class MapButton extends FrameLayoutEx implements OnAttachStateCh
 	public boolean updateVisibility() {
 		MapButtonState buttonState = getButtonState();
 		boolean enabled = buttonState != null && buttonState.isEnabled();
-		return updateVisibility(alwaysVisible || enabled & shouldShow());
+		return updateVisibility(alwaysVisible || enabled & shouldShow() && !isReplacedByMapScreen());
+	}
+
+	private boolean isReplacedByMapScreen() {
+		net.osmand.plus.mine.map.MapScreenPlugin plugin =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return plugin != null && plugin.replaces(this);
 	}
 
 	protected boolean updateVisibility(boolean visible) {

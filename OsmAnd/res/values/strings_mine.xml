@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of the private fork. Kept out of strings.xml so upstream merges stay clean. -->
+<resources>
+	<string name="mine_map_screen" translatable="false">Map screen</string>
+	<string name="mine_map_screen_desc" translatable="false">Floating search bar, category chips and round buttons on the map. Turn it off to get the standard OsmAnd buttons back.</string>
+	<string name="mine_search_here" translatable="false">Search here</string>
+	<string name="mine_menu" translatable="false">Menu</string>
+	<string name="mine_clear" translatable="false">Clear</string>
+	<string name="mine_map_layers" translatable="false">Map layers</string>
+	<string name="mine_my_location" translatable="false">My location</string>
+	<string name="mine_directions" translatable="false">Directions</string>
+	<string name="mine_chip_restaurants" translatable="false">Restaurants</string>
+	<string name="mine_chip_coffee" translatable="false">Coffee</string>
+	<string name="mine_chip_groceries" translatable="false">Groceries</string>
+	<string name="mine_chip_pubs" translatable="false">Pubs</string>
+	<string name="mine_chip_hotels" translatable="false">Hotels</string>
+	<string name="mine_chip_petrol" translatable="false">Petrol</string>
+	<string name="mine_chip_pharmacies" translatable="false">Pharmacies</string>
+	<string name="mine_chip_cash" translatable="false">Cash machines</string>
+	<string name="mine_chip_toilets" translatable="false">Toilets</string>
+	<string name="mine_chip_museums" translatable="false">Museums</string>
+</resources>
