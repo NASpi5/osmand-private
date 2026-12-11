@@ -8,12 +8,15 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
 import androidx.compose.ui.platform.ComposeView
+import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.dashboard.DashboardType
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.SearchPage
+import net.osmand.plus.mine.transit.TransitPlanner
+import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassVisibility
 import net.osmand.plus.utils.AndroidUtils
@@ -40,6 +43,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val searchPage = SearchPage(activity, mapSearch)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
+	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -94,11 +98,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	fun detach() {
+		transit.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		clearOnBack.remove()
 		searchPage.detach()
 		mapSearch.detach()
 	}
+
+	fun transitCard(night: Boolean): BaseCard? = transit.card(night)
+
+	fun transitRect(): QuadRect? = transit.rect()
 
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton -> true
@@ -117,6 +126,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 		showNavigation(active && following && !routeDialog, button.isNight)
 		mapSearch.followOtherSearches()
+		transit.followMenu()
 
 		state.night = button.isNight
 		state.barVisible = active && !following && !routeDialog

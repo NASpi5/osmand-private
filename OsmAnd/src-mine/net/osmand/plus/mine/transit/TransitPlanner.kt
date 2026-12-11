@@ -1,0 +1,173 @@
+package net.osmand.plus.mine.transit
+
+import android.content.Context
+import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import net.osmand.data.LatLon
+import net.osmand.data.QuadRect
+import net.osmand.plus.R
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.routepreparationmenu.cards.BaseCard
+import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
+import net.osmand.util.MapUtils
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/** What the transit card shows. */
+class TransitState {
+	var loading by mutableStateOf(false)
+	var journeys by mutableStateOf(emptyList<Journey>())
+	var error by mutableStateOf<String?>(null)
+	var selected by mutableIntStateOf(0)
+	/** The legs of the selected journey are listed. */
+	var expanded by mutableStateOf(false)
+	var night by mutableStateOf(false)
+}
+
+/** London trips planned by TfL, shown in OsmAnd's directions sheet in place of its own public transport routes. */
+class TransitPlanner(private val activity: MapActivity, private val layer: TransitLayer) {
+
+	val state = TransitState()
+
+	private val app = activity.getApp()
+	private val tfl = Tfl(null)
+	private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+	private var request = 0
+	private var from: LatLon? = null
+	private var to: LatLon? = null
+
+	/** A card for the sheet, or null when the trip is not around London: OsmAnd's own routes show then. */
+	fun card(night: Boolean): BaseCard? {
+		val ends = ends()
+		if (ends == null || !Tfl.covers(ends.first) || !Tfl.covers(ends.second)) {
+			hide()
+			return null
+		}
+		state.night = night
+		val start = from
+		val end = to
+		if (start == null || end == null || state.error != null
+			|| MapUtils.getDistance(start, ends.first) > MOVED_M || MapUtils.getDistance(end, ends.second) > MOVED_M) {
+			from = ends.first
+			to = ends.second
+			load()
+		} else {
+			showSelected()
+		}
+		return TransitCard(activity, this)
+	}
+
+	/** Where the journey on the map is, so the sheet can fit the map to it. */
+	fun rect(): QuadRect? {
+		val journey = state.journeys.getOrNull(state.selected) ?: return null
+		val rect = QuadRect(0.0, 0.0, 0.0, 0.0)
+		for (leg in journey.legs) {
+			for (point in leg.path) {
+				MapUtils.insetLatLonRect(rect, point.latitude, point.longitude)
+			}
+		}
+		from?.let { MapUtils.insetLatLonRect(rect, it.latitude, it.longitude) }
+		to?.let { MapUtils.insetLatLonRect(rect, it.latitude, it.longitude) }
+		return if (rect.left == 0.0 && rect.right == 0.0) null else rect
+	}
+
+	fun load() {
+		val start = from ?: return
+		val end = to ?: return
+		val id = ++request
+		state.loading = true
+		state.error = null
+		executor.execute {
+			val result = runCatching { tfl.journeys(start, end) }
+			app.runInUIThread {
+				if (id == request) {
+					loaded(result)
+				}
+			}
+		}
+	}
+
+	fun select(index: Int) {
+		if (state.selected == index) {
+			state.expanded = !state.expanded
+		} else {
+			state.selected = index
+			state.expanded = true
+		}
+		showSelected()
+		fitMap()
+	}
+
+	/** Called as the map changes: the journey leaves the map with the sheet or the transport mode. */
+	fun followMenu() {
+		if (!app.routingHelper.isPublicTransportMode || !activity.mapRouteInfoMenu.isVisible) {
+			hide()
+		}
+	}
+
+	fun detach() {
+		executor.shutdownNow()
+		hide()
+	}
+
+	private fun loaded(result: Result<List<Journey>>) {
+		val journeys = result.getOrNull().orEmpty()
+		state.loading = false
+		state.journeys = journeys
+		state.selected = 0
+		state.expanded = false
+		state.error = when {
+			result.isFailure -> message(result.exceptionOrNull())
+			journeys.isEmpty() -> app.getString(R.string.mine_transit_none)
+			else -> null
+		}
+		showSelected()
+		fitMap()
+	}
+
+	private fun hide() = layer.show(null)
+
+	private fun showSelected() = layer.show(state.journeys.getOrNull(state.selected))
+
+	private fun fitMap() {
+		activity.mapRouteInfoMenu.findMenuFragment()?.get()?.fitRouteToMap()
+	}
+
+	private fun ends(): Pair<LatLon, LatLon>? {
+		val targets = app.targetPointsHelper
+		val end = targets.pointToNavigate?.latLon ?: return null
+		val start = targets.pointToStart?.latLon
+			?: app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) }
+			?: return null
+		return start to end
+	}
+
+	private fun message(error: Throwable?): String = app.getString(
+		when {
+			error is TflException && error.code == 404 -> R.string.mine_transit_none
+			error is TflException && (error.code == 429 || error.code == 420) -> R.string.mine_transit_busy
+			error is TflException -> R.string.mine_transit_failed
+			else -> R.string.mine_transit_offline
+		})
+
+	private companion object {
+		/** A start or end that moved less than this keeps the journeys. */
+		const val MOVED_M = 150.0
+	}
+}
+
+/** The card OsmAnd's directions sheet adds: our journeys, drawn by Compose. */
+class TransitCard(mapActivity: MapActivity, private val planner: TransitPlanner) : MapBaseCard(mapActivity) {
+
+	override fun getCardLayoutId(): Int = 0
+
+	override fun inflate(ctx: Context): View = ComposeView(ctx).apply {
+		setContent { TransitCardUi(planner) }
+	}
+
+	override fun updateContent() = Unit
+}

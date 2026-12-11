@@ -47,4 +47,19 @@
 	<string name="mine_layer_cycling" translatable="false">Cycling</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
 	<string name="mine_more_map_settings" translatable="false">More map settings</string>
+	<string name="mine_transit_loading" translatable="false">Finding journeys</string>
+	<string name="mine_transit_none" translatable="false">TfL found no journey</string>
+	<string name="mine_transit_busy" translatable="false">TfL is busy, try again in a minute</string>
+	<string name="mine_transit_failed" translatable="false">TfL could not plan this trip</string>
+	<string name="mine_transit_offline" translatable="false">No connection to TfL</string>
+	<string name="mine_transit_retry" translatable="false">Try again</string>
+	<string name="mine_transit_attribution" translatable="false">Powered by TfL Open Data</string>
+	<string name="mine_transit_from" translatable="false">%1$s from %2$s</string>
+	<string name="mine_transit_towards" translatable="false">towards %1$s</string>
+	<string name="mine_transit_one_stop" translatable="false">1 stop · %1$d min</string>
+	<string name="mine_transit_stops" translatable="false">%1$d stops · %2$d min</string>
+	<string name="mine_transit_walk" translatable="false">Walk %1$d min</string>
+	<string name="mine_transit_minutes" translatable="false">%1$d min</string>
+	<string name="mine_transit_hours" translatable="false">%1$d h %2$d min</string>
+	<string name="mine_transit_disrupted" translatable="false">Disruption</string>
 </resources>

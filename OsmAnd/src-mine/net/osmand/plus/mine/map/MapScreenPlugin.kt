@@ -2,14 +2,18 @@ package net.osmand.plus.mine.map
 
 import android.content.Context
 import android.view.View
+import net.osmand.data.QuadRect
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.search.SearchPinsLayer
+import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
+import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
+import net.osmand.plus.views.layers.base.OsmandMapLayer
 
 /** Puts our search bar, chips and round buttons on the map in place of OsmAnd's buttons. */
 class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
@@ -18,6 +22,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
+
+	/** The TfL journey chosen in the directions sheet. */
+	val transitLayer = TransitLayer(app)
 
 	init {
 		// Glide over longer jumps instead of cutting, and refresh overlays at 120 Hz during animations
@@ -48,15 +55,20 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	}
 
 	override fun updateLayers(context: Context, mapActivity: MapActivity?) {
-		val mapView = app.osmandMap.mapView
-		if (isActive && !mapView.isLayerExists(searchPins)) {
-			mapView.addLayer(searchPins, SEARCH_PINS_Z_ORDER)
-		} else if (!isActive && mapView.isLayerExists(searchPins)) {
-			mapView.removeLayer(searchPins)
-		}
+		showLayer(searchPins, SEARCH_PINS_Z_ORDER)
+		showLayer(transitLayer, TRANSIT_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
 		if (isActive && mapActivity?.findViewById<View>(R.id.map_hud_container) != null) {
 			attach(mapActivity)
+		}
+	}
+
+	private fun showLayer(layer: OsmandMapLayer, zOrder: Float) {
+		val mapView = app.osmandMap.mapView
+		if (isActive && !mapView.isLayerExists(layer)) {
+			mapView.addLayer(layer, zOrder)
+		} else if (!isActive && mapView.isLayerExists(layer)) {
+			mapView.removeLayer(layer)
 		}
 	}
 
@@ -69,6 +81,13 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
 	val isNavigating: Boolean get() = screen?.isNavigating == true
+
+	/** TfL journeys for OsmAnd's directions sheet in public transport mode; null away from London. */
+	fun transitCard(activity: MapActivity, night: Boolean): BaseCard? =
+		screen?.takeIf { it.activity === activity }?.transitCard(night)
+
+	/** Where the TfL journey on the map is, for the directions sheet to fit the map to it. */
+	fun transitRect(): QuadRect? = screen?.transitRect()
 
 	/** True if the map screen has its own version of this OsmAnd button right now. */
 	fun replaces(button: MapButton): Boolean = screen?.replaces(button) == true
@@ -99,5 +118,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	private companion object {
 		// Above favourites and stops, below the context menu's own pin
 		const val SEARCH_PINS_Z_ORDER = 7.2f
+		// Just above OsmAnd's route line
+		const val TRANSIT_Z_ORDER = 1.1f
 	}
 }

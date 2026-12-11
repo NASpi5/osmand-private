@@ -1,0 +1,96 @@
+package net.osmand.plus.mine.transit
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
+import net.osmand.core.jni.PointI
+import net.osmand.core.jni.QVectorPointI
+import net.osmand.core.jni.VectorDouble
+import net.osmand.core.jni.VectorLineBuilder
+import net.osmand.core.jni.VectorLinesCollection
+import net.osmand.data.RotatedTileBox
+import net.osmand.plus.utils.NativeUtilities
+import net.osmand.plus.views.layers.base.OsmandMapLayer
+import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
+import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
+import net.osmand.util.MapUtils
+
+/** The chosen TfL journey on the map: each ride in its line's colour with a darker edge, walks as grey dots. */
+class TransitLayer(context: Context) : OsmandMapLayer(context) {
+
+	private var journey: Journey? = null
+	private var changed = false
+	private var lines: VectorLinesCollection? = null
+
+	fun show(shown: Journey?) {
+		if (journey !== shown) {
+			journey = shown
+			changed = true
+			application.osmandMap.refreshMap()
+		}
+	}
+
+	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
+		super.onPrepareBufferImage(canvas, tileBox, settings)
+		val renderer = mapRenderer ?: return
+		if (!changed && !mapRendererChanged) {
+			return
+		}
+		changed = false
+		mapRendererChanged = false
+		lines?.let { renderer.removeSymbolsProvider(it) }
+		lines = null
+		val shown = journey ?: return
+		val collection = VectorLinesCollection()
+		val scale = GeometryWayDrawer.getVectorLineScale(context) * tileBox.density
+		var id = 1
+		// Walks first, so rides cover them where they meet
+		val legs = shown.legs.filter { it.isWalk } + shown.legs.filter { !it.isWalk }
+		for (leg in legs) {
+			if (leg.path.size < 2) {
+				continue
+			}
+			val points = QVectorPointI()
+			for (point in leg.path) {
+				points.add(PointI(MapUtils.get31TileNumberX(point.longitude), MapUtils.get31TileNumberY(point.latitude)))
+			}
+			val color = TflColors.of(leg)
+			val builder = VectorLineBuilder()
+			builder.setPoints(points)
+				.setIsHidden(false)
+				.setLineId(id++)
+				.setFillColor(NativeUtilities.createFColorARGB(color))
+				.setApproximationEnabled(false)
+				.setBaseOrder(baseOrder - id)
+			if (leg.isWalk) {
+				val dash = VectorDouble()
+				dash.add(WALK_DOT_DP * scale)
+				dash.add(WALK_GAP_DP * scale)
+				builder.setLineWidth(WALK_WIDTH_DP * scale).setLineDash(dash)
+			} else {
+				val edge = ColorUtils.blendARGB(color, Color.BLACK, EDGE_DARKEN) or OPAQUE
+				builder.setLineWidth(RIDE_WIDTH_DP * scale)
+					.setOutlineWidth((RIDE_WIDTH_DP + 2 * EDGE_DP) * scale)
+					.setOutlineColor(NativeUtilities.createFColorARGB(edge))
+			}
+			builder.buildAndAddToCollection(collection)
+		}
+		lines = collection
+		renderer.addSymbolsProvider(collection)
+	}
+
+	override fun onDraw(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) = Unit
+
+	override fun drawInScreenPixels(): Boolean = false
+
+	private companion object {
+		const val RIDE_WIDTH_DP = 6.0
+		const val EDGE_DP = 1.0
+		const val EDGE_DARKEN = 0.25f
+		const val WALK_WIDTH_DP = 4.0
+		const val WALK_DOT_DP = 2.0
+		const val WALK_GAP_DP = 6.0
+		const val OPAQUE = -0x1000000
+	}
+}

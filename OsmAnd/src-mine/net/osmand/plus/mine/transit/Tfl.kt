@@ -1,0 +1,227 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+
+/** One way to get there, as TfL plans it. */
+class Journey(
+	val departure: Date,
+	val arrival: Date,
+	val minutes: Int,
+	val legs: List<Leg>,
+	/** In pence, when TfL knows it. */
+	val fare: Int?
+) {
+	val disrupted: Boolean get() = legs.any { it.disrupted }
+
+	/** The first ride, which decides when to leave. */
+	val firstRide: Leg? get() = legs.firstOrNull { !it.isWalk }
+}
+
+/** One part of a journey: a walk, or a ride on one line. */
+class Leg(
+	/** TfL's mode id: walking, bus, tube, dlr, overground, elizabeth-line, national-rail, tram... */
+	val mode: String,
+	val lineId: String?,
+	/** Line name or bus number; null for walks. */
+	val lineName: String?,
+	val direction: String?,
+	val from: String,
+	val to: String,
+	val departure: Date,
+	val arrival: Date,
+	val minutes: Int,
+	val stops: Int,
+	val summary: String,
+	val path: List<LatLon>,
+	val disrupted: Boolean
+) {
+	val isWalk: Boolean get() = mode == Tfl.WALKING || mode == Tfl.CYCLE
+}
+
+/** TfL answered, but not with journeys. */
+class TflException(val code: Int) : IOException("TfL answered $code")
+
+/** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. */
+class Tfl(private val appKey: String?) {
+
+	@Throws(IOException::class)
+	fun journeys(from: LatLon, to: LatLon): List<Journey> {
+		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
+			"?mode=$MODES&journeyPreference=leasttime&timeIs=Departing" + key()
+		val journeys = try {
+			JSONObject(get(url)).optJSONArray("journeys")
+		} catch (e: JSONException) {
+			throw IOException(e)
+		} ?: return emptyList()
+		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
+	}
+
+	private fun key(): String =
+		if (appKey.isNullOrEmpty()) "" else "&app_key=" + URLEncoder.encode(appKey, "UTF-8")
+
+	private fun point(latLon: LatLon): String =
+		String.format(Locale.US, "%.6f,%.6f", latLon.latitude, latLon.longitude)
+
+	private fun get(url: String): String {
+		val connection = URL(url).openConnection() as HttpURLConnection
+		try {
+			connection.connectTimeout = TIMEOUT_MS
+			connection.readTimeout = TIMEOUT_MS
+			connection.setRequestProperty("Accept", "application/json")
+			val code = connection.responseCode
+			if (code != HttpURLConnection.HTTP_OK) {
+				throw TflException(code)
+			}
+			return connection.inputStream.bufferedReader().use { it.readText() }
+		} finally {
+			connection.disconnect()
+		}
+	}
+
+	private fun parseJourney(o: JSONObject): Journey? {
+		val array = o.optJSONArray("legs") ?: return null
+		val legs = (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(::parseLeg) }
+		if (legs.isEmpty()) {
+			return null
+		}
+		val fare = o.optJSONObject("fare")?.takeIf { it.has("totalCost") && !it.isNull("totalCost") }?.optInt("totalCost")
+		return Journey(
+			departure = parseTime(text(o, "startDateTime")) ?: legs.first().departure,
+			arrival = parseTime(text(o, "arrivalDateTime")) ?: legs.last().arrival,
+			minutes = o.optInt("duration"),
+			legs = legs,
+			fare = fare?.takeIf { it > 0 })
+	}
+
+	private fun parseLeg(o: JSONObject): Leg? {
+		val departure = parseTime(text(o, "departureTime")) ?: return null
+		val arrival = parseTime(text(o, "arrivalTime")) ?: return null
+		val mode = o.optJSONObject("mode")?.let { text(it, "id") }.orEmpty()
+		val option = o.optJSONArray("routeOptions")?.optJSONObject(0)
+		val line = option?.optJSONObject("lineIdentifier")
+		val walk = mode == WALKING || mode == CYCLE
+		val path = o.optJSONObject("path")
+		return Leg(
+			mode = mode,
+			lineId = line?.let { text(it, "id") }?.ifEmpty { null },
+			lineName = if (walk) null else (line?.let { text(it, "name") }?.ifEmpty { null }
+				?: option?.let { text(it, "name") }?.ifEmpty { null }),
+			direction = option?.optJSONArray("directions")?.let { if (it.isNull(0)) null else it.optString(0) }
+				?.ifEmpty { null },
+			from = o.optJSONObject("departurePoint")?.let { text(it, "commonName") }.orEmpty(),
+			to = o.optJSONObject("arrivalPoint")?.let { text(it, "commonName") }.orEmpty(),
+			departure = departure,
+			arrival = arrival,
+			minutes = o.optInt("duration"),
+			stops = path?.optJSONArray("stopPoints")?.length() ?: 0,
+			summary = o.optJSONObject("instruction")?.let { text(it, "summary") }.orEmpty(),
+			path = parseLine(path?.let { text(it, "lineString") }),
+			disrupted = o.optBoolean("isDisrupted"))
+	}
+
+	/** Android's optString turns a JSON null into "null". */
+	private fun text(o: JSONObject, name: String): String = if (o.isNull(name)) "" else o.optString(name)
+
+	private fun parseLine(text: String?): List<LatLon> {
+		if (text.isNullOrEmpty()) {
+			return emptyList()
+		}
+		val array = try {
+			JSONArray(text)
+		} catch (e: JSONException) {
+			return emptyList()
+		}
+		val points = ArrayList<LatLon>(array.length())
+		for (i in 0 until array.length()) {
+			val pair = array.optJSONArray(i) ?: continue
+			val a = pair.optDouble(0)
+			val b = pair.optDouble(1)
+			if (a.isNaN() || b.isNaN()) {
+				continue
+			}
+			// Latitude comes first. Around London it is far bigger than the longitude, so check anyway
+			points.add(if (abs(a) < abs(b)) LatLon(b, a) else LatLon(a, b))
+		}
+		return points
+	}
+
+	private fun parseTime(text: String): Date? {
+		if (text.isEmpty()) {
+			return null
+		}
+		val format = SimpleDateFormat(TIME_PATTERN, Locale.US)
+		format.timeZone = LONDON
+		return try {
+			format.parse(text)
+		} catch (e: ParseException) {
+			null
+		}
+	}
+
+	companion object {
+		const val WALKING = "walking"
+		const val CYCLE = "cycle"
+		private const val BASE = "https://api.tfl.gov.uk"
+		private const val MODES = "tube,dlr,overground,elizabeth-line,tram,bus,national-rail,cable-car,river-bus,walking"
+		private const val TIMEOUT_MS = 15000
+		private const val TIME_PATTERN = "yyyy-MM-dd'T'HH:mm:ss"
+		private val LONDON: TimeZone = TimeZone.getTimeZone("Europe/London")
+
+		/** Where TfL plans journeys well: Greater London and the lines running out of it. */
+		@JvmStatic
+		fun covers(latLon: LatLon): Boolean =
+			latLon.latitude in 51.2..51.8 && latLon.longitude in -1.05..0.45
+	}
+}
+
+/** TfL's line colours, for badges and the route on the map. */
+object TflColors {
+
+	private val LINES = mapOf(
+		"bakerloo" to 0xFFB36305, "central" to 0xFFE32017, "circle" to 0xFFFFD300,
+		"district" to 0xFF00782A, "hammersmith-city" to 0xFFF3A9BB, "jubilee" to 0xFFA0A5A9,
+		"metropolitan" to 0xFF9B0056, "northern" to 0xFF000000, "piccadilly" to 0xFF003688,
+		"victoria" to 0xFF0098D4, "waterloo-city" to 0xFF95CDBA, "dlr" to 0xFF00A4A7,
+		"elizabeth" to 0xFF6950A1, "liberty" to 0xFF61686B, "lioness" to 0xFFF1B41C,
+		"mildmay" to 0xFF437EC1, "suffragette" to 0xFF39B97A, "weaver" to 0xFF972861,
+		"windrush" to 0xFFEF4D5E, "london-overground" to 0xFFEE7C0E, "tram" to 0xFF84B817,
+		"london-cable-car" to 0xFFE21836)
+
+	private val MODES = mapOf(
+		"bus" to 0xFFDC241F, "tube" to 0xFF0019A8, "dlr" to 0xFF00A4A7, "overground" to 0xFFEE7C0E,
+		"elizabeth-line" to 0xFF6950A1, "tram" to 0xFF84B817, "national-rail" to 0xFF3C4043,
+		"river-bus" to 0xFF00A0E2, "cable-car" to 0xFFE21836, "coach" to 0xFF5F6368)
+
+	private const val WALK = 0xFF80868B
+	private const val OTHER = 0xFF3C4043
+
+	fun of(leg: Leg): Int {
+		if (leg.isWalk) {
+			return WALK.toInt()
+		}
+		val color = leg.lineId?.let { LINES[it] } ?: MODES[leg.mode] ?: OTHER
+		return color.toInt()
+	}
+
+	/** Dark text on the light lines (Circle, Hammersmith & City, Waterloo & City, Lioness), white on the rest. */
+	fun textOn(color: Int): Int {
+		val r = (color shr 16) and 0xFF
+		val g = (color shr 8) and 0xFF
+		val b = color and 0xFF
+		val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+		return if (luminance > 0.62) 0xFF1F1F1F.toInt() else 0xFFFFFFFF.toInt()
+	}
+}

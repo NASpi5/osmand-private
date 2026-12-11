@@ -543,7 +543,16 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		List<BaseCard> menuCards = new ArrayList<>();
 
 		boolean bottomShadowVisible = true;
-		if (isBasicRouteCalculated()) {
+		// Mapsand: TfL journeys around London in place of OsmAnd's own public transport routes
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		BaseCard transitCard = mine != null && routingHelper.isPublicTransportMode()
+				? mine.transitCard(mapActivity, nightMode) : null;
+		if (transitCard != null) {
+			transitCard.setListener(this);
+			menuCards.add(transitCard);
+			bottomShadowVisible = false;
+		} else if (isBasicRouteCalculated()) {
 			GpxFile gpx = GpxUiHelper.makeGpxFromRoute(routingHelper.getRoute(), app);
 			SimpleRouteCard simpleRouteCard = new SimpleRouteCard(mapActivity, gpx);
 			simpleRouteCard.setListener(this);
@@ -2577,7 +2586,13 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		OsmandApplication app = mapActivity.getApp();
 		RoutingHelper routingHelper = app.getRoutingHelper();
 		QuadRect rect = new QuadRect(0, 0, 0, 0);
-		if (isTransportRouteCalculated()) {
+		// Mapsand: the TfL journey on the map
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		QuadRect transitRect = mine != null && routingHelper.isPublicTransportMode() ? mine.transitRect() : null;
+		if (transitRect != null) {
+			rect = transitRect;
+		} else if (isTransportRouteCalculated()) {
 			TransportRoutingHelper transportRoutingHelper = app.getTransportRoutingHelper();
 			TransportRouteResult result = transportRoutingHelper.getCurrentRouteResult();
 			if (result != null) {

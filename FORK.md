@@ -15,6 +15,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), results on the map and "Search this area" (MapSearch, SearchPinsLayer), typo correction (SearchAssist) |
 | OsmAnd/src-mine/net/osmand/plus/mine/navigation/ | Navigation: turn panel with lanes at the top, trip panel at the bottom |
 | OsmAnd/src-mine/net/osmand/plus/mine/place/ | Buttons on the place sheet |
+| OsmAnd/src-mine/net/osmand/plus/mine/transit/ | London transit: TfL journey planner client (Tfl), the journeys card in the directions sheet (TransitPlanner, TransitCardUi), the chosen journey on the map (TransitLayer) |
 | OsmAnd/res-mine/values, mipmap | Colours and launcher icon that override upstream's under the same names (androidFull only) |
 | OsmAnd/res-mine/layout | Copies of upstream layouts with the same ids, restyled: place sheet, directions sheet and its buttons, OsmAnd's search page. Compare with upstream's on every merge: an id that upstream adds must be added here |
 | OsmAnd/res-mine/drawable | Our shapes, plus upstream's sheet and button backgrounds restyled under the same names |
@@ -38,6 +39,8 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../core/android/MapRendererContext.java | No limit on parallel map reads when the thread setting is 0 (its default); setFewIcons | Upstream reads at most two tiles at a time; icons out of the way of search results |
 | OsmAnd/src/.../mapcontextmenu/MapContextMenuFragment.java | Buttons come from our PlaceActions | Google-style button row on the place sheet |
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenuFragment.java | Background of the top view | Rounded directions sheet |
+| OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, and getRouteRect fits the TfL journey | TfL journeys around London |
+| OsmAnd/src/.../routing/TransportRoutingHelper.java | No OsmAnd transport search when TfL covers both ends | TfL plans those trips; OsmAnd's search would only cost time and battery |
 | OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
 | OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets hidden while our navigation panels show | Same information twice otherwise |
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
