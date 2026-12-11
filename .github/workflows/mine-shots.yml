@@ -45,13 +45,22 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force
           printf 'hw.ramSize=4096\ndisk.dataPartition.size=8G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd shots -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -cores 4 -memory 4096 > emulator.log 2>&1 &
-          # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout
-          if ! timeout 300 adb wait-for-device || ! timeout 600 bash -c \
-            'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; then
-            tail -80 emulator.log; echo "::error::emulator did not boot"; exit 1
+          # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout.
+          # A second try renders in the guest, in case the host GPU emulation is what broke.
+          boot() {
+            nohup "$ANDROID_HOME/emulator/emulator" -avd shots -no-window -no-audio -no-boot-anim -no-snapshot \
+              -gpu "$1" -cores 4 -memory 4096 > "emulator-$1.log" 2>&1 &
+            timeout 180 adb wait-for-device && timeout 360 bash -c \
+              'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          }
+          if ! boot swiftshader_indirect; then
+            tail -60 emulator-swiftshader_indirect.log; echo "::warning::emulator did not boot, trying -gpu guest"
+            timeout 20 adb emu kill || true; pkill -f qemu-system || true; sleep 5
+            if ! boot guest; then
+              tail -80 emulator-guest.log; echo "::error::emulator did not boot"; exit 1
+            fi
           fi
+          cat emulator-*.log > emulator.log
           adb root; sleep 3; timeout 120 adb wait-for-device
       - name: Screenshots
         run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
@@ -62,7 +71,7 @@ jobs:
           # Bounded: adb waits for a device forever when the emulator is gone
           timeout 60 adb logcat -d > shots/logcat.txt || true
           timeout 60 adb logcat -b crash -d > shots/crash.txt || true
-          cp emulator.log shots/ || true
+          cp emulator*.log shots/ || true
       - uses: actions/upload-artifact@v6
         if: always()
         with:
