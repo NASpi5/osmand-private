@@ -2,6 +2,7 @@ package net.osmand.plus.mine.search
 
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -77,6 +78,34 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		override fun handleOnBackPressed() = close()
 	}
 
+	private var keysTaken = false
+
+	/**
+	 * Keys the field did not take while the page is open, which OsmAnd would read as map shortcuts:
+	 * S opens its own search, N its navigation. Characters go into the field instead.
+	 */
+	private val strayKeys = object : KeyEvent.Callback {
+		override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+			when {
+				keyCode == KeyEvent.KEYCODE_DEL -> setText(query.dropLast(1))
+				keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> submit()
+				event.isPrintingKey && event.unicodeChar != 0 -> setText(query + event.unicodeChar.toChar())
+				else -> return false
+			}
+			return true
+		}
+
+		override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = isTyping(keyCode, event)
+
+		override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean = isTyping(keyCode, event)
+
+		override fun onKeyMultiple(keyCode: Int, count: Int, event: KeyEvent): Boolean = isTyping(keyCode, event)
+
+		private fun isTyping(keyCode: Int, event: KeyEvent): Boolean = event.isPrintingKey
+			|| keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_ENTER
+			|| keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+	}
+
 	fun attach() {
 		activity.findViewById<ViewGroup>(android.R.id.content)
 			.addView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -84,6 +113,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun detach() {
+		releaseKeys()
 		finder.cancel()
 		handler.removeCallbacksAndMessages(null)
 		closeOnBack.remove()
@@ -102,11 +132,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		view.visibility = View.VISIBLE
 		// Keys go to the page from now on, not to the map behind it; the field then takes them
 		view.requestFocus()
+		takeKeys()
 		state.open = true
 		closeOnBack.isEnabled = true
 	}
 
 	fun close() {
+		releaseKeys()
 		finder.cancel()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
@@ -114,6 +146,19 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		closeOnBack.isEnabled = false
 		AndroidUtils.hideSoftKeyboard(activity, view)
 		handler.postDelayed(hide, EXIT_MILLIS)
+	}
+
+	private fun takeKeys() {
+		app.keyEventHelper.setExternalCallback(strayKeys)
+		keysTaken = true
+	}
+
+	// Only OsmAnd's screen for assigning keys sets a callback too, and it cannot be open at the same time
+	private fun releaseKeys() {
+		if (keysTaken) {
+			keysTaken = false
+			app.keyEventHelper.setExternalCallback(null)
+		}
 	}
 
 	fun onTextEdited(text: TextFieldValue) {
