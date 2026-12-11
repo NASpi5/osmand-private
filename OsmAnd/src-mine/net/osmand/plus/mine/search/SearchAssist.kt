@@ -2,6 +2,7 @@ package net.osmand.plus.mine.search
 
 import net.osmand.search.SearchUICore.SearchResultCollection
 import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchResult
 
 /** Decides for the search page when a misspelled query is corrected and when its results go on the map. */
 class SearchAssist {
@@ -20,12 +21,14 @@ class SearchAssist {
 		submitted = true
 	}
 
+	fun correction(collection: SearchResultCollection?): String? =
+		collection?.let { correction(it.currentSearchResults) }
+
 	/**
 	 * The corrected query to search instead, or null. While the user is typing only a query that
 	 * finds nothing is corrected; once submitted, every misspelled word is.
 	 */
-	fun correction(collection: SearchResultCollection?): String? {
-		val results = collection?.currentSearchResults ?: return null
+	fun correction(results: List<SearchResult>): String? {
 		val text = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
 		if (text.isNullOrEmpty() || corrections.size >= MAX_CORRECTIONS) {
 			return null
@@ -37,8 +40,7 @@ class SearchAssist {
 	/** True once after a submit. */
 	fun takeSubmitted(): Boolean = submitted.also { submitted = false }
 
-	companion object {
-		private const val MAX_CORRECTIONS = 3
-
+	private companion object {
+		const val MAX_CORRECTIONS = 3
 	}
 }

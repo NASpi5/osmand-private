@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Map colours of the private fork: pale land, blue-grey roads, soft green and blue. Everything else is OsmAnd's default style. -->
-<renderingStyle name="Mapsand" depends="default" defaultColor="#f4f4f2" version="1">
+<!-- The private fork's map: pale land, blue-grey roads, soft green and blue, fewer icons. Everything else is OsmAnd's default style. -->
+<renderingStyle name="Mapsand" depends="default" defaultColor="#f7f6f4" version="1">
 
 	<renderingAttribute name="defaultColor">
 		<!-- transparent, so a map underlay shows through -->
-		<case noPolygons="true" attrColorValue="#00f4f4f2"/>
-		<case nightMode="true" attrColorValue="#1f262b"/>
-		<case attrColorValue="#f4f4f2"/>
+		<case noPolygons="true" attrColorValue="#00f7f6f4"/>
+		<case nightMode="true" attrColorValue="#212a33"/>
+		<case attrColorValue="#f7f6f4"/>
 	</renderingAttribute>
 	<renderingAttribute name="motorwayRoadColor">
 		<case hideOverground="true" attrColorValue="#00000000"/>
@@ -114,8 +114,8 @@
 		<case attrColorValue="#99a3aeb9"/>
 	</renderingAttribute>
 	<renderingAttribute name="waterColor">
-		<case nightMode="true" attrColorValue="#123a52"/>
-		<case attrColorValue="#97d9ec"/>
+		<case nightMode="true" attrColorValue="#0d3b53"/>
+		<case attrColorValue="#90daee"/>
 	</renderingAttribute>
 	<renderingAttribute name="waterTextColor">
 		<case nightMode="true" attrColorValue="#8fc3da"/>
@@ -131,11 +131,11 @@
 	</renderingAttribute>
 	<renderingAttribute name="grassColor">
 		<case nightMode="true" attrColorValue="#22392f"/>
-		<case attrColorValue="#d7f0d8"/>
+		<case attrColorValue="#d6f4de"/>
 	</renderingAttribute>
 	<renderingAttribute name="parkColor">
 		<case nightMode="true" attrColorValue="#203c32"/>
-		<case attrColorValue="#cdf0d4"/>
+		<case attrColorValue="#d0f5dc"/>
 	</renderingAttribute>
 	<renderingAttribute name="parkStrokeColor">
 		<case nightMode="true" attrColorValue="#2a4a3e"/>
@@ -151,11 +151,11 @@
 	</renderingAttribute>
 	<renderingAttribute name="gardenColor">
 		<case nightMode="true" attrColorValue="#22392f"/>
-		<case attrColorValue="#d7f0d8"/>
+		<case attrColorValue="#d6f4de"/>
 	</renderingAttribute>
 	<renderingAttribute name="golfCourseColor">
 		<case nightMode="true" attrColorValue="#203c32"/>
-		<case attrColorValue="#cdf0d4"/>
+		<case attrColorValue="#d0f5dc"/>
 	</renderingAttribute>
 	<renderingAttribute name="pitchColor">
 		<case nightMode="true" attrColorValue="#2b4d40"/>
@@ -175,15 +175,15 @@
 	</renderingAttribute>
 	<renderingAttribute name="villageGreenColor">
 		<case nightMode="true" attrColorValue="#22392f"/>
-		<case attrColorValue="#d7f0d8"/>
+		<case attrColorValue="#d6f4de"/>
 	</renderingAttribute>
 	<renderingAttribute name="recreationGroundColor">
 		<case nightMode="true" attrColorValue="#22392f"/>
-		<case attrColorValue="#d7f0d8"/>
+		<case attrColorValue="#d6f4de"/>
 	</renderingAttribute>
 	<renderingAttribute name="buildingColor">
 		<case nightMode="true" attrColorValue="#2b343a"/>
-		<case attrColorValue="#e3e5e9"/>
+		<case attrColorValue="#e6e8ec"/>
 	</renderingAttribute>
 	<renderingAttribute name="buildingStrokeColor">
 		<case nightMode="true" attrColorValue="#3a454d"/>
@@ -237,4 +237,479 @@
 		<case nightMode="true" attrColorValue="#cc1f262b"/>
 		<case attrColorValue="#ccffffff"/>
 	</renderingAttribute>
+
+	<order>
+		<!-- Quiet map (MapRendererContext.setFewIcons): bike parking in every profile, not only for bikes -->
+		<switch hideIcons="true" minzoom="15">
+			<case tag="amenity" value="bicycle_parking" area="false" point="true" objectType="1" order="128"/>
+			<case tag="amenity" value="bicycle_parking" cycle="true" point="false" objectType="3" order="5"/>
+		</switch>
+		<!-- Street furniture: never -->
+		<switch area="false" point="true" objectType="1" order="-1">
+			<case tag="amenity" value="bench"/>
+			<case tag="amenity" value="lounger"/>
+			<case tag="amenity" value="waste_basket"/>
+			<case tag="amenity" value="waste_disposal"/>
+			<case tag="amenity" value="vending_machine"/>
+			<case tag="amenity" value="letter_box"/>
+			<case tag="amenity" value="telephone"/>
+			<case tag="amenity" value="grit_bin"/>
+			<case tag="amenity" value="feeding_place"/>
+			<case tag="amenity" value="compressed_air"/>
+			<case tag="amenity" value="ticket_validator"/>
+			<case tag="amenity" value="trolley_bay"/>
+			<case tag="amenity" value="parking_entrance"/>
+			<case tag="amenity" value="parking_space"/>
+			<case tag="amenity" value="photo_booth"/>
+			<case tag="amenity" value="payment_terminal"/>
+			<case tag="amenity" value="weighbridge"/>
+			<case tag="amenity" value="smoking_area"/>
+			<case tag="amenity" value="dressing_room"/>
+			<case tag="amenity" value="post_box"/>
+			<case tag="amenity" value="vehicle_ramp"/>
+			<case tag="amenity" value="bbq"/>
+			<case tag="amenity" value="watering_place"/>
+			<case tag="amenity" value="hunting_stand"/>
+			<case tag="amenity" value="public_bookcase"/>
+			<case tag="amenity" value="parcel_locker"/>
+			<case tag="osmand_amenity" value="bench"/>
+			<case tag="barrier" value="bar"/>
+			<case tag="barrier" value="barrier_board"/>
+			<case tag="barrier" value="block"/>
+			<case tag="barrier" value="bollard"/>
+			<case tag="barrier" value="bump_gate"/>
+			<case tag="barrier" value="bus_trap"/>
+			<case tag="barrier" value="cattle_grid"/>
+			<case tag="barrier" value="chain"/>
+			<case tag="barrier" value="coupure"/>
+			<case tag="barrier" value="cycle_barrier"/>
+			<case tag="barrier" value="debris"/>
+			<case tag="barrier" value="entrance"/>
+			<case tag="barrier" value="full-height_turnstile"/>
+			<case tag="barrier" value="gate"/>
+			<case tag="barrier" value="hampshire_gate"/>
+			<case tag="barrier" value="height_restrictor"/>
+			<case tag="barrier" value="horse_stile"/>
+			<case tag="barrier" value="jersey_barrier"/>
+			<case tag="barrier" value="kissing_gate"/>
+			<case tag="barrier" value="lift_gate"/>
+			<case tag="barrier" value="log"/>
+			<case tag="barrier" value="motorcycle_barrier"/>
+			<case tag="barrier" value="planter"/>
+			<case tag="barrier" value="sally_port"/>
+			<case tag="barrier" value="sliding_gate"/>
+			<case tag="barrier" value="spikes"/>
+			<case tag="barrier" value="stile"/>
+			<case tag="barrier" value="sump_buster"/>
+			<case tag="barrier" value="swing_gate"/>
+			<case tag="barrier" value="tank_trap"/>
+			<case tag="barrier" value="toll_booth"/>
+			<case tag="barrier" value="turnstile"/>
+			<case tag="barrier" value="tyres"/>
+			<case tag="barrier" value="wedge"/>
+			<case tag="barrier" value="wicket_gate"/>
+			<case tag="barrier" value="yes"/>
+			<case tag="osmand_barrier" value="bollard"/>
+			<case tag="osmand_barrier" value="coupure"/>
+			<case tag="osmand_barrier" value="gate"/>
+			<case tag="highway" value="street_lamp"/>
+			<case tag="highway" value="crossing"/>
+			<case tag="highway" value="turning_circle"/>
+			<case tag="highway" value="passing_place"/>
+			<case tag="highway" value="mini_roundabout"/>
+			<case tag="highway" value="toll_gantry"/>
+			<case tag="highway" value="traffic_mirror"/>
+			<case tag="highway" value="emergency_access_point"/>
+			<case tag="highway" value="hitchhiking"/>
+			<case tag="highway" value="emergency_bay"/>
+			<case tag="power" value="tower"/>
+			<case tag="power" value="pole"/>
+			<case tag="power" value="portal"/>
+			<case tag="power" value="terminal"/>
+			<case tag="power" value="transformer"/>
+			<case tag="power" value="generator"/>
+			<case tag="man_made" value="mast"/>
+			<case tag="man_made" value="survey_point"/>
+			<case tag="man_made" value="utility_pole"/>
+			<case tag="man_made" value="antenna"/>
+			<case tag="man_made" value="street_cabinet"/>
+			<case tag="man_made" value="monitoring_station"/>
+			<case tag="man_made" value="flare"/>
+			<case tag="man_made" value="chimney"/>
+			<case tag="man_made" value="water_well"/>
+			<case tag="man_made" value="water_tap"/>
+			<case tag="man_made" value="crane"/>
+			<case tag="man_made" value="beehive"/>
+			<case tag="man_made" value="satellite_dish"/>
+			<case tag="man_made" value="pumping_station"/>
+			<case tag="man_made" value="ventilation_shaft"/>
+			<case tag="man_made" value="cellar_entrance"/>
+			<case tag="man_made" value="cross"/>
+			<case tag="man_made" value="cairn"/>
+			<case tag="man_made" value="petroleum_well"/>
+			<case tag="man_made" value="mineshaft"/>
+			<case tag="man_made" value="adit"/>
+			<case tag="natural" value="tree"/>
+			<case tag="natural" value="shrub"/>
+			<case tag="natural" value="stone"/>
+			<case tag="natural" value="rock"/>
+			<case tag="natural" value="anthill"/>
+			<case tag="natural" value="birds_nest"/>
+			<case tag="natural" value="termite_mound"/>
+			<case tag="entrance" value="exit"/>
+			<case tag="entrance" value="main"/>
+			<case tag="entrance" value="yes"/>
+			<case tag="entrance" value="service"/>
+			<case tag="traffic_calming" value="bump"/>
+			<case tag="traffic_calming" value="chicane"/>
+			<case tag="traffic_calming" value="choker"/>
+			<case tag="traffic_calming" value="cushion"/>
+			<case tag="traffic_calming" value="hump"/>
+			<case tag="traffic_calming" value="island"/>
+			<case tag="traffic_calming" value="rumble_strip"/>
+			<case tag="traffic_calming" value="table"/>
+			<case tag="historic" value="boundary_stone"/>
+			<case tag="historic" value="milestone"/>
+			<case tag="historic" value="cannon"/>
+			<case tag="historic" value="charcoal_pile"/>
+			<case tag="emergency" value="fire_hydrant"/>
+			<case tag="emergency" value="siren"/>
+			<case tag="emergency" value="phone"/>
+			<case tag="emergency" value="assembly_point"/>
+			<case tag="emergency" value="rescue_box"/>
+			<case tag="emergency" value="defibrillator"/>
+			<case tag="railway" value="level_crossing"/>
+			<case tag="railway" value="buffer_stop"/>
+			<case tag="playground" value="balancebeam"/>
+			<case tag="playground" value="basketswing"/>
+			<case tag="playground" value="climbingframe"/>
+			<case tag="playground" value="hopscotch"/>
+			<case tag="playground" value="horizontal_bar"/>
+			<case tag="playground" value="playhouse"/>
+			<case tag="playground" value="roundabout"/>
+			<case tag="playground" value="sandpit"/>
+			<case tag="playground" value="seesaw"/>
+			<case tag="playground" value="slide"/>
+			<case tag="playground" value="springy"/>
+			<case tag="playground" value="structure"/>
+			<case tag="playground" value="swing"/>
+			<case tag="playground" value="trampoline"/>
+			<case tag="playground" value="zipwire"/>
+			<case tag="leisure" value="picnic_table"/>
+			<case tag="leisure" value="firepit"/>
+			<case tag="leisure" value="outdoor_seating"/>
+			<case tag="leisure" value="bird_hide"/>
+			<case tag="golf" value="pin"/>
+			<case tag="golf" value="tee"/>
+			<case tag="sport" value="golf_pin"/>
+			<case tag="cemetery" value="grave"/>
+			<case tag="noexit" value="yes"/>
+			<case tag="ladder" value="yes"/>
+			<case tag="osmand_rungs_node" value="yes"/>
+			<case tag="junction" value="yes"/>
+			<case tag="aerialway" value="pylon"/>
+		</switch>
+	</order>
+
+	<point>
+		<!-- Quiet map: hideIcons takes out nearly everything, then these are gone too and only bike parking
+		     and stations are left -->
+		<switch hideIcons="true" icon="">
+			<case tag="highway" value="bus_stop"/>
+			<case tag="public_transport" value="platform"/>
+		</switch>
+		<switch hideIcons="true" minzoom="15" shield="blue_round_shield" iconVisibleSize="32" iconOrder="152">
+			<case tag="amenity" value="bicycle_parking" icon="bicycle_parking"/>
+			<case tag="osmand_amenity" value="bicycle_parking" icon="bicycle_parking"/>
+			<apply_if additional="bicycle_parking=stands" icon="bicycle_parking_stands"/>
+			<apply_if additional="bicycle_parking=wall_loops" icon="bicycle_parking_wall_loops"/>
+			<apply_if additional="bicycle_parking=rack" icon="bicycle_parking_rack"/>
+			<apply_if additional="bicycle_parking=anchors" icon="bicycle_parking_anchors"/>
+			<apply_if additional="bicycle_parking=building" icon="bicycle_parking_building"/>
+			<apply_if additional="bicycle_parking=shed" icon="bicycle_parking_building"/>
+			<apply_if additional="bicycle_parking=bollard" icon="bicycle_parking_bollard"/>
+			<apply_if additional="bicycle_parking=informal" icon="bicycle_parking_informal"/>
+			<apply_if additional="bicycle_parking=lockers" icon="bicycle_parking_lockers"/>
+			<apply_if additional="bicycle_parking=tree" icon="bicycle_parking_tree"/>
+			<apply_if additional="bicycle_parking=streetpod" icon="bicycle_parking_streetpod"/>
+			<apply_if nightMode="true" shield="blue_round_night_shield"/>
+		</switch>
+		<case hideIcons="true" minzoom="13" maxzoom="14" tag="railway" value="station" icon="railway_station_small" iconOrder="70">
+			<apply_if nightMode="true" icon="railway_station_small_night"/>
+			<apply_if additional="station=subway" icon="railway_station_subway_small">
+				<apply_if nightMode="true" icon="railway_station_subway_small_night"/>
+			</apply_if>
+		</case>
+		<case hideIcons="true" minzoom="15" additional="station=subway" tag="railway" value="station" icon="subway_station" shield="blue_arc_big_shield" iconVisibleSize="18" intersectionSizeFactor="0.6" iconOrder="70">
+			<apply_if nightMode="true" shield="blue_arc_night_big_shield"/>
+		</case>
+		<case hideIcons="true" minzoom="15" tag="railway" value="station" icon="railway_station" shield="blue_round_shield" iconVisibleSize="18" intersectionSizeFactor="0.6" iconOrder="70">
+			<apply_if nightMode="true" shield="blue_round_night_shield"/>
+		</case>
+		<case hideIcons="true" minzoom="17" tag="railway" value="subway_entrance" icon="subway_entrance" shield="blue_square_shield" iconVisibleSize="23" iconOrder="75">
+			<apply_if nightMode="true" shield="blue_square_night_shield"/>
+		</case>
+		<!-- Places of little interest only close up, as fewer icons also load faster. An empty icon rather than
+		     disable="true", which would fall through to the rule for the whole tag -->
+		<switch maxzoom="17" icon="">
+			<case tag="amenity" value="animal_shelter"/>
+			<case tag="amenity" value="atm"/>
+			<case tag="amenity" value="bicycle_repair_station"/>
+			<case tag="amenity" value="boat_sharing"/>
+			<case tag="amenity" value="bureau_de_change"/>
+			<case tag="amenity" value="car_pooling"/>
+			<case tag="amenity" value="car_sharing"/>
+			<case tag="amenity" value="car_wash"/>
+			<case tag="amenity" value="childcare"/>
+			<case tag="amenity" value="clinic"/>
+			<case tag="amenity" value="community_centre"/>
+			<case tag="amenity" value="dentist"/>
+			<case tag="amenity" value="doctors"/>
+			<case tag="amenity" value="dojo"/>
+			<case tag="amenity" value="drinking_water"/>
+			<case tag="amenity" value="driver_training"/>
+			<case tag="amenity" value="driving_school"/>
+			<case tag="amenity" value="fountain"/>
+			<case tag="amenity" value="health_post"/>
+			<case tag="amenity" value="kindergarten"/>
+			<case tag="amenity" value="language_school"/>
+			<case tag="amenity" value="mobile_library"/>
+			<case tag="amenity" value="money_transfer"/>
+			<case tag="amenity" value="motorcycle_parking"/>
+			<case tag="amenity" value="music_school"/>
+			<case tag="amenity" value="nursing_home"/>
+			<case tag="amenity" value="payment_centre"/>
+			<case tag="amenity" value="prep_school"/>
+			<case tag="amenity" value="public_building"/>
+			<case tag="amenity" value="recycling"/>
+			<case tag="amenity" value="shelter"/>
+			<case tag="amenity" value="social_centre"/>
+			<case tag="amenity" value="social_facility"/>
+			<case tag="amenity" value="studio"/>
+			<case tag="amenity" value="taxi"/>
+			<case tag="amenity" value="toy_library"/>
+			<case tag="amenity" value="training"/>
+			<case tag="amenity" value="vehicle_inspection"/>
+			<case tag="amenity" value="veterinary"/>
+			<case tag="amenity" value="waste_transfer_station"/>
+			<case tag="amenity" value="water_point"/>
+			<case tag="shop" value="beauty"/>
+			<case tag="shop" value="car"/>
+			<case tag="shop" value="car_parts"/>
+			<case tag="shop" value="car_repair"/>
+			<case tag="shop" value="copyshop"/>
+			<case tag="shop" value="dry_cleaning"/>
+			<case tag="shop" value="e-cigarette"/>
+			<case tag="shop" value="estate_agent"/>
+			<case tag="shop" value="funeral_directors"/>
+			<case tag="shop" value="hairdresser"/>
+			<case tag="shop" value="laundry"/>
+			<case tag="shop" value="locksmith"/>
+			<case tag="shop" value="lottery"/>
+			<case tag="shop" value="massage"/>
+			<case tag="shop" value="money_lender"/>
+			<case tag="shop" value="pawnbroker"/>
+			<case tag="shop" value="tattoo"/>
+			<case tag="shop" value="tyres"/>
+			<case tag="healthcare" value="blood_donation"/>
+			<case tag="healthcare" value="hospice"/>
+			<case tag="healthcare" value="laboratory"/>
+			<case tag="healthcare" value="nurse"/>
+			<case tag="healthcare" value="occupational_therapist"/>
+			<case tag="healthcare" value="physiotherapist"/>
+			<case tag="historic" value="memorial"/>
+			<case tag="historic" value="pillory"/>
+			<case tag="historic" value="tomb"/>
+			<case tag="historic" value="wayside_cross"/>
+			<case tag="historic" value="wayside_shrine"/>
+			<case tag="tourism" value="apartment"/>
+			<case tag="tourism" value="artwork"/>
+			<case tag="tourism" value="camp_pitch"/>
+			<case tag="tourism" value="chalet"/>
+			<case tag="tourism" value="guest_house"/>
+			<case tag="tourism" value="information"/>
+			<case tag="leisure" value="dog_park"/>
+			<case tag="leisure" value="fishing"/>
+			<case tag="leisure" value="fitness_station"/>
+			<case tag="leisure" value="playground"/>
+			<case tag="leisure" value="slipway"/>
+			<case tag="sport" value="athletics"/>
+			<case tag="sport" value="basketball"/>
+			<case tag="sport" value="bmx"/>
+			<case tag="sport" value="boules"/>
+			<case tag="sport" value="bowls"/>
+			<case tag="sport" value="cricket"/>
+			<case tag="sport" value="fitness"/>
+			<case tag="sport" value="multi"/>
+			<case tag="sport" value="netball"/>
+			<case tag="sport" value="rugby_league"/>
+			<case tag="sport" value="rugby_union"/>
+			<case tag="sport" value="skateboard"/>
+			<case tag="sport" value="soccer"/>
+			<case tag="sport" value="table_tennis"/>
+			<case tag="sport" value="tennis"/>
+			<case tag="sport" value="volleyball"/>
+			<case tag="man_made" value="tower"/>
+			<case tag="man_made" value="water_tower"/>
+			<case tag="office" value="diplomatic"/>
+			<case tag="office" value="government"/>
+			<case tag="office" value="travel_agent"/>
+			<case tag="waterway" value="dock"/>
+			<case tag="waterway" value="lock_gate"/>
+			<case tag="waterway" value="weir"/>
+		</switch>
+		<switch maxzoom="16" icon="">
+			<case tag="amenity" value="bicycle_rental"/>
+			<case tag="amenity" value="car_rental"/>
+			<case tag="amenity" value="charging_station"/>
+			<case tag="amenity" value="college"/>
+			<case tag="amenity" value="fire_station"/>
+			<case tag="amenity" value="parking"/>
+			<case tag="amenity" value="place_of_worship"/>
+			<case tag="amenity" value="police"/>
+			<case tag="amenity" value="school"/>
+			<case tag="highway" value="bus_stop"/>
+			<case tag="public_transport" value="platform"/>
+			<case tag="tourism" value="hostel"/>
+			<case tag="tourism" value="motel"/>
+		</switch>
+		<switch maxzoom="15" icon="">
+			<case tag="amenity" value="fuel"/>
+			<case tag="tourism" value="hotel"/>
+		</switch>
+	</point>
+
+	<text>
+		<case hidePOILabels="true" minzoom="14" tag="railway" value="station" nameTag="" textOrder="70" textSize="12" textColor="#6666ff" textHaloRadius="1" textWrapWidth="25" textBold="true">
+			<apply_if minzoom="17" textSize="13"/>
+			<apply_if nightMode="true" textColor="#d4d4ff" textHaloColor="#994563a7"/>
+		</case>
+		<switch maxzoom="17" textSize="0">
+			<case tag="amenity" value="animal_shelter"/>
+			<case tag="amenity" value="atm"/>
+			<case tag="amenity" value="bicycle_repair_station"/>
+			<case tag="amenity" value="boat_sharing"/>
+			<case tag="amenity" value="bureau_de_change"/>
+			<case tag="amenity" value="car_pooling"/>
+			<case tag="amenity" value="car_sharing"/>
+			<case tag="amenity" value="car_wash"/>
+			<case tag="amenity" value="childcare"/>
+			<case tag="amenity" value="clinic"/>
+			<case tag="amenity" value="community_centre"/>
+			<case tag="amenity" value="dentist"/>
+			<case tag="amenity" value="doctors"/>
+			<case tag="amenity" value="dojo"/>
+			<case tag="amenity" value="drinking_water"/>
+			<case tag="amenity" value="driver_training"/>
+			<case tag="amenity" value="driving_school"/>
+			<case tag="amenity" value="fountain"/>
+			<case tag="amenity" value="health_post"/>
+			<case tag="amenity" value="kindergarten"/>
+			<case tag="amenity" value="language_school"/>
+			<case tag="amenity" value="mobile_library"/>
+			<case tag="amenity" value="money_transfer"/>
+			<case tag="amenity" value="motorcycle_parking"/>
+			<case tag="amenity" value="music_school"/>
+			<case tag="amenity" value="nursing_home"/>
+			<case tag="amenity" value="payment_centre"/>
+			<case tag="amenity" value="prep_school"/>
+			<case tag="amenity" value="public_building"/>
+			<case tag="amenity" value="recycling"/>
+			<case tag="amenity" value="shelter"/>
+			<case tag="amenity" value="social_centre"/>
+			<case tag="amenity" value="social_facility"/>
+			<case tag="amenity" value="studio"/>
+			<case tag="amenity" value="taxi"/>
+			<case tag="amenity" value="toy_library"/>
+			<case tag="amenity" value="training"/>
+			<case tag="amenity" value="vehicle_inspection"/>
+			<case tag="amenity" value="veterinary"/>
+			<case tag="amenity" value="waste_transfer_station"/>
+			<case tag="amenity" value="water_point"/>
+			<case tag="shop" value="beauty"/>
+			<case tag="shop" value="car"/>
+			<case tag="shop" value="car_parts"/>
+			<case tag="shop" value="car_repair"/>
+			<case tag="shop" value="copyshop"/>
+			<case tag="shop" value="dry_cleaning"/>
+			<case tag="shop" value="e-cigarette"/>
+			<case tag="shop" value="estate_agent"/>
+			<case tag="shop" value="funeral_directors"/>
+			<case tag="shop" value="hairdresser"/>
+			<case tag="shop" value="laundry"/>
+			<case tag="shop" value="locksmith"/>
+			<case tag="shop" value="lottery"/>
+			<case tag="shop" value="massage"/>
+			<case tag="shop" value="money_lender"/>
+			<case tag="shop" value="pawnbroker"/>
+			<case tag="shop" value="tattoo"/>
+			<case tag="shop" value="tyres"/>
+			<case tag="healthcare" value="blood_donation"/>
+			<case tag="healthcare" value="hospice"/>
+			<case tag="healthcare" value="laboratory"/>
+			<case tag="healthcare" value="nurse"/>
+			<case tag="healthcare" value="occupational_therapist"/>
+			<case tag="healthcare" value="physiotherapist"/>
+			<case tag="historic" value="memorial"/>
+			<case tag="historic" value="pillory"/>
+			<case tag="historic" value="tomb"/>
+			<case tag="historic" value="wayside_cross"/>
+			<case tag="historic" value="wayside_shrine"/>
+			<case tag="tourism" value="apartment"/>
+			<case tag="tourism" value="artwork"/>
+			<case tag="tourism" value="camp_pitch"/>
+			<case tag="tourism" value="chalet"/>
+			<case tag="tourism" value="guest_house"/>
+			<case tag="tourism" value="information"/>
+			<case tag="leisure" value="dog_park"/>
+			<case tag="leisure" value="fishing"/>
+			<case tag="leisure" value="fitness_station"/>
+			<case tag="leisure" value="playground"/>
+			<case tag="leisure" value="slipway"/>
+			<case tag="sport" value="athletics"/>
+			<case tag="sport" value="basketball"/>
+			<case tag="sport" value="bmx"/>
+			<case tag="sport" value="boules"/>
+			<case tag="sport" value="bowls"/>
+			<case tag="sport" value="cricket"/>
+			<case tag="sport" value="fitness"/>
+			<case tag="sport" value="multi"/>
+			<case tag="sport" value="netball"/>
+			<case tag="sport" value="rugby_league"/>
+			<case tag="sport" value="rugby_union"/>
+			<case tag="sport" value="skateboard"/>
+			<case tag="sport" value="soccer"/>
+			<case tag="sport" value="table_tennis"/>
+			<case tag="sport" value="tennis"/>
+			<case tag="sport" value="volleyball"/>
+			<case tag="man_made" value="tower"/>
+			<case tag="man_made" value="water_tower"/>
+			<case tag="office" value="diplomatic"/>
+			<case tag="office" value="government"/>
+			<case tag="office" value="travel_agent"/>
+			<case tag="waterway" value="dock"/>
+			<case tag="waterway" value="lock_gate"/>
+			<case tag="waterway" value="weir"/>
+		</switch>
+		<switch maxzoom="16" textSize="0">
+			<case tag="amenity" value="bicycle_rental"/>
+			<case tag="amenity" value="car_rental"/>
+			<case tag="amenity" value="charging_station"/>
+			<case tag="amenity" value="college"/>
+			<case tag="amenity" value="fire_station"/>
+			<case tag="amenity" value="parking"/>
+			<case tag="amenity" value="place_of_worship"/>
+			<case tag="amenity" value="police"/>
+			<case tag="amenity" value="school"/>
+			<case tag="highway" value="bus_stop"/>
+			<case tag="public_transport" value="platform"/>
+			<case tag="tourism" value="hostel"/>
+			<case tag="tourism" value="motel"/>
+		</switch>
+		<switch maxzoom="15" textSize="0">
+			<case tag="amenity" value="fuel"/>
+			<case tag="tourism" value="hotel"/>
+		</switch>
+	</text>
+
 </renderingStyle>

@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Colours of the private fork. The map has its own night mode, so both sets live here. -->
 <resources>
-	<color name="mine_accent_light">#00796B</color>
-	<color name="mine_accent_dark">#5FD9C8</color>
+	<color name="mine_accent_light">#007B83</color>
+	<color name="mine_accent_dark">#7BD0D9</color>
 	<color name="mine_on_accent_light">#FFFFFF</color>
-	<color name="mine_on_accent_dark">#00332C</color>
+	<color name="mine_on_accent_dark">#00363B</color>
 	<color name="mine_surface_light">#FFFFFF</color>
-	<color name="mine_surface_dark">#202625</color>
+	<color name="mine_surface_dark">#1F2326</color>
 	<color name="mine_on_surface_light">#1B1F1E</color>
 	<color name="mine_on_surface_dark">#E3E8E6</color>
 	<color name="mine_on_surface_variant_light">#56605D</color>
 	<color name="mine_on_surface_variant_dark">#A9B5B2</color>
-	<color name="mine_pin">#D9432F</color>
-	<color name="mine_pin_outline">#9C2A1B</color>
+	<color name="mine_pin">#EA4335</color>
+	<color name="mine_pin_outline">#B31412</color>
+	<color name="mine_accent_soft_light">#D5F0F2</color>
+	<color name="mine_accent_soft_dark">#11424A</color>
+	<color name="mine_nav_banner">#0F7A4A</color>
+	<color name="mine_nav_on_banner">#FFFFFF</color>
+	<color name="mine_eta_light">#188038</color>
+	<color name="mine_eta_dark">#81C995</color>
+	<color name="mine_surface_variant_light">#EEF1F3</color>
+	<color name="mine_surface_variant_dark">#30363A</color>
+	<color name="mine_outline_light">#D3D8DB</color>
+	<color name="mine_outline_dark">#454C51</color>
 </resources>

@@ -1,0 +1,151 @@
+package net.osmand.plus.mine.place
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.LinearLayout
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import net.osmand.data.Amenity
+import net.osmand.data.BaseDetailsObject
+import net.osmand.data.FavouritePoint
+import net.osmand.plus.R
+import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.other.ShareMenu
+import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.utils.AndroidUtils
+import net.osmand.plus.views.layers.PlaceDetailsObject
+
+/** The row of buttons on the place sheet: directions, save, share, call, website, more. */
+class PlaceActions {
+
+	private class Action(@DrawableRes val iconId: Int, val title: String, val filled: Boolean = false,
+		val run: () -> Unit)
+
+	private var actions by mutableStateOf(emptyList<Action>())
+	private var night by mutableStateOf(false)
+
+	/** Called each time the sheet refreshes its buttons. */
+	fun show(sheet: View, menu: MapContextMenu, nightMode: Boolean) {
+		val container = sheet.findViewById<LinearLayout>(R.id.context_menu_buttons)
+		val visible = menu.buttonsVisible()
+		container.visibility = if (visible) View.VISIBLE else View.GONE
+		if (visible) {
+			night = nightMode
+			actions = collect(sheet.context, menu, nightMode)
+		}
+		if (container.childCount == 0) {
+			// A fixed height, so the sheet measures right before the first composition
+			val height = AndroidUtils.dpToPx(sheet.context, HEIGHT_DP)
+			container.addView(ComposeView(sheet.context).apply { setContent { Actions() } },
+				LinearLayout.LayoutParams(MATCH_PARENT, height))
+		}
+		sheet.findViewById<View>(R.id.mine_place_close)?.apply {
+			visibility = if (menu.isClosable) View.VISIBLE else View.GONE
+			setOnClickListener { menu.close() }
+		}
+	}
+
+	private fun collect(context: Context, menu: MapContextMenu, nightMode: Boolean): List<Action> = buildList {
+		val place = menu.`object`
+		val amenity = place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
+		val main = menu.mainActionButtonController
+		if (main != null && menu.navigateButtonVisible()) {
+			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), true) {
+				main.buttonPressed()
+			})
+		}
+		val saved = place is FavouritePoint || (place as? PlaceDetailsObject)?.favouritePoint != null
+		add(Action(
+			if (saved) R.drawable.ic_action_bookmark_filled else R.drawable.ic_action_bookmark,
+			context.getString(if (saved) R.string.mine_saved else R.string.mine_save)) {
+			menu.buttonFavoritePressed()
+		})
+		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()
+		if (!phone.isNullOrEmpty()) {
+			add(Action(R.drawable.ic_action_call_dark, context.getString(R.string.mine_call)) { dial(context, phone) })
+		}
+		val site = amenity?.site?.split(';')?.first()?.trim()
+		if (!site.isNullOrEmpty()) {
+			val url = if (site.contains("://")) site else "https://$site"
+			add(Action(R.drawable.ic_action_world_globe, context.getString(R.string.mine_website)) {
+				AndroidUtils.openUrl(context, Uri.parse(url), nightMode)
+			})
+		}
+		add(Action(R.drawable.ic_action_gshare_dark, context.getString(R.string.mine_share)) {
+			menu.buttonSharePressed()
+		})
+		add(Action(R.drawable.ic_overflow_menu_white, context.getString(R.string.mine_more)) {
+			val adapter = menu.getActionsContextMenuAdapter(false)
+			menu.showAdditionalActionsFragment(adapter, menu.getContextMenuItemClickListener(adapter))
+		})
+	}
+
+	private fun dial(context: Context, phone: String) {
+		try {
+			context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+		} catch (e: ActivityNotFoundException) {
+			ShareMenu.copyToClipboardWithToast(context, phone, false)
+		}
+	}
+
+	@Composable
+	private fun Actions() {
+		MineTheme(night) {
+			Row(
+				modifier = Modifier
+					.fillMaxHeight()
+					.horizontalScroll(rememberScrollState())
+					.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+				horizontalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				actions.forEach { Pill(it) }
+			}
+		}
+	}
+
+	@Composable
+	private fun Pill(action: Action) {
+		val colors = MaterialTheme.colorScheme
+		val foreground = if (action.filled) colors.onPrimary else colors.primary
+		Surface(onClick = action.run, shape = CircleShape,
+			color = if (action.filled) colors.primary else colors.secondaryContainer) {
+			Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
+				verticalAlignment = Alignment.CenterVertically) {
+				Icon(painterResource(action.iconId), null, Modifier.size(18.dp), tint = foreground)
+				Spacer(Modifier.width(8.dp))
+				Text(action.title, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+			}
+		}
+	}
+
+	private companion object {
+		const val HEIGHT_DP = 56f
+	}
+}

@@ -4,14 +4,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** What the map screen shows. Written by [MapScreen], read by the composables. */
+/** What the map screen shows, read by the composables. */
 class MapScreenState {
 	var night by mutableStateOf(false)
 	var barVisible by mutableStateOf(false)
+	var layersVisible by mutableStateOf(false)
 	var chipsVisible by mutableStateOf(false)
 	var locationVisible by mutableStateOf(false)
 	var directionsVisible by mutableStateOf(false)
 	var locationKnown by mutableStateOf(false)
 	var followingLocation by mutableStateOf(false)
+
+	// The search on the map
+	var searchTitle by mutableStateOf<String?>(null)
 	var category by mutableStateOf<MapCategory?>(null)
+	var areaOffered by mutableStateOf(false)
+	var searchingArea by mutableStateOf(false)
 }

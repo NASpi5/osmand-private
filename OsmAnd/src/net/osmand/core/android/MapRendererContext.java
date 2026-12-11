@@ -94,6 +94,8 @@ public class MapRendererContext {
 	private MapPresentationEnvironment mapPresentationEnvironment;
 	private MapPrimitiviser mapPrimitiviser;
 	private MapPrimitivesProvider mapPrimitivesProvider;
+	private ObfMapObjectsProvider obfMapObjectsProvider;
+	private boolean fewIcons;
 	private IMapTiledDataProvider map3DObjectsProvider;
 
 	private IMapTiledSymbolsProvider obfMapSymbolsProvider;
@@ -428,9 +430,9 @@ public class MapRendererContext {
 		}
 		int renderingThreadsLimit = app.getSettings().MAX_RENDERING_THREADS.get();
 		mapPrimitiviser = new MapPrimitiviser(mapPresentationEnvironment);
-		ObfMapObjectsProvider obfMapObjectsProvider = new ObfMapObjectsProvider(obfsCollection,
+		obfMapObjectsProvider = new ObfMapObjectsProvider(obfsCollection,
 				ObfMapObjectsProvider.Mode.BinaryMapObjectsAndRoads,
-				renderingThreadsLimit > 3 || renderingThreadsLimit == 0 ? 2 : 1);
+				renderingThreadsLimit == 0 ? 0 : renderingThreadsLimit > 3 ? 2 : 1);
 		mapPrimitivesProvider = new MapPrimitivesProvider(obfMapObjectsProvider,
 				mapPrimitiviser, getRasterTileSize(), providerType.surfaceMode);
 		return true;
@@ -488,11 +490,45 @@ public class MapRendererContext {
 			mapRendererView.removeSymbolsProvider(obfMapSymbolsProvider);
 		}
 		// Create new OBF map symbols provider
-		obfMapSymbolsProvider = new MapObjectsSymbolsProvider(mapPrimitivesProvider, getReferenceTileSize(), null, false, false);
+		obfMapSymbolsProvider = new MapObjectsSymbolsProvider(
+				fewIcons ? createFewIconsProvider(mapPrimitivesProvider, providerType) : mapPrimitivesProvider,
+				getReferenceTileSize(), null, false, false);
 		// If there's bound view, add new provider
 		if (mapRendererView != null) {
 			mapRendererView.addSymbolsProvider(providerType.symbolsSectionIndex, obfMapSymbolsProvider);
 		}
+	}
+
+	/**
+	 * Hides the icons and labels of places on the map, apart from those the style keeps
+	 * (rules with hideIcons="true"). The map tiles stay as they are.
+	 */
+	public void setFewIcons(boolean fewIcons) {
+		if (this.fewIcons != fewIcons) {
+			this.fewIcons = fewIcons;
+			if (mapPrimitivesProvider != null) {
+				updateOrRemoveObfMapSymbolsProvider(mapPrimitivesProvider, providerType);
+			}
+		}
+	}
+
+	@NonNull
+	private MapPrimitivesProvider createFewIconsProvider(@NonNull MapPrimitivesProvider mapPrimitivesProvider,
+	                                                     @NonNull ProviderType providerType) {
+		CachedMapPresentation presentation = cachedMapPresentation;
+		if (presentation == null || obfMapObjectsProvider == null) {
+			return mapPrimitivesProvider;
+		}
+		MapPresentationEnvironment environment = new MapPresentationEnvironment(presentation.mapStyle,
+				presentation.displayDensityFactor, presentation.mapScaleFactor, presentation.symbolsScaleFactor);
+		environment.setLocaleLanguageId(presentation.langId);
+		environment.setLanguagePreference(presentation.langPref);
+		QStringStringHash styleSettings = getMapStyleSettings();
+		styleSettings.set("hideIcons", "true");
+		styleSettings.set("hidePOILabels", "true");
+		environment.setSettings(styleSettings);
+		return new MapPrimitivesProvider(obfMapObjectsProvider, new MapPrimitiviser(environment),
+				getRasterTileSize(), providerType.surfaceMode);
 	}
 
 	private void updateOrRemoveObfMapSymbolsProvider(@NonNull MapPrimitivesProvider mapPrimitivesProvider,

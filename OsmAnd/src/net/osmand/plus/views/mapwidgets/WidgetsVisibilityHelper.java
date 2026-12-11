@@ -117,13 +117,20 @@ public class WidgetsVisibilityHelper {
 	}
 
 	public boolean shouldHideVerticalWidgets() {
-		return isMapRouteInfoMenuVisible()
+		return isMineNavigationShown()
+				|| isMapRouteInfoMenuVisible()
 				|| isExplorePlacesMode()
 				|| mapActivity.isTopToolbarActive()
 				|| mapActivity.shouldHideTopControls()
 				|| isInRouteLineAppearanceMode()
 				|| isInConfigureMapOptionModeHidingWidgets()
 				|| !shouldShowElementOnActiveScreen(VERTICAL_WIDGETS);
+	}
+
+	private boolean isMineNavigationShown() {
+		net.osmand.plus.mine.map.MapScreenPlugin plugin =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return plugin != null && plugin.isNavigating();
 	}
 
 	public boolean shouldHideBottomWidgets() {

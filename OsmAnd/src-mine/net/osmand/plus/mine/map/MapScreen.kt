@@ -11,13 +11,16 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.dashboard.DashboardType
-import net.osmand.plus.poi.PoiUIFilter
+import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.search.MapSearch
+import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassVisibility
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.controls.MapHudLayout
 import net.osmand.plus.views.controls.maphudbuttons.ConfigureMapButton
 import net.osmand.plus.views.controls.maphudbuttons.DrawerMenuButton
+import net.osmand.plus.views.controls.maphudbuttons.Map3DButton
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
 import net.osmand.plus.views.controls.maphudbuttons.MyLocationButton
 import net.osmand.plus.views.controls.maphudbuttons.NavigationMenuButton
@@ -26,15 +29,21 @@ import net.osmand.plus.views.controls.maphudbuttons.ZoomInButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
 
-/** Our controls on one [MapActivity]: search bar and chips on top, round buttons in OsmAnd's grid. */
+/** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
 class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) {
 
 	private val app = activity.getApp()
 	private val state = MapScreenState()
 	private val hudContainer: View = activity.findViewById(R.id.map_hud_container)
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
-	private var poiFilter: PoiUIFilter? = null
+	private val mapSearch = MapSearch(activity, plugin.searchPins, state)
+	private val searchPage = SearchPage(activity, mapSearch)
+	private val navigation = NavigationPanels(activity)
 	private var hudTopPadding = 0
+	private var hudBottomPadding = 0
+
+	/** True while our panels show the route and OsmAnd's widgets stay away. */
+	val isNavigating: Boolean get() = navigation.state.shown
 
 	private val topBar = ComposeView(activity).apply {
 		setContent { MapTopBar(state, this@MapScreen) }
@@ -59,15 +68,19 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private val clearOnBack = object : OnBackPressedCallback(false) {
-		override fun handleOnBackPressed() = clearCategory()
+		override fun handleOnBackPressed() = clearSearch()
 	}
 
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
-		parent.addView(topBar, parent.indexOfChild(hudContainer) + 1, FrameLayout.LayoutParams(
+		val index = parent.indexOfChild(hudContainer) + 1
+		parent.addView(topBar, index, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+		navigation.attach(parent, index + 1)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
+		mapSearch.attach()
+		searchPage.attach()
 
 		layersButton.setShown(false)
 		hud.addMapButton(layersButton)
@@ -81,16 +94,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		clearOnBack.remove()
-		if (poiFilter != null) {
-			app.poiFilters.restoreSelectedPoiFilters()
-			poiFilter = null
-		}
+		searchPage.detach()
+		mapSearch.detach()
 	}
 
 	fun replaces(button: MapButton): Boolean = when (button) {
-		is MyLocationButton, is NavigationMenuButton -> true
+		is MyLocationButton, is NavigationMenuButton, is Map3DButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
-		is ZoomInButton, is ZoomOutButton -> state.barVisible
+		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating
 		else -> false
 	}
 
@@ -102,41 +113,52 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val bottomShown = button.areBottomButtonsShown
 		val routeDialog = button.isRouteDialogOpen
 
+		showNavigation(active && following && !routeDialog, button.isNight)
+		mapSearch.followOtherSearches()
+
 		state.night = button.isNight
 		state.barVisible = active && !following && !routeDialog
 				&& visibility.shouldShowTopButtons()
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
-		state.chipsVisible = state.barVisible && bottomShown
+		state.layersVisible = state.barVisible && bottomShown
+		state.chipsVisible = state.layersVisible && mapSearch.query == null
 		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton()
-		state.directionsVisible = active && bottomShown
+		state.directionsVisible = active && bottomShown && !following
 		state.locationKnown = app.locationProvider.lastKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
 
-		// The search page can take the filter over
-		if (poiFilter != null && !app.poiFilters.isPoiFilterSelected(poiFilter)) {
-			poiFilter = null
-			state.category = null
-		}
-		clearOnBack.isEnabled = state.chipsVisible && state.category != null
+		clearOnBack.isEnabled = state.layersVisible && state.searchTitle != null
 
 		button.setShown(state.locationVisible || state.directionsVisible)
-		layersButton.setShown(state.chipsVisible)
+		layersButton.setShown(state.layersVisible)
 		updateHudPadding()
 	}
 
-	/** Keeps OsmAnd's own widgets and buttons below the search bar. */
+	private fun showNavigation(shown: Boolean, night: Boolean) {
+		if (isNavigating != shown) {
+			// Out of the screen rather than hidden: OsmAnd shows and hides these itself
+			val shift = if (shown) WIDGETS_AWAY_PX else 0f
+			WIDGET_PANELS.forEach { activity.findViewById<View>(it)?.translationY = shift }
+		}
+		navigation.show(shown, night)
+	}
+
+	/** Keeps OsmAnd's own widgets and buttons clear of our bars. */
 	private fun updateHudPadding() {
-		val dp = when {
+		val topDp = when {
+			isNavigating -> TURN_PANEL_DP
 			state.chipsVisible -> BAR_HEIGHT_DP + CHIPS_HEIGHT_DP
 			state.barVisible -> BAR_HEIGHT_DP
 			else -> 0
 		}
-		val padding = AndroidUtils.dpToPx(activity, dp.toFloat())
-		if (hudTopPadding != padding) {
-			hudTopPadding = padding
+		val top = AndroidUtils.dpToPx(activity, topDp.toFloat())
+		val bottom = if (isNavigating) AndroidUtils.dpToPx(activity, TRIP_PANEL_DP.toFloat()) else 0
+		if (hudTopPadding != top || hudBottomPadding != bottom) {
+			hudTopPadding = top
+			hudBottomPadding = bottom
 			hud.post {
-				hud.setPadding(hud.paddingLeft, hudTopPadding, hud.paddingRight, hud.paddingBottom)
+				hud.setPadding(hud.paddingLeft, hudTopPadding, hud.paddingRight, hudBottomPadding)
 				hud.updateButtons()
 			}
 		}
@@ -164,14 +186,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun openDirections() = click(R.id.map_route_info_button)
 
-	fun openSearch() {
-		val filter = poiFilter
-		if (filter != null) {
-			clearCategory()
-			activity.fragmentsHelper.showQuickSearch(filter as Any)
-		} else {
-			click(R.id.map_search_button)
-		}
+	fun openSearch() = searchPage.open(state.searchTitle.orEmpty(), state.night)
+
+	fun searchArea() = mapSearch.searchArea()
+
+	fun clearSearch() {
+		clearOnBack.isEnabled = false
+		mapSearch.clear()
 	}
 
 	fun openLayers() {
@@ -182,24 +203,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun toggleCategory(category: MapCategory) {
 		if (state.category == category) {
-			clearCategory()
-			return
-		}
-		val type = app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return
-		val filter = PoiUIFilter(type, app, "")
-		app.poiFilters.replaceSelectedPoiFilters(filter)
-		poiFilter = filter
-		state.category = category
-		activity.refreshMap()
-	}
-
-	fun clearCategory() {
-		if (poiFilter != null) {
-			poiFilter = null
-			state.category = null
-			clearOnBack.isEnabled = false
-			app.poiFilters.restoreSelectedPoiFilters()
-			activity.refreshMap()
+			clearSearch()
+		} else {
+			mapSearch.showCategory(category)
 		}
 	}
 
@@ -216,5 +222,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private companion object {
 		const val BAR_HEIGHT_DP = 72
 		const val CHIPS_HEIGHT_DP = 44
+		const val TURN_PANEL_DP = 112
+		const val TRIP_PANEL_DP = 84
+		const val WIDGETS_AWAY_PX = -20000f
+		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
+			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position)
 	}
 }

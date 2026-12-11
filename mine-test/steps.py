@@ -1,38 +1,68 @@
+# Run by shots.py after the app is installed and the maps are in place.
+
+def fresh(wait=16):
+    sh(f"am force-stop {PKG}")
+    launch(wait)
+
+def wait_for(pattern, seconds=15):
+    end = time.time() + seconds
+    while time.time() < end:
+        if find(pattern):
+            return True
+        time.sleep(1)
+    print("NOT SEEN:", pattern, flush=True)
+    return False
+
+def swipe(x1, y1, x2, y2, ms=300):
+    sh(f"input swipe {x1} {y1} {x2} {y2} {ms}")
+
 @step("map")
 def _():
-    for _ in range(3):
-        if find("Search here"): break
-        back()
-    time.sleep(6)
+    fresh(); wait_for("Search here", 30); time.sleep(6)
     shot("map"); dump("map")
-    sh("cmd uimode night yes"); time.sleep(6); shot("map-night")
-    sh("cmd uimode night no"); time.sleep(3)
+    sh("cmd uimode night yes"); time.sleep(8); shot("map-night")
+    sh("cmd uimode night no"); time.sleep(4)
 
 @step("drag")
 def _():
-    sh("input swipe 800 1500 300 900 120"); time.sleep(0.5); shot("after-fling"); time.sleep(5); shot("after-fling-settled")
+    swipe(800, 1500, 300, 900, 120); time.sleep(0.4); shot("after-fling"); time.sleep(5); shot("after-fling-settled")
 
 @step("search")
 def _():
-    tap("Search here", 4); shot("search-page"); dump("search-page")
-    type_text("starbuks"); time.sleep(5); shot("search-typo")
+    tap("Search here", 3); shot("search-empty"); dump("search-empty")
+    type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
     sh("input keyevent 66"); time.sleep(8); shot("search-pins"); dump("search-pins")
-    for _ in range(4): back()
+    swipe(800, 1400, 300, 1100, 400); time.sleep(3); shot("search-moved"); dump("search-moved")
+    tap("Search this area", 1); shot("search-area-busy"); time.sleep(8); shot("search-area")
+    tap("Back", 4); shot("search-again"); back(); back()
+    tap("Clear", 3); shot("search-cleared")
+
+@step("address")
+def _():
+    fresh(); tap("Search here", 3); type_text("10 downing street"); time.sleep(10); shot("address-results")
+    sh("input keyevent 66"); time.sleep(10); shot("address-place")
 
 @step("chip")
 def _():
-    launch(4); tap("Coffee", 6); shot("chip"); tap("Coffee", 2)
+    fresh(); tap("Coffee", 8); shot("chip"); dump("chip"); tap("Clear", 3)
 
 @step("place")
 def _():
-    sh("input tap 540 1300"); time.sleep(3); shot("place-tap")
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)' {PKG}")
-    time.sleep(8); shot("place"); dump("place")
+    time.sleep(10); shot("place"); dump("place")
+    swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("place-full")
+    swipe(540, 500, 540, 1700, 400); time.sleep(3)
 
 @step("directions")
 def _():
-    back(); tap("Directions", 6); shot("directions"); dump("directions")
+    tap("Directions", 12); shot("directions"); dump("directions")
+    swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full")
+    swipe(540, 900, 540, 1900, 400); time.sleep(3)
+    tap("Start|Go", 10); shot("navigation"); dump("navigation")
+    time.sleep(6); shot("navigation-later")
+    tap("Stop navigation", 4); shot("navigation-stopped")
 
 @step("menu")
 def _():
-    back(); back(); launch(4); tap("Menu", 3); shot("menu"); dump("menu")
+    fresh(); tap("Menu", 4); shot("menu"); dump("menu"); back()
+    tap("Map layers", 5); shot("layers")

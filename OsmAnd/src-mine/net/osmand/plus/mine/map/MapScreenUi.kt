@@ -63,6 +63,13 @@ fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 			onSurface = colorResource(if (night) R.color.mine_on_surface_dark else R.color.mine_on_surface_light),
 			onSurfaceVariant = colorResource(
 				if (night) R.color.mine_on_surface_variant_dark else R.color.mine_on_surface_variant_light),
+			surfaceVariant = colorResource(
+				if (night) R.color.mine_surface_variant_dark else R.color.mine_surface_variant_light),
+			outlineVariant = colorResource(if (night) R.color.mine_outline_dark else R.color.mine_outline_light),
+			secondaryContainer = colorResource(
+				if (night) R.color.mine_accent_soft_dark else R.color.mine_accent_soft_light),
+			onSecondaryContainer = colorResource(
+				if (night) R.color.mine_accent_dark else R.color.mine_accent_light),
 			surfaceTint = surface
 		),
 		content = content
@@ -84,6 +91,14 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 				AnimatedVisibility(visible = state.chipsVisible, enter = fadeIn(), exit = fadeOut()) {
 					Chips(state, screen)
 				}
+				AnimatedVisibility(
+					visible = state.layersVisible && (state.areaOffered || state.searchingArea),
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					enter = fadeIn() + slideInVertically { -it / 2 },
+					exit = fadeOut()
+				) {
+					AreaPill(state, screen)
+				}
 			}
 		}
 	}
@@ -91,7 +106,8 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 
 @Composable
 private fun SearchBar(state: MapScreenState, screen: MapScreen) {
-	val category = state.category
+	val colors = MaterialTheme.colorScheme
+	val title = state.searchTitle
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier
@@ -100,33 +116,57 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 			.fillMaxWidth()
 			.height(56.dp),
 		shape = CircleShape,
-		color = MaterialTheme.colorScheme.surface,
+		color = colors.surface,
 		shadowElevation = 6.dp
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = { screen.openMenu() }) {
-				Icon(painterResource(R.drawable.ic_navigation_drawer), stringResource(R.string.mine_menu),
-					tint = MaterialTheme.colorScheme.onSurfaceVariant)
+			if (title == null) {
+				BarButton(R.drawable.ic_navigation_drawer, stringResource(R.string.mine_menu)) { screen.openMenu() }
+			} else {
+				BarButton(R.drawable.ic_arrow_back, stringResource(R.string.mine_back)) { screen.openSearch() }
 			}
 			Text(
-				text = stringResource(category?.titleId ?: R.string.mine_search_here),
+				text = title ?: stringResource(R.string.mine_search_here),
 				modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-				color = if (category != null) MaterialTheme.colorScheme.onSurface
-				else MaterialTheme.colorScheme.onSurfaceVariant,
+				color = if (title != null) colors.onSurface else colors.onSurfaceVariant,
 				style = MaterialTheme.typography.bodyLarge,
 				maxLines = 1,
 				overflow = TextOverflow.Ellipsis
 			)
-			if (category != null) {
-				IconButton(onClick = { screen.clearCategory() }) {
-					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear),
-						tint = MaterialTheme.colorScheme.onSurfaceVariant)
-				}
+			if (title != null) {
+				BarButton(R.drawable.ic_action_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
 				Icon(painterResource(R.drawable.ic_action_search_dark), null,
-					modifier = Modifier.padding(end = 12.dp),
-					tint = MaterialTheme.colorScheme.onSurfaceVariant)
+					modifier = Modifier.padding(end = 12.dp), tint = colors.onSurfaceVariant)
 			}
+		}
+	}
+}
+
+@Composable
+private fun BarButton(@DrawableRes iconId: Int, description: String, onClick: () -> Unit) {
+	IconButton(onClick = onClick) {
+		Icon(painterResource(iconId), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+	}
+}
+
+@Composable
+private fun AreaPill(state: MapScreenState, screen: MapScreen) {
+	val colors = MaterialTheme.colorScheme
+	Surface(
+		onClick = { screen.searchArea() },
+		modifier = Modifier.padding(vertical = 6.dp),
+		enabled = !state.searchingArea,
+		shape = CircleShape,
+		color = colors.surface,
+		shadowElevation = 4.dp
+	) {
+		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
+			verticalAlignment = Alignment.CenterVertically) {
+			Icon(painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(18.dp), tint = colors.primary)
+			Spacer(Modifier.width(8.dp))
+			Text(stringResource(if (state.searchingArea) R.string.mine_searching else R.string.mine_search_area),
+				color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }
@@ -170,7 +210,7 @@ private fun Chip(category: MapCategory, selected: Boolean, onClick: () -> Unit) 
 @Composable
 fun MapLayersButton(state: MapScreenState, screen: MapScreen) {
 	MineTheme(state.night) {
-		Popping(state.chipsVisible) {
+		Popping(state.layersVisible) {
 			Box(Modifier.padding(4.dp)) {
 				RoundButton(R.drawable.ic_action_layers, stringResource(R.string.mine_map_layers), 44.dp,
 					MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurfaceVariant,

@@ -175,6 +175,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	private boolean transportBadgesCreated;
 
 	private UpdateLocationViewCache updateLocationViewCache;
+	private final net.osmand.plus.mine.place.PlaceActions placeActions = new net.osmand.plus.mine.place.PlaceActions();
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -1263,7 +1264,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			} else {
 				titleProgressContainer.setVisibility(View.GONE);
 			}
-			updateActionButtons(getMapActivity());
+			placeActions.show(view, menu, nightMode);
 			updateAdditionalInfoVisibility();
 		}
 	}

@@ -471,7 +471,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 
 		if (getTopView() != null) {
 			View topView = getTopView();
-			AndroidUtils.setBackground(ctx, topView, ColorUtilities.getCardAndListBackgroundColorId(isNightMode()));
+			AndroidUtils.setBackground(ctx, topView, isNightMode() ? R.drawable.mine_sheet_dark : R.drawable.mine_sheet_light);
 		}
 
 		int activeColor = ContextCompat.getColor(ctx, ColorUtilities.getActiveColorId(isNightMode()));

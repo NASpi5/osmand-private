@@ -12,12 +12,17 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | FORK.md | This file |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
 | OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons (Compose), as an OsmAnd plugin |
-| OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: typo correction decisions, result pins layer |
-| OsmAnd/res-mine/ | Colours and launcher icon that override upstream's under the same names (androidFull only) |
-| OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style, colours only, on top of default.render.xml |
+| OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), results on the map and "Search this area" (MapSearch, SearchPinsLayer), typo correction (SearchAssist) |
+| OsmAnd/src-mine/net/osmand/plus/mine/navigation/ | Navigation: turn panel at the top, trip panel at the bottom |
+| OsmAnd/src-mine/net/osmand/plus/mine/place/ | Buttons on the place sheet |
+| OsmAnd/res-mine/values, mipmap | Colours and launcher icon that override upstream's under the same names (androidFull only) |
+| OsmAnd/res-mine/layout | Copies of upstream layouts with the same ids, restyled: place sheet, directions sheet and its buttons, OsmAnd's search page. Compare with upstream's on every merge: an id that upstream adds must be added here |
+| OsmAnd/res-mine/drawable | Our shapes, plus upstream's sheet and button backgrounds restyled under the same names |
+| OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, and which icons stay while search results are on the map |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
+| .github/workflows/mine-shots.yml, mine-test/ | Screenshots of a release in an emulator (manual) |
 
 ## Upstream files touched
 | File | Change | Why |
@@ -28,9 +33,14 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../plugins/PluginsHelper.java | One line registers MapScreenPlugin | Hook for our map screen |
 | OsmAnd/src/.../maphudbuttons/MapButton.java | updateVisibility asks MapScreenPlugin whether it replaces the button | Hides OsmAnd's duplicate buttons; they return when the plugin is off |
 | OsmAnd/src/.../views/OsmandMapTileView.java | No frame rate cap except in battery saving; tiles load on all cores but two | The core caps by sleeping on the GL thread and misses display frames; upstream uses half the cores |
-| OsmAnd/src/.../views/MapViewWithLayers.java | SYMBOLS_UPDATE_INTERVAL 2000 to 700 | Labels kept up during pans |
+| OsmAnd/src/.../views/MapViewWithLayers.java | SYMBOLS_UPDATE_INTERVAL 2000 to 1200 | Labels keep up with pans. 700 was too often: placing them is slow |
+| OsmAnd/src/.../core/android/MapRendererContext.java | No limit on parallel map reads when the thread setting is 0 (its default); setFewIcons | Upstream reads at most two tiles at a time; icons out of the way of search results |
+| OsmAnd/src/.../mapcontextmenu/MapContextMenuFragment.java | Buttons come from our PlaceActions | Google-style button row on the place sheet |
+| OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenuFragment.java | Background of the top view | Rounded directions sheet |
+| OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
+| OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets hidden while our navigation panels show | Same information twice otherwise |
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
-| OsmAnd/src/.../search/dialogs/QuickSearchDialogFragment.java | Hooks: corrected query runs by itself, submitted search goes to the map, pins layer draws the results | Typos and pins |
+| OsmAnd/src/.../search/dialogs/QuickSearchDialogFragment.java | Hooks: corrected query runs by itself, submitted search goes to the map, pins layer draws the results; status bar and toolbar colours | Typos and pins; its restyled layout |
 | OsmAnd-java/src/.../search/core/spatial/SpatialTypoSuggestions.java | Words of 7+ letters may be two edits away | Typos like "restaraunt" |
 | OsmAnd/src/.../views/AnimateDraggingMapThread.java | Ease out instead of linear for moves and zooms; no jump when a move interrupts another one | Smooth camera. Navigation-following stays linear |
 

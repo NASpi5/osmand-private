@@ -403,7 +403,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 
 		toolbar = view.findViewById(R.id.toolbar);
 		if (nightMode) {
-			toolbar.setBackgroundColor(ContextCompat.getColor(mapActivity, R.color.app_bar_main_dark));
+			toolbar.getBackground().setTint(ContextCompat.getColor(mapActivity, R.color.app_bar_main_dark));
 		}
 		Drawable icBack = iconsCache.getThemedIcon(AndroidUtils.getNavigationIconResId(app));
 		toolbar.setNavigationIcon(icBack);
@@ -1795,8 +1795,14 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	}
 
 	@Override
+	protected int getStatusBarColorId() {
+		return nightMode ? R.color.activity_background_color_dark : R.color.activity_background_color_light;
+	}
+
+	@Override
 	public void onStart() {
 		super.onStart();
+		net.osmand.plus.helpers.AndroidUiHelper.setStatusBarContentColor(getView(), nightMode);
 		if (isSearchHidden()) {
 			hide();
 			restoreToolbar();

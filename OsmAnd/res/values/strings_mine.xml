@@ -19,4 +19,27 @@
 	<string name="mine_chip_cash" translatable="false">Cash machines</string>
 	<string name="mine_chip_toilets" translatable="false">Toilets</string>
 	<string name="mine_chip_museums" translatable="false">Museums</string>
+	<string name="mine_close" translatable="false">Close</string>
+	<string name="mine_save" translatable="false">Save</string>
+	<string name="mine_saved" translatable="false">Saved</string>
+	<string name="mine_share" translatable="false">Share</string>
+	<string name="mine_call" translatable="false">Call</string>
+	<string name="mine_website" translatable="false">Website</string>
+	<string name="mine_more" translatable="false">More</string>
+	<string name="mine_stop_navigation" translatable="false">Stop navigation</string>
+	<string name="mine_mute" translatable="false">Mute voice</string>
+	<string name="mine_unmute" translatable="false">Unmute voice</string>
+	<string name="mine_route" translatable="false">Route</string>
+	<string name="mine_rerouting" translatable="false">Finding a route</string>
+	<string name="mine_arriving" translatable="false">Arriving at %1$s</string>
+	<string name="mine_follow_route" translatable="false">Follow the route</string>
+	<string name="mine_back" translatable="false">Back</string>
+	<string name="mine_home" translatable="false">Home</string>
+	<string name="mine_work" translatable="false">Work</string>
+	<string name="mine_recent" translatable="false">Recent</string>
+	<string name="mine_more_search_options" translatable="false">More search options</string>
+	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>
+	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
+	<string name="mine_search_area" translatable="false">Search this area</string>
+	<string name="mine_searching" translatable="false">Searching</string>
 </resources>

@@ -852,6 +852,8 @@ public class UiUtilities {
 			} else {
 				ApplicationMode appMode = settings.getApplicationMode();
 				int defaultColorId = nightMode ? R.color.status_bar_transparent_dark : R.color.status_bar_transparent_light;
+				// Nothing is painted behind the status bar over the map, so its icons follow the map
+				nightModeForContent = nightMode;
 				int colorIdForTopWidget = getStatusBarWidgetColor(activity, appMode, nightMode);
 				if (colorIdForTopWidget != -1) {
 					nightModeForContent = getStatusBarContentNightMode(activity, appMode, nightMode);

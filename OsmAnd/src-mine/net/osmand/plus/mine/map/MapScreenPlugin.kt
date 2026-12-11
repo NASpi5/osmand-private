@@ -67,6 +67,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		}
 	}
 
+	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
+	val isNavigating: Boolean get() = screen?.isNavigating == true
+
 	/** True if the map screen has its own version of this OsmAnd button right now. */
 	fun replaces(button: MapButton): Boolean = screen?.replaces(button) == true
 

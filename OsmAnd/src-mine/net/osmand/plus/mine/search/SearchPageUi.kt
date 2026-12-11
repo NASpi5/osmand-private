@@ -1,0 +1,295 @@
+package net.osmand.plus.mine.search
+
+import android.graphics.drawable.Drawable
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import net.osmand.plus.R
+import net.osmand.plus.mine.map.MineTheme
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchResult
+
+@Composable
+fun SearchPageUi(page: SearchPage) {
+	val state = page.state
+	val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+	MineTheme(state.night) {
+		AnimatedVisibility(
+			visible = state.open,
+			enter = fadeIn(tween(120)) + slideInVertically(tween(200)) { it / 30 },
+			exit = fadeOut(tween(120))
+		) {
+			Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+				Column(Modifier.windowInsetsPadding(insets)) {
+					SearchField(page)
+					Box(Modifier.fillMaxWidth().height(2.dp)) {
+						if (state.searching) {
+							LinearProgressIndicator(Modifier.fillMaxSize())
+						}
+					}
+					if (state.text.text.isBlank()) {
+						Suggestions(page)
+					} else {
+						Results(page)
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun SearchField(page: SearchPage) {
+	val colors = MaterialTheme.colorScheme
+	val text = page.state.text
+	val focus = remember { FocusRequester() }
+	val keyboard = LocalSoftwareKeyboardController.current
+	LaunchedEffect(Unit) {
+		focus.requestFocus()
+		keyboard?.show()
+	}
+	Surface(
+		modifier = Modifier
+			.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
+			.fillMaxWidth()
+			.height(56.dp),
+		shape = CircleShape,
+		color = colors.surface,
+		border = BorderStroke(1.dp, colors.outlineVariant)
+	) {
+		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = { page.close() }) {
+				Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+					tint = colors.onSurfaceVariant)
+			}
+			Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+				if (text.text.isEmpty()) {
+					Text(stringResource(R.string.mine_search_here), color = colors.onSurfaceVariant,
+						style = MaterialTheme.typography.bodyLarge)
+				}
+				BasicTextField(
+					value = text,
+					onValueChange = page::onTextEdited,
+					modifier = Modifier.fillMaxWidth().focusRequester(focus),
+					textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+					keyboardActions = KeyboardActions(onSearch = { page.submit() }),
+					singleLine = true,
+					cursorBrush = SolidColor(colors.primary)
+				)
+			}
+			if (text.text.isNotEmpty()) {
+				IconButton(onClick = {
+					page.setText("")
+					focus.requestFocus()
+					keyboard?.show()
+				}) {
+					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear),
+						tint = colors.onSurfaceVariant)
+				}
+			}
+		}
+	}
+}
+
+/** Before anything is typed: home, work and what was searched before. */
+@Composable
+private fun Suggestions(page: SearchPage) {
+	val state = page.state
+	LazyColumn(Modifier.fillMaxSize()) {
+		if (state.shortcuts.isNotEmpty()) {
+			item {
+				Row(
+					modifier = Modifier.horizontalScroll(rememberScrollState())
+						.padding(horizontal = 16.dp, vertical = 8.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					state.shortcuts.forEach { ShortcutPill(it, page) }
+				}
+			}
+		}
+		if (state.recents.isNotEmpty()) {
+			item {
+				Text(stringResource(R.string.mine_recent), style = MaterialTheme.typography.titleSmall,
+					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+			}
+			items(state.recents) { ResultRow(it, page, recent = true) }
+		}
+		item {
+			ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+				page.openFullSearch()
+			}
+		}
+	}
+}
+
+@Composable
+private fun ShortcutPill(shortcut: Shortcut, page: SearchPage) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = { page.open(shortcut) }, shape = CircleShape, color = colors.secondaryContainer) {
+		Row(Modifier.height(44.dp).padding(start = 14.dp, end = 18.dp),
+			verticalAlignment = Alignment.CenterVertically) {
+			Icon(painterResource(shortcut.iconId), null, Modifier.size(20.dp), tint = colors.primary)
+			Spacer(Modifier.width(8.dp))
+			Text(shortcut.title, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+		}
+	}
+}
+
+@Composable
+private fun Results(page: SearchPage) {
+	val state = page.state
+	val list = rememberLazyListState()
+	val keyboard = LocalSoftwareKeyboardController.current
+	LaunchedEffect(state.listVersion) { list.scrollToItem(0) }
+	LaunchedEffect(list.isScrollInProgress) {
+		if (list.isScrollInProgress && list.canScrollBackward) {
+			keyboard?.hide()
+		}
+	}
+	val pins = remember(state.results) { page.pinCount() }
+	LazyColumn(Modifier.fillMaxSize(), list) {
+		if (pins > 1) {
+			item {
+				ActionRow(R.drawable.ic_action_search_dark,
+					stringResource(R.string.mine_show_on_map, state.text.text.trim())) { page.submit() }
+			}
+		}
+		items(state.results) { ResultRow(it, page, recent = false) }
+		if (state.results.isEmpty() && !state.searching) {
+			item {
+				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.padding(16.dp))
+			}
+			item {
+				ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+					page.openFullSearch()
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Row(
+		modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
+			.padding(horizontal = 16.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+			Icon(painterResource(iconId), null, Modifier.size(22.dp), tint = colors.primary)
+		}
+		Spacer(Modifier.width(12.dp))
+		Text(title, color = colors.primary, style = MaterialTheme.typography.titleSmall, maxLines = 2,
+			overflow = TextOverflow.Ellipsis)
+	}
+}
+
+@Composable
+private fun ResultRow(result: SearchResult, page: SearchPage, recent: Boolean) {
+	val colors = MaterialTheme.colorScheme
+	val text = remember(result) { page.describe(result) }
+	Row(
+		modifier = Modifier.fillMaxWidth().clickable { page.open(result) }.heightIn(min = 64.dp)
+			.padding(horizontal = 16.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+			Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape),
+				contentAlignment = Alignment.Center) {
+				when {
+					recent -> Icon(painterResource(R.drawable.ic_action_history), null, Modifier.size(20.dp),
+						tint = colors.onSurfaceVariant)
+					result.objectType == ObjectType.SUGGESTION -> Icon(
+						painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(20.dp),
+						tint = colors.onSurfaceVariant)
+					else -> ResultIcon(result, page)
+				}
+			}
+			if (text.distance.isNotEmpty()) {
+				Text(text.distance, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+					maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+			}
+		}
+		Spacer(Modifier.width(12.dp))
+		Column(Modifier.weight(1f)) {
+			Text(text.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+				overflow = TextOverflow.Ellipsis)
+			if (text.detail.isNotEmpty()) {
+				Text(text.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+					maxLines = 1, overflow = TextOverflow.Ellipsis)
+			}
+		}
+	}
+}
+
+/** OsmAnd's icon for the result, in our grey. */
+@Composable
+private fun ResultIcon(result: SearchResult, page: SearchPage) {
+	val tint = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+	val icon: Drawable? = remember(result, tint) {
+		page.icon(result)?.let { it.constantState?.newDrawable()?.mutate() ?: it.mutate() }?.apply { setTint(tint) }
+	}
+	Spacer(Modifier.size(20.dp).drawBehind {
+		icon?.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+		icon?.draw(drawContext.canvas.nativeCanvas)
+	})
+}
