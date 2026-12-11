@@ -65,4 +65,8 @@ def _():
 @step("menu")
 def _():
     fresh(); tap("Menu", 4); shot("menu"); dump("menu"); back()
-    tap("Map layers", 5); shot("layers")
+    tap("Map layers", 3); shot("layers"); dump("layers")
+    tap("Public transport", 8); shot("layers-transit")
+    back(); time.sleep(4); shot("transit-map")
+    tap("Map layers", 3); tap("Public transport", 4); back()
+    tap("Map layers", 3); tap("More map settings", 5); shot("configure-map"); back()

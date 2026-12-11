@@ -39,6 +39,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val mapSearch = MapSearch(activity, plugin.searchPins, state)
 	private val searchPage = SearchPage(activity, mapSearch)
 	private val navigation = NavigationPanels(activity)
+	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -77,6 +78,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		parent.addView(topBar, index, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 1)
+		layersSheet.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		mapSearch.attach()
@@ -195,7 +197,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		mapSearch.clear()
 	}
 
-	fun openLayers() {
+	fun openLayers() = layersSheet.open(state.night)
+
+	private fun openConfigureMap() {
 		MapActivity.clearPrevActivityIntent()
 		activity.dashboard.setDashboardVisibility(true, DashboardType.CONFIGURE_MAP,
 			AndroidUtils.getCenterViewCoordinates(layersButton))

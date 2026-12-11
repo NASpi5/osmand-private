@@ -42,4 +42,9 @@
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
 	<string name="mine_search_area" translatable="false">Search this area</string>
 	<string name="mine_searching" translatable="false">Searching</string>
+	<string name="mine_map_details" translatable="false">Map details</string>
+	<string name="mine_layer_transit" translatable="false">Public transport</string>
+	<string name="mine_layer_cycling" translatable="false">Cycling</string>
+	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
+	<string name="mine_more_map_settings" translatable="false">More map settings</string>
 </resources>

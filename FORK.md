@@ -11,9 +11,9 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | CLAUDE.md | Project brief for Claude Code; imports AGENTS.md |
 | FORK.md | This file |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
-| OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons (Compose), as an OsmAnd plugin |
+| OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons, layers sheet (Compose), as an OsmAnd plugin |
 | OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), results on the map and "Search this area" (MapSearch, SearchPinsLayer), typo correction (SearchAssist) |
-| OsmAnd/src-mine/net/osmand/plus/mine/navigation/ | Navigation: turn panel at the top, trip panel at the bottom |
+| OsmAnd/src-mine/net/osmand/plus/mine/navigation/ | Navigation: turn panel with lanes at the top, trip panel at the bottom |
 | OsmAnd/src-mine/net/osmand/plus/mine/place/ | Buttons on the place sheet |
 | OsmAnd/res-mine/values, mipmap | Colours and launcher icon that override upstream's under the same names (androidFull only) |
 | OsmAnd/res-mine/layout | Copies of upstream layouts with the same ids, restyled: place sheet, directions sheet and its buttons, OsmAnd's search page. Compare with upstream's on every merge: an id that upstream adds must be added here |

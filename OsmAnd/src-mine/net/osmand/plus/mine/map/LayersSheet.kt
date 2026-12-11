@@ -1,0 +1,86 @@
+package net.osmand.plus.mine.map
+
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.transport.TransportLinesMenu
+import net.osmand.plus.transport.TransportType
+
+/** What the layers sheet shows. */
+class LayersState {
+	var open by mutableStateOf(false)
+	var night by mutableStateOf(false)
+	var transit by mutableStateOf(false)
+	var cycling by mutableStateOf(false)
+	var buildings by mutableStateOf(false)
+}
+
+/** A few map details as tiles, like Google Maps, with OsmAnd's full Configure map one row away. */
+class LayersSheet(private val activity: MapActivity, private val openAll: () -> Unit) {
+
+	val state = LayersState()
+
+	private val app = activity.getApp()
+	private val settings = app.settings
+	private val transport = TransportLinesMenu(app)
+
+	// The sheet draws in a window of its own, so this view only hosts it
+	private val view = ComposeView(activity).apply {
+		setContent { LayersSheetUi(this@LayersSheet) }
+	}
+
+	fun attach(parent: ViewGroup) {
+		parent.addView(view, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+	}
+
+	fun open(night: Boolean) {
+		state.transit = transport.isShowAnyTransport
+		state.cycling = app.routeLayersHelper.isCycleRoutesEnabled
+		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
+		state.night = night
+		state.open = true
+	}
+
+	fun close() {
+		state.open = false
+	}
+
+	fun openAllSettings() {
+		close()
+		openAll()
+	}
+
+	/** Lines and stations of rail, Tube, DLR and trams. Buses only if chosen before in OsmAnd's Transport screen. */
+	fun setTransit(on: Boolean) {
+		val mode = settings.applicationMode
+		val chosen = settings.DISPLAYED_TRANSPORT_SETTINGS.getStringsListForProfile(mode)
+		if (on && chosen.isNullOrEmpty()) {
+			settings.DISPLAYED_TRANSPORT_SETTINGS.setModeValues(mode,
+				TRANSIT.map { settings.getCustomRenderBooleanProperty(it.attrName).id })
+		}
+		transport.toggleTransportLines(activity, on)
+		state.transit = on
+	}
+
+	fun setCycling(on: Boolean) {
+		app.routeLayersHelper.toggleCycleRoutes(on)
+		state.cycling = on
+		activity.refreshMapComplete()
+	}
+
+	/** Buildings stand up once the map is tilted. */
+	fun setBuildings(on: Boolean) {
+		settings.ENABLE_3D_MAP_OBJECTS.set(on)
+		state.buildings = on
+	}
+
+	private companion object {
+		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
+			TransportType.LIGHT_RAIL, TransportType.TRAM)
+	}
+}
