@@ -168,7 +168,7 @@ private class LanePath(val path: Path, val bright: Boolean)
 private fun lanePaths(lanes: IntArray, slot: Float, leftSide: Boolean): List<LanePath> {
 	val result = ArrayList<LanePath>()
 	lanes.forEachIndexed { index, lane ->
-		val active = lane and 1 == 1
+		val active = (lane and 1) == 1
 		val first = TurnType.getPrimaryTurn(lane)
 		val second = TurnType.getSecondaryTurn(lane)
 		val third = TurnType.getTertiaryTurn(lane)
