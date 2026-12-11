@@ -14,18 +14,34 @@ def sh(cmd):
 
 def shot(name):
     global count
+    # Not a shot of Android's "isn't responding" dialog: nodes() answers it
+    if re.search(r"not responding|isn.t responding", sh("dumpsys window windows | grep -iE 'responding' | head -3"), re.I):
+        nodes()
     count += 1
     (OUT / f"{count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
     print("shot", name, flush=True)
 
-def nodes():
+ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
+
+def nodes(answer=True):
     sh("uiautomator dump /sdcard/ui.xml")
     text = adb("exec-out", "cat", "/sdcard/ui.xml").decode(errors="replace")
     try:
-        return list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
+        found = list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
     except Exception as e:
         print("no ui dump", e)
         return []
+    # Android's "isn't responding" dialog. On a slow emulator the app is busy, not stuck: wait, as a person
+    # would. Logcat still records the ANR
+    if answer and any(ANR.fullmatch(n.get("text", "")) for n in found):
+        for n in found:
+            if n.get("text", "").lower() == "wait":
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                print("ANR dialog answered with Wait", flush=True)
+                time.sleep(3)
+                return nodes(False)
+    return found
 
 def find(pattern):
     rx = re.compile(pattern, re.I)
@@ -67,12 +83,26 @@ def step(name):
         return f
     return deco
 
+def settle(limit=300, load=4.0):
+    """Waits until the system has finished its work after boot and install, or until limit seconds."""
+    start, avg = time.time(), -1.0
+    while time.time() - start < limit:
+        try:
+            avg = float(sh("cat /proc/loadavg").split()[0])
+        except (ValueError, IndexError):
+            pass
+        if 0 <= avg < load:
+            break
+        time.sleep(10)
+    print(f"load {avg} after {int(time.time() - start)} s", flush=True)
+
 def launch(wait=8):
     sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(wait)
 
 print(adb("install", "-g", APK).decode())
 sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 1")
 adb("emu", "geo", "fix", "-0.1276", "51.5072")
+settle()
 launch(15)
 shot("first-run"); dump("first-run")
 sh(f"am force-stop {PKG}")

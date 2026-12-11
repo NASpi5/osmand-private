@@ -47,7 +47,9 @@ jobs:
       - name: Emulator
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          IMG="system-images;android-34;google_apis;x86_64"
+          # No Google Play services, like the phone. On the google_apis image they took most of the CPU for
+          # minutes after boot, and the app hit "isn't responding" while they did
+          IMG="system-images;android-34;default;x86_64"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
           "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
