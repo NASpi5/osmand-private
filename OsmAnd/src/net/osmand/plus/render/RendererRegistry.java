@@ -374,6 +374,8 @@ public class RendererRegistry {
 	}
 
 	public void initRenderers(@NonNull List<String> warnings) {
+		// Refreshed here because our releases keep upstream's version name, which the usual refresh goes by
+		copyFileForInternalStyle(MINE_RENDER);
 		updateExternalRenderers();
 
 		String name = app.getSettings().RENDERER.get();

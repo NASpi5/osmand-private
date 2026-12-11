@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Map colours of the private fork: pale land, blue-grey roads, soft green and blue. Everything else is OsmAnd's default style. -->
+<renderingStyle name="Mapsand" depends="default" defaultColor="#f4f4f2" version="1">
+
+	<renderingAttribute name="defaultColor">
+		<!-- transparent, so a map underlay shows through -->
+		<case noPolygons="true" attrColorValue="#00f4f4f2"/>
+		<case nightMode="true" attrColorValue="#1f262b"/>
+		<case attrColorValue="#f4f4f2"/>
+	</renderingAttribute>
+	<renderingAttribute name="motorwayRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#5a7186"/>
+		<case attrColorValue="#8fa9c4"/>
+	</renderingAttribute>
+	<renderingAttribute name="motorwayRoadLowZoomColor">
+		<case nightMode="true" attrColorValue="#5a7186"/>
+		<case attrColorValue="#8fa9c4"/>
+	</renderingAttribute>
+	<renderingAttribute name="motorwayRoadShadowColor">
+		<case nightMode="true" attrColorValue="#46586a"/>
+		<case attrColorValue="#7790ab"/>
+	</renderingAttribute>
+	<renderingAttribute name="trunkRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#536879"/>
+		<case attrColorValue="#9db4cb"/>
+	</renderingAttribute>
+	<renderingAttribute name="trunkRoadShadowColor">
+		<case nightMode="true" attrColorValue="#414f5c"/>
+		<case attrColorValue="#8aa2ba"/>
+	</renderingAttribute>
+	<renderingAttribute name="primaryRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#4b5d6c"/>
+		<case attrColorValue="#b4c5d6"/>
+	</renderingAttribute>
+	<renderingAttribute name="primaryRoadShadowColor">
+		<case nightMode="true" attrColorValue="#3b4853"/>
+		<case attrColorValue="#a3b5c8"/>
+	</renderingAttribute>
+	<renderingAttribute name="secondaryRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#44545f"/>
+		<case attrColorValue="#c5d1de"/>
+	</renderingAttribute>
+	<renderingAttribute name="secondaryRoadShadowColor">
+		<case nightMode="true" attrColorValue="#37434c"/>
+		<case attrColorValue="#b3c0ce"/>
+	</renderingAttribute>
+	<renderingAttribute name="tertiaryRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#3e4b55"/>
+		<case attrColorValue="#d3dbe4"/>
+	</renderingAttribute>
+	<renderingAttribute name="tertiaryRoadShadowColor">
+		<case nightMode="true" attrColorValue="#323c44"/>
+		<case attrColorValue="#c3ccd6"/>
+	</renderingAttribute>
+	<renderingAttribute name="tertiaryRoadLowZoomShadowColor">
+		<case nightMode="true" attrColorValue="#323c44"/>
+		<case attrColorValue="#c3ccd6"/>
+	</renderingAttribute>
+	<renderingAttribute name="residentialRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#39454e"/>
+		<case attrColorValue="#dce2e9"/>
+	</renderingAttribute>
+	<renderingAttribute name="residentialRoadShadowColor">
+		<case nightMode="true" attrColorValue="#2f3940"/>
+		<case attrColorValue="#ced5dd"/>
+	</renderingAttribute>
+	<renderingAttribute name="residentialRoadLowZoom1ShadowColor">
+		<case nightMode="true" attrColorValue="#2f3940"/>
+		<case attrColorValue="#ced5dd"/>
+	</renderingAttribute>
+	<renderingAttribute name="residentialRoadLowZoom2ShadowColor">
+		<case nightMode="true" attrColorValue="#2f3940"/>
+		<case attrColorValue="#ced5dd"/>
+	</renderingAttribute>
+	<renderingAttribute name="serviceRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#343f47"/>
+		<case attrColorValue="#e4e8ed"/>
+	</renderingAttribute>
+	<renderingAttribute name="serviceRoadShadowColor">
+		<case nightMode="true" attrColorValue="#2c353c"/>
+		<case attrColorValue="#d6dce3"/>
+	</renderingAttribute>
+	<renderingAttribute name="serviceDrivewayRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#343f47"/>
+		<case attrColorValue="#e4e8ed"/>
+	</renderingAttribute>
+	<renderingAttribute name="serviceDrivewayRoadShadowColor">
+		<case nightMode="true" attrColorValue="#2c353c"/>
+		<case attrColorValue="#d6dce3"/>
+	</renderingAttribute>
+	<renderingAttribute name="pedestrianRoadColor">
+		<case hideOverground="true" attrColorValue="#00000000"/>
+		<case nightMode="true" attrColorValue="#36414a"/>
+		<case attrColorValue="#e9ebee"/>
+	</renderingAttribute>
+	<renderingAttribute name="pedestrianRoadShadowColor">
+		<case nightMode="true" attrColorValue="#2c353c"/>
+		<case attrColorValue="#d9dde3"/>
+	</renderingAttribute>
+	<renderingAttribute name="footwayColor">
+		<case nightMode="true" attrColorValue="#667c8994"/>
+		<case attrColorValue="#99a3aeb9"/>
+	</renderingAttribute>
+	<renderingAttribute name="pathColor">
+		<case nightMode="true" attrColorValue="#667c8994"/>
+		<case attrColorValue="#99a3aeb9"/>
+	</renderingAttribute>
+	<renderingAttribute name="waterColor">
+		<case nightMode="true" attrColorValue="#123a52"/>
+		<case attrColorValue="#97d9ec"/>
+	</renderingAttribute>
+	<renderingAttribute name="waterTextColor">
+		<case nightMode="true" attrColorValue="#8fc3da"/>
+		<case attrColorValue="#3c7f9e"/>
+	</renderingAttribute>
+	<renderingAttribute name="woodColor">
+		<case nightMode="true" attrColorValue="#1f3a33"/>
+		<case attrColorValue="#c5e8cc"/>
+	</renderingAttribute>
+	<renderingAttribute name="forestColor">
+		<case nightMode="true" attrColorValue="#1f3a33"/>
+		<case attrColorValue="#c5e8cc"/>
+	</renderingAttribute>
+	<renderingAttribute name="grassColor">
+		<case nightMode="true" attrColorValue="#22392f"/>
+		<case attrColorValue="#d7f0d8"/>
+	</renderingAttribute>
+	<renderingAttribute name="parkColor">
+		<case nightMode="true" attrColorValue="#203c32"/>
+		<case attrColorValue="#cdf0d4"/>
+	</renderingAttribute>
+	<renderingAttribute name="parkStrokeColor">
+		<case nightMode="true" attrColorValue="#2a4a3e"/>
+		<case attrColorValue="#b9e0c2"/>
+	</renderingAttribute>
+	<renderingAttribute name="meadowColor">
+		<case nightMode="true" attrColorValue="#22352e"/>
+		<case attrColorValue="#dcf1dc"/>
+	</renderingAttribute>
+	<renderingAttribute name="cemeteryColor">
+		<case nightMode="true" attrColorValue="#22392f"/>
+		<case attrColorValue="#d5ebd8"/>
+	</renderingAttribute>
+	<renderingAttribute name="gardenColor">
+		<case nightMode="true" attrColorValue="#22392f"/>
+		<case attrColorValue="#d7f0d8"/>
+	</renderingAttribute>
+	<renderingAttribute name="golfCourseColor">
+		<case nightMode="true" attrColorValue="#203c32"/>
+		<case attrColorValue="#cdf0d4"/>
+	</renderingAttribute>
+	<renderingAttribute name="pitchColor">
+		<case nightMode="true" attrColorValue="#2b4d40"/>
+		<case attrColorValue="#b7e3c5"/>
+	</renderingAttribute>
+	<renderingAttribute name="playgroundColor">
+		<case nightMode="true" attrColorValue="#2a4338"/>
+		<case attrColorValue="#cfeccb"/>
+	</renderingAttribute>
+	<renderingAttribute name="farmColor">
+		<case nightMode="true" attrColorValue="#232d2a"/>
+		<case attrColorValue="#eeefe3"/>
+	</renderingAttribute>
+	<renderingAttribute name="heathColor">
+		<case nightMode="true" attrColorValue="#253630"/>
+		<case attrColorValue="#dfead3"/>
+	</renderingAttribute>
+	<renderingAttribute name="villageGreenColor">
+		<case nightMode="true" attrColorValue="#22392f"/>
+		<case attrColorValue="#d7f0d8"/>
+	</renderingAttribute>
+	<renderingAttribute name="recreationGroundColor">
+		<case nightMode="true" attrColorValue="#22392f"/>
+		<case attrColorValue="#d7f0d8"/>
+	</renderingAttribute>
+	<renderingAttribute name="buildingColor">
+		<case nightMode="true" attrColorValue="#2b343a"/>
+		<case attrColorValue="#e3e5e9"/>
+	</renderingAttribute>
+	<renderingAttribute name="buildingStrokeColor">
+		<case nightMode="true" attrColorValue="#3a454d"/>
+		<case attrColorValue="#cfd3da"/>
+	</renderingAttribute>
+	<renderingAttribute name="landuseIndustrialColor">
+		<case nightMode="true" attrColorValue="#242b31"/>
+		<case attrColorValue="#ecedee"/>
+	</renderingAttribute>
+	<renderingAttribute name="amenityEducationalColor">
+		<case nightMode="true" attrColorValue="#282d33"/>
+		<case attrColorValue="#eeebe4"/>
+	</renderingAttribute>
+	<renderingAttribute name="amenityHospitalColor">
+		<case nightMode="true" attrColorValue="#30292d"/>
+		<case attrColorValue="#f6e9e8"/>
+	</renderingAttribute>
+	<renderingAttribute name="aerodromeColor">
+		<case nightMode="true" attrColorValue="#262d37"/>
+		<case attrColorValue="#e6e9f0"/>
+	</renderingAttribute>
+	<renderingAttribute name="residentialTextColor">
+		<case nightMode="true" attrColorValue="#aab6c0"/>
+		<case attrColorValue="#4a545e"/>
+	</renderingAttribute>
+	<renderingAttribute name="tertiaryTextColor">
+		<case nightMode="true" attrColorValue="#b3bec8"/>
+		<case attrColorValue="#47515b"/>
+	</renderingAttribute>
+	<renderingAttribute name="secondaryTextColor">
+		<case nightMode="true" attrColorValue="#bcc7d0"/>
+		<case attrColorValue="#434d57"/>
+	</renderingAttribute>
+	<renderingAttribute name="primaryTextColor">
+		<case nightMode="true" attrColorValue="#c8d2da"/>
+		<case attrColorValue="#3d4751"/>
+	</renderingAttribute>
+	<renderingAttribute name="trunkTextColor">
+		<case nightMode="true" attrColorValue="#d2dbe2"/>
+		<case attrColorValue="#37414b"/>
+	</renderingAttribute>
+	<renderingAttribute name="motorwayTextColor">
+		<case nightMode="true" attrColorValue="#d8e0e6"/>
+		<case attrColorValue="#37414b"/>
+	</renderingAttribute>
+	<renderingAttribute name="railwayRailColor">
+		<case nightMode="true" attrColorValue="#4c5963"/>
+		<case attrColorValue="#b3b9c0"/>
+	</renderingAttribute>
+	<renderingAttribute name="waterTextHaloColor">
+		<case nightMode="true" attrColorValue="#cc1f262b"/>
+		<case attrColorValue="#ccffffff"/>
+	</renderingAttribute>
+</renderingStyle>
