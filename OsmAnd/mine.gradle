@@ -21,6 +21,10 @@ android {
 	sourceSets {
 		androidFull {
 			java.srcDir "src-mine"
+			// Colours and icon that override upstream's
+			res.srcDir "res-mine"
+			// Our map style, beside upstream's styles on the classpath
+			resources.srcDir "resources-mine"
 		}
 	}
 }

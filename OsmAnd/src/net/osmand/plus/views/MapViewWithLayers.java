@@ -32,7 +32,7 @@ import net.osmand.plus.views.corenative.NativeCoreContext;
 
 public class MapViewWithLayers extends FrameLayout {
 
-	public static final int SYMBOLS_UPDATE_INTERVAL = 2000;
+	public static final int SYMBOLS_UPDATE_INTERVAL = 700;
 
 	private final OsmandApplication app;
 	private final OsmandSettings settings;

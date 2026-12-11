@@ -49,6 +49,10 @@ class SpatialTypoSuggestions {
 	// suggestion does not depend on the device speed
 	static final int KEY_MAX_BYTES = 1024 * 1024;
 
+	// a word this long may also be two edits away ("restaraunt"), from a name this common
+	static final int TWO_EDITS_MIN_LETTERS = 7;
+	static final int TWO_EDITS_MIN_OBJECTS = 20;
+
 	private final SpatialSearchContext ctx;
 	// words one edit away from a token and the number of objects they name, counted while its atoms are read
 	private final Map<SpatialSearchToken, Map<String, int[]>> neighbours = new IdentityHashMap<>();
@@ -165,7 +169,7 @@ class SpatialTypoSuggestions {
 			curSuffix = SearchAlgorithms.nameIndexDecodeDictionarySuffix(curSuffix, s);
 			String name = typoKey(prefix.key + curSuffix);
 			boolean near = name.indexOf(' ') == -1
-					&& (isOneEdit(typed, name) || (t.incomplete && isOneEditPrefix(typed, name)));
+					&& (isOneEdit(typed, name) || isTwoEdits(typed, name) || (t.incomplete && isOneEditPrefix(typed, name)));
 			names.add(near ? name : null);
 			any |= near;
 		}
@@ -218,6 +222,13 @@ class SpatialTypoSuggestions {
 			boolean bestWhole = false;
 			for (Entry<String, int[]> e : near.entrySet()) {
 				int c = e.getValue()[0];
+				if (isTwoEdits(typed, e.getKey())) {
+					// any correction one edit away that is common enough itself goes first
+					c /= TWO_EDITS_MIN_OBJECTS;
+					if (c == 0) {
+						continue;
+					}
+				}
 				boolean whole = isOneEdit(typed, e.getKey());
 				if (best == null || c > bestCount || (c == bestCount && ((whole && !bestWhole)
 						|| (whole == bestWhole && e.getKey().compareTo(best) < 0)))) {
@@ -308,6 +319,39 @@ class SpatialTypoSuggestions {
 			}
 		}
 		return false;
+	}
+
+	// a long word two edits away, the first letter being right
+	static boolean isTwoEdits(String a, String b) {
+		int la = a.length(), lb = b.length();
+		if (la < TWO_EDITS_MIN_LETTERS || Math.abs(la - lb) > 2 || a.charAt(0) != b.charAt(0) || a.equals(b) || isOneEdit(a, b)) {
+			return false;
+		}
+		// Levenshtein distance with swaps of neighbouring letters
+		int[] prev2 = new int[lb + 1], prev = new int[lb + 1], cur = new int[lb + 1];
+		for (int j = 0; j <= lb; j++) {
+			prev[j] = j;
+		}
+		for (int i = 1; i <= la; i++) {
+			cur[0] = i;
+			int rowMin = i;
+			for (int j = 1; j <= lb; j++) {
+				int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+				cur[j] = Math.min(Math.min(prev[j] + 1, cur[j - 1] + 1), prev[j - 1] + cost);
+				if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
+					cur[j] = Math.min(cur[j], prev2[j - 2] + 1);
+				}
+				rowMin = Math.min(rowMin, cur[j]);
+			}
+			if (rowMin > 2) {
+				return false;
+			}
+			int[] t = prev2;
+			prev2 = prev;
+			prev = cur;
+			cur = t;
+		}
+		return prev[lb] == 2;
 	}
 
 	// one insertion, deletion, substitution or swap of two neighbouring letters

@@ -12,6 +12,9 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | FORK.md | This file |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
 | OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons (Compose), as an OsmAnd plugin |
+| OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: typo correction decisions, result pins layer |
+| OsmAnd/res-mine/ | Colours and launcher icon that override upstream's under the same names (androidFull only) |
+| OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style, colours only, on top of default.render.xml |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
@@ -24,7 +27,11 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/res/xml/global_settings.xml | `location_source` hidden | Play services location is gone, so the choice does nothing |
 | OsmAnd/src/.../plugins/PluginsHelper.java | One line registers MapScreenPlugin | Hook for our map screen |
 | OsmAnd/src/.../maphudbuttons/MapButton.java | updateVisibility asks MapScreenPlugin whether it replaces the button | Hides OsmAnd's duplicate buttons; they return when the plugin is off |
-| OsmAnd/src/.../views/OsmandMapTileView.java | ANIMATION_MAX_FRAME_RATE 60 to 120 | Smooth camera on a 120 Hz screen |
+| OsmAnd/src/.../views/OsmandMapTileView.java | No frame rate cap except in battery saving; tiles load on all cores but two | The core caps by sleeping on the GL thread and misses display frames; upstream uses half the cores |
+| OsmAnd/src/.../views/MapViewWithLayers.java | SYMBOLS_UPDATE_INTERVAL 2000 to 700 | Labels kept up during pans |
+| OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
+| OsmAnd/src/.../search/dialogs/QuickSearchDialogFragment.java | Hooks: corrected query runs by itself, submitted search goes to the map, pins layer draws the results | Typos and pins |
+| OsmAnd-java/src/.../search/core/spatial/SpatialTypoSuggestions.java | Words of 7+ letters may be two edits away | Typos like "restaraunt" |
 | OsmAnd/src/.../views/AnimateDraggingMapThread.java | Ease out instead of linear for moves and zooms; no jump when a move interrupts another one | Smooth camera. Navigation-following stays linear |
 
 These hooks reference src-mine, so only the androidFull flavour compiles.

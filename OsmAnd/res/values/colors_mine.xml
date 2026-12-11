@@ -11,4 +11,6 @@
 	<color name="mine_on_surface_dark">#E3E8E6</color>
 	<color name="mine_on_surface_variant_light">#56605D</color>
 	<color name="mine_on_surface_variant_dark">#A9B5B2</color>
+	<color name="mine_pin">#D9432F</color>
+	<color name="mine_pin_outline">#9C2A1B</color>
 </resources>

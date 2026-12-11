@@ -40,6 +40,7 @@ public class RendererRegistry {
 	private static final Log log = PlatformUtil.getLog(RendererRegistry.class);
 
 	public static final String DEFAULT_RENDER = "OsmAnd";
+	public static final String MINE_RENDER = "Mapsand";
 	public static final String DEFAULT_RENDER_FILE_PATH = "default.render.xml";
 	public static final String TOURING_VIEW = "Touring view (contrast and details)";
 	public static final String WINTER_SKI_RENDER = "Winter and ski";
@@ -84,6 +85,7 @@ public class RendererRegistry {
 	public RendererRegistry(@NonNull OsmandApplication app) {
 		this.app = app;
 		internalRenderers.put(DEFAULT_RENDER, DEFAULT_RENDER_FILE_PATH);
+		internalRenderers.put(MINE_RENDER, "mapsand" + RENDERER_INDEX_EXT);
 		internalRenderers.put(TOURING_VIEW, "Touring-view_(more-contrast-and-details)" + RENDERER_INDEX_EXT);
 		internalRenderers.put(TOPO_RENDER, "topo" + RENDERER_INDEX_EXT);
 		internalRenderers.put(OSM_CARTO_RENDER, "osm-carto" + RENDERER_INDEX_EXT);

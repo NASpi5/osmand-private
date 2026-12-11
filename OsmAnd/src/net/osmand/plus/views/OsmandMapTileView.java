@@ -115,8 +115,6 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	private static final int CHANGE_LOCATION_DIFF_METERS = 2;
 
 	private static final int LIMITED_MAX_FRAME_RATE = 20;
-	private static final int USER_INTERACTION_MAX_FRAME_RATE = 120;
-	private static final int ANIMATION_MAX_FRAME_RATE = 120;
 
 	private boolean MEASURE_FPS;
 	private final FPSMeasurement main = new FPSMeasurement();
@@ -2308,7 +2306,9 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			if (maxRederingThreadsLimit > 0) {
 				mapRenderer.setResourceWorkerThreadsLimit(maxRederingThreadsLimit);
 			} else {
-				mapRenderer.setResourceWorkerThreadsLimit(mapRenderer.getDefaultWorkerThreadsLimit() / 2);
+				// All cores but two (at least half of them) load tiles; the rest stay free for the UI and GL threads
+				int cores = mapRenderer.getDefaultWorkerThreadsLimit();
+				mapRenderer.setResourceWorkerThreadsLimit(Math.max(cores / 2, cores - 2));
 			}
 		}
 	}
@@ -2943,7 +2943,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (settings.BATTERY_SAVING_MODE.get()) {
 			frameRate = LIMITED_MAX_FRAME_RATE;
 		} else {
-			frameRate = isUserMapInteractionActive() ? USER_INTERACTION_MAX_FRAME_RATE : ANIMATION_MAX_FRAME_RATE;
+			// No cap: the core caps by sleeping on the GL thread, which makes it miss display frames
+			frameRate = 0;
 		}
 		mapRenderer.setMaximumFrameRate(frameRate);
 	}

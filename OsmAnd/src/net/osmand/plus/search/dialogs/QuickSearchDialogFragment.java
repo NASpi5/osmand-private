@@ -60,6 +60,8 @@ import net.osmand.plus.download.DownloadIndexesThread.DownloadEvents;
 import net.osmand.plus.exploreplaces.ExplorePlacesFragment;
 import net.osmand.plus.mapcontextmenu.MapContextMenu;
 import net.osmand.plus.myplaces.favorites.FavoriteGroup;
+import net.osmand.plus.mine.map.MapScreenPlugin;
+import net.osmand.plus.mine.search.SearchAssist;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.accessibility.AccessibilityAssistant;
 import net.osmand.plus.plugins.accessibility.NavigationInfo;
@@ -215,6 +217,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	private boolean expired;
 	private boolean poiFilterApplied;
 	private boolean fabVisible;
+	private final SearchAssist searchAssist = new SearchAssist();
 	private boolean spatialSearchMapObjectsApplied;
 	private boolean sendEmptySearchBottomBarVisible;
 	private boolean runSearchFirstTime;
@@ -485,6 +488,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 				searchEditText.setText(newQueryText);
 				searchEditText.setSelection(newQueryText.length());
 				AndroidUtils.hideSoftKeyboard(requireActivity(), searchEditText);
+				searchAssist.onSubmitted();
 				return true;
 			}
 			return false;
@@ -512,6 +516,7 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 					}
 				}
 				if (!searchQuery.equalsIgnoreCase(newQueryText)) {
+					searchAssist.onQueryEdited();
 					resetSpatialSearchScope();
 					// as currentCategoryFilterParams below, or the list stays filtered by what the chip no longer shows
 					resetAppliedPoiFilter();
@@ -613,7 +618,12 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 			}
 
 			hide();
-			applySearchAroundMapPosition(activity);
+			MapScreenPlugin mapScreen = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+			if (searchItems != null && mapScreen != null) {
+				mapScreen.getSearchPins().fit();
+			} else {
+				applySearchAroundMapPosition(activity);
+			}
 		}
 	}
 
@@ -637,7 +647,8 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 				}
 			}
 		}
-		return items;
+		// Without places (only a category row, say) the caller shows the filter instead
+		return items.isEmpty() ? null : items;
 	}
 
 	private void applySpatialSearchMapObjects(@NonNull MapActivity activity,
@@ -654,6 +665,12 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 					amenities.add(amenity);
 				}
 			}
+		}
+		MapScreenPlugin mapScreen = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+		if (mapScreen != null) {
+			mapScreen.getSearchPins().show(amenities);
+			spatialSearchMapObjectsApplied = true;
+			return;
 		}
 		if (activity.getMapLayers().getPoiMapLayer().customObjectsDelegate == null) {
 			activity.getMapLayers().getPoiMapLayer().customObjectsDelegate = new CustomMapObjects<>();
@@ -695,6 +712,10 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		MapActivity activity = getMapActivity();
 		if (!spatialSearchMapObjectsApplied || activity == null) {
 			return;
+		}
+		MapScreenPlugin mapScreen = PluginsHelper.getPlugin(MapScreenPlugin.class);
+		if (mapScreen != null) {
+			mapScreen.getSearchPins().clear();
 		}
 		activity.getMapLayers().getPoiMapLayer().setCustomMapObjects(Collections.emptyList());
 		activity.getMapLayers().getPoiMapLayer().customObjectsDelegate = null;
@@ -2903,6 +2924,11 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 	private void onSearchFinished(SearchPhrase phrase) {
 		preservePoiTypeChips = false;
 		SearchResultCollection collection = unfilteredResultCollection != null ? unfilteredResultCollection : getResultCollection();
+		String correction = searchAssist.correction(collection);
+		if (correction != null) {
+			runCoreSearch(correction, false, false);
+			return;
+		}
 		if (collection != null && retainAvailableResultPoiTypeFilters(collection)) {
 			SearchResultCollection visibleResults = selectedResultPoiTypeNames.isEmpty()
 					? collection
@@ -2912,6 +2938,21 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 		updateTopFilterChips();
 		if (!PluginsHelper.onSearchFinished(this, phrase, isResultEmpty())) {
 			addMoreButton(isSearchMoreAvailable(phrase));
+		}
+		if (searchAssist.takeSubmitted()) {
+			showSubmittedSearchOnMap();
+		}
+	}
+
+	private void showSubmittedSearchOnMap() {
+		if (searchType != QuickSearchType.REGULAR || mainSearchFragment == null || mainSearchFragment.getAdapter() == null) {
+			return;
+		}
+		List<QuickSearchListItem> items = getExploreSpatialSearchItems();
+		if (items != null && items.size() == 1) {
+			mainSearchFragment.showResult(items.get(0).getSearchResult());
+		} else if (!Algorithms.isEmpty(items) || searchUICore.getUnselectedPoiType() != null) {
+			onShowOnMapButtonClick();
 		}
 	}
 
