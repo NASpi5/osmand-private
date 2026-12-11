@@ -1,0 +1,65 @@
+name: Screenshots (private fork)
+
+# Runs a released APK in an emulator and keeps screenshots, so the UI can be checked without a phone.
+# The emulator image translates arm64 code. Manual only; needs no secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to test (empty: latest)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: mine-test
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: App and map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ${{ inputs.tag }} --repo "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
+          for f in Gb_england_greater-london_europe_2.obf.zip World_basemap_mini_2.obf.zip; do
+            curl -fsSL --retry 3 "https://download.osmand.net/download?standard=yes&file=$f" -o map.zip \
+              && unzip -o -q map.zip -d maps && rm map.zip || echo "::warning::no $f"
+          done
+          ls -l . maps || true
+      - name: Emulator
+        run: |
+          IMG="system-images;android-34;google_apis;x86_64"
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force
+          printf 'hw.ramSize=4096\ndisk.dataPartition.size=8G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd shots -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -cores 4 -memory 4096 > emulator.log 2>&1 &
+          adb wait-for-device
+          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb root; sleep 3; adb wait-for-device
+      - name: Screenshots
+        run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p shots
+          adb logcat -d > shots/logcat.txt || true
+          adb logcat -b crash -d > shots/crash.txt || true
+          cp emulator.log shots/ || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: shots
+          path: shots/
+          retention-days: 7
