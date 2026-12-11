@@ -84,7 +84,8 @@ def _():
 
 @step("menu")
 def _():
-    fresh(); tap("Menu", 4); shot("menu"); dump("menu"); back()
+    fresh(); tap("Menu", 4); shot("menu"); dump("menu")
+    tap("All tools", 4); shot("menu-all"); back()
     tap("Map layers", 3); shot("layers"); dump("layers")
     tap("Public transport", 8); shot("layers-transit")
     back(); time.sleep(4); shot("transit-map")

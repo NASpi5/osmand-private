@@ -43,6 +43,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val searchPage = SearchPage(activity, mapSearch)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
+	private val menuCard = MenuCard(activity) { click(R.id.map_menu_button) }
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -83,6 +84,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 1)
 		layersSheet.attach(parent)
+		menuCard.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		mapSearch.attach()
@@ -194,7 +196,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.findViewById<View>(id)?.callOnClick()
 	}
 
-	fun openMenu() = click(R.id.map_menu_button)
+	fun openMenu() = menuCard.open(state.night)
 
 	fun goToMyLocation() = click(R.id.map_my_location_button)
 

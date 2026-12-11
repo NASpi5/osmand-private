@@ -20,6 +20,13 @@
 	<string name="mine_chip_toilets" translatable="false">Toilets</string>
 	<string name="mine_chip_museums" translatable="false">Museums</string>
 	<string name="mine_close" translatable="false">Close</string>
+	<string name="mine_menu_tracks" translatable="false">Your tracks</string>
+	<string name="mine_menu_record" translatable="false">Record a trip</string>
+	<string name="mine_menu_plan" translatable="false">Plan a route</string>
+	<string name="mine_menu_offline" translatable="false">Offline maps</string>
+	<string name="mine_menu_settings" translatable="false">Settings</string>
+	<string name="mine_menu_all" translatable="false">All tools</string>
+	<string name="mine_osm_attribution" translatable="false">Map data © OpenStreetMap contributors</string>
 	<string name="mine_save" translatable="false">Save</string>
 	<string name="mine_saved" translatable="false">Saved</string>
 	<string name="mine_share" translatable="false">Share</string>
