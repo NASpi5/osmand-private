@@ -55,7 +55,7 @@ These hooks reference src-mine, so only the androidFull flavour compiles.
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.
 - TfL: optional Actions secret TFL_APP_KEY becomes the string resource mine_tfl_key (mine.gradle). Without it the app calls TfL anonymously (about 50 requests a minute).
-- Engine CI builds SWIG 4.0.2 from source (cached): Ubuntu 24.04's SWIG 4.2 rejects OsmAnd-core's enum constants and writes no Java wrappers.
+- Engine CI builds SWIG 4.1.1 from source (cached): Ubuntu 24.04's SWIG 4.2.0 rejects OsmAnd-core's enum constants and writes no Java wrappers (swig#2796), and SWIG before 4.1 copies return values that OsmAnd's SingleSkImage can only move.
 - versionCode: upstream versionCode * 1000 + run number, via APK_NUMBER_VERSION.
 - protobuf 2.5.0 (native core) comes from protobuf's GitHub release with a pinned checksum: OsmAnd's mirror returns 404. Drop the step if upstream fixes it.
 - Sibling checkouts use OSMAND_BRANCH in the workflow; bump it with each upstream release merge.
