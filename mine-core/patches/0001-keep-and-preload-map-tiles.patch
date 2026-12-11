@@ -1,0 +1,231 @@
+diff --git a/src/Map/MapRendererResourcesManager.cpp b/src/Map/MapRendererResourcesManager.cpp
+index 32c92c9..432e290 100644
+--- a/src/Map/MapRendererResourcesManager.cpp
++++ b/src/Map/MapRendererResourcesManager.cpp
+@@ -1,6 +1,8 @@
+ #include "MapRendererResourcesManager.h"
+ 
+ #include <cassert>
++#include <algorithm>
++#include <limits>
+ 
+ #include "QtCommon.h"
+ #include "MapRenderer3DObjects.h"
+@@ -61,6 +63,86 @@
+ #   define LOG_RESOURCE_STATE_CHANGE(resource, oldState, newState)
+ #endif
+ 
++// Mapsand: keep recently shown map tiles and preload the tiles around the screen, so that panning
++// back or a little further shows the map at once instead of rendering it again. The app can tune
++// it before the renderer starts with the environment variables MAPSAND_TILE_KEEP (extra tiles kept,
++// 0 disables) and MAPSAND_TILE_RING (rings of tiles preloaded around the screen, 0 disables).
++namespace
++{
++    struct MapsandTileCache
++    {
++        int keep;
++        int ring;
++        int margin;
++    };
++
++    const MapsandTileCache& mapsandTileCache()
++    {
++        static const MapsandTileCache settings =
++            []
++            () -> MapsandTileCache
++            {
++                MapsandTileCache result{ 64, 1, 4 };
++                bool ok = false;
++                const int keep = qEnvironmentVariableIntValue("MAPSAND_TILE_KEEP", &ok);
++                if (ok)
++                    result.keep = qBound(0, keep, 512);
++                ok = false;
++                const int ring = qEnvironmentVariableIntValue("MAPSAND_TILE_RING", &ok);
++                if (ok)
++                    result.ring = qBound(0, ring, 2);
++                return result;
++            }();
++        return settings;
++    }
++
++    bool mapsandBounds(const QSet<OsmAnd::TileId>& tiles, int& minX, int& minY, int& maxX, int& maxY)
++    {
++        if (tiles.isEmpty())
++            return false;
++        minX = minY = std::numeric_limits<int>::max();
++        maxX = maxY = std::numeric_limits<int>::min();
++        for (const auto& tileId : tiles)
++        {
++            minX = qMin(minX, static_cast<int>(tileId.x));
++            minY = qMin(minY, static_cast<int>(tileId.y));
++            maxX = qMax(maxX, static_cast<int>(tileId.x));
++            maxY = qMax(maxY, static_cast<int>(tileId.y));
++        }
++        return true;
++    }
++
++    // Preloading a ring around a large view (a tilted map) would cost more than it gives
++    bool mapsandRingAllowed(const int minX, const int minY, const int maxX, const int maxY)
++    {
++        return static_cast<int64_t>(maxX - minX + 1) * static_cast<int64_t>(maxY - minY + 1) <= 64;
++    }
++
++    // Distance, in tiles of the current zoom, between a tile of any zoom and a box of tiles of the current zoom
++    int mapsandDistance(const OsmAnd::TileId tileId, const int zoom, const int currentZoom,
++        const int minX, const int minY, const int maxX, const int maxY)
++    {
++        int64_t fromX, toX, fromY, toY;
++        if (zoom <= currentZoom)
++        {
++            const int shift = currentZoom - zoom;
++            fromX = static_cast<int64_t>(tileId.x) << shift;
++            toX = ((static_cast<int64_t>(tileId.x) + 1) << shift) - 1;
++            fromY = static_cast<int64_t>(tileId.y) << shift;
++            toY = ((static_cast<int64_t>(tileId.y) + 1) << shift) - 1;
++        }
++        else
++        {
++            const int shift = zoom - currentZoom;
++            fromX = toX = static_cast<int64_t>(tileId.x) >> shift;
++            fromY = toY = static_cast<int64_t>(tileId.y) >> shift;
++        }
++        const int64_t dX = std::max<int64_t>(0, std::max<int64_t>(fromX - maxX, minX - toX));
++        const int64_t dY = std::max<int64_t>(0, std::max<int64_t>(fromY - maxY, minY - toY));
++        return static_cast<int>(std::min<int64_t>(std::max(dX, dY), std::numeric_limits<int>::max()));
++    }
++}
++
+ OsmAnd::MapRendererResourcesManager::MapRendererResourcesManager(MapRenderer* const owner_)
+     : _taskHostBridge(this)
+     , _resourcesRequestWorkerPool(Concurrent::WorkerPool::Order::LIFO)
+@@ -1197,6 +1279,33 @@ void OsmAnd::MapRendererResourcesManager::requestNeededTiledResources(
+         }
+     }
+ 
++    // Mapsand: preload the tiles around the screen. They are farther from the center than the visible ones,
++    // so their requests come after
++    int mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY;
++    const int mapsandRing = mapsandTileCache().ring;
++    if (isMapLayer && mapsandRing > 0 && activeZoom == currentZoom && zoomLevelOffset == 0 && !metaTiled
++        && activeZoom >= minZoom && activeZoom <= maxZoom
++        && minZoom == minVisibleZoom && maxZoom == maxVisibleZoom
++        && mapsandBounds(visibleTiles, mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY)
++        && mapsandRingAllowed(mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY))
++    {
++        const int64_t maxTile = (static_cast<int64_t>(1) << static_cast<int>(activeZoom)) - 1;
++        for (int y = mapsandMinY - mapsandRing; y <= mapsandMaxY + mapsandRing; y++)
++        {
++            for (int x = mapsandMinX - mapsandRing; x <= mapsandMaxX + mapsandRing; x++)
++            {
++                if (x < 0 || y < 0 || x > maxTile || y > maxTile)
++                    continue;
++                const auto tileId = TileId::fromXY(x, y);
++                if (visibleTiles.contains(tileId))
++                    continue;
++                std::shared_ptr<MapRendererBaseTiledResource> resource;
++                resourcesCollection->obtainOrAllocateEntry(resource, tileId, activeZoom, resourceAllocator);
++                requestNeededResource(resource, detailedZoom);
++            }
++        }
++    }
++
+     // Request all other zoom levels that cover unavailable tile, in case all scaled tiles are not unavailable
+     if (isMapLayer || isElevationData || isMap3DObjects)
+     {
+@@ -2437,15 +2546,75 @@ void OsmAnd::MapRendererResourcesManager::cleanupJunkResources(
+ 
+             bool isCustomVisibility = minZoom != minVisibleZoom || maxZoom != maxVisibleZoom;
+ 
++            // Mapsand: map tiles kept beyond the needed ones. The tiles being preloaded around the screen
++            // stay in any state, and the nearest uploaded tiles of nearby zoom levels stay up to a limit.
++            QSet<const MapRendererBaseResource*> keptByMapsand;
++            const auto& mapsand = mapsandTileCache();
++            const auto citMapsandVisible = visibleTiles.constFind(currentZoom);
++            int mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY;
++            if (isMapLayer && !isCustomVisibility && (mapsand.keep > 0 || mapsand.ring > 0)
++                && citMapsandVisible != visibleTiles.cend()
++                && mapsandBounds(*citMapsandVisible, mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY))
++            {
++                struct MapsandCandidate
++                {
++                    const MapRendererBaseResource* resource;
++                    int score;
++                };
++                QVector<MapsandCandidate> candidates;
++                const auto& visibleOfZoom = *citMapsandVisible;
++                const bool ringAllowed = zoomLevelOffset == 0
++                    && mapsandRingAllowed(mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY);
++                resourcesCollection->forEachResourceExecute(
++                    [&]
++                    (const std::shared_ptr<MapRendererBaseResource>& entry, bool& cancel)
++                    {
++                        if (entry->isJunk)
++                            return;
++                        const auto tiledEntry = std::static_pointer_cast<MapRendererBaseTiledResource>(entry);
++                        const int deltaZoom = static_cast<int>(tiledEntry->zoom) - static_cast<int>(currentZoom);
++                        if (deltaZoom == 0 && visibleOfZoom.contains(tiledEntry->tileId))
++                            return;
++                        const int distance = mapsandDistance(tiledEntry->tileId, tiledEntry->zoom, currentZoom,
++                            mapsandMinX, mapsandMinY, mapsandMaxX, mapsandMaxY);
++                        if (ringAllowed && deltaZoom == 0 && distance <= mapsand.ring)
++                        {
++                            keptByMapsand.insert(entry.get());
++                            return;
++                        }
++                        if (mapsand.keep <= 0 || deltaZoom < -2 || deltaZoom > 1 || distance > mapsand.margin)
++                            return;
++                        const auto state = entry->getState();
++                        if (state != MapRendererResourceState::Uploaded
++                            && state != MapRendererResourceState::IsBeingUsed)
++                            return;
++                        candidates.push_back({ entry.get(), distance + 2 * qAbs(deltaZoom) });
++                    });
++                std::sort(candidates.begin(), candidates.end(),
++                    []
++                    (const MapsandCandidate& l, const MapsandCandidate& r) -> bool
++                    {
++                        return l.score < r.score;
++                    });
++                const int keptCount = qMin(mapsand.keep, candidates.size());
++                for (int i = 0; i < keptCount; i++)
++                    keptByMapsand.insert(candidates[i].resource);
++            }
++
+             resourcesCollection->removeResources(
+                 [this, currentZoom, tiles, visibleTiles, checkVisible,
+-                maxMissingDataUnderZoomShift, minZoom, maxZoom, resourcesType, &needsResourcesUploadOrUnload]
++                maxMissingDataUnderZoomShift, minZoom, maxZoom, resourcesType, &needsResourcesUploadOrUnload,
++                &keptByMapsand]
+                 (const std::shared_ptr<MapRendererBaseResource>& entry, bool& cancel) -> bool
+                 {
+                     // If it was previously marked as junk, just leave it
+                     if (entry->isJunk)
+                         return false;
+ 
++                    // Mapsand: kept for panning back, or being preloaded
++                    if (keptByMapsand.contains(entry.get()))
++                        return false;
++
+                     const auto tiledEntry = std::static_pointer_cast<MapRendererBaseTiledResource>(entry);
+ 
+                     // Determine if resource is junk:
+@@ -2817,7 +2986,7 @@ void OsmAnd::MapRendererResourcesManager::cleanupJunkResources(
+                 }
+             }
+             resourcesCollection->removeResources(
+-                [this, neededTilesMap, &needsResourcesUploadOrUnload]
++                [this, neededTilesMap, &needsResourcesUploadOrUnload, &keptByMapsand]
+                 (const std::shared_ptr<MapRendererBaseResource>& entry, bool& cancel) -> bool
+                 {
+                     // If it's already marked as junk, keep & skip it
+@@ -2825,6 +2994,10 @@ void OsmAnd::MapRendererResourcesManager::cleanupJunkResources(
+                     if (entry->isJunk)
+                         return false;
+ 
++                    // Mapsand: kept for panning back, or being preloaded
++                    if (keptByMapsand.contains(entry.get()))
++                        return false;
++
+                     const auto tiledEntry = std::static_pointer_cast<MapRendererBaseTiledResource>(entry);
+ 
+                     // Any tiled resource that is not contained in neededTilesMap is junk

@@ -25,6 +25,9 @@ android {
 			res.srcDir "res-mine"
 			// Our map style, beside upstream's styles on the classpath
 			resources.srcDir "resources-mine"
+			// Our map engine (mine-core.yml), put here by the release workflow. The app's own
+			// libOsmAndCoreWithJNI.so wins over the one in the OsmAndCore AAR.
+			jniLibs.srcDir "libs-mine"
 		}
 	}
 }

@@ -17,6 +17,10 @@ on:
         description: "Publish a GitHub Release (tag v<versionName>-<run>)"
         type: boolean
         default: true
+      prerelease:
+        description: "As a prerelease: Obtainium skips it until it is promoted"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +33,8 @@ env:
   # Upstream release branch for the sibling repos. tools and misc have no release branches.
   OSMAND_BRANCH: r5.5
   VARIANT_DIR: androidFullOpenglArm64/release
+  # Map engine built by mine-core.yml (prerelease engine-<run>). Empty: OsmAnd's prebuilt engine.
+  ENGINE_TAG: ""
 
 jobs:
   apk:
@@ -99,6 +105,22 @@ jobs:
           sed -i "s#https://builder.osmand.net/dependencies-mirror/protobuf-2.5.0.tar.bz2#file://$FILE#" "$SCRIPT"
           grep -qF "file://$FILE" "$SCRIPT" || { echo "::error::protobuf URL changed upstream"; exit 1; }
 
+      # Our engine goes in a jniLibs folder of the app (OsmAnd/mine.gradle), which wins over the AAR's copy.
+      # Not in OsmAnd/libs: ndk-build empties that folder when it builds the legacy core.
+      - name: Engine
+        if: env.ENGINE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$ENGINE_TAG" --repo "$GITHUB_REPOSITORY" -p 'libOsmAndCoreWithJNI.so*' -p build-id.txt \
+            -D "$RUNNER_TEMP/engine"
+          (cd "$RUNNER_TEMP/engine" && sha256sum -c libOsmAndCoreWithJNI.so.sha256)
+          mkdir -p android/OsmAnd/libs-mine/arm64-v8a
+          cp "$RUNNER_TEMP/engine/libOsmAndCoreWithJNI.so" android/OsmAnd/libs-mine/arm64-v8a/
+          ID="$(grep -oE '[0-9a-f]{40}' "$RUNNER_TEMP/engine/build-id.txt" | head -1)"
+          [ -n "$ID" ] || { echo "::error::no build ID for $ENGINE_TAG"; exit 1; }
+          echo "ENGINE_BUILD_ID=$ID" >> "$GITHUB_ENV"
+
       - name: Version
         working-directory: android
         run: |
@@ -142,6 +164,12 @@ jobs:
           for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so; do
             grep -qx "$so" <<<"$LIBS" || { echo "::error::$so missing from APK"; exit 1; }
           done
+          if [ -n "$ENGINE_TAG" ]; then
+            unzip -p "$APK" lib/arm64-v8a/libOsmAndCoreWithJNI.so > "$RUNNER_TEMP/apk-engine.so"
+            ID="$(readelf -n "$RUNNER_TEMP/apk-engine.so" | sed -nE 's/.*Build ID: ([0-9a-f]+).*/\1/p')"
+            echo "Engine build ID in the APK: $ID"
+            [ "$ID" = "$ENGINE_BUILD_ID" ] || { echo "::error::the APK does not hold the engine $ENGINE_TAG"; exit 1; }
+          fi
           if grep -v '^lib/arm64-v8a/' <<<"$LIBS" | grep -q .; then
             echo "::warning::APK contains non-arm64 libs"
           fi
@@ -189,9 +217,11 @@ jobs:
         run: |
           TAG="$GITHUB_REF_NAME"
           case "$GITHUB_REF" in refs/tags/v*) ;; *) TAG="v$VERSION_NAME-$GITHUB_RUN_NUMBER" ;; esac
+          ENGINE="OsmAnd's prebuilt map engine"
+          [ -n "$ENGINE_TAG" ] && ENGINE="map engine $ENGINE_TAG"
           gh release create "$TAG" out/*.apk out/*.sha256 --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "$TAG" \
-            --notes "Mapsand~, a private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION. Not for distribution."
+            --target "$GITHUB_SHA" --title "$TAG" ${{ inputs.prerelease && '--prerelease' || '' }} \
+            --notes "Mapsand~, a private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION, $ENGINE. Not for distribution."
 
       - name: Remove keystore
         if: always()

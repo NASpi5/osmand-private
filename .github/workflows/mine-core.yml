@@ -1,0 +1,215 @@
+name: Map engine (private fork)
+
+# Builds OsmAnd's native map engine (libOsmAndCoreWithJNI.so, arm64 only) from OsmAnd-core with our
+# patches in mine-core/patches, and publishes it as a prerelease engine-<run number>. Obtainium skips
+# prereleases. mine-release.yml packages the engine named by its ENGINE_TAG instead of the prebuilt one.
+# Manual only: about two hours without caches. Qt and ccache are cached, also when a later step fails.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: mine-core
+  cancel-in-progress: false
+
+env:
+  OSMAND_BRANCH: r5.5
+  # The commit the prebuilt OsmAndCore_android 5.5 AAR (its Java side, which we keep) was built from
+  CORE_COMMIT: 090e7ab0b62856e3c3625606f64e4f720b39a760
+  # NDK of the prebuilt engine (r28c, from its .note.android.ident)
+  NDK_VERSION: 28.2.13676358
+  BAKED: baked/arm64-v8a-android-clang-release.make
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 3G
+  CCACHE_COMPRESS: "true"
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune -af >/dev/null
+          df -h /
+
+      - uses: actions/checkout@v5
+        with:
+          path: android
+          sparse-checkout: mine-core
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-build
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: build
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-core
+          ref: ${{ env.CORE_COMMIT }}
+          path: core
+      - uses: actions/checkout@v5
+        with:
+          repository: osmandapp/OsmAnd-core-legacy
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: core-legacy
+
+      # Qt's own Java part is compiled for source level 7, which JDK 17 still accepts
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq swig ccache >/dev/null
+          swig -version | grep -i version
+          cmake --version | head -1
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -d "$NDK" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" >/dev/null
+          fi
+          [ -d "$NDK/toolchains/llvm" ] || { echo "::error::NDK $NDK_VERSION missing"; exit 1; }
+          echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
+          # Computed once: the Qt folder holds the whole Qt build by the time it is saved
+          echo "QT_KEY=qt-arm64-$NDK_VERSION-$(cd core/externals/qtbase-android && cat configure.sh build.sh stamp patches/* | sha256sum | cut -c1-16)" >> "$GITHUB_ENV"
+
+      - name: Patches
+        run: |
+          for p in android/mine-core/patches/*.patch; do
+            echo "Applying $p"
+            git -C core apply --verbose "$GITHUB_WORKSPACE/$p"
+          done
+          # The dependency mirror has answered 404 for this file; same version from protobuf's own release
+          URL=https://github.com/protocolbuffers/protobuf/releases/download/v2.5.0/protobuf-2.5.0.tar.bz2
+          FILE="$RUNNER_TEMP/protobuf-2.5.0.tar.bz2"
+          curl -fsSL --retry 5 "$URL" -o "$FILE"
+          echo "13bfc5ae543cf3aa180ac2485c0bc89495e3ae711fc6fab4f8ffe90dfb4bb677  $FILE" | sha256sum -c
+          SCRIPT=core/externals/protobuf/configure.sh
+          sed -i "s#http[s]*://builder.osmand.net/dependencies-mirror/protobuf-2.5.0.tar.bz2#file://$FILE#" "$SCRIPT"
+          grep -qF "file://$FILE" "$SCRIPT" || { echo "::error::protobuf URL changed upstream"; exit 1; }
+
+      - name: Restore Qt
+        id: qt
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            core/externals/qtbase-android/upstream.patched
+            core/externals/qtbase-android/upstream.patched.android.clang-arm64-v8a.shared
+            core/externals/qtbase-android/upstream.patched.android.clang-arm64-v8a.static
+            core/externals/qtbase-android/.stamp
+          key: ${{ env.QT_KEY }}-${{ github.run_id }}
+          restore-keys: ${{ env.QT_KEY }}-
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-arm64-${{ env.NDK_VERSION }}-${{ github.run_id }}
+          restore-keys: ccache-arm64-${{ env.NDK_VERSION }}-
+
+      # Downloads and patches the externals and builds Qt (shared and static) while configuring
+      - name: Configure
+        env:
+          OSMAND_CMAKE_EXTRA_OPTS: >-
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        run: |
+          export OSMAND_BUILD_CPU_CORES_NUM=$(nproc)
+          ccache -z >/dev/null
+          build/arm64-v8a-android-clang.sh release
+          ls "$BAKED"
+
+      # Our patched file first, so a mistake in it fails in minutes instead of hours
+      - name: Patched files
+        run: |
+          for f in $(cat android/mine-core/patches/*.patch | sed -nE 's#^\+\+\+ b/(src/.*\.cpp)$#\1#p' | sort -u); do
+            echo "Compiling $f"
+            if ! make -C "$BAKED/core" "$f.o" > compile.log 2>&1; then
+              tail -50 compile.log
+              if grep -qE "$(basename "$f"):[0-9]+:[0-9]+: error" compile.log; then
+                echo "::error::$f does not compile"; exit 1
+              fi
+              echo "::warning::could not compile $f alone, the full build will tell"
+            fi
+          done
+
+      - name: Build
+        # A step timeout, not the job's, so the caches below are still saved
+        timeout-minutes: 280
+        run: |
+          (cd "$BAKED" && make -j$(nproc) OsmAndCoreWithJNI)
+          ccache -s
+
+      - name: Save Qt
+        if: always() && steps.qt.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            core/externals/qtbase-android/upstream.patched
+            core/externals/qtbase-android/upstream.patched.android.clang-arm64-v8a.shared
+            core/externals/qtbase-android/upstream.patched.android.clang-arm64-v8a.static
+            core/externals/qtbase-android/.stamp
+          key: ${{ env.QT_KEY }}-${{ github.run_id }}
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-arm64-${{ env.NDK_VERSION }}-${{ github.run_id }}
+      - name: Drop older caches
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for prefix in ccache-arm64- qt-arm64-; do
+            gh cache list --repo "$GITHUB_REPOSITORY" --key "$prefix" --sort created_at --order desc \
+              --json id --jq '.[1:][].id' | xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY" || true
+          done
+
+      # Same JNI entry points and Java callbacks as the prebuilt engine, whose Java side the APK keeps
+      - name: Check
+        run: |
+          SO="$(find binaries -name libOsmAndCoreWithJNI.so | head -1)"
+          [ -n "$SO" ] || { echo "::error::libOsmAndCoreWithJNI.so not built"; exit 1; }
+          ls -l "$SO"
+          READELF="$(ls "$ANDROID_NDK"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf)"
+          NM="$(ls "$ANDROID_NDK"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm)"
+          "$READELF" -d "$SO" | grep NEEDED
+          if "$READELF" -d "$SO" | grep -q "libc++_shared"; then echo "::error::needs libc++_shared"; exit 1; fi
+          AAR=https://builder.osmand.net/ivy/net.osmand/OsmAndCore_androidNativeRelease/5.5/OsmAndCore_androidNativeRelease-5.5.aar
+          curl -fsSL --retry 3 "$AAR" -o prebuilt.aar
+          unzip -o -q prebuilt.aar jni/arm64-v8a/libOsmAndCoreWithJNI.so -d prebuilt
+          OLD=prebuilt/jni/arm64-v8a/libOsmAndCoreWithJNI.so
+          "$NM" -D --defined-only "$OLD" | awk '{print $NF}' | grep '^Java_' | sort -u > jni-old.txt
+          "$NM" -D --defined-only "$SO" | awk '{print $NF}' | grep '^Java_' | sort -u > jni-new.txt
+          wc -l jni-old.txt jni-new.txt
+          MISSING="$(comm -23 jni-old.txt jni-new.txt)"
+          if [ -n "$MISSING" ]; then echo "$MISSING" | head -40; echo "::error::JNI functions missing"; exit 1; fi
+          strings -n 8 "$OLD" | grep -E '^SwigDirector_' | sort -u > dir-old.txt
+          strings -n 8 "$SO" | grep -E '^SwigDirector_' | sort -u > dir-new.txt
+          if ! diff dir-old.txt dir-new.txt; then echo "::error::Java callbacks differ"; exit 1; fi
+          mkdir -p out
+          cp "$SO" out/
+          (cd out && sha256sum libOsmAndCoreWithJNI.so | tee libOsmAndCoreWithJNI.so.sha256)
+          "$READELF" -n out/libOsmAndCoreWithJNI.so | grep -A1 "Build ID" | tee out/build-id.txt
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: engine
+          path: out/
+          retention-days: 14
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="engine-$GITHUB_RUN_NUMBER"
+          NOTES="Map engine for Mapsand~ (arm64), OsmAnd-core $CORE_COMMIT with: $(cd android/mine-core/patches && ls *.patch | tr '\n' ' '). Private, not for distribution."
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "$TAG" --notes "$NOTES"

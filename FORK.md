@@ -23,6 +23,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
 | .github/workflows/mine-shots.yml, mine-test/ | Screenshots of a release in an emulator (manual) |
+| .github/workflows/mine-core.yml, mine-core/patches/ | Our build of the native map engine (libOsmAndCoreWithJNI.so, arm64) from OsmAnd-core with our patches, published as prerelease engine-<run> (manual) |
 
 ## Upstream files touched
 | File | Change | Why |
@@ -51,10 +52,13 @@ These hooks reference src-mine, so only the androidFull flavour compiles.
 - versionCode: upstream versionCode * 1000 + run number, via APK_NUMBER_VERSION.
 - protobuf 2.5.0 (native core) comes from protobuf's GitHub release with a pinned checksum: OsmAnd's mirror returns 404. Drop the step if upstream fixes it.
 - Sibling checkouts use OSMAND_BRANCH in the workflow; bump it with each upstream release merge.
+- Map engine: mine-core.yml builds OsmAnd-core at CORE_COMMIT, the commit the prebuilt OsmAndCore_android 5.5 AAR was built from (AAR of 2026-12-09), with NDK r28c like the prebuilt. The APK keeps the AAR's Java side and Qt libraries and swaps only libOsmAndCoreWithJNI.so, so the build checks that ours exports every JNI function of the prebuilt one and calls the same Java callbacks. mine-release.yml packages the engine named by ENGINE_TAG (empty: the prebuilt one) and checks its build ID in the APK. On an upstream bump: set CORE_COMMIT to the commit of the new AAR, check the patches still apply, rebuild the engine, then set ENGINE_TAG.
+- mine-core/patches/0001-keep-and-preload-map-tiles.patch: upstream drops every map tile that leaves the screen and loads nothing ahead. The patch keeps up to 64 recently shown tiles (current zoom, 2 levels out, 1 in, within 4 tiles of the screen) and preloads one ring of tiles around the screen. The app can set MAPSAND_TILE_KEEP and MAPSAND_TILE_RING (0 disables) before the renderer starts.
 
 ## mine.gradle contents
 - merge*JniLibFolders / merge*NativeLibs depend on buildOsmAndCore and cleanupDuplicatesInCore. Upstream only hooks the core build to javaCompile, so a clean build packages the APK without libosmand.so.
 - Identity: applicationId net.osmand.mapsand, app name "Mapsand~".
+- jniLibs folder libs-mine for androidFull, where the release workflow puts our map engine.
 - Removes Play services, Play billing and Play in-app review from androidFull. Four upstream classes that need them are left out of compilation and replaced by src-mine (list `replacedByMine`). Other flavours are unaffected.
 
 OpenGL (Version 2) needs no change: upstream already defaults to it on Android 9+ with a 64-bit core (OsmandSettings.USE_OPENGL_RENDER).
