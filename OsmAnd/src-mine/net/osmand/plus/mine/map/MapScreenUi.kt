@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +122,8 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (title == null) {
-				BarButton(R.drawable.ic_navigation_drawer, stringResource(R.string.mine_menu)) { screen.openMenu() }
+				// Our pin where Google Maps has its logo
+				Icon(painterResource(R.drawable.mine_icon_foreground), null, Modifier.size(48.dp), tint = colors.primary)
 			} else {
 				BarButton(R.drawable.ic_arrow_back, stringResource(R.string.mine_back)) { screen.openSearch() }
 			}
@@ -136,9 +138,20 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 			if (title != null) {
 				BarButton(R.drawable.ic_action_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
-				Icon(painterResource(R.drawable.ic_action_search_dark), null,
-					modifier = Modifier.padding(end = 12.dp), tint = colors.onSurfaceVariant)
+				AccountButton { screen.openMenu() }
 			}
+		}
+	}
+}
+
+/** The menu, as a round account picture at the end of the bar like Google Maps. */
+@Composable
+private fun AccountButton(onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	IconButton(onClick = onClick) {
+		Box(Modifier.size(32.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+			Icon(painterResource(R.drawable.ic_action_user), stringResource(R.string.mine_menu), Modifier.size(20.dp),
+				tint = colors.onPrimary)
 		}
 	}
 }
