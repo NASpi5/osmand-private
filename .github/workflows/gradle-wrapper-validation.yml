@@ -1,5 +1,10 @@
 name: "Validate Gradle Wrapper"
-on: [push, pull_request]
+# Mapsand: only when the wrapper changes (each push cost an Actions minute)
+on:
+  push:
+    paths: ["gradle/wrapper/**", "gradlew", "gradlew.bat"]
+  pull_request:
+    paths: ["gradle/wrapper/**", "gradlew", "gradlew.bat"]
 
 permissions:
   contents: read
