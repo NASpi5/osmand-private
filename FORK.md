@@ -12,13 +12,13 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | FORK.md | This file |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
 | OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons, layers sheet, account menu card (Compose), as an OsmAnd plugin. The card's "All tools" row opens OsmAnd's own drawer |
-| OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), results on the map and "Search this area" (MapSearch, SearchPinsLayer), typo correction (SearchAssist) |
+| OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), results on the map and "Search this area" (MapSearch), typo correction (SearchAssist). Chips and types get pins too (TypeFinder), not OsmAnd's category overlay, which comes after every map tile. SearchPinsLayer draws the pins: PinSpace gives each a name, a pin or a dot by the room there is, PinArt is their look |
 | OsmAnd/src-mine/net/osmand/plus/mine/navigation/ | Navigation: turn panel with lanes at the top, trip panel at the bottom, speed limit and speed above it |
-| OsmAnd/src-mine/net/osmand/plus/mine/place/ | Buttons on the place sheet |
+| OsmAnd/src-mine/net/osmand/plus/mine/place/ | Place sheet: its buttons (PlaceActions), which rows it shows (PlaceRows), a top that always gets the height it needs (SheetLayout), and the place a shared link means (SharedPlace) |
 | OsmAnd/src-mine/net/osmand/plus/mine/transit/ | London transit: TfL journey planner client (Tfl), the journeys card in the directions sheet (TransitPlanner, TransitCardUi), the chosen journey on the map (TransitLayer), live departures on station and stop sheets (Departures) |
 | OsmAnd/res-mine/values, mipmap | Colours and launcher icon that override upstream's under the same names (androidFull only) |
 | OsmAnd/res-mine/layout | Copies of upstream layouts with the same ids, restyled: place sheet, directions sheet and its buttons, OsmAnd's search page. Compare with upstream's on every merge: an id that upstream adds must be added here |
-| OsmAnd/res-mine/drawable | Our shapes, plus upstream's sheet and button backgrounds restyled under the same names |
+| OsmAnd/res-mine/drawable* | Our shapes, plus upstream's sheet and button backgrounds and its pin of the open place (map_pin_context_menu, red like the search pins) restyled under the same names |
 | OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, which icons stay while search results are on the map, and plain train lines on the transit layer |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
@@ -45,6 +45,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenuFragment.java | Background of the top view | Rounded directions sheet |
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, getRouteRect fits the TfL journey, and "Show on map" lowers the sheet over it | TfL journeys around London |
 | OsmAnd/src/.../routing/TransportRoutingHelper.java | No OsmAnd transport search when TfL covers both ends | TfL plans those trips; OsmAnd's search would only cost time and battery |
+| OsmAnd/src/.../settings/enums/DrivingRegion.java | UK distances in miles and yards, not miles and metres | Google Maps and the road signs use yards; "0.2 mi" beside "270 m" read as two systems |
 | OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
 | OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets, and OsmAnd's speedometer, hidden while our navigation panels show | Same information twice otherwise |
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |
@@ -55,6 +56,8 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | .github/workflows/gradle-wrapper-validation.yml | Runs only when the Gradle wrapper changes | Each push cost an Actions minute |
 
 These hooks reference src-mine, so only the androidFull flavour compiles.
+
+MapScreenPlugin also changes defaults from our side, with no upstream edit: the map style, and the map's day or night (OsmandSettings.DAYNIGHT_MODE), which follows the phone's theme.
 
 ## CI notes
 - Signing: AGP injected signing properties from Actions secrets MINE_KEYSTORE_B64, MINE_KEYSTORE_PASSWORD, MINE_KEY_ALIAS. build.gradle's Jenkins signingConfig is untouched.

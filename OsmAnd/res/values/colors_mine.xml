@@ -13,6 +13,8 @@
 	<color name="mine_on_surface_variant_dark">#9CA1A6</color>
 	<color name="mine_pin">#EA4335</color>
 	<color name="mine_pin_outline">#B31412</color>
+	<color name="mine_pin_name_light">#A50E0E</color>
+	<color name="mine_pin_name_dark">#F6AEA9</color>
 	<color name="mine_accent_soft_light">#E3EDFD</color>
 	<color name="mine_accent_soft_dark">#1E3557</color>
 	<color name="mine_nav_banner">#0F7A4A</color>

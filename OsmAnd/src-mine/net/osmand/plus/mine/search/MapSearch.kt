@@ -1,8 +1,12 @@
 package net.osmand.plus.mine.search
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import net.osmand.data.RotatedTileBox
 import net.osmand.map.IMapLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -12,7 +16,7 @@ import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.views.corenative.NativeCoreContext
 
 /**
- * The search that is shown on the map: pins for the places found or the icons of one category.
+ * The search that is shown on the map: pins for the places found by name, or for those of one type.
  * Meanwhile the map itself only shows the icons of bike parking and stations.
  */
 class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val state: MapScreenState) {
@@ -20,15 +24,22 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
 	private val finder = PlaceFinder(app)
-	private var filter: PoiUIFilter? = null
+	private val typeFinder = TypeFinder(app)
+	private val handler = Handler(Looper.getMainLooper())
 
 	/** Whether the map shows only bike parking and stations, for the pins. */
 	private var fewIcons = false
 
-	/** What the pins are the results of, or null if there are none or they show a category. */
+	/** What the pins are the results of, or null if there are none or they show a type. */
 	@Volatile
 	var query: String? = null
 		private set
+
+	/** What the pins are all places of, or null if there are none or they are what [query] found. */
+	@Volatile
+	private var type: PoiUIFilter? = null
+
+	private val isOnMap: Boolean get() = query != null || type != null
 
 	// The search itself moves the map to its results until then
 	@Volatile
@@ -36,10 +47,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	// Not always on the UI thread, and many times a second while the map is dragged
 	private val offerArea = IMapLocationListener { _, _, _ ->
-		if (query != null && !state.areaOffered && !state.searchingArea && SystemClock.uptimeMillis() > settledAt) {
-			app.runInUIThread { state.areaOffered = query != null && !state.searchingArea }
+		if (isOnMap && !state.areaOffered && !state.searchingArea && SystemClock.uptimeMillis() > settledAt) {
+			app.runInUIThread { state.areaOffered = isOnMap && !state.searchingArea }
 		}
 	}
+
+	// A chip's places are there in no time, as a rule: no word about searching then
+	private val showSearching = Runnable { state.searchingArea = true }
 
 	fun attach() = mapView.addMapLocationListener(offerArea)
 
@@ -54,11 +68,25 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		state.category = category
 	}
 
-	fun showType(title: String, type: PoiUIFilter) {
+	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to. */
+	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null) {
 		drop()
-		filter = type
-		app.poiFilters.replaceSelectedPoiFilters(type)
+		this.type = type
 		begin(title)
+		val box = mapView.rotatedTileBox
+		if (around != null) {
+			box.setLatLonCenter(around.latitude, around.longitude)
+			box.setZoom(AREA_ZOOM)
+			mapView.animatedDraggingThread.startMoving(around.latitude, around.longitude, AREA_ZOOM)
+		}
+		waitForMap()
+		handler.postDelayed(showSearching, QUICK_MILLIS)
+		findType(type, box) { places ->
+			// On its way to that area, the map has nothing to fit
+			if (around == null || places.none { box.containsLatLon(it.location) }) {
+				fitPins()
+			}
+		}
 	}
 
 	fun showPlaces(title: String, places: List<Amenity>) {
@@ -71,10 +99,42 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	/** Repeats the search in the part of the map that is in view. */
 	fun searchArea() {
-		val text = query ?: return
 		val box = mapView.rotatedTileBox
+		val type = type
+		val text = query
+		if (type != null) {
+			startAreaSearch()
+			findType(type, box) { places ->
+				if (places.none { box.containsLatLon(it.location) }) {
+					fitPins()
+				}
+			}
+		} else if (text != null) {
+			startAreaSearch()
+			findPlaces(text, box)
+		}
+	}
+
+	private fun startAreaSearch() {
 		state.areaOffered = false
 		state.searchingArea = true
+	}
+
+	private fun findType(type: PoiUIFilter, box: RotatedTileBox, onShown: (List<Amenity>) -> Unit) {
+		typeFinder.find(type, box) { places ->
+			handler.removeCallbacks(showSearching)
+			state.searchingArea = false
+			pins.show(places)
+			if (places.isEmpty()) {
+				app.showShortToastMessage(R.string.mine_nothing_found)
+			} else {
+				onShown(places)
+			}
+			activity.refreshMap()
+		}
+	}
+
+	private fun findPlaces(text: String, box: RotatedTileBox) {
 		// The space tells the engine that the last word is complete
 		finder.find("$text ", box.centerLatLon) { results, finished ->
 			val places = results.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
@@ -94,15 +154,6 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	/** OsmAnd's own search page can put another category on the map. */
-	fun followOtherSearches() {
-		val type = filter
-		if (type != null && !app.poiFilters.isPoiFilterSelected(type)) {
-			filter = null
-			clear()
-		}
-	}
-
 	fun clear() {
 		drop()
 		state.searchTitle = null
@@ -111,8 +162,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun fitPins() {
-		settledAt = SystemClock.uptimeMillis() + FIT_MILLIS
+		waitForMap()
 		pins.fit()
+	}
+
+	/** No offer to search another area while the search itself moves the map. */
+	private fun waitForMap() {
+		settledAt = SystemClock.uptimeMillis() + FIT_MILLIS
 	}
 
 	private fun begin(title: String) {
@@ -123,11 +179,10 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun drop() {
 		finder.cancel()
-		if (filter != null) {
-			filter = null
-			app.poiFilters.restoreSelectedPoiFilters()
-		}
+		typeFinder.cancel()
+		handler.removeCallbacks(showSearching)
 		query = null
+		type = null
 		pins.clear()
 		state.category = null
 		state.areaOffered = false
@@ -145,5 +200,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private companion object {
 		val LOG = PlatformUtil.getLog(MapSearch::class.java)
 		const val FIT_MILLIS = 2000L
+		const val QUICK_MILLIS = 600L
+		const val AREA_ZOOM = 14
 	}
 }

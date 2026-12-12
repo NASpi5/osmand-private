@@ -129,7 +129,6 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val routeDialog = button.isRouteDialogOpen
 
 		showNavigation(active && following && !routeDialog, button.isNight)
-		mapSearch.followOtherSearches()
 		transit.followMenu()
 
 		state.night = button.isNight

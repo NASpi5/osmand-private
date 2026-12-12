@@ -3,10 +3,9 @@ package net.osmand.plus.mine.search
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import android.os.SystemClock
+import net.osmand.PlatformUtil
+import net.osmand.core.android.MapRendererView
 import net.osmand.core.jni.MapMarker
 import net.osmand.core.jni.MapMarkerBuilder
 import net.osmand.core.jni.MapMarkersCollection
@@ -14,29 +13,55 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.RotatedTileBox
-import net.osmand.plus.R
+import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
 import net.osmand.plus.views.layers.MapSelectionResult
 import net.osmand.plus.views.layers.MapSelectionRules
-import net.osmand.plus.views.layers.MapTextLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.util.MapUtils
+import java.util.EnumMap
 import kotlin.math.abs
+import kotlin.math.hypot
 
-/** A labelled pin on every place a search found. Tapping one opens the place. */
+/**
+ * The places a search found, on the map: pins with names, and dots where there is no room for a pin, which
+ * turn into pins as the map is zoomed in (see [PinSpace]). Tapping one opens the place.
+ */
 class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuProvider {
 
+	/** A place and its markers, each made when it first shows. */
+	private class Spot(val place: Amenity, val name: String, art: PinArt) {
+		val location: LatLon = place.location
+		val nameSize by lazy(LazyThreadSafetyMode.NONE) { if (name.isEmpty()) null else art.nameSize(name) }
+		val markers = EnumMap<PinLook, MapMarker>(PinLook::class.java)
+		var look = PinLook.HIDDEN
+		var shown = PinLook.HIDDEN
+	}
+
 	private var places: List<Amenity> = emptyList()
-	private var changed = false
+	private var placesChanged = false
+	private var spots: List<Spot> = emptyList()
+	private var art: PinArt? = null
 	private var night = false
+	private var reported = true
+	private var lastMarkerId = 0
+
+	// Markers that others took the place of, hidden once those had the time to show: nothing blinks
+	private val replaced = ArrayList<MapMarker>()
+	private var replacedAt = 0L
+
+	// The map when the pins last got their room on it
+	private var arrangedCenter: LatLon? = null
+	private var arrangedZoom = 0.0
+	private var arrangedRotation = 0f
 
 	/** Best match first. */
 	fun show(found: List<Amenity>) {
-		places = found.filter { it.location != null }.take(MAX_PINS)
-		changed = true
+		places = found.filter { it.location != null }.take(MAX_PLACES)
+		placesChanged = true
 	}
 
 	fun clear() = show(emptyList())
@@ -59,63 +84,192 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
 		super.onPrepareBufferImage(canvas, tileBox, settings)
 		val renderer = mapRenderer ?: return
-		val nightNow = settings.isNightMode
-		if (!changed && !mapRendererChanged && !mapActivityInvalidated && night == nightNow) {
+		if (mapRendererChanged || mapActivityInvalidated || night != settings.isNightMode) {
+			mapRendererChanged = false
+			mapActivityInvalidated = false
+			night = settings.isNightMode
+			startOver()
+		}
+		if (places.isEmpty() && spots.isEmpty()) {
 			return
 		}
-		changed = false
-		mapRendererChanged = false
-		mapActivityInvalidated = false
-		night = nightNow
-		clearMapMarkersCollections()
-		if (places.isEmpty()) {
-			return
+		val art = art ?: PinArt(context, tileBox.density, night, textScale).also { this.art = it }
+		if (placesChanged) {
+			placesChanged = false
+			replaceSpots(art)
+			arrangedCenter = null
+			reported = places.isEmpty()
 		}
-		val collection = MapMarkersCollection()
-		val style = MapTextLayer.getTextStyle(context, night, 1f, tileBox.density)
-		val icons = HashMap<String, Bitmap>()
-		places.forEachIndexed { index, place ->
-			val iconName = RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty()
-			val bitmap = icons.getOrPut(iconName) { createPin(iconName, tileBox.density) }
-			val location = place.location
-			val builder = MapMarkerBuilder()
-			builder.setIsAccuracyCircleSupported(false)
-				// Shown at the next frame, as OsmAnd's own markers: not once every label nearby has loaded
-				.setUpdateAfterCreated(true)
-				.setMarkerId(index)
-				// A lower order is drawn on top: the best match covers the others
-				.setBaseOrder(getPointsOrder() - (places.size - index))
-				.setPinIcon(NativeUtilities.createSkImageFromBitmap(bitmap))
-				.setPosition(NativeUtilities.getPoint31FromLatLon(location.latitude, location.longitude))
-				.setPinIconVerticalAlignment(MapMarker.PinIconVerticalAlignment.Top)
-				.setPinIconHorisontalAlignment(MapMarker.PinIconHorisontalAlignment.CenterHorizontal)
-			val name = place.name
-			if (!name.isNullOrEmpty()) {
-				builder.setCaptionStyle(style).setCaptionTopSpace(0.0).setCaption(name)
-			}
-			builder.buildAndAddToCollection(collection)
+		if (hasMoved(tileBox)) {
+			arrange(tileBox, art)
 		}
-		mapMarkersCollection = collection
-		renderer.addSymbolsProvider(collection)
+		if (draw(renderer, art)) {
+			application.osmandMap.refreshMap()
+		} else if (!reported) {
+			reported = true
+			LOG.info("Search pins: ${spots.count { it.shown == PinLook.NAMED_PIN }} with names, "
+				+ "${spots.count { it.shown == PinLook.PIN }} without, "
+				+ "${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places")
+		}
 	}
+
+	/** The markers are gone with the renderer, or were drawn for the other theme. */
+	private fun startOver() {
+		clearMapMarkersCollections()
+		mapMarkersCollection = null
+		art = null
+		spots = emptyList()
+		replaced.clear()
+		placesChanged = true
+	}
+
+	/** Places found again keep their markers, so they stay on the map while the new ones come in. */
+	private fun replaceSpots(art: PinArt) {
+		val before = spots.associateByTo(HashMap()) { it.place.id to it.location }
+		val language = LocaleHelper.getPreferredPlacesLanguage(application)
+		val transliterate = application.settings.MAP_TRANSLITERATE_NAMES.get()
+		spots = places.map { place ->
+			before.remove(place.id to place.location)
+				?: Spot(place, place.getName(language, transliterate).orEmpty(), art)
+		}
+		mapMarkersCollection?.let { collection ->
+			before.values.forEach { spot -> spot.markers.values.forEach { collection.removeMarker(it) } }
+			mapRenderer?.requestRender()
+		}
+	}
+
+	/** Whether the map is far enough from where it was to give the pins their room again. */
+	private fun hasMoved(box: RotatedTileBox): Boolean {
+		val center = arrangedCenter ?: return true
+		val x = box.getPixXFromLatLon(center.latitude, center.longitude)
+		val y = box.getPixYFromLatLon(center.latitude, center.longitude)
+		return abs(box.fullZoom - arrangedZoom) > ZOOM_STEP
+				|| abs(MapUtils.degreesDiff(box.rotate.toDouble(), arrangedRotation.toDouble())) > ROTATION_STEP
+				|| abs(x - box.centerPixelX) > box.pixWidth * MOVE_STEP
+				|| abs(y - box.centerPixelY) > box.pixHeight * MOVE_STEP
+	}
+
+	private fun arrange(box: RotatedTileBox, art: PinArt) {
+		arrangedCenter = box.centerLatLon
+		arrangedZoom = box.fullZoom
+		arrangedRotation = box.rotate
+		val space = PinSpace(art)
+		val edgeX = box.pixWidth * EDGE
+		val edgeY = box.pixHeight * EDGE
+		for (spot in spots) {
+			val x = box.getPixXFromLatLon(spot.location.latitude, spot.location.longitude)
+			val y = box.getPixYFromLatLon(spot.location.latitude, spot.location.longitude)
+			// Those further off get their turn when the map comes near them
+			if (x > -edgeX && x < box.pixWidth + edgeX && y > -edgeY && y < box.pixHeight + edgeY) {
+				spot.look = space.lookAt(x, y) { spot.nameSize }
+			}
+		}
+	}
+
+	/** Brings the markers in line with the arrangement, a few at a time: true if there are more to do. */
+	private fun draw(renderer: MapRendererView, art: PinArt): Boolean {
+		val start = SystemClock.uptimeMillis()
+		var changes = 0
+		if (replaced.isNotEmpty() && start - replacedAt >= SWAP_MILLIS) {
+			replaced.forEach { it.setIsHidden(true) }
+			replaced.clear()
+			changes++
+		}
+		var more = false
+		for ((rank, spot) in spots.withIndex()) {
+			if (spot.shown == spot.look) {
+				continue
+			}
+			if (changes >= FRAME_PINS && SystemClock.uptimeMillis() - start >= FRAME_MILLIS) {
+				more = true
+				break
+			}
+			change(renderer, spot, rank, art)
+			changes++
+		}
+		if (changes > 0) {
+			renderer.requestRender()
+		}
+		return more || replaced.isNotEmpty()
+	}
+
+	private fun change(renderer: MapRendererView, spot: Spot, rank: Int, art: PinArt) {
+		val before = spot.markers[spot.shown]
+		if (spot.look == PinLook.HIDDEN) {
+			before?.setIsHidden(true)
+		} else {
+			val marker = spot.markers.getOrPut(spot.look) { createMarker(renderer, spot, rank, art) }
+			marker.setIsHidden(false)
+			replaced.remove(marker)
+			if (before != null) {
+				replaced.add(before)
+				replacedAt = SystemClock.uptimeMillis()
+			}
+		}
+		spot.shown = spot.look
+	}
+
+	private fun createMarker(renderer: MapRendererView, spot: Spot, rank: Int, art: PinArt): MapMarker {
+		val isDot = spot.look == PinLook.DOT
+		val builder = MapMarkerBuilder()
+		builder.setIsAccuracyCircleSupported(false)
+			// Shown at the next frame, as OsmAnd's own markers: not once every label nearby has loaded
+			.setUpdateAfterCreated(true)
+			.setMarkerId(++lastMarkerId)
+			// A lower order is drawn on top: the best match covers the others, and pins cover dots
+			.setBaseOrder(getPointsOrder() - MAX_PLACES + rank - if (isDot) 0 else MAX_PLACES)
+			.setPinIcon(NativeUtilities.createSkImageFromBitmap(if (isDot) art.dot else pinOf(spot.place, art)))
+			.setPosition(NativeUtilities.getPoint31FromLatLon(spot.location))
+			.setPinIconVerticalAlignment(if (isDot) MapMarker.PinIconVerticalAlignment.CenterVertical
+				else MapMarker.PinIconVerticalAlignment.Top)
+			.setPinIconHorisontalAlignment(MapMarker.PinIconHorisontalAlignment.CenterHorizontal)
+		if (spot.look == PinLook.NAMED_PIN) {
+			builder.setCaptionStyle(art.nameStyle).setCaptionTopSpace(0.0).setCaption(spot.name)
+		}
+		return builder.buildAndAddToCollection(markers(renderer))
+	}
+
+	private fun pinOf(place: Amenity, art: PinArt): Bitmap =
+		art.pin(RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty())
+
+	/** One collection for all searches: the engine drops what leaves it and loads what is new. */
+	private fun markers(renderer: MapRendererView): MapMarkersCollection =
+		mapMarkersCollection ?: MapMarkersCollection().also {
+			// Ahead of the map's tiles. Without it the pins came last, after every tile in sight
+			it.setPriority(Long.MAX_VALUE)
+			renderer.addSymbolsProvider(it)
+			mapMarkersCollection = it
+		}
 
 	override fun onDraw(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) = Unit
 
 	override fun drawInScreenPixels(): Boolean = true
 
 	override fun collectObjectsFromPoint(result: MapSelectionResult, rules: MapSelectionRules) {
-		val density = result.tileBox.density
-		val place = places.filter { hitsPin(it.location, result, density) }
-			.minByOrNull { MapUtils.getDistance(it.location, result.pointLatLon) } ?: return
+		val art = art ?: return
+		val touched = spots.mapNotNull { spot -> distance(spot, result, art)?.let { spot to it } }
+			.minByOrNull { it.second }?.first ?: return
 		// OsmAnd's layer knows how to open a place
-		result.collect(place, application.osmandMap.mapLayers.poiMapLayer)
+		result.collect(touched.place, application.osmandMap.mapLayers.poiMapLayer)
 	}
 
-	private fun hitsPin(location: LatLon, result: MapSelectionResult, density: Float): Boolean {
-		val tip = NativeUtilities.getElevatedPixelFromLatLon(mapRenderer, result.tileBox, location)
+	/** How far a tap is from the middle of what shows at a place, or null when it missed it. */
+	private fun distance(spot: Spot, result: MapSelectionResult, art: PinArt): Float? {
+		if (spot.shown == PinLook.HIDDEN) {
+			return null
+		}
+		val tip = NativeUtilities.getElevatedPixelFromLatLon(mapRenderer, result.tileBox, spot.location)
+		val x = result.point.x - tip.x
+		val y = result.point.y - tip.y
+		val density = result.tileBox.density
+		if (spot.shown == PinLook.DOT) {
+			return hypot(x, y).takeIf { it <= DOT_TOUCH_DP * density }
+		}
 		val slop = TOUCH_SLOP_DP * density
-		return abs(result.point.x - tip.x) <= PIN_WIDTH_DP / 2 * density + slop
-				&& result.point.y in tip.y - PIN_HEIGHT_DP * density - slop..tip.y + slop
+		val onPin = abs(x) <= art.pinWidth / 2 + slop && y in -art.pinHeight - slop..slop
+		val name = if (spot.shown == PinLook.NAMED_PIN) spot.nameSize else null
+		val onName = name != null && abs(x) <= name.x / 2 && y in 0f..name.y
+		return if (onPin || onName) hypot(x, y + art.pinHeight / 2) else null
 	}
 
 	override fun getObjectLocation(o: Any?): LatLon? = (o as? Amenity)?.location
@@ -123,54 +277,26 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	override fun getObjectName(o: Any?): PointDescription? =
 		(o as? Amenity)?.let { PointDescription(PointDescription.POINT_TYPE_POI, it.name) }
 
-	private fun createPin(iconName: String, density: Float): Bitmap {
-		val width = PIN_WIDTH_DP * density
-		val height = PIN_HEIGHT_DP * density
-		val stroke = density
-		val bitmap = Bitmap.createBitmap(width.toInt(), height.toInt(), Bitmap.Config.ARGB_8888)
-		val canvas = Canvas(bitmap)
-		val center = width / 2
-		val radius = center - stroke
-		// A round head that runs straight into the tip
-		val outline = Path().apply {
-			arcTo(RectF(center - radius, stroke, center + radius, stroke + 2 * radius), 150f, 240f)
-			lineTo(center, height - stroke)
-			close()
-		}
-		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-		paint.color = getColor(R.color.mine_pin)
-		canvas.drawPath(outline, paint)
-		paint.style = Paint.Style.STROKE
-		paint.strokeWidth = stroke
-		paint.color = getColor(R.color.mine_pin_outline)
-		canvas.drawPath(outline, paint)
-
-		val headY = stroke + radius
-		val icon = if (iconName.isEmpty()) null else RenderingIcons.getBigIcon(context, iconName)
-		if (icon != null) {
-			val half = (radius * ICON_SCALE).toInt()
-			icon.mutate().apply {
-				setTint(Color.WHITE)
-				setBounds(center.toInt() - half, headY.toInt() - half, center.toInt() + half, headY.toInt() + half)
-				draw(canvas)
-			}
-		} else {
-			paint.style = Paint.Style.FILL
-			paint.color = Color.WHITE
-			canvas.drawCircle(center, headY, radius * 0.35f, paint)
-		}
-		return bitmap
-	}
-
 	private companion object {
-		const val MAX_PINS = 60
-		const val PIN_WIDTH_DP = 32f
-		const val PIN_HEIGHT_DP = 42f
-		const val ICON_SCALE = 0.6f
-		const val TOUCH_SLOP_DP = 4f
+		val LOG = PlatformUtil.getLog(SearchPinsLayer::class.java)
+		const val MAX_PLACES = 1000
 		const val MIN_USEFUL_ZOOM = 12
 		const val FIT_PINS = 10
 		const val FIT_RADIUS_M = 5000.0
 		const val FIT_PADDING_DEG = 0.002
+		const val TOUCH_SLOP_DP = 4f
+		const val DOT_TOUCH_DP = 16f
+
+		/** How far the map zooms, turns or moves (in screens) before the pins are arranged again. */
+		const val ZOOM_STEP = 0.2
+		const val ROTATION_STEP = 10.0
+		const val MOVE_STEP = 0.25f
+		/** How far off the screen (in screens) the pins are arranged too. */
+		const val EDGE = 0.5f
+
+		/** Drawn in one frame: at least so many, and more while it has taken less than this. */
+		const val FRAME_PINS = 8
+		const val FRAME_MILLIS = 4L
+		const val SWAP_MILLIS = 100L
 	}
 }

@@ -259,11 +259,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (filter != null) {
 			close()
 			app.searchHistoryHelper.selectSearchResult(result)
-			mapSearch.showType(QuickSearchListItem.getName(app, result), filter)
-			// "Cafes in Camden"
-			result.spatialResult?.referenceObject?.location?.let {
-				app.osmandMap.mapView.animatedDraggingThread.startMoving(it.latitude, it.longitude, AREA_ZOOM)
-			}
+			// "Cafes in Camden" has Camden as its reference
+			mapSearch.showType(QuickSearchListItem.getName(app, result), filter,
+				result.spatialResult?.referenceObject?.location)
 		} else {
 			// A brand, for example: its places by name
 			setText(result.localeName.trim())
@@ -343,7 +341,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		const val TYPING_MILLIS = 120L
 		const val EXIT_MILLIS = 250L
 		const val MAX_RECENTS = 30
-		const val AREA_ZOOM = 14
 		const val PLACE_ZOOM = 16
 	}
 }
