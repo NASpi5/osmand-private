@@ -26,13 +26,13 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The TfL journey chosen in the directions sheet. */
 	val transitLayer = TransitLayer(app)
 
+	private val frameRequests = FrameRequests(app)
+
 	init {
-		// Glide over longer jumps instead of cutting, and refresh overlays at 120 Hz during animations
+		// Glide over longer jumps instead of cutting, and refresh overlays at 120 Hz during animations.
+		// A swipe's glide is mine.map.Glide, in AnimateDraggingMapThread
 		AnimateDraggingMapThread.ZOOM_DIFF_SKIP_ANIMATION = 4
 		AnimateDraggingMapThread.DEFAULT_SLEEP_TO_REDRAW = 8
-		// Longer glide after a flick. OsmAnd cuts a flick at 4000 px/s and stops it in half a second
-		AnimateDraggingMapThread.TARGET_MOVE_VELOCITY_LIMIT = 10000f
-		AnimateDraggingMapThread.TARGET_MOVE_DECELERATION = 4000f
 		// Only the default: a style picked for a profile stays
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
 	}
@@ -60,6 +60,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	override fun updateLayers(context: Context, mapActivity: MapActivity?) {
 		showLayer(searchPins, SEARCH_PINS_Z_ORDER)
 		showLayer(transitLayer, TRANSIT_Z_ORDER)
+		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
 		if (isActive && mapActivity?.findViewById<View>(R.id.map_hud_container) != null) {
 			attach(mapActivity)
@@ -127,5 +128,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val SEARCH_PINS_Z_ORDER = 7.2f
 		// Just above OsmAnd's route line
 		const val TRANSIT_Z_ORDER = 1.1f
+		// Draws nothing
+		const val FRAME_REQUESTS_Z_ORDER = 0.05f
 	}
 }

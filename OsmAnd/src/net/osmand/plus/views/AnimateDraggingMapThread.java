@@ -691,7 +691,7 @@ public class AnimateDraggingMapThread implements TouchListener {
 		}
 		RotatedTileBox tb = tileView.getCurrentRotatedTileBox();
 		// Mapsand: while a swipe or zoom of the user's plays out, frames are asked for faster than a 120 Hz screen
-		// shows them, so one is drawn for every refresh. Every 15 ms gave 66 a second at most, out of step with it
+		// shows them, so one is drawn for every refresh. Every 8 ms (MapScreenPlugin) fell out of step with it
 		long sleepMillis = userAnimationsActive ? USER_ANIMATION_FRAME_MILLIS : DEFAULT_SLEEP_TO_REDRAW;
 		while (!stopped) {
 			mapRenderer.requestRender();
