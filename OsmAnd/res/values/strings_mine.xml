@@ -74,6 +74,7 @@
 	<string name="mine_departures_failed" translatable="false">Departures unavailable</string>
 	<string name="mine_departures_none" translatable="false">No departures due</string>
 	<string name="mine_departures_later" translatable="false">%1$s min</string>
+	<string name="mine_more_lines" translatable="false">+%1$d more</string>
 	<string name="mine_due" translatable="false">Due</string>
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>
 </resources>

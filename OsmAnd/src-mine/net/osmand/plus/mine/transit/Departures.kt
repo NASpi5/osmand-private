@@ -1,11 +1,14 @@
 package net.osmand.plus.mine.transit
 
+import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,10 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
@@ -53,8 +59,8 @@ import java.util.Locale
 /** A London station or stop, as the place sheet knows it. */
 class BoardPlace(val latLon: LatLon, val name: String, val rail: Boolean, val bus: Boolean)
 
-/** What is due at a place: the stop TfL matched (null if none), and its departures. */
-class Board(val stopName: String?, val indicator: String?, val rows: List<BoardRow>)
+/** What is due at a place: the stop TfL matched (null if none), its departures, and the lines that call there. */
+class Board(val stopName: String?, val indicator: String?, val rows: List<BoardRow>, val lines: List<StopLine>)
 
 /** One line towards one destination, with its next few times in seconds. */
 class BoardRow(val lineName: String, val color: Int, val destination: String, val platform: String?,
@@ -69,6 +75,11 @@ class Departures {
 	private var cachedAt = 0L
 	private var raisedFor: LatLon? = null
 	private var raisedAt = 0L
+
+	// One fetch for the sheet's title and its board, which ask at the same time
+	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+	private var fetching: Deferred<Board>? = null
+	private var fetchingFor: LatLon? = null
 
 	/** Called each time the sheet builds its details. Places that are not London stations or stops get nothing. */
 	fun show(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
@@ -88,6 +99,55 @@ class Departures {
 		}
 		details.addView(board, 0, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 	}
+
+	/**
+	 * Called when the sheet lays out its title. A London station or stop shows its lines there by name, as
+	 * Google's sheet does, in place of OsmAnd's grid of route codes: those of the map's own data at once, then
+	 * TfL's. False for other places, which keep that grid.
+	 */
+	fun showLines(container: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean {
+		container.findViewWithTag<View>(LINES_TAG)?.let { container.removeView(it) }
+		val place = placeOf(menu) ?: return false
+		if (tfl == null) {
+			tfl = Tfl.forApp(container.context)
+		}
+		for (i in 0 until container.childCount) {
+			container.getChildAt(i).visibility = View.GONE
+		}
+		val offline = offlineLines(menu)
+		val row = ComposeView(container.context).apply {
+			tag = LINES_TAG
+			setContent {
+				MineTheme(nightMode) {
+					LinesRow(this@Departures, place, offline) { menu.updateLayout() }
+				}
+			}
+		}
+		container.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+		return true
+	}
+
+	/**
+	 * The stop's own routes in the map's data, until TfL answers or when it cannot be reached. Not trains: OSM
+	 * names their services by codes, where TfL and Google name the companies.
+	 */
+	private fun offlineLines(menu: MapContextMenu): List<StopLine> =
+		menu.localTransportStopRoutes.orEmpty()
+			.mapNotNull { stop ->
+				val ref = stop.route?.ref?.trim().orEmpty()
+				val mode = when (stop.type) {
+					TransportStopType.SUBWAY -> "tube"
+					TransportStopType.BUS, TransportStopType.TROLLEYBUS -> BUS
+					TransportStopType.TRAM -> "tram"
+					TransportStopType.LIGHT_RAIL -> "dlr"
+					else -> null
+				}
+				// TfL's ids, such as hammersmith-city, give the lines their colours
+				if (ref.isEmpty() || mode == null) null
+				else StopLine(ref.lowercase(Locale.UK).replace(" & ", "-").replace(' ', '-'), ref, mode)
+			}
+			.distinctBy { it.id }
+			.sortedWith(LINE_ORDER)
 
 	/**
 	 * A sheet showing only its title rises to half height when departures come in, as Google's does for a
@@ -111,7 +171,12 @@ class Departures {
 		if (cached != null && cachedPlace == place.latLon && System.currentTimeMillis() - cachedAt < FRESH_MS) {
 			return cached
 		}
-		val board = withContext(Dispatchers.IO) { fetch(place) }
+		val running = fetching?.takeIf { fetchingFor == place.latLon && it.isActive }
+		val job = running ?: scope.async(Dispatchers.IO) { fetch(place) }.also {
+			fetching = it
+			fetchingFor = place.latLon
+		}
+		val board = job.await()
 		cachedPlace = place.latLon
 		cachedBoard = board
 		cachedAt = System.currentTimeMillis()
@@ -135,10 +200,10 @@ class Departures {
 
 	@Throws(IOException::class)
 	private fun fetch(place: BoardPlace): Board {
-		val tfl = tfl ?: return Board(null, null, emptyList())
+		val tfl = tfl ?: return Board(null, null, emptyList(), emptyList())
 		val stops = stopsFor(tfl, place)
 		if (stops.isEmpty()) {
-			return Board(null, null, emptyList())
+			return Board(null, null, emptyList(), emptyList())
 		}
 		var failure: IOException? = null
 		val arrivals = stops.flatMap { stop ->
@@ -153,7 +218,8 @@ class Departures {
 			failure?.let { throw it }
 		}
 		val first = stops.first()
-		return Board(first.name, if (place.rail) null else first.indicator, rows(arrivals))
+		return Board(first.name, if (place.rail) null else first.indicator, rows(arrivals),
+			stops.flatMap { it.lines }.distinctBy { it.id }.sortedWith(LINE_ORDER))
 	}
 
 	/** The stations named like the place (an interchange has one per network), or the bus stop at it. */
@@ -186,6 +252,16 @@ class Departures {
 
 	private companion object {
 		const val BUS = "bus"
+		const val LINES_TAG = "mine_lines"
+		val MODE_ORDER = listOf("tube", "elizabeth-line", "overground", "dlr", "tram", "national-rail", "river-bus",
+			"cable-car", BUS, "coach")
+
+		/** Trains before buses, as on Google's sheet; buses by number, night buses after the others. */
+		val LINE_ORDER = compareBy<StopLine>(
+			{ MODE_ORDER.indexOf(it.mode).let { i -> if (i < 0) MODE_ORDER.size else i } },
+			{ if (it.name.length > 1 && it.name[0] == 'N' && it.name.drop(1).all(Char::isDigit)) 1 else 0 },
+			{ it.name.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE },
+			{ it.name })
 		const val SAME_STOP_M = 30
 		const val STATION_RADIUS_M = 300
 		const val NEAREST_M = 120.0
@@ -207,6 +283,44 @@ class Departures {
 
 		fun words(name: String): Set<String> =
 			name.lowercase(Locale.UK).split(NOT_LETTERS).filter { it.length > 1 && it !in COMMON_WORDS }.toSet()
+	}
+}
+
+/** The lines of a station or stop, in badges of their colours, under its name. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinesRow(departures: Departures, place: BoardPlace, offline: List<StopLine>, resized: () -> Unit) {
+	var lines by remember { mutableStateOf(offline) }
+	LaunchedEffect(place) {
+		try {
+			val found = departures.board(place).lines
+			if (found.isNotEmpty()) {
+				lines = found
+			}
+		} catch (e: IOException) {
+			// The map's own routes stay
+		}
+	}
+	// The sheet measures its title once; tell it when the row changes
+	LaunchedEffect(lines) {
+		if (lines !== offline) {
+			resized()
+		}
+	}
+	if (lines.isEmpty()) {
+		return
+	}
+	FlowRow(
+		Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+		horizontalArrangement = Arrangement.spacedBy(6.dp),
+		verticalArrangement = Arrangement.spacedBy(6.dp)
+	) {
+		lines.take(MAX_LINES).forEach { LineBadge(it.shortName, TflColors.of(it.id, it.mode)) }
+		if (lines.size > MAX_LINES) {
+			Text(stringResource(R.string.mine_more_lines, lines.size - MAX_LINES),
+				Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelLarge,
+				color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
 	}
 }
 
@@ -320,3 +434,5 @@ private fun DepartureRow(row: BoardRow, live: Color) {
 private const val REFRESH_MS = 30_000L
 private const val RAISE_DELAY_MS = 250L
 private const val BADGE_MAX_DP = 132
+/** Three rows or so: a big bus stop has more, which the departures name anyway. */
+private const val MAX_LINES = 18

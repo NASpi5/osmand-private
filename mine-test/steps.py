@@ -29,7 +29,8 @@ def _():
 
 @step("search")
 def _():
-    tap("Search here", 3); shot("search-empty"); dump("search-empty")
+    # From the start: a sheet that the fling opened would stay over the results
+    fresh(); tap("Search here", 3); shot("search-empty"); dump("search-empty")
     # Which view the keyboard serves: typing must go to our search field, not to the map
     print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindowClient' | head -4"), flush=True)
     type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
@@ -52,8 +53,8 @@ def _():
 def _():
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)' {PKG}")
     wait_for(r"National Gallery.*", 40); time.sleep(3); shot("place"); dump("place")
+    # Left open: a swipe down from the top can close the sheet, and Directions is at the top
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("place-full")
-    swipe(540, 500, 540, 1700, 400); time.sleep(3)
 
 @step("directions")
 def _():
@@ -81,7 +82,7 @@ def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
     wait_for(r"King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
-    tap("Public transport", 3); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
+    tap("Public transport", 10); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
     shot("transit"); dump("transit")
     tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")

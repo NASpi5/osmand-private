@@ -79,6 +79,13 @@ class PlaceActions {
 	fun showDetails(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) =
 		departures.show(details, menu, nightMode)
 
+	/**
+	 * Called when the sheet lays out its title: a London station or stop lists its lines there by name. False
+	 * for other places, which keep OsmAnd's grid of routes.
+	 */
+	fun showLines(container: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean =
+		departures.showLines(container, menu, nightMode)
+
 	private fun collect(context: Context, menu: MapContextMenu, nightMode: Boolean): List<Action> = buildList {
 		val place = menu.`object`
 		val amenity = place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity

@@ -3,7 +3,6 @@ package net.osmand.plus.mine.place
 import androidx.annotation.WorkerThread
 import java.text.Normalizer
 import java.util.Locale
-import kotlin.math.abs
 import net.osmand.PlatformUtil
 import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.Amenity
@@ -20,8 +19,10 @@ import net.osmand.util.MapUtils
 class SharedPlace(private val app: OsmandApplication) {
 
 	/**
-	 * The open place called [name] near the pin, if there is one: the closest name first ("National Gallery"
-	 * before "National Gallery Shop"), then the nearest. Reads the maps: not on the UI thread.
+	 * The open place called [name] near the pin, if there is one. The closest name comes first ("National
+	 * Gallery" before "National Gallery Shop"); then a name that ends with the link's ("London King's Cross",
+	 * the station, before "King's Cross Clock", a clock there); then a place with a Wikipedia article, which
+	 * is what people share; then the nearest. Reads the maps: not on the UI thread.
 	 */
 	@WorkerThread
 	fun find(name: String?, lat: Double, lon: Double): Amenity? {
@@ -42,8 +43,10 @@ class SharedPlace(private val app: OsmandApplication) {
 		val pin = LatLon(lat, lon)
 		return near.asSequence()
 			.filter { it.location != null && !it.isClosed }
-			.mapNotNull { place -> mismatch(place, wanted)?.let { place to it } }
-			.minWithOrNull(compareBy<Pair<Amenity, Int>> { it.second }
+			.mapNotNull { place -> match(place, wanted)?.let { place to it } }
+			.minWithOrNull(compareBy<Pair<Amenity, Match>> { it.second.extra }
+				.thenBy { if (it.second.headed) 0 else 1 }
+				.thenBy { if (it.first.wikidata.isNullOrEmpty()) 1 else 0 }
 				.thenBy { MapUtils.getDistance(it.first.location, pin) })
 			?.first
 	}
@@ -53,18 +56,27 @@ class SharedPlace(private val app: OsmandApplication) {
 		PointDescription(PointDescription.POINT_TYPE_POI, place.name)
 
 	/**
-	 * How many words one of the place's names has more or fewer than the link's, when one of them holds all
-	 * the words of the other ("National Gallery" and "The National Gallery" are 0 apart); null when none does.
+	 * How one of the place's names compares with the link's, when one of them holds all the words of the
+	 * other; null when none does.
 	 */
-	private fun mismatch(place: Amenity, wanted: Set<String>): Int? =
+	private fun match(place: Amenity, wanted: List<String>): Match? =
 		(listOf(place.name) + place.otherNames).mapNotNull { name ->
 			val words = words(name)
-			if (words.isNotEmpty() && (words.containsAll(wanted) || wanted.containsAll(words))) {
-				abs(words.size - wanted.size)
-			} else {
-				null
+			when {
+				words.isEmpty() -> null
+				words.containsAll(wanted) ->
+					Match(words.size - wanted.size, words.takeLast(wanted.size).toSet() == wanted.toSet())
+				wanted.containsAll(words) -> Match(wanted.size - words.size, true)
+				else -> null
 			}
-		}.minOrNull()
+		}.minWithOrNull(compareBy<Match> { it.extra }.thenBy { if (it.headed) 0 else 1 })
+
+	/**
+	 * [extra]: how many words one name has more than the other ("National Gallery" and "The National Gallery"
+	 * are 0 apart). [headed]: the place's own extra words, if any, come before the link's, as a qualifier
+	 * ("London King's Cross"), not after them, as the name of something else there ("King's Cross Clock").
+	 */
+	private class Match(val extra: Int, val headed: Boolean)
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(SharedPlace::class.java)
@@ -77,8 +89,9 @@ class SharedPlace(private val app: OsmandApplication) {
 		val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
 		val FILLERS = setOf("the", "a", "an", "of", "and", "at", "le", "la", "les", "el", "il", "der", "die", "das")
 
-		fun words(text: String?): Set<String> = if (text.isNullOrBlank()) emptySet()
+		/** In their order, each once. */
+		fun words(text: String?): List<String> = if (text.isNullOrBlank()) emptyList()
 		else Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
-			.replace(APOSTROPHES, "").split(SEPARATORS).filter { it.isNotEmpty() && it !in FILLERS }.toSet()
+			.replace(APOSTROPHES, "").split(SEPARATORS).filter { it.isNotEmpty() && it !in FILLERS }.distinct()
 	}
 }

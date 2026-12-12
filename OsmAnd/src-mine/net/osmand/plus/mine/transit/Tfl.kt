@@ -60,8 +60,26 @@ class StopPoint(
 	/** A bus stop's letter, like "Stop K". */
 	val indicator: String?,
 	val type: String,
-	val distance: Double
+	val distance: Double,
+	val lines: List<StopLine>
 )
+
+/** A line that calls at a stop, as TfL names it: "Victoria", "Thameslink", "N73". */
+class StopLine(val id: String, val name: String, val mode: String) {
+	/**
+	 * As on Google's badges: a long railway's initials ("London North Eastern Railway" is LNER, "Great Western
+	 * Railway" GWR), any other name in full.
+	 */
+	val shortName: String
+		get() {
+			val words = name.split(' ').filter { it.isNotEmpty() }
+			return if (mode == "national-rail" && words.size >= 3 && words.last().startsWith("Railway")) {
+				words.joinToString("") { it.take(1) }.uppercase(Locale.UK)
+			} else {
+				name
+			}
+		}
+}
 
 /** A bus or train due at a stop. */
 class Arrival(
@@ -97,14 +115,14 @@ class Tfl(private val appKey: String?) {
 	@Throws(IOException::class)
 	fun stopsNear(latLon: LatLon, types: String, radiusMeters: Int): List<StopPoint> {
 		val url = "$BASE/StopPoint?lat=${coordinate(latLon.latitude)}&lon=${coordinate(latLon.longitude)}" +
-			"&stopTypes=$types&radius=$radiusMeters&useStopPointHierarchy=false&returnLines=false" + key('&')
+			"&stopTypes=$types&radius=$radiusMeters&useStopPointHierarchy=false&returnLines=true" + key('&')
 		val stops = json { JSONObject(get(url)).optJSONArray("stopPoints") } ?: return emptyList()
 		return (0 until stops.length()).mapNotNull { i ->
 			val o = stops.optJSONObject(i) ?: return@mapNotNull null
 			val id = text(o, "naptanId").ifEmpty { text(o, "id") }
 			if (id.isEmpty()) null
 			else StopPoint(id, text(o, "commonName"), text(o, "indicator").ifEmpty { null }, text(o, "stopType"),
-				o.optDouble("distance", Double.MAX_VALUE))
+				o.optDouble("distance", Double.MAX_VALUE), parseLines(o))
 		}.sortedBy { it.distance }
 	}
 
@@ -201,6 +219,25 @@ class Tfl(private val appKey: String?) {
 
 	/** Android's optString turns a JSON null into "null". */
 	private fun text(o: JSONObject, name: String): String = if (o.isNull(name)) "" else o.optString(name)
+
+	/** A stop's lines, each with its mode ("tube", "bus", "national-rail"), which TfL gives in groups. */
+	private fun parseLines(stop: JSONObject): List<StopLine> {
+		val modes = HashMap<String, String>()
+		val groups = stop.optJSONArray("lineModeGroups")
+		for (g in 0 until (groups?.length() ?: 0)) {
+			val group = groups?.optJSONObject(g) ?: continue
+			val ids = group.optJSONArray("lineIdentifier") ?: continue
+			for (i in 0 until ids.length()) {
+				modes[ids.optString(i)] = text(group, "modeName")
+			}
+		}
+		val lines = stop.optJSONArray("lines") ?: return emptyList()
+		return (0 until lines.length()).mapNotNull { i ->
+			val line = lines.optJSONObject(i) ?: return@mapNotNull null
+			val id = text(line, "id")
+			if (id.isEmpty()) null else StopLine(id, text(line, "name").ifEmpty { id }, modes[id].orEmpty())
+		}
+	}
 
 	private fun parseLine(text: String?): List<LatLon> {
 		if (text.isNullOrEmpty()) {

@@ -1462,6 +1462,11 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	private void createTransportBadges() {
 		if (!transportBadgesCreated) {
+			// Mapsand: a London stop's lines by name, as on Google's sheet, in place of grids of route codes
+			if (placeActions.showLines(routesBadgesContainer, menu, nightMode)) {
+				transportBadgesCreated = true;
+				return;
+			}
 			mainRouteBadgeContainer.removeAllViews();
 			List<TransportStopRoute> localTransportStopRoutes = menu.getLocalTransportStopRoutes();
 			List<TransportStopRoute> nearbyTransportStopRoutes = menu.getNearbyTransportStopRoutes();
