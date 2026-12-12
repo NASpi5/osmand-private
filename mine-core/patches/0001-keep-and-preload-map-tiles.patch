@@ -1,5 +1,5 @@
 diff --git a/src/Map/MapRendererResourcesManager.cpp b/src/Map/MapRendererResourcesManager.cpp
-index 32c92c9..9720061 100644
+index 32c92c9..8164bfa 100644
 --- a/src/Map/MapRendererResourcesManager.cpp
 +++ b/src/Map/MapRendererResourcesManager.cpp
 @@ -1,6 +1,8 @@
@@ -256,3 +256,17 @@ index 32c92c9..9720061 100644
                      const auto tiledEntry = std::static_pointer_cast<MapRendererBaseTiledResource>(entry);
  
                      // Any tiled resource that is not contained in neededTilesMap is junk
+@@ -3824,6 +4024,13 @@ int64_t OsmAnd::MapRendererResourcesManager::ResourceRequestTask::calculatePrior
+             break;
+     }
+ 
++    // Mapsand: the tiles preloaded around the screen come after all that shows on it, its names and icons too
++    if (tiledResource->type == MapRendererResourceType::MapLayer && tiledResource->zoom == activeZoom
++        && !activeTiles.contains(tiledResource->tileId))
++    {
++        priority -= 4000000000;
++    }
++
+     priority -= qAbs(static_cast<int>(tiledResource->zoom) - static_cast<int>(activeZoom)) * 10000000;
+ 
+     int64_t dX = tiledResource->tileId.x - centerTileId.x;

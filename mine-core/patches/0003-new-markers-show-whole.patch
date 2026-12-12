@@ -1,0 +1,38 @@
+The icon and the name of a new marker show in the same frame. A marker whose updateAfterCreated is set shows
+at the next frame instead of waiting until all symbols are placed again, but the engine cleared that mark at
+the first of the marker's two orders: names showed at once, their pins only up to a second later (on a slow
+device much later).
+
+diff --git a/src/Map/AtlasMapRendererSymbolsStage.cpp b/src/Map/AtlasMapRendererSymbolsStage.cpp
+index 5d64043..6c959ce 100644
+--- a/src/Map/AtlasMapRendererSymbolsStage.cpp
++++ b/src/Map/AtlasMapRendererSymbolsStage.cpp
+@@ -371,6 +371,11 @@ bool OsmAnd::AtlasMapRendererSymbolsStage::obtainRenderableSymbols(
+     // Do not suspend all VectorLine objects and MapMarker objects of updated subsections
+     const auto subsections = renderer->getSubsectionsToUpdate();
+ 
++    // Mapsand: the icon and the name of a marker have orders of their own, and this loop goes by order. A new
++    // marker stays new until the loop is over: upstream forgets it at the first of the two, so its name
++    // showed at once and its icon only when all symbols were placed again
++    QList< std::shared_ptr<const MapSymbolsGroup> > createdMarkers;
++
+     // Acquire selected objects from publishedMapSymbolsByOrder
+     MapRenderer::PublishedMapSymbolsByOrder filteredPublishedMapSymbols;
+     for (const auto& mapSymbolsByOrderEntry : rangeOf(constOf(mapSymbolsByOrder)))
+@@ -393,13 +398,15 @@ bool OsmAnd::AtlasMapRendererSymbolsStage::obtainRenderableSymbols(
+                         || mapSymbolsGroup->symbols.first()->updateAfterCreated)))
+             {
+                 if (isMapSymbolGroup)
+-                    mapSymbolsGroup->symbols.first()->updateAfterCreated = false;
++                    createdMarkers.push_back(mapSymbolsGroup);
+                 acceptedMapSymbols[mapSymbolsGroup] = mapSymbolsFromGroup;
+             }
+         }
+         if (!acceptedMapSymbols.empty())
+             filteredPublishedMapSymbols[order] = acceptedMapSymbols;
+     }
++    for (const auto& mapSymbolsGroup : constOf(createdMarkers))
++        mapSymbolsGroup->symbols.first()->updateAfterCreated = false;
+ 
+     // Filter out selected objects from *pLastAcceptedMapSymbolsByOrder
+     for (auto& mapSymbols : *pLastAcceptedMapSymbolsByOrder)
