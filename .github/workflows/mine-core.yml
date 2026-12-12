@@ -4,6 +4,7 @@ name: Map engine (private fork)
 # patches in mine-core/patches, and publishes it as a prerelease engine-<run number>. Obtainium skips
 # prereleases. mine-release.yml packages the engine named by its ENGINE_TAG instead of the prebuilt one.
 # Manual only: about two hours without caches. Qt and ccache are cached, also when a later step fails.
+# Push no workflow changes while it runs: GitHub then refuses the tag (403) and the engine stays the run's artifact.
 on:
   workflow_dispatch:
 
