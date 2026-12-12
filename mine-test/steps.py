@@ -224,11 +224,12 @@ def _():
     wait_map()
     finger.move((400, 900, 400, 900), ms=100, hold=2000)
     opened = wait_for(SHEET, 30, text_only=True)
-    time.sleep(3)
+    # The emulator can draw it some seconds after the sheet
+    pin = until(lambda: near(screen().middle_of(PIN_RED, (0, 330, 1080, 1800)), (400, 860), 80), 40)
     shot("dropped-pin")
     dump("dropped-pin")
     check("a long press opens the sheet of that spot", opened)
-    check("a red pin where the finger was", near(screen().middle_of(PIN_RED, (0, 330, 1080, 1800)), (400, 860), 80))
+    check("a red pin where the finger was", pin, screen().middle_of(PIN_RED, (0, 330, 1080, 1800)))
 
 @step("zoom", 100)
 def _():
@@ -336,7 +337,9 @@ def _():
     check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
     # Home stays set when the step is done again
     if rows(found, "Set location") == 2:
-        tap_for("Home", "Home address", text_only=True)
+        # The page then asks for the address: a hint in the field, which the dump leaves out
+        tap("Home", 1, text_only=True)
+        wait_gone("Set location", 30)
         shot("home-choose")
         type_text("10 downing street")
         # The field says it once, then the house
@@ -447,7 +450,9 @@ def _():
     wait_map(ABOVE_SHEET)
     shot("google-link")
     found = dump("google-link")
-    check("a Google Maps link opens the museum", opened and shown(found, "Museum.*"))
+    # Its opening hours show that it is the map's own place, not just the pin with the link's name
+    check("a Google Maps link opens the museum", opened and shown(found, "(The )?British Museum")
+          and shown(found, r"(Open|Closed|Opens|Closes|24/7).*"), [n.get("text") for n in shown(found, "(Museum|Historic).*")])
     # A short link, from the Charles Dickens Museum's own site: only its redirect has the place
     follow("https://goo.gl/maps/gupDXFcqNxS2")
     opened = wait_for(".*Dickens.*", 60) and wait_for(SHEET, 20, text_only=True)
@@ -497,14 +502,19 @@ def _():
     opened = wait_for(r".*King.s Cross.*", 60) and wait_for(SHEET, 30, text_only=True)
     check("the link opens the station with Directions", opened)
     tap_for(SHEET, "Public transport.*", 30, text_only=True)
-    # TfL's card, not the car route's card that stays until the sheet is rebuilt: its "(5:20 AM)" has no dash
-    listed = tap_for("Public transport", JOURNEY, 60)
-    if not listed and tap("Try again", 1):
+    # TfL's card has to take the place of the car route's card, which it did not once the route was there (v5.5.0-26).
+    # The car's "(5:20 AM)" has no dash
+    wait_for(ROUTE, 90)
+    listed = tap_for("Public transport", JOURNEY, 60, tries=2)
+    if not listed and find("Try again") and tap("Try again", 1):
         listed = wait_for(JOURNEY, 60)
     time.sleep(2)
     shot("transit")
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+    if not listed:
+        # Nothing of the rest can be seen
+        return
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
     tap_for("Leave now", "Arrive by")
