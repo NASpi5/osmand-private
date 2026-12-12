@@ -125,7 +125,8 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	/** Places found again keep their markers, so they stay on the map while the new ones come in. */
 	private fun replaceSpots(art: PinArt) {
-		val before = spots.associateByTo(HashMap()) { it.place.id to it.location }
+		val before = HashMap<Pair<Long?, LatLon>, Spot>()
+		spots.associateByTo(before) { it.place.id to it.location }
 		val language = LocaleHelper.getPreferredPlacesLanguage(application)
 		val transliterate = application.settings.MAP_TRANSLITERATE_NAMES.get()
 		spots = places.map { place ->
