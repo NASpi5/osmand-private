@@ -202,10 +202,33 @@ class Finger:
             x1, y1, x2, y2 = paths[0]
             sh(f"input swipe {x1} {y1} {x2} {y2} {ms + hold}")
             return
+        finger = self._reach()
+        self._stroke(finger, paths, ms, hold)
+        self._leave(finger)
+
+    def double_tap(self, x, y):
+        if self.path is None:
+            sh(f"input tap {x} {y}; input tap {x} {y}")
+            return
+        finger = self._reach()
+        self._stroke(finger, [(x, y, x, y)], 40, 0)
+        time.sleep(0.1)
+        self._stroke(finger, [(x, y, x, y)], 40, 0)
+        self._leave(finger)
+
+    def _reach(self):
         finger = subprocess.Popen(["adb", "shell", "-T", f"echo ready; exec cat > {self.path}"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         finger.stdout.readline()
         time.sleep(0.3)
+        return finger
+
+    @staticmethod
+    def _leave(finger):
+        finger.stdin.close()
+        finger.wait(timeout=20)
+
+    def _stroke(self, finger, paths, ms, hold):
         start = time.monotonic()
         share = 0.0
         self._send(finger, paths, share, down=True)
@@ -217,8 +240,6 @@ class Finger:
         lift = b"".join(self.event(self.ABS, self.SLOT, i) + self.event(self.ABS, self.ID, -1)
                         for i in range(len(paths)))
         self._write(finger, lift + self.event(self.KEY, self.TOUCH, 0))
-        finger.stdin.close()
-        finger.wait(timeout=20)
 
     def _send(self, finger, paths, share, down=False):
         width, height = self.size

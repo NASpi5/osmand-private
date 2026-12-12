@@ -15,11 +15,12 @@ BUDGET = 42 * 60
 no_waiting_after(START + BUDGET)
 
 # The screenshots every run must have
-SHOTS = """first-run second-run geo map map-night after-fling after-fling-settled zoomed-in zoomed-out
-search-empty search-typo search-pins search-pins-later search-moved search-area-busy search-area search-again
-search-cleared address-results address-place chip chip-place place place-full directions directions-full navigation
-navigation-later navigation-stopped google-link station-results station-sheet departures transit transit-legs
-transit-full transit-on-map menu menu-all layers layers-transit transit-map configure-map""".split()
+SHOTS = """first-run second-run geo map map-night after-fling after-fling-settled back-to-location dropped-pin zoomed-in
+zoomed-out double-tap search-empty search-typo search-pins search-pins-later search-moved search-area-busy search-area
+search-again search-cleared address-results address-place home chip chip-place place place-full directions
+directions-full navigation navigation-later navigation-stopped google-link google-short-link station-results
+station-sheet departures transit transit-time transit-arrive transit-legs transit-full transit-on-map menu menu-all
+layers layers-transit transit-map configure-map""".split()
 
 APK, MAPS, OUT = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 

@@ -10,6 +10,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 |---|---|
 | CLAUDE.md | Project brief for Claude Code; imports AGENTS.md |
 | FORK.md | This file |
+| PARITY.md | What Google Maps does that this app should do too, each with the check or screenshot that shows it |
 | OsmAnd/src-mine/ | Our sources for the androidFull flavour, including replacements for upstream classes that need Google libraries |
 | OsmAnd/src-mine/net/osmand/plus/mine/map/ | Map screen: search bar, chips, round buttons, layers sheet, account menu card (Compose), as an OsmAnd plugin. The card's "All tools" row opens OsmAnd's own drawer |
 | OsmAnd/src-mine/net/osmand/plus/mine/search/ | Search: our page (SearchPage, PlaceFinder), where Home and Work are set too, results on the map and "Search this area" (MapSearch), typo correction (SearchAssist). Chips and types get pins too (TypeFinder), not OsmAnd's category overlay, which comes after every map tile. SearchPinsLayer draws the pins: PinSpace gives each a name, a pin or a dot by the room there is, PinArt is their look |

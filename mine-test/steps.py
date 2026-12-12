@@ -79,6 +79,11 @@ def metric(found):
     """Distances in metres on the screen, where the phone's are in miles and yards."""
     return [n.get("text") for n in shown(found, METRIC, text_only=True)]
 
+def minutes(clock):
+    """"6:20 AM", or "18:20", as minutes of the day."""
+    hour, minute, half = re.fullmatch(r"(\d+):(\d\d)(?:\s?([AP]M))?", clock).groups()
+    return (int(hour) % 12 + (12 if half == "PM" else 0) if half else int(hour)) * 60 + int(minute)
+
 def scale():
     """The distance on the map's scale bar, in metres."""
     for n in shown(nodes(), r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
@@ -135,7 +140,7 @@ def _():
     sh("cmd uimode night no")
     check("light again", wait_map(dark=False))
 
-@step("drag", 90)
+@step("drag", 110)
 def _():
     fresh()
     wait_map()
@@ -152,8 +157,24 @@ def _():
     way = moved(dragged, dot())
     check("the map glides on after the finger has left", way and way[1] > 390, way)
     check("map drawn where it came to rest", drawn)
+    tap("My location", 4)
+    wait_map()
+    shot("back-to-location")
+    check("the location button brings the map back", near(dot(), start, 60), f"{start}, now {dot()}")
 
-@step("zoom", 80)
+@step("dropped pin", 50)
+def _():
+    fresh()
+    wait_map()
+    finger.move((400, 900, 400, 900), ms=100, hold=2000)
+    opened = wait_for(SHEET, 30, text_only=True)
+    time.sleep(3)
+    shot("dropped-pin")
+    dump("dropped-pin")
+    check("a long press opens the sheet of that spot", opened)
+    check("a red pin where the finger was", near(screen().middle_of(PIN_RED, (0, 330, 1080, 1800)), (400, 860), 80))
+
+@step("zoom", 100)
 def _():
     fresh()
     wait_map()
@@ -172,6 +193,12 @@ def _():
     far = scale()
     check("two fingers together zoom out", close and far and far >= close * 2, f"{close} to {far} m")
     check("map drawn from further off", drawn)
+    finger.double_tap(540, 1100)
+    time.sleep(3)
+    wait_map()
+    shot("double-tap")
+    tapped = scale()
+    check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
 @step("search", 280)
 def _():
@@ -245,6 +272,30 @@ def _():
     found = dump("address-place")
     check("its place opens at once", opened and shown(found, "10 downing street", text_only=True))
     check("a red pin on it", screen().count(PIN_RED, (0, 330, 1080, 1800)) >= 1500)
+
+@step("home", 90)
+def _():
+    fresh()
+    tap_for(SEARCH_BAR, "More search options")
+    found = nodes()
+    check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
+    # Home stays set when the step is done again
+    if rows(found, "Set location") == 2:
+        tap_for("Home", "Home address", text_only=True)
+        shot("home-choose")
+        type_text("10 downing street")
+        # The field says it once, then the house
+        houses = until(lambda: [found[1] for found in [shown(nodes(), "10 downing street")] if len(found) > 1], 60)
+        if houses:
+            sh("input tap {} {}".format(*middle(houses[0])))
+        wait_for("Set location", 30)
+    found = nodes()
+    check("the place chosen is home", rows(found, "Set location") == 1)
+    opened = tap_for("Home", SHEET, 60, text_only=True)
+    time.sleep(3)
+    shot("home")
+    dump("home")
+    check("Home opens its place", opened)
 
 @step("chip", 100)
 def _():
@@ -334,15 +385,23 @@ def _():
     shot("navigation-stopped")
     check("navigation stops, the search bar is back", stopped)
 
-@step("google link", 50)
+@step("google link", 90)
 def _():
-    view("https://www.google.com/maps/place/The+British+Museum/@51.5194133,-0.1269566,17z/"
-         "data=!3m1!4b1!4m6!3m5!1s0x48761b323093d307:0x2fb199016d5642a7!8m2!3d51.5194133!4d-0.1269566")
+    # What a link shared from Google Maps (maps.app.goo.gl) leads to: a name, an address and Google's ID
+    view("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
+         "data=!4m2!3m1!1s0x48761b323093d307:0x2fb199016d5642a7?utm_source=mstt_1&entry=gps")
     opened = wait_for(".*British Museum.*", 60) and wait_for(SHEET, 20, text_only=True)
     wait_map(ABOVE_SHEET)
     shot("google-link")
     found = dump("google-link")
     check("a Google Maps link opens the museum", opened and shown(found, "Museum.*"))
+    # A short link, from the Charles Dickens Museum's own site: only its redirect has the place
+    view("https://goo.gl/maps/gupDXFcqNxS2")
+    opened = wait_for(".*Dickens.*", 60) and wait_for(SHEET, 20, text_only=True)
+    wait_map(ABOVE_SHEET)
+    shot("google-short-link")
+    found = dump("google-short-link")
+    check("a short Google Maps link opens its place", opened and shown(found, "Museum.*"))
 
 @step("station", 160)
 def _():
@@ -377,7 +436,7 @@ def _():
     back()
     back()
 
-@step("transit", 190)
+@step("transit", 240)
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     since = now()
@@ -396,6 +455,20 @@ def _():
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
+    tap_for("Leave now", "Arrive by")
+    shot("transit-time")
+    check("leave now, depart at or arrive by", all(find(p) for p in ("Depart at", "Arrive by")))
+    # The clock stands at the time it is now: the journeys then have to end by now
+    tap_for("Arrive by", "OK")
+    tap("OK", 3)
+    wait_for(JOURNEY, 60)
+    shot("transit-arrive")
+    found = dump("transit-arrive")
+    by = [minutes(m[1]) for m in (re.fullmatch(r"Arrive by (\d.*)", n.get("text", "")) for n in found) if m]
+    ends = [minutes(n.get("text").split(" – ")[1]) for n in shown(found, JOURNEY, text_only=True)]
+    check("journeys that arrive by the chosen time", by and ends and max(ends) <= by[0], f"{ends} by {by}")
+    tap_for("Arrive by .*", "Leave now")
+    tap_for("Leave now", JOURNEY, 60)
     tap_for(JOURNEY, LEG, 20)
     shot("transit-legs")
     found = dump("transit-legs")
