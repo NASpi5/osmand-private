@@ -1,0 +1,43 @@
+Names of markers win over the map's own labels and icons: what the map would draw under a named pin
+gives way to it, as on Google Maps. Upstream draws both, one over the other.
+
+diff --git a/src/Map/AtlasMapRendererSymbolsStage.cpp b/src/Map/AtlasMapRendererSymbolsStage.cpp
+index 7dae7ab..5d64043 100644
+--- a/src/Map/AtlasMapRendererSymbolsStage.cpp
++++ b/src/Map/AtlasMapRendererSymbolsStage.cpp
+@@ -2271,6 +2271,12 @@ bool OsmAnd::AtlasMapRendererSymbolsStage::plotBillboardRasterSymbol(
+             if (!addToIntersections(renderable, intersections, metric))
+                 return false;
+         }
++        else
++        {
++            // Mapsand: a marker always shows, and what the map would draw under its name gives way to it.
++            // Markers come first (their order is the lowest), and only those with a name have a class here
++            addToIntersections(renderable, intersections, metric);
++        }
+     }
+     return true;
+ }
+diff --git a/src/Map/MapMarker_P.cpp b/src/Map/MapMarker_P.cpp
+index b5ee0a2..ecb9393 100644
+--- a/src/Map/MapMarker_P.cpp
++++ b/src/Map/MapMarker_P.cpp
+@@ -503,6 +503,9 @@ std::shared_ptr<OsmAnd::MapMarker::SymbolsGroup> OsmAnd::MapMarker_P::inflateSym
+         }
+         pinIconSymbol->offset = offset + owner->pinIconOffset;
+         pinIconSymbol->isHidden = _isHidden;
++        // Mapsand: a pin with a name keeps the map's own labels and icons from under it
++        if (!_caption.isEmpty())
++            pinIconSymbol->intersectsWithClasses.insert(mapSymbolIntersectionClassesRegistry.anyClass);
+         pinIconSymbol->modulationColor = _pinIconModulationColor;
+         pinIconSymbol->setExtraId(_extraId);
+         symbolsGroup->symbols.push_back(pinIconSymbol);
+@@ -548,6 +551,8 @@ std::shared_ptr<OsmAnd::MapMarker::SymbolsGroup> OsmAnd::MapMarker_P::inflateSym
+             mapSymbolCaption->contentClass = OsmAnd::MapSymbol::ContentClass::Caption;
+             mapSymbolCaption->intersectsWithClasses.insert(
+                 mapSymbolIntersectionClassesRegistry.getOrRegisterClassIdByName(QStringLiteral("text_layer_caption")));
++            // Mapsand: so does the name itself
++            mapSymbolCaption->intersectsWithClasses.insert(mapSymbolIntersectionClassesRegistry.anyClass);
+             mapSymbolCaption->setOffset(
+                 PointI(captionOffset.x + extraOffset.x, captionOffset.y + extraOffset.y));
+             mapSymbolCaption->size = PointI(textImage->width(), textImage->height());
