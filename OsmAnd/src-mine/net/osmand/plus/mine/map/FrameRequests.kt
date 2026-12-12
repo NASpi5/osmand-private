@@ -9,6 +9,7 @@ import net.osmand.PlatformUtil
 import net.osmand.core.android.MapRendererView
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.views.layers.base.OsmandMapLayer
+import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import java.lang.reflect.Field
 
 /**
