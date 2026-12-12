@@ -77,7 +77,9 @@ def _():
 @step("directions")
 def _():
     tap("Directions", 12, text_only=True); shot("directions"); dump("directions")
-    swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full")
+    # The route's card (time and distance) once the emulator has found the route
+    wait_for(r".*\d+ min.*", 60); time.sleep(2)
+    swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full"); dump("directions-full")
     # Start stays at the bottom. A swipe down here closed the card, and the tap then fell on the map
     wait_for("Start|Go", 30); tap("Start|Go", 10); shot("navigation"); dump("navigation")
     time.sleep(6); shot("navigation-later")
