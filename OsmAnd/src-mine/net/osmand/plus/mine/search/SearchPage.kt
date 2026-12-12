@@ -227,8 +227,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val best = results.firstOrNull { it.objectType != ObjectType.SUGGESTION } ?: return
 		val places = results.mapNotNull { it.`object` as? Amenity }
 		val isType = best.objectType == ObjectType.POI_TYPE
+		val onlyMatch = NameRanking(text).onlyMatch(results)
+		// Corrected spelling too: coming back from the map finds the list of these results as it was
+		state.text = TextFieldValue(text, TextRange(text.length))
 		when {
 			isType && toFilter(best) != null -> open(best)
+			onlyMatch != null -> open(onlyMatch)
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
 				close()
 				mapSearch.showPlaces(text, places)
