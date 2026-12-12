@@ -57,5 +57,5 @@ What Google Maps does that this app should do too. An item is ticked only with e
 ## Deferred
 - Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
 - Live traffic on the map and in driving times: the same, and routes are worked out on the phone without a connection.
-- Other routes in grey beside the best one: OsmAnd's route engine hands the app one route, so this is a task of its own.
+- Other routes in grey beside the best one: OsmAnd's Java router can find them, but nothing in the app shows or picks them yet (upstream issue 1294), so this is a task of its own.
 - 120 frames a second on the Pixel: the emulator draws in software, at about one frame a second, so only the phone can show it.
