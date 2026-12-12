@@ -181,7 +181,10 @@ public class MapViewWithLayers extends FrameLayout {
 				atlasMapRendererView.handleOnDestroy();
 			}
 		}
-		mapView.clearTouchDetectors();
+		// Mapsand: the next map activity can have the map by now, with touch detectors of its own
+		if (mapView.getMapActivity() == null) {
+			mapView.clearTouchDetectors();
+		}
 		app.getOsmandMap().removeRenderingViewSetupListener(getRenderingViewSetupListener());
 	}
 

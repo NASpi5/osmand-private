@@ -508,10 +508,12 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		app.getLocationProvider().getLocationSimulation().addListener(simulatedLocationsListener);
 	}
 
-	private void destroyProgressBarForRouting() {
+	private void destroyProgressBarForRouting(boolean replaced) {
 		app.getLocationProvider().getLocationSimulation().removeListener(simulatedLocationsListener);
 		simulatedLocationsListener = null;
-		app.getTransportRoutingHelper().setProgressBar(null);
+		if (!replaced) {
+			app.getTransportRoutingHelper().setProgressBar(null);
+		}
 		transportRouteCalculationProgressCallback = null;
 		app.getRoutingHelper().removeCalculationProgressListener(routeCalculationProgressCallback);
 		routeCalculationProgressCallback = null;
@@ -1152,27 +1154,36 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		if (intentHelper == null) {
 			return; // finished in onCreate, see IntentHelper.openInOwnTask()
 		}
-		destroyProgressBarForRouting();
-		getMapActions().setMapActivity(null);
-		getMapLayers().setMapActivity(null);
-		getMapView().setMapActivity(null);
-		mapContextMenu.setMapActivity(null);
-		mapRouteInfoMenu.setMapActivity(null);
-		trackDetailsMenu.setMapActivity(null);
+		// Mapsand: Android destroys a closed map late. The next one can be on screen by then, and has all this now
+		MapActivity current = mapContextMenu.getMapActivity();
+		boolean replaced = current != null && current != this;
+		destroyProgressBarForRouting(replaced);
+		if (!replaced) {
+			getMapActions().setMapActivity(null);
+			getMapLayers().setMapActivity(null);
+			getMapView().setMapActivity(null);
+			mapContextMenu.setMapActivity(null);
+			mapRouteInfoMenu.setMapActivity(null);
+			trackDetailsMenu.setMapActivity(null);
+			app.getAidlApi().onDestroyMapActivity(this);
+		} else {
+			app.getAppCustomization().removeListener(this);
+		}
 		unregisterReceiver(screenOffReceiver);
-		app.getAidlApi().onDestroyMapActivity(this);
 		app.getImportHelper().resetUIActivity(this);
 		PluginsHelper.onMapActivityDestroy(this);
 		app.unsubscribeInitListener(initListener);
 		NavigationSession carNavigationSession = app.getCarNavigationSession();
-		if (carNavigationSession == null || !carNavigationSession.hasStarted()) {
+		if (!replaced && (carNavigationSession == null || !carNavigationSession.hasStarted())) {
 			getMapViewTrackingUtilities().setMapView(null);
 		}
 		if (mapViewWithLayers != null) {
 			mapViewWithLayers.onDestroy();
 		}
-		lockHelper.setLockUIAdapter(null);
-		keyEventHelper.setMapActivity(null);
+		if (!replaced) {
+			lockHelper.setLockUIAdapter(null);
+			keyEventHelper.setMapActivity(null);
+		}
 		extendedMapActivity.onDestroy(this);
 
 		mIsDestroyed = true;
