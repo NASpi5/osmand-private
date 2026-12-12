@@ -43,6 +43,7 @@ public class AnimateDraggingMapThread implements TouchListener {
 	public static float MOVE_MOVE_ANIMATION_TIME = 900f;
 	public static float NAV_ANIMATION_TIME = 1000f;
 	public static int DEFAULT_SLEEP_TO_REDRAW = 15;
+	private static final long USER_ANIMATION_FRAME_MILLIS = 5;
 	public static float ROTATION_ANIMATION_TIME = 250f;
 	public static float ROTATION_MOVE_ANIMATION_TIME = 1000f;
 	public static float SKIP_ANIMATION_TIMEOUT = 10000f;
@@ -689,20 +690,24 @@ public class AnimateDraggingMapThread implements TouchListener {
 			mapRenderer.resumeMapAnimation();
 		}
 		RotatedTileBox tb = tileView.getCurrentRotatedTileBox();
+		// Mapsand: while a swipe or zoom of the user's plays out, frames are asked for faster than a 120 Hz screen
+		// shows them, so one is drawn for every refresh. Every 15 ms gave 66 a second at most, out of step with it
+		long sleepMillis = userAnimationsActive ? USER_ANIMATION_FRAME_MILLIS : DEFAULT_SLEEP_TO_REDRAW;
 		while (!stopped) {
 			mapRenderer.requestRender();
-			sleepToRedraw(true);
+			sleepToRedraw(true, sleepMillis);
 			mapRenderer = getMapRenderer();
 			if (mapRenderer == null) {
 				break;
 			}
 			PointI target31 = mapRenderer.getTarget();
-			PointI flatTarget31 = mapRenderer.getState().getTarget31();
 			float azimuth = mapRenderer.getAzimuth();
 			float zoom = mapRenderer.getZoom();
 			float elevationAngle = mapRenderer.getElevationAngle();
 
 			if (!animateTarget) {
+				// Mapsand: the whole map state is copied out of the engine only until the target moves
+				PointI flatTarget31 = mapRenderer.getState().getTarget31();
 				animateTarget = initFlatTarget31X != flatTarget31.getX()
 						|| initFlatTarget31Y != flatTarget31.getY();
 			}
@@ -1155,8 +1160,12 @@ public class AnimateDraggingMapThread implements TouchListener {
 	}
 
 	private void sleepToRedraw(boolean stopIfInterrupted) {
+		sleepToRedraw(stopIfInterrupted, DEFAULT_SLEEP_TO_REDRAW);
+	}
+
+	private void sleepToRedraw(boolean stopIfInterrupted, long millis) {
 		try {
-			Thread.sleep(DEFAULT_SLEEP_TO_REDRAW);
+			Thread.sleep(millis);
 		} catch (InterruptedException e) {
 			if (stopIfInterrupted) {
 				stopped = true;

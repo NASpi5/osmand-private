@@ -46,6 +46,7 @@ class SharedPlace(private val app: OsmandApplication) {
 			.mapNotNull { place -> match(place, wanted)?.let { place to it } }
 			.minWithOrNull(compareBy<Pair<Amenity, Match>> { it.second.extra }
 				.thenBy { if (it.second.headed) 0 else 1 }
+				.thenBy { if (isStationPart(it.first)) 1 else 0 }
 				.thenBy { if (it.first.wikidata.isNullOrEmpty()) 1 else 0 }
 				.thenBy { MapUtils.getDistance(it.first.location, pin) })
 			?.first
@@ -70,6 +71,10 @@ class SharedPlace(private val app: OsmandApplication) {
 				else -> null
 			}
 		}.minWithOrNull(compareBy<Match> { it.extra }.thenBy { if (it.headed) 0 else 1 })
+
+	/** A stop, platform or entrance, which has the name of its station: the station comes first. */
+	private fun isStationPart(place: Amenity): Boolean =
+		place.subType.orEmpty().let { it.contains("stop_position") || it.contains("platform") || it.contains("entrance") }
 
 	/**
 	 * [extra]: how many words one name has more than the other ("National Gallery" and "The National Gallery"
