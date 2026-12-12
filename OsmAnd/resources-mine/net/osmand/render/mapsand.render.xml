@@ -254,6 +254,10 @@
 			<case tag="amenity" value="bicycle_parking" area="false" point="true" objectType="1" order="128"/>
 			<case tag="amenity" value="bicycle_parking" cycle="true" point="false" objectType="3" order="5"/>
 		</switch>
+		<!-- The name of the city lies across its middle: not among the streets there -->
+		<switch minzoom="15" area="false" point="true" objectType="1" order="-1">
+			<case tag="place" value="city"/>
+		</switch>
 		<!-- Street furniture: never -->
 		<switch area="false" point="true" objectType="1" order="-1">
 			<case tag="amenity" value="bench"/>
