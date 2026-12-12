@@ -16,7 +16,8 @@ permissions:
 jobs:
   shots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The steps wait for slow searches and route finding now, up to 90 s each
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
