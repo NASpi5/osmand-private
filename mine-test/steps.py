@@ -1,132 +1,455 @@
-# Run by shots.py after the app is installed and the maps are in place.
+# The steps, run by shots.py once the app is installed. Each starts the app afresh or opens a link, so it can be
+# done again by itself.
 
-def fresh(wait=16):
-    sh(f"am force-stop {PKG}")
-    launch(wait)
+SEARCH_BAR = "Search here"
+# A place's name, kind and buttons, the map's search bar: what shows that a screen has come
+SHEET = "Directions"
+ROUTE = r".*\b\d+ (h|min)\b.*"
+JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
+LEG = r"Walk \d+ min|towards .*|\d+ stops? · \d+ min"
+METRIC = r"(≈ ?)?[\d.,]+ ?(m|km)"
+# Where the location's dot can be seen: not under the search bar, nor beside the buttons, which are blue too
+DOT_BOX = (0, 480, 900, 2330)
+# The lines of mapsand.render.xml's public transport overlay around King's Cross and Trafalgar Square
+OVERLAY = [(0xff, 0, 0), (0x4e, 0x4e, 0xff), (0x2e, 0xc6, 0xff), (0xff, 0x72, 0), (0xa2, 0x41, 0x41)]
+# TflColors' lines and buses. Not the greys
+TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 0x2A), (0xF3, 0xA9, 0xBB),
+       (0x9B, 0x00, 0x56), (0x00, 0x00, 0x00), (0x00, 0x36, 0x88), (0x00, 0x98, 0xD4), (0x69, 0x50, 0xA1),
+       (0xDC, 0x24, 0x1F), (0x00, 0x19, 0xA8)]
+ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 
-def wait_for(pattern, seconds=15):
-    end = time.time() + seconds
-    while time.time() < end:
-        if find(pattern):
-            return True
-        time.sleep(1)
-    print("NOT SEEN:", pattern, flush=True)
-    return False
+def fresh():
+    """The app from a cold start, up to its search bar."""
+    stop()
+    launch(8)
+    return wait_for(SEARCH_BAR, 60)
 
-def wait_gone(pattern, seconds=60):
-    """Waits until a screen without pattern shows: the emulator searches slowly."""
-    rx = re.compile(pattern, re.I)
-    end = time.time() + seconds
-    while time.time() < end:
-        found = nodes()
-        if found and not any(rx.fullmatch(n.get("text", "")) or rx.fullmatch(n.get("content-desc", ""))
-                             for n in found):
-            return True
-        time.sleep(2)
-    print("STILL SEEN:", pattern, flush=True)
-    return False
+def wait_map(box=MAP, seconds=90, dark=None):
+    """Waits until the map is drawn and stands still, with its labels: they come last. True if it is drawn."""
+    last, drawn, still = None, False, 0
+    def rests():
+        nonlocal last, drawn, still
+        seen = screen()
+        if seen.is_drawn(box) and (dark is None or (seen.brightness(box) < 90) == dark):
+            drawn = True
+            still = still + 1 if last and seen.change(last, box) < 0.002 else 0
+        else:
+            still = 0
+        last = seen
+        return still >= 2
+    until(rests, seconds, every=3)
+    return drawn
 
-def swipe(x1, y1, x2, y2, ms=300):
-    sh(f"input swipe {x1} {y1} {x2} {y2} {ms}")
+def dot():
+    """Where the dot of the phone's location is on the screen."""
+    return until(lambda: screen().middle_of(LOCATION_BLUE, DOT_BOX), 20)
 
-@step("map")
+def moved(before, after):
+    return before and after and (after[0] - before[0], after[1] - before[1])
+
+def near(a, b, limit):
+    return bool(a and b) and abs(a[0] - b[0]) <= limit and abs(a[1] - b[1]) <= limit
+
+def pins(since):
+    """What SearchPinsLayer last logged: how many pins with names, without, dots, of how many places."""
+    lines = logged(r"Search pins: (\d+) with names, (\d+) without, (\d+) dots, of (\d+) places", since)
+    return tuple(map(int, lines[-1].groups())) if lines else None
+
+def red():
+    return screen().count(PIN_RED, (0, 330, 1080, 2300))
+
+def closed():
+    """The search page has gone: no text field on the screen."""
+    found = nodes()
+    return found and not any(n.get("class") == "android.widget.EditText" for n in found)
+
+def coloured(colours, box=MAP, near=6):
+    seen = screen()
+    return sum(seen.count(c, box, near) for c in colours)
+
+def top_of(found, pattern, text_only=False):
+    """How far down the screen the first of them is."""
+    hits = shown(found, pattern, text_only)
+    return bounds(hits[0])[1] if hits else None
+
+def rows(found, pattern):
+    return len(shown(found, pattern))
+
+def metric(found):
+    """Distances in metres on the screen, where the phone's are in miles and yards."""
+    return [n.get("text") for n in shown(found, METRIC, text_only=True)]
+
+def scale():
+    """The distance on the map's scale bar, in metres."""
+    for n in shown(nodes(), r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
+        number, unit = re.fullmatch(r"([\d.,]+) ?(\w+)", n.get("text")).groups()
+        return float(number.replace(",", "")) * {"mi": 1609, "yd": 0.914, "ft": 0.305, "km": 1000, "m": 1}[unit]
+
+@step("first run", 20)
 def _():
-    fresh(); wait_for("Search here", 30); time.sleep(6)
-    shot("map"); dump("map")
-    sh("cmd uimode night yes"); time.sleep(8); shot("map-night")
-    sh("cmd uimode night no"); time.sleep(4)
+    launch(15)
+    shot("first-run")
+    dump("first-run")
+    check("the app is in front", PKG in sh("dumpsys window | grep mCurrentFocus"))
 
-@step("drag")
+@step("maps", 60)
 def _():
-    swipe(800, 1500, 300, 900, 120); time.sleep(0.4); shot("after-fling"); time.sleep(5); shot("after-fling-settled")
-
-@step("search")
-def _():
-    # From the start: a sheet that the fling opened would stay over the results
-    fresh(); tap("Search here", 3); shot("search-empty"); dump("search-empty")
-    # Which view the keyboard serves: typing must go to our search field, not to the map
-    print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindowClient' | head -4"), flush=True)
-    type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
-    # The search key puts the places found on the map and closes the page
-    sh("input keyevent 66"); wait_gone("starbuks", 90); time.sleep(3); shot("search-pins"); dump("search-pins")
-    # The emulator's labels and icons come late: the quiet map (bike parking and stations only) once they have
-    time.sleep(40); shot("search-pins-later")
-    swipe(800, 1400, 300, 1100, 400); time.sleep(3); shot("search-moved"); dump("search-moved")
-    tap("Search this area", 1); shot("search-area-busy"); wait_gone("Searching", 90); time.sleep(3)
-    shot("search-area")
-    # Back to the list, back to the map, then the pins cleared
-    tap("Back", 4); shot("search-again"); back(3)
-    tap("Clear", 3); shot("search-cleared")
-
-@step("address")
-def _():
-    fresh(); tap("Search here", 3); type_text("10 downing street"); time.sleep(10); shot("address-results")
-    sh("input keyevent 66"); wait_gone("10 downing street", 90); time.sleep(3); shot("address-place")
-
-@step("chip")
-def _():
-    # A cold start takes the emulator about 30 s to draw the map
-    fresh(30); tap("Coffee", 15); shot("chip"); dump("chip"); tap("Clear", 3)
-
-@step("place")
-def _():
-    sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)' {PKG}")
-    wait_for(r"National Gallery.*", 40); time.sleep(3); shot("place"); dump("place")
-    # Left open: a swipe down from the top can close the sheet, and Directions is at the top
-    # From the title: at 1900 the swipe can start on the map above a short sheet
-    swipe(540, 2050, 540, 700, 400); time.sleep(3); shot("place-full")
-
-@step("directions")
-def _():
-    tap("Directions", 12, text_only=True); shot("directions"); dump("directions")
-    # The route's card (time and distance) once the emulator has found the route
-    wait_for(r".*\d+ min.*", 60); time.sleep(2)
-    swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full"); dump("directions-full")
-    # Start stays at the bottom. A swipe down here closed the card, and the tap then fell on the map
-    # A tap while the app's UI thread is busy can be lost (v5.5.0-22): tap again until our panels show
-    wait_for("Start|Go", 30)
-    for _ in range(3):
-        if not tap("Start|Go", 5) or wait_for("Stop navigation", 20):
+    # The maps could only be copied once the app had made its folder
+    copy_maps()
+    launch(20)
+    shot("second-run")
+    for label in ("Skip( download)?", "Not now|Close|Skip", "Got it|OK|Allow.*|Later"):
+        if find(SEARCH_BAR):
             break
-    shot("navigation"); dump("navigation")
-    time.sleep(6); shot("navigation-later")
-    tap("Stop navigation", 4); wait_gone("Stop navigation", 30); shot("navigation-stopped")
+        tap(label, tries=1)
+    found = dump("second-run")
+    check("the map's search bar", shown(found, SEARCH_BAR))
 
-@step("departures")
+@step("geo link", 50)
+def _():
+    view("geo:51.5072,-0.1276?z=15")
+    time.sleep(5)
+    drawn = wait_map()
+    shot("geo")
+    dump("geo")
+    check("the map of the link", drawn)
+    check("the location's dot near the middle", near(dot(), (540, 1180), 60))
+
+@step("map", 90)
+def _():
+    since = now()
+    bar = fresh()
+    drawn = wait_map()
+    shot("map")
+    found = dump("map")
+    check("search bar", bar)
+    check("category chips", all(shown(found, p) for p in ("Restaurants", "Coffee", "Groceries")))
+    check("buttons for layers, location, directions and menu",
+          all(shown(found, p) for p in ("Map layers", "My location", "Directions", "Menu")))
+    check("map drawn", drawn)
+    check("labels placed while tiles still load", logged("Map symbols are placed as they load", since))
+    sh("cmd uimode night yes")
+    dark = wait_map(dark=True)
+    shot("map-night")
+    check("dark with the phone", dark)
+    sh("cmd uimode night no")
+    check("light again", wait_map(dark=False))
+
+@step("drag", 90)
+def _():
+    fresh()
+    wait_map()
+    start = dot()
+    finger.move((540, 1400, 540, 1000), ms=400, hold=150)
+    time.sleep(4)
+    dragged = dot()
+    check("the map stays under the finger", near(moved(start, dragged), (0, -400), 60), moved(start, dragged))
+    # 300 pixels in 0.15 s: an Android list would go on for about 300 more
+    finger.move((540, 1000, 540, 1300), ms=150)
+    shot("after-fling")
+    drawn = wait_map()
+    shot("after-fling-settled")
+    way = moved(dragged, dot())
+    check("the map glides on after the finger has left", way and way[1] > 390, way)
+    check("map drawn where it came to rest", drawn)
+
+@step("zoom", 80)
+def _():
+    fresh()
+    wait_map()
+    start = scale()
+    finger.move((540, 1100, 540, 800), (540, 1300, 540, 1600), ms=500, hold=150)
+    time.sleep(3)
+    drawn = wait_map()
+    shot("zoomed-in")
+    close = scale()
+    check("two fingers apart zoom in", start and close and close <= start / 2, f"{start} to {close} m")
+    check("map drawn close up", drawn)
+    finger.move((540, 800, 540, 1150), (540, 1600, 540, 1250), ms=500, hold=150)
+    time.sleep(3)
+    drawn = wait_map()
+    shot("zoomed-out")
+    far = scale()
+    check("two fingers together zoom out", close and far and far >= close * 2, f"{close} to {far} m")
+    check("map drawn from further off", drawn)
+
+@step("search", 280)
+def _():
+    # From the start: a sheet that a swipe opened would stay over the results
+    fresh()
+    opened = tap_for(SEARCH_BAR, "More search options")
+    shot("search-empty")
+    found = dump("search-empty")
+    check("search page", opened)
+    check("places looked at before", shown(found, "Recent"))
+    typed = type_text("starbuks")
+    until(lambda: rows(nodes(), "starbucks.*") >= 3, 60)
+    shot("search-typo")
+    found = dump("search-typo")
+    check("a misspelt name finds the places", typed and rows(found, "starbucks.*") >= 3, rows(found, "starbucks.*"))
+    # The search key puts the places found on the map and closes the page
+    since = now()
+    enter()
+    until(closed, 90)
+    count = until(lambda: pins(since), 60)
+    time.sleep(2)
+    shot("search-pins")
+    dump("search-pins")
+    check("pins with names on the map", count and count[0] >= 3 and red() >= 8000, count)
+    # The quiet map (bike parking and stations only) once the emulator has drawn it
+    wait_map()
+    shot("search-pins-later")
+    check("pins still there with the map's labels", red() >= 8000, red())
+    start = dot()
+    finger.move((800, 1400, 300, 1100), ms=400, hold=150)
+    time.sleep(3)
+    shot("search-moved")
+    found = dump("search-moved")
+    way = moved(start, dot())
+    check("the map moves with the finger under the pins", near(way, (-500, -300), 60), way)
+    check("offer to search this area", shown(found, "Search this area"))
+    since = now()
+    tap("Search this area", 0.5)
+    shot("search-area-busy")
+    wait_gone("Searching.*", 90)
+    count = until(lambda: pins(since), 60)
+    time.sleep(2)
+    shot("search-area")
+    check("pins of this area", count and count[0] + count[1] >= 3 and red() >= 8000, count)
+    # Back to the list, back to the map, then the pins cleared
+    tap_for("Back", "Show all .*")
+    shot("search-again")
+    found = dump("search-again")
+    check("back to the list of results as it was", rows(found, "starbucks.*") >= 4, rows(found, "starbucks.*"))
+    back(3)
+    check("back to the pins", closed() and red() >= 8000)
+    tap_for("Clear", SEARCH_BAR)
+    time.sleep(2)
+    shot("search-cleared")
+    check("pins cleared", red() < 1000, red())
+
+@step("address", 100)
+def _():
+    fresh()
+    tap_for(SEARCH_BAR, "More search options")
+    type_text("10 downing street")
+    # The field says it once
+    until(lambda: rows(nodes(), "10 downing street") >= 2, 60)
+    shot("address-results")
+    found = dump("address-results")
+    check("the address is found", rows(found, "10 downing street") >= 2)
+    enter()
+    opened = wait_for(SHEET, 90, text_only=True)
+    wait_map(ABOVE_SHEET)
+    shot("address-place")
+    found = dump("address-place")
+    check("its place opens at once", opened and shown(found, "10 downing street", text_only=True))
+    check("a red pin on it", screen().count(PIN_RED, (0, 330, 1080, 1800)) >= 1500)
+
+@step("chip", 100)
+def _():
+    fresh()
+    wait_map()
+    since = now()
+    tap("Coffee", 1)
+    count = until(lambda: pins(since), 90)
+    time.sleep(3)
+    shot("chip")
+    dump("chip")
+    check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= 8000, count)
+    # The topmost pin below the chips, away from the buttons
+    seen = screen()
+    box = (100, 500, 850, 1900)
+    x1, y1, x2, _ = box
+    first = next((i for i, p in enumerate(seen.sample(box, 3)) if all(abs(a - b) <= 6 for a, b in zip(p, PIN_RED))), None)
+    if first is not None:
+        x, y = x1 + first % ((x2 - x1 + 2) // 3) * 3, y1 + first // ((x2 - x1 + 2) // 3) * 3
+        sh(f"input tap {x} {y + 30}")
+    opened = wait_for(SHEET, 30, text_only=True)
+    time.sleep(2)
+    shot("chip-place")
+    dump("chip-place")
+    check("a tap on a pin opens its place", opened)
+    back(3)
+    tap_for("Clear", SEARCH_BAR)
+
+def open_gallery():
+    view("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
+    return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
+
+@step("place", 60)
+def _():
+    opened = open_gallery()
+    wait_map(ABOVE_SHEET)
+    shot("place")
+    found = dump("place")
+    check("a shared place opens as the map's own place", opened and shown(found, "Art gallery.*"))
+    check("its opening hours", shown(found, r"(Open|Closed|Opens|Closes|24/7).*"))
+    check("buttons for directions, saving, website and sharing",
+          all(shown(found, p, text_only=True) for p in ("Directions", "Save", "Website", "Share")))
+    check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
+    before = top_of(found, SHEET, text_only=True)
+    # From the title: lower down the swipe can start on the map above a short sheet
+    finger.move((540, 2050, 540, 700), ms=400, hold=150)
+    time.sleep(4)
+    shot("place-full")
+    found = dump("place-full")
+    after = top_of(found, SHEET, text_only=True)
+    check("the sheet comes up with the finger", before and (after is None or after < before - 400), f"{before} to {after}")
+    check("more about the place", shown(found, ".*Wikipedia.*"))
+
+@step("directions", 240)
+def _():
+    if not find("Art gallery.*"):
+        open_gallery()
+    tap_for(SHEET, "Driving.*", text_only=True)
+    # The route's card (distance, time and arrival) once the emulator has found the route
+    found_route = wait_for(ROUTE, 90)
+    wait_map(ABOVE_SHEET, 40)
+    shot("directions")
+    found = dump("directions")
+    check("modes: driving, cycling, walking, public transport",
+          all(shown(found, p) for p in ("Driving", "Cycling", "Walking", "Public transport")))
+    check("the route's time and distance", found_route)
+    check("the route on the map", coloured(ROUTE_LINE, (0, 330, 1080, 1000)) >= 1000,
+          coloured(ROUTE_LINE, (0, 330, 1080, 1000)))
+    finger.move((540, 1900, 540, 900), ms=400, hold=150)
+    time.sleep(3)
+    shot("directions-full")
+    dump("directions-full")
+    # Start stays at the bottom
+    started = tap_for("Start|Go", "Stop navigation", 30)
+    wait_map(seconds=40)
+    shot("navigation")
+    found = dump("navigation")
+    check("navigation starts", started)
+    check("next turn and its street, time left and arrival",
+          shown(found, r"[\d.,]+ (yd|mi|ft)") and shown(found, r"\d+ (h|min).*") and shown(found, r".* · \d+:\d\d.*"))
+    check("speed in miles an hour", shown(found, "mph"))
+    check("distances in yards and miles", not metric(found), metric(found))
+    check("the route ahead on the map", coloured(ROUTE_LINE, (0, 480, 1080, 1950)) >= 5000)
+    time.sleep(6)
+    shot("navigation-later")
+    stopped = tap_for("Stop navigation", SEARCH_BAR, 30)
+    shot("navigation-stopped")
+    check("navigation stops, the search bar is back", stopped)
+
+@step("google link", 50)
+def _():
+    view("https://www.google.com/maps/place/The+British+Museum/@51.5194133,-0.1269566,17z/"
+         "data=!3m1!4b1!4m6!3m5!1s0x48761b323093d307:0x2fb199016d5642a7!8m2!3d51.5194133!4d-0.1269566")
+    opened = wait_for(".*British Museum.*", 60) and wait_for(SHEET, 20, text_only=True)
+    wait_map(ABOVE_SHEET)
+    shot("google-link")
+    found = dump("google-link")
+    check("a Google Maps link opens the museum", opened and shown(found, "Museum.*"))
+
+@step("station", 160)
 def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
-    fresh(); tap("Search here", 3); type_text("kings cross st pancras"); time.sleep(10)
-    shot("station-results"); dump("station-results")
-    # Whether the field kept focus once results came in
-    print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown' | head -3; "
-             "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | head -2"), flush=True)
-    tap(r"King.s Cross.*", 8); shot("station-sheet"); dump("station-sheet")
-    swipe(540, 2000, 540, 800, 400); time.sleep(8); shot("departures"); dump("departures")
-    back(); back(); back()
+    fresh()
+    tap_for(SEARCH_BAR, "More search options")
+    type_text("kings cross st pancras")
+    # Not the field, which has no apostrophe
+    listed = wait_for(r"King.s Cross St.? Pancras", 60)
+    time.sleep(3)
+    shot("station-results")
+    dump("station-results")
+    check("a station is found without its apostrophe", listed)
+    tap_for(r"King's Cross St.? Pancras.*", SHEET, 30, text_only=True)
+    wait_for("Departures", 30)
+    time.sleep(3)
+    shot("station-sheet")
+    found = dump("station-sheet")
+    height = screen().height
+    button = shown(found, SHEET, text_only=True)
+    check("Directions on the station's sheet", button and bounds(button[0])[3] < height - 60)
+    check("the station's lines", all(shown(found, line) for line in ("Victoria", "Piccadilly", "Northern")))
+    finger.move((540, 2000, 540, 800), ms=400, hold=150)
+    time.sleep(4)
+    shot("departures")
+    found = dump("departures")
+    due = [n for n in shown(found, r"Due|\d+ min")]
+    check("live departures", len(due) >= 4, len(due))
+    # A station's sheet closed with Back three times ends the app, and the next link starts it again: once the
+    # old screen's end took the new one's menus away
+    back()
+    back()
+    back()
 
-@step("transit")
+@step("transit", 190)
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
-    sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
+    since = now()
+    view("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
     # The sheet's title can be "London King's Cross" or "King's Cross St Pancras"
-    wait_for(r".*King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
-    # TfL's card, not the car route's card that stays until the sheet is rebuilt (its "(5:20 AM)" matched)
-    # TfL's journeys read "6:20 AM – 6:49 AM"; its attribution is below them, off the screen
-    tap("Public transport", 10)
-    wait_for(r".*\d:\d{2}.* – .*\d:\d{2}.*|TfL .*|No connection to TfL|Try again", 60)
-    time.sleep(3); shot("transit"); dump("transit")
-    tap(r".*\d:\d{2}.* – .*\d:\d{2}.*", 4); shot("transit-legs")
-    swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
-    # Lines and labels come last on the emulator's software GPU
-    tap("Show on map", 12); shot("transit-on-map")
-    tap("Driving|Car", 4); back(); back()
+    opened = wait_for(r".*King.s Cross.*", 60) and wait_for(SHEET, 30, text_only=True)
+    check("the link opens the station with Directions", opened)
+    tap_for(SHEET, "Public transport.*", 30, text_only=True)
+    # TfL's card, not the car route's card that stays until the sheet is rebuilt: its "(5:20 AM)" has no dash
+    listed = tap_for("Public transport", JOURNEY, 60)
+    if not listed and tap("Try again", 1):
+        listed = wait_for(JOURNEY, 60)
+    time.sleep(2)
+    shot("transit")
+    found = dump("transit")
+    check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+    check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
+                                            "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
+    tap_for(JOURNEY, LEG, 20)
+    shot("transit-legs")
+    found = dump("transit-legs")
+    check("a journey opens into its legs", shown(found, r"Walk \d+ min") and rows(found, LEG) >= 2)
+    before = top_of(found, JOURNEY)
+    finger.move((540, 1900, 540, 700), ms=400, hold=150)
+    time.sleep(3)
+    shot("transit-full")
+    found = dump("transit-full")
+    after = top_of(found, JOURNEY)
+    check("the journeys come up with the finger", before and (after is None or after < before - 400), f"{before} to {after}")
+    tap("Show on map", 5)
+    wait_map((0, 330, 1080, 1400))
+    shot("transit-on-map")
+    lines = logged(r"TfL journey on the map: (\d+) legs, (\d+) points", since)
+    check("the journey is given to the map", lines and int(lines[-1][2]) > 10, lines and lines[-1][0])
+    line = coloured(TFL, (0, 330, 1080, 1400), 3)
+    check("its lines show on the map", line >= 3000, line)
+    tap("Driving|Car", 4)
+    back()
+    back()
 
-@step("menu")
+@step("menu", 150)
 def _():
-    fresh(); tap("Menu", 4); shot("menu"); dump("menu")
-    tap("All tools", 4); shot("menu-all"); back()
-    tap("Map layers", 3); shot("layers"); dump("layers")
-    tap("Public transport", 8); shot("layers-transit")
-    back(); time.sleep(4); shot("transit-map")
-    tap("Map layers", 3); tap("Public transport", 4); back()
-    tap("Map layers", 3); tap("More map settings", 5); shot("configure-map"); back()
+    fresh()
+    tap_for("Menu", "All tools")
+    shot("menu")
+    found = dump("menu")
+    check("menu card", all(shown(found, p) for p in ("Saved", "Offline maps", "Settings", "All tools")))
+    tap_for("All tools", "Configure profile|Plugins")
+    time.sleep(2)
+    shot("menu-all")
+    check("OsmAnd's own menu", shown(dump("menu-all"), "Maps & Resources|Plugins"))
+    back()
+    wait_map()
+    before = coloured(OVERLAY)
+    opened = tap_for("Map layers", "Map details")
+    time.sleep(1)
+    shot("layers")
+    dump("layers")
+    check("layers sheet", opened)
+    tap("Public transport", 8)
+    shot("layers-transit")
+    back(3)
+    wait_map()
+    shot("transit-map")
+    after = coloured(OVERLAY)
+    check("Tube and rail lines in their colours", after >= before + 4000, f"{before} to {after}")
+    tap_for("Map layers", "Map details")
+    tap("Public transport", 4)
+    back()
+    tap_for("Map layers", "Map details")
+    tap_for("More map settings", "Configure map")
+    time.sleep(2)
+    shot("configure-map")
+    check("OsmAnd's map settings", find("Configure map"))
+    back()

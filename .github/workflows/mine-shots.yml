@@ -1,7 +1,10 @@
 name: Screenshots (private fork)
 
-# Runs a released APK in an emulator and keeps screenshots, so the UI can be checked without a phone.
-# The emulator image translates arm64 code. Manual only; needs no secrets.
+# Runs a released APK in an emulator, checks what it does (mine-test) and keeps screenshots, so the UI can be
+# checked without a phone. The emulator image translates arm64 code. Manual only; needs no secrets.
+#
+# The run stands for the commit it runs on: it fails if the APK was built from other app code. To run an older
+# release again, start the workflow on its tag (--ref v5.5.0-25 -f tag=v5.5.0-25).
 on:
   workflow_dispatch:
     inputs:
@@ -22,6 +25,23 @@ jobs:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: mine-test
+      - name: Commit of the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [ -n "$TAG" ] || TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          git fetch -q --depth 1 --filter=blob:none origin "refs/tags/$TAG:refs/tags/$TAG"
+          echo "$TAG was built from $(git rev-parse "$TAG^{commit}"), this run is on $GITHUB_SHA"
+          # All but the tests, the notes and this workflow goes into the app
+          if git diff --quiet "$TAG" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml'; then
+            echo "SAME_APP=yes" >> "$GITHUB_ENV"
+            echo "$TAG has the app code of this commit" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --name-only "$TAG" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml' | head -20
+            echo "::warning::$TAG was built from other app code than this commit"
+          fi
       # The runner starts with about 10 GB free; the emulator's data partition needs more than that left
       - name: Free disk space
         run: |
@@ -39,7 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download ${{ inputs.tag }} --repo "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p '*.apk' -O app.apk
           for f in Gb_england_greater-london_europe_2.obf.zip World_basemap_mini_2.obf.zip; do
             curl -fsSL --retry 3 "https://download.osmand.net/download?standard=yes&file=$f" -o map.zip \
               && unzip -o -q map.zip -d maps && rm map.zip || echo "::warning::no $f"
@@ -102,3 +122,7 @@ jobs:
           name: shots
           path: shots/
           retention-days: 7
+      - name: Same app code
+        if: always()
+        run: |
+          [ "$SAME_APP" = yes ] || { echo "::error::$TAG was built from other app code than this commit"; exit 1; }

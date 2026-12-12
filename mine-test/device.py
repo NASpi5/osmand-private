@@ -1,0 +1,267 @@
+"""The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
+import re, struct, subprocess, time
+import xml.etree.ElementTree as ET
+
+PKG = "net.osmand.mapsand"
+
+def adb(*args, **kw):
+    return subprocess.run(["adb", *args], capture_output=True, timeout=240, **kw).stdout
+
+def sh(cmd):
+    return adb("shell", cmd).decode(errors="replace")
+
+def say(*text):
+    print(*text, flush=True)
+
+last_wait = float("inf")
+
+def no_waiting_after(moment):
+    """From then on until() asks only once: the steps that are left still take their screenshots in time."""
+    global last_wait
+    last_wait = moment
+
+def until(test, seconds, every=1.0):
+    """Asks test() until it gives something, for so many seconds at most, and returns the last answer."""
+    end = min(time.time() + seconds, last_wait)
+    while True:
+        got = test()
+        if got or time.time() >= end:
+            return got
+        time.sleep(every)
+
+# What the screen says
+
+ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
+
+def nodes(answer=True):
+    # A dump that fails ("could not get idle state") leaves the last one in place, which shows an old screen
+    for _ in range(3):
+        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
+        if "dumped to" in out:
+            break
+        time.sleep(2)
+    else:
+        say("no ui dump:", out.strip()[-120:])
+        return []
+    text = adb("exec-out", "cat", "/sdcard/ui.xml").decode(errors="replace")
+    try:
+        found = list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
+    except Exception as e:
+        say("no ui dump", e)
+        return []
+    # Android's "isn't responding" dialog. On a slow emulator the app is busy, not stuck: wait, as a person
+    # would. Logcat still records the ANR
+    if answer and any(ANR.fullmatch(n.get("text", "")) for n in found):
+        for n in found:
+            if n.get("text", "").lower() == "wait":
+                x, y = middle(n)
+                sh(f"input tap {x} {y}")
+                say("ANR dialog answered with Wait")
+                time.sleep(3)
+                return nodes(False)
+    return found
+
+def bounds(node):
+    return tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+
+def middle(node):
+    x1, y1, x2, y2 = bounds(node)
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+def shown(found, pattern, text_only=False):
+    """The nodes on the screen whose text or description is the pattern. text_only: a button that shows the
+    words, not an icon described by them (the map's own Directions)."""
+    rx = re.compile(pattern, re.I)
+    result = []
+    for n in found:
+        if rx.fullmatch(n.get("text", "")) or not text_only and rx.fullmatch(n.get("content-desc", "")):
+            x1, y1, x2, y2 = bounds(n)
+            if x2 > x1 and y2 > y1:
+                result.append(n)
+    return result
+
+def find(pattern, text_only=False):
+    found = shown(nodes(), pattern, text_only)
+    return middle(found[0]) if found else None
+
+def wait_for(pattern, seconds=15, text_only=False):
+    if until(lambda: find(pattern, text_only), seconds):
+        return True
+    say("NOT SEEN:", pattern)
+    return False
+
+def wait_gone(pattern, seconds=60):
+    """Waits until a screen without pattern shows."""
+    def gone():
+        found = nodes()
+        return found and not shown(found, pattern)
+    if until(gone, seconds):
+        return True
+    say("STILL SEEN:", pattern)
+    return False
+
+# Input
+
+def tap(pattern, wait=2.0, tries=3, text_only=False):
+    for _ in range(tries):
+        p = find(pattern, text_only)
+        if p:
+            sh(f"input tap {p[0]} {p[1]}")
+            time.sleep(wait)
+            return True
+        time.sleep(1.5)
+    say("NOT FOUND:", pattern)
+    return False
+
+def tap_for(pattern, expected, seconds=20, tries=3, text_only=False):
+    """Taps until what should come of it shows: a tap can get lost while the app's UI thread is busy."""
+    for _ in range(tries):
+        if not tap(pattern, 1, text_only=text_only):
+            # Gone with the first tap, which may only have been slow
+            return bool(find(expected))
+        if until(lambda: find(expected), seconds):
+            return True
+        say("no", expected, "after a tap on", pattern)
+    return False
+
+def back(wait=1.5):
+    sh("input keyevent 4")
+    time.sleep(wait)
+
+def enter():
+    sh("input keyevent 66")
+
+def field_text():
+    """What the text field holds, or None when there is none, or when the screen could not be read."""
+    for n in nodes():
+        if n.get("class") == "android.widget.EditText":
+            return n.get("text", "")
+    return None
+
+def read_field(seconds=60):
+    """Looks again while the screen cannot be read, which says nothing about the field."""
+    read = until(lambda: [text for text in [field_text()] if text is not None], seconds)
+    return read[0] if read else None
+
+def plain(t):
+    return re.sub(r"[^a-z0-9]", "", (t or "").lower())
+
+def type_text(t, tries=3):
+    """Types t a word at a time and checks the field. Keys reach the app through Android's input queue, which
+    drops those still waiting after 10 s, and the app can be busy for seconds on the emulator."""
+    for _ in range(tries):
+        words = t.split(" ")
+        for i, word in enumerate(words):
+            sh("input text '" + ("%s" if i else "") + word + "'")
+            until(lambda: plain(field_text()) == plain(" ".join(words[:i + 1])), 15)
+        got = read_field()
+        if got is None:
+            return False
+        if plain(got) == plain(t):
+            return True
+        say(f"typed {t!r}, field has {got!r}")
+        # Empty the field and start again
+        for _ in range(4):
+            if not got:
+                break
+            sh("input keyevent " + " ".join(["67"] * (len(got) + 2)))
+            time.sleep(2)
+            got = read_field()
+    return False
+
+class Finger:
+    """Fingers on the emulator's touch screen itself. "input swipe" waits until the app has handled each event and
+    leaves out the moves it is late for: with a busy app, a swipe arrived as a tap (v5.5.0-23)."""
+
+    HZ = 120
+    SYN, KEY, ABS = 0, 1, 3
+    SLOT, MAJOR, X, Y, ID, PRESSURE, TOUCH = 0x2f, 0x30, 0x35, 0x36, 0x39, 0x3a, 0x14a
+
+    def __init__(self, width=1080, height=2400):
+        self.size = width, height
+        self.path, self.axes, self.contacts = None, {}, 0
+        for block in re.split(r"(?m)^add device \d+: ", sh("getevent -lp"))[1:]:
+            name = re.search(r'name:\s+"([^"]*)"', block)
+            axes = {m[1]: int(m[2]) for m in re.finditer(r"(ABS_MT_\w+)\s*:.*?\bmax (\d+)", block)}
+            # The emulator has one for each display it could have; the first is the phone's
+            if {"ABS_MT_POSITION_X", "ABS_MT_POSITION_Y"} <= axes.keys() \
+                    and (self.path is None or name and name[1] == "virtio_input_multi_touch_1"):
+                self.path, self.axes = block.split()[0], axes
+                say("touch screen:", self.path, name and name[1], axes)
+        if self.path is None:
+            say("no touch screen found: swipes by input")
+
+    @staticmethod
+    def event(kind, code, value):
+        return struct.pack("<qqHHi", 0, 0, kind, code, value)
+
+    def move(self, *paths, ms=300, hold=0):
+        """Each finger goes from (x1, y1) to (x2, y2) in ms, stays there for hold ms and lifts: after a hold of
+        100 ms the finger has stopped, so nothing glides on."""
+        if self.path is None:
+            x1, y1, x2, y2 = paths[0]
+            sh(f"input swipe {x1} {y1} {x2} {y2} {ms + hold}")
+            return
+        finger = subprocess.Popen(["adb", "shell", "-T", f"echo ready; exec cat > {self.path}"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        finger.stdout.readline()
+        time.sleep(0.3)
+        start = time.monotonic()
+        share = 0.0
+        self._send(finger, paths, share, down=True)
+        while share < 1:
+            time.sleep(1 / self.HZ)
+            share = min(1.0, (time.monotonic() - start) * 1000 / ms)
+            self._send(finger, paths, share)
+        time.sleep(hold / 1000)
+        lift = b"".join(self.event(self.ABS, self.SLOT, i) + self.event(self.ABS, self.ID, -1)
+                        for i in range(len(paths)))
+        self._write(finger, lift + self.event(self.KEY, self.TOUCH, 0))
+        finger.stdin.close()
+        finger.wait(timeout=20)
+
+    def _send(self, finger, paths, share, down=False):
+        width, height = self.size
+        data = b""
+        for i, (x1, y1, x2, y2) in enumerate(paths):
+            data += self.event(self.ABS, self.SLOT, i)
+            if down:
+                self.contacts = self.contacts % 1000 + 1
+                data += self.event(self.ABS, self.ID, self.contacts)
+                # Without pressure Android takes the finger to hover
+                data += self.event(self.ABS, self.PRESSURE, max(1, self.axes.get("ABS_MT_PRESSURE", 2) // 2))
+                data += self.event(self.ABS, self.MAJOR, max(1, min(50, self.axes.get("ABS_MT_TOUCH_MAJOR", 50))))
+            x, y = x1 + (x2 - x1) * share, y1 + (y2 - y1) * share
+            data += self.event(self.ABS, self.X, round(x * (self.axes["ABS_MT_POSITION_X"] + 1) / width))
+            data += self.event(self.ABS, self.Y, round(y * (self.axes["ABS_MT_POSITION_Y"] + 1) / height))
+        if down:
+            data += self.event(self.KEY, self.TOUCH, 1)
+        self._write(finger, data)
+
+    def _write(self, finger, data):
+        finger.stdin.write(data + self.event(self.SYN, 0, 0))
+        finger.stdin.flush()
+
+# The app's log
+
+def now():
+    """The emulator's clock, as logcat -T takes it."""
+    return sh("date +'%m-%d %H:%M:%S.000'").strip()
+
+def logged(pattern, since):
+    """What the app has logged that matches the pattern, from the moment since on."""
+    text = sh(f"logcat -d -v brief -T '{since}' 'net.osmand:V' '*:S'")
+    return [m for m in (re.search(pattern, line) for line in text.splitlines()) if m]
+
+# The app
+
+def launch(wait=8):
+    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    time.sleep(wait)
+
+def stop():
+    sh(f"am force-stop {PKG}")
+
+def view(link):
+    """Opens a link with the app, as a tap on it in another app does."""
+    sh(f"am start -a android.intent.action.VIEW -d '{link}' {PKG}")

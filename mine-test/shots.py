@@ -1,122 +1,67 @@
-"""Drives the app in an emulator and takes screenshots. Usage: shots.py APK MAPS_DIR OUT_DIR"""
-import re, subprocess, sys, time, pathlib
-import xml.etree.ElementTree as ET
+"""Drives the app in an emulator, takes screenshots and checks what they should show.
+Usage: shots.py APK MAPS_DIR OUT_DIR
+
+Each step of steps.py takes its screenshots and notes with check() whether the app did what the step is about. A
+step that failed is done once more if there is time: the emulator draws in software, at about a frame a second, and
+Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
+import os, pathlib, sys, time, traceback
+
+from device import *
+from screen import *
+
+START = time.time()
+# The job may take 50 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
+BUDGET = 42 * 60
+no_waiting_after(START + BUDGET)
+
+# The screenshots every run must have
+SHOTS = """first-run second-run geo map map-night after-fling after-fling-settled zoomed-in zoomed-out
+search-empty search-typo search-pins search-pins-later search-moved search-area-busy search-area search-again
+search-cleared address-results address-place chip chip-place place place-full directions directions-full navigation
+navigation-later navigation-stopped google-link station-results station-sheet departures transit transit-legs
+transit-full transit-on-map menu menu-all layers layers-transit transit-map configure-map""".split()
 
 APK, MAPS, OUT = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
-PKG = "net.osmand.mapsand"
-count = 0
 
-def adb(*args, check=False, **kw):
-    return subprocess.run(["adb", *args], capture_output=True, check=check, timeout=240, **kw).stdout
+steps, results, numbers = [], [], {}
 
-def sh(cmd):
-    return adb("shell", cmd).decode(errors="replace")
+def screen():
+    for _ in range(3):
+        try:
+            return Screen(adb("exec-out", "screencap"))
+        except Exception as e:
+            say("no screen capture:", e)
+            time.sleep(2)
+    raise RuntimeError("no screen capture")
 
 def shot(name):
-    global count
     # Not a shot of Android's "isn't responding" dialog: nodes() answers it
-    if re.search(r"not responding|isn.t responding", sh("dumpsys window windows | grep -iE 'responding' | head -3"), re.I):
+    if ANR.search(sh("dumpsys window windows | grep -iE 'responding' | head -3")):
         nodes()
-    count += 1
-    (OUT / f"{count:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
-    print("shot", name, flush=True)
-
-ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
-
-def nodes(answer=True):
-    # A dump that fails ("could not get idle state") leaves the last one in place, which shows an old screen
-    for _ in range(3):
-        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
-        if "dumped to" in out:
-            break
-        time.sleep(2)
-    else:
-        print("no ui dump:", out.strip()[-120:], flush=True)
-        return []
-    text = adb("exec-out", "cat", "/sdcard/ui.xml").decode(errors="replace")
-    try:
-        found = list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
-    except Exception as e:
-        print("no ui dump", e)
-        return []
-    # Android's "isn't responding" dialog. On a slow emulator the app is busy, not stuck: wait, as a person
-    # would. Logcat still records the ANR
-    if answer and any(ANR.fullmatch(n.get("text", "")) for n in found):
-        for n in found:
-            if n.get("text", "").lower() == "wait":
-                x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-                print("ANR dialog answered with Wait", flush=True)
-                time.sleep(3)
-                return nodes(False)
-    return found
-
-def find(pattern, text_only=False):
-    """text_only: a button that shows the words, not an icon described by them (the map's own Directions)."""
-    rx = re.compile(pattern, re.I)
-    for n in nodes():
-        if rx.fullmatch(n.get("text", "")) or not text_only and rx.fullmatch(n.get("content-desc", "")):
-            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-            if x2 > x1 and y2 > y1:
-                return (x1 + x2) // 2, (y1 + y2) // 2
-
-def tap(pattern, wait=2.0, tries=3, text_only=False):
-    for _ in range(tries):
-        p = find(pattern, text_only)
-        if p:
-            sh(f"input tap {p[0]} {p[1]}")
-            time.sleep(wait)
-            return True
-        time.sleep(1.5)
-    print("NOT FOUND:", pattern, flush=True)
-    return False
-
-def back(wait=1.5):
-    sh("input keyevent 4"); time.sleep(wait)
-
-def field_text():
-    for n in nodes():
-        if n.get("class") == "android.widget.EditText":
-            return n.get("text", "")
-    return None
-
-def plain(t):
-    return re.sub(r"[^a-z0-9]", "", (t or "").lower())
-
-def type_text(t, tries=3):
-    """Types t a word at a time and checks the field. Keys reach the app through the keyboard app, which can be
-    busy for seconds on the emulator: Android then drops the keys still waiting (stale after 10 s)."""
-    for attempt in range(tries):
-        words = t.split(" ")
-        for i, word in enumerate(words):
-            sh("input text '" + ("%s" if i else "") + word + "'")
-            want = " ".join(words[:i + 1])
-            end = time.time() + 15
-            while time.time() < end and plain(field_text()) != plain(want):
-                time.sleep(1)
-        got = field_text()
-        if plain(got) == plain(t):
-            time.sleep(1)
-            return
-        print(f"typed {t!r}, field has {got!r}", flush=True)
-        # Empty the field and start again
-        sh("input keyevent " + " ".join(["67"] * (len(got or "") + 2)))
-        time.sleep(2)
+    number = numbers.setdefault(name, len(numbers) + 1)
+    (OUT / f"{number:02d}-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    say("shot", name)
 
 def dump(name):
+    """Writes down what the screen says, and returns it."""
+    found = nodes()
     (OUT / f"{name}.txt").write_text("\n".join(
         f'{n.get("class")} | {n.get("text")} | {n.get("content-desc")} | {n.get("bounds")}'
-        for n in nodes() if n.get("text") or n.get("content-desc")))
+        for n in found if n.get("text") or n.get("content-desc")))
+    return found
 
-def step(name):
-    def deco(f):
-        try:
-            f()
-        except Exception as e:
-            print("STEP FAILED", name, repr(e), flush=True)
-            shot("failed-" + name)
+def check(name, ok, detail=""):
+    """Notes whether the app did what it should. The step goes on either way, for its other shots."""
+    results.append((name, bool(ok), str(detail)))
+    say("PASS" if ok else "FAIL", name, f"({detail})" if detail != "" else "")
+    return bool(ok)
+
+def step(name, seconds):
+    """A step and about how long it takes, which decides whether an earlier one can be done again."""
+    def register(f):
+        steps.append((name, seconds, f))
         return f
-    return deco
+    return register
 
 def settle(limit=300, load=4.0):
     """Waits until the system has finished its work after boot and install, or until limit seconds."""
@@ -129,40 +74,77 @@ def settle(limit=300, load=4.0):
         if 0 <= avg < load:
             break
         time.sleep(10)
-    print(f"load {avg} after {int(time.time() - start)} s", flush=True)
+    say(f"load {avg} after {int(time.time() - start)} s")
 
-def launch(wait=8):
-    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(wait)
+def install():
+    # adb prints a failed install on stderr only; without the app every shot would be of the home screen
+    installed = subprocess.run(["adb", "install", "-g", APK], capture_output=True, timeout=240)
+    say((installed.stdout + installed.stderr).decode(errors="replace"))
+    if b"Success" not in installed.stdout + installed.stderr:
+        sys.exit("install failed")
+    sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 0")
+    # The checks read the app's log of the whole run
+    sh("logcat -G 16M")
+    # No keyboard app: keys from "input text" go straight to the field, and no keyboard covers the results.
+    # Without Gboard, Google's voice typing took its place and filled half the screen
+    for ime in sh("ime list -s").split():
+        sh(f"ime disable {ime}")
+    say("keyboards left:", sh("ime list -s").strip() or "none")
+    adb("emu", "geo", "fix", "-0.1276", "51.5072")
+    settle()
 
-# adb prints a failed install on stderr only; without the app every shot would be of the home screen
-installed = subprocess.run(["adb", "install", "-g", APK], capture_output=True, timeout=240)
-print((installed.stdout + installed.stderr).decode(errors="replace"), flush=True)
-if b"Success" not in installed.stdout + installed.stderr:
-    sys.exit("install failed")
-sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 0")
-# No keyboard app: keys from "input text" go straight to the field, and no keyboard covers the results.
-# Without Gboard, Google's voice typing took its place and filled half the screen
-for ime in sh("ime list -s").split():
-    sh(f"ime disable {ime}")
-print("keyboards left:", sh("ime list -s").strip() or "none", flush=True)
-adb("emu", "geo", "fix", "-0.1276", "51.5072")
-settle()
-launch(15)
-shot("first-run"); dump("first-run")
-sh(f"am force-stop {PKG}")
-data = sh(f"ls -d /sdcard/Android/data/{PKG}/files /sdcard/Android/obb/{PKG} 2>/dev/null").split()
-print("data dirs", data)
-dest = f"/sdcard/Android/data/{PKG}/files"
-for m in MAPS.glob("*.obf"):
-    adb("push", str(m), f"{dest}/{m.name}")
-uid = sh(f"stat -c %u /data/data/{PKG}").strip()
-real = f"/data/media/0/Android/data/{PKG}/files"
-sh(f"chown {uid}:1078 {real}/*.obf; chmod 660 {real}/*.obf; ls -l {real}")
-launch(20)
-shot("second-run"); dump("second-run")
-for label in ("Skip( download)?", "Not now|Close|Skip", "Got it|OK|Allow.*|Later"):
-    tap(label, tries=1)
-sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5072,-0.1276?z=15' {PKG}")
-time.sleep(25)
-shot("geo"); dump("geo")
+def copy_maps():
+    stop()
+    say("data dirs", sh(f"ls -d /sdcard/Android/data/{PKG}/files /sdcard/Android/obb/{PKG} 2>/dev/null").split())
+    for m in MAPS.glob("*.obf"):
+        adb("push", str(m), f"/sdcard/Android/data/{PKG}/files/{m.name}")
+    uid = sh(f"stat -c %u /data/data/{PKG}").strip()
+    real = f"/data/media/0/Android/data/{PKG}/files"
+    sh(f"chown {uid}:1078 {real}/*.obf; chmod 660 {real}/*.obf; ls -l {real}")
+
+def run(name, seconds, f, later):
+    """Does a step, and once more if it failed and the later steps leave the time. Returns its checks."""
+    for attempt in (1, 2):
+        results.clear()
+        began = time.time()
+        sh("cmd uimode night no")
+        try:
+            f()
+        except Exception as e:
+            traceback.print_exc(file=sys.stdout)
+            check("no error in the step", False, repr(e))
+        took = int(time.time() - began)
+        failed = [check_name for check_name, ok, _ in results if not ok]
+        say(f"step {name}: {took} s, {len(results) - len(failed)} of {len(results)} checks passed")
+        if not failed:
+            break
+        (OUT / f"failed-{name.replace(' ', '-')}-{attempt}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        if attempt == 1:
+            if time.time() - START + took + later > BUDGET:
+                say("no time to do it again")
+                break
+            say("once more:", name)
+    return list(results)
+
 exec((pathlib.Path(__file__).parent / "steps.py").read_text())
+
+install()
+finger = Finger()
+report = []
+for i, (name, seconds, f) in enumerate(steps):
+    for check_name, ok, detail in run(name, seconds, f, sum(s[1] for s in steps[i + 1:])):
+        report.append((f"{name}: {check_name}", ok, detail))
+missing = [name for name in SHOTS if name not in numbers]
+report.append(("all screenshots taken", not missing, " ".join(missing) or f"{len(numbers)}"))
+crashes = [line for line in sh("logcat -b crash -d").splitlines() if f"Process: {PKG}" in line]
+report.append(("no crash of the app", not crashes, " ".join(crashes)))
+
+lines = [f'{"PASS" if ok else "FAIL"}  {name}' + (f"  ({detail})" if detail else "") for name, ok, detail in report]
+(OUT / "checks.txt").write_text("\n".join(lines) + "\n")
+if os.environ.get("GITHUB_STEP_SUMMARY"):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        summary.write("```\n" + "\n".join(lines) + "\n```\n")
+say(f"\nChecks after {int((time.time() - START) / 60)} min\n" + "\n".join(lines))
+failed = [name for name, ok, _ in report if not ok]
+if failed:
+    sys.exit(f"{len(failed)} of {len(report)} checks failed: " + "; ".join(failed))
