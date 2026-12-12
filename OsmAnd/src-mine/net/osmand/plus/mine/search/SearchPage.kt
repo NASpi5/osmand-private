@@ -193,8 +193,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (text.isNotEmpty()) {
 			handler.removeCallbacks(searchTyped)
 			assist.onSubmitted()
-			// The space tells the engine that the last word is complete
-			search("$text ", submitted = true)
+			// The space tells the engine that the last word is complete. A misspelling corrected while typing
+			// stays corrected: the search of the correction may not have finished, and the key stops it
+			search(assist.corrected ?: "$text ", submitted = true)
 		}
 	}
 

@@ -10,10 +10,15 @@ class SearchAssist {
 	private var submitted = false
 	private val corrections = mutableSetOf<String>()
 
+	/** The query searched in place of the user's text since the last correction, or null. */
+	var corrected: String? = null
+		private set
+
 	/** The user changed the text, so nothing decided for the previous text holds. */
 	fun onQueryEdited() {
 		submitted = false
 		corrections.clear()
+		corrected = null
 	}
 
 	/** The user pressed the search key on the keyboard. */
@@ -34,7 +39,7 @@ class SearchAssist {
 			return null
 		}
 		val found = results.any { it.objectType != ObjectType.SUGGESTION }
-		return if ((submitted || !found) && corrections.add(text)) "$text " else null
+		return if ((submitted || !found) && corrections.add(text)) "$text ".also { corrected = it } else null
 	}
 
 	/** True once after a submit. */

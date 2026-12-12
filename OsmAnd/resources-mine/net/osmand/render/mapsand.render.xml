@@ -234,6 +234,11 @@
 		<case nightMode="true" attrColorValue="#d8e0e6"/>
 		<case attrColorValue="#37414b"/>
 	</renderingAttribute>
+	<!-- Train services on the transit layer, and the halo of their names -->
+	<renderingAttribute name="routeTrainColor">
+		<case nightMode="true" attrColorValue="#8796a5"/>
+		<case attrColorValue="#6f7d8b"/>
+	</renderingAttribute>
 	<renderingAttribute name="railwayRailColor">
 		<case nightMode="true" attrColorValue="#4c5963"/>
 		<case attrColorValue="#b3b9c0"/>
@@ -583,6 +588,28 @@
 			<case tag="tourism" value="hotel"/>
 		</switch>
 	</point>
+
+	<line>
+		<!-- Train services on the transit layer (Map details, Public transport): a plain line, in the colour of the
+		     line where OSM gives one, in place of OsmAnd's thick brown and white dashes -->
+		<switch minzoom="11" cap="ROUND">
+			<case showTrainRoutes="true" tag="route_train" value="" color="$routeTrainColor">
+				<case maxzoom="12" strokeWidth="1.5:1.5"/>
+				<case maxzoom="14" strokeWidth="2:2"/>
+				<case maxzoom="16" strokeWidth="2.5:2.5"/>
+				<case strokeWidth="3:3"/>
+				<apply_if additional="color_red" color="$subwayRedColor"/>
+				<apply_if additional="color_brown" color="$subwayBrownColor"/>
+				<apply_if additional="color_orange" color="$subwayOrangeColor"/>
+				<apply_if additional="color_darkyellow" color="$subwayDarkyellowColor"/>
+				<apply_if additional="color_lightgreen" color="$subwayLightgreenColor"/>
+				<apply_if additional="color_green" color="$subwayGreenColor"/>
+				<apply_if additional="color_lightblue" color="$subwayLightblueColor"/>
+				<apply_if additional="color_blue" color="$subwayBlueColor"/>
+				<apply_if additional="color_purple" color="$subwayPurpleColor"/>
+			</case>
+		</switch>
+	</line>
 
 	<text>
 		<case hidePOILabels="true" minzoom="14" tag="railway" value="station" nameTag="" textOrder="70" textSize="12" textColor="#6666ff" textHaloRadius="1" textWrapWidth="25" textBold="true">

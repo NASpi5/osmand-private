@@ -13,6 +13,19 @@ def wait_for(pattern, seconds=15):
     print("NOT SEEN:", pattern, flush=True)
     return False
 
+def wait_gone(pattern, seconds=60):
+    """Waits until a screen without pattern shows: the emulator searches slowly."""
+    rx = re.compile(pattern, re.I)
+    end = time.time() + seconds
+    while time.time() < end:
+        found = nodes()
+        if found and not any(rx.fullmatch(n.get("text", "")) or rx.fullmatch(n.get("content-desc", ""))
+                             for n in found):
+            return True
+        time.sleep(2)
+    print("STILL SEEN:", pattern, flush=True)
+    return False
+
 def swipe(x1, y1, x2, y2, ms=300):
     sh(f"input swipe {x1} {y1} {x2} {y2} {ms}")
 
@@ -34,34 +47,39 @@ def _():
     # Which view the keyboard serves: typing must go to our search field, not to the map
     print(sh("dumpsys input_method | grep -E 'mServedView|mInputShown|mCurFocusedWindowClient' | head -4"), flush=True)
     type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
-    sh("input keyevent 66"); time.sleep(8); shot("search-pins"); dump("search-pins")
+    # The search key puts the places found on the map and closes the page
+    sh("input keyevent 66"); wait_gone("starbuks", 90); time.sleep(3); shot("search-pins"); dump("search-pins")
     swipe(800, 1400, 300, 1100, 400); time.sleep(3); shot("search-moved"); dump("search-moved")
-    tap("Search this area", 1); shot("search-area-busy"); time.sleep(8); shot("search-area")
-    tap("Back", 4); shot("search-again"); back(); back()
+    tap("Search this area", 1); shot("search-area-busy"); wait_gone("Searching", 90); time.sleep(3)
+    shot("search-area")
+    # Back to the list, back to the map, then the pins cleared
+    tap("Back", 4); shot("search-again"); back(3)
     tap("Clear", 3); shot("search-cleared")
 
 @step("address")
 def _():
     fresh(); tap("Search here", 3); type_text("10 downing street"); time.sleep(10); shot("address-results")
-    sh("input keyevent 66"); time.sleep(10); shot("address-place")
+    sh("input keyevent 66"); wait_gone("10 downing street", 90); time.sleep(3); shot("address-place")
 
 @step("chip")
 def _():
-    fresh(); tap("Coffee", 8); shot("chip"); dump("chip"); tap("Clear", 3)
+    # A cold start takes the emulator about 30 s to draw the map
+    fresh(30); tap("Coffee", 15); shot("chip"); dump("chip"); tap("Clear", 3)
 
 @step("place")
 def _():
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)' {PKG}")
     wait_for(r"National Gallery.*", 40); time.sleep(3); shot("place"); dump("place")
     # Left open: a swipe down from the top can close the sheet, and Directions is at the top
-    swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("place-full")
+    # From the title: at 1900 the swipe can start on the map above a short sheet
+    swipe(540, 2050, 540, 700, 400); time.sleep(3); shot("place-full")
 
 @step("directions")
 def _():
     tap("Directions", 12, text_only=True); shot("directions"); dump("directions")
     swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full")
-    swipe(540, 900, 540, 1900, 400); time.sleep(3)
-    tap("Start|Go", 10); shot("navigation"); dump("navigation")
+    # Start stays at the bottom. A swipe down here closed the card, and the tap then fell on the map
+    wait_for("Start|Go", 30); tap("Start|Go", 10); shot("navigation"); dump("navigation")
     time.sleep(6); shot("navigation-later")
     tap("Stop navigation", 4); shot("navigation-stopped")
 

@@ -19,7 +19,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/res-mine/values, mipmap | Colours and launcher icon that override upstream's under the same names (androidFull only) |
 | OsmAnd/res-mine/layout | Copies of upstream layouts with the same ids, restyled: place sheet, directions sheet and its buttons, OsmAnd's search page. Compare with upstream's on every merge: an id that upstream adds must be added here |
 | OsmAnd/res-mine/drawable | Our shapes, plus upstream's sheet and button backgrounds restyled under the same names |
-| OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, and which icons stay while search results are on the map |
+| OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, which icons stay while search results are on the map, and plain train lines on the transit layer |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |

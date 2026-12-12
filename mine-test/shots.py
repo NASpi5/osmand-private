@@ -24,7 +24,15 @@ def shot(name):
 ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
 
 def nodes(answer=True):
-    sh("uiautomator dump /sdcard/ui.xml")
+    # A dump that fails ("could not get idle state") leaves the last one in place, which shows an old screen
+    for _ in range(3):
+        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        if "dumped to" in out:
+            break
+        time.sleep(2)
+    else:
+        print("no ui dump:", out.strip()[-120:], flush=True)
+        return []
     text = adb("exec-out", "cat", "/sdcard/ui.xml").decode(errors="replace")
     try:
         found = list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
@@ -131,7 +139,12 @@ installed = subprocess.run(["adb", "install", "-g", APK], capture_output=True, t
 print((installed.stdout + installed.stderr).decode(errors="replace"), flush=True)
 if b"Success" not in installed.stdout + installed.stderr:
     sys.exit("install failed")
-sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 1")
+sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 0")
+# No keyboard app: keys from "input text" go straight to the field, and no keyboard covers the results.
+# Without Gboard, Google's voice typing took its place and filled half the screen
+for ime in sh("ime list -s").split():
+    sh(f"ime disable {ime}")
+print("keyboards left:", sh("ime list -s").strip() or "none", flush=True)
 adb("emu", "geo", "fix", "-0.1276", "51.5072")
 settle()
 launch(15)
