@@ -63,9 +63,11 @@ public class GeoIntentActivity extends OsmandListActivity {
 
 		private final Intent intent;
 		private final ProgressDialog progress;
-		// Mapsand: the map's place for the link, found off the UI thread
+		// Mapsand: the map's place for the link, found off the UI thread, and the link's name for it
 		@Nullable
 		private Amenity place;
+		@Nullable
+		private String placeName;
 
 		private GeoIntentTask(@NonNull Intent intent, @Nullable ProgressDialog progress) {
 			this.intent = intent;
@@ -92,19 +94,22 @@ public class GeoIntentActivity extends OsmandListActivity {
 				Uri uri = intent.getData();
 				if (uri != null) {
 					String url = uri.toString();
-					// Mapsand: a short Google Maps link (maps.app.goo.gl) gives the place only in its redirect
-					if (GeoPointParserUtil.isGooGlUrl(url)) {
+					// Mapsand: a short Google Maps link (maps.app.goo.gl) gives the place only in its redirect,
+					// and one with plain http leads to the same link with https first
+					for (int hop = 0; hop < 2 && GeoPointParserUtil.isGooGlUrl(url); hop++) {
 						String target = net.osmand.shared.util.PlatformUtil.INSTANCE.getNetworkAPI().resolveRedirectUrl(url);
-						if (target != null) {
-							url = target;
+						if (target == null) {
+							break;
 						}
+						url = target;
 					}
 					List<GeoParsedPoint> points = GeoPointParserUtil.parsePoints(url);
 					// Mapsand: the place of that name by the pin, so that its sheet shows the place itself
 					GeoParsedPoint first = Algorithms.isEmpty(points) ? null : points.get(0);
 					if (first != null && first.isGeoPoint()) {
-						place = new net.osmand.plus.mine.place.SharedPlace(app)
-								.find(first.getLabel(), first.getLatitude(), first.getLongitude());
+						net.osmand.plus.mine.place.SharedPlace shared = new net.osmand.plus.mine.place.SharedPlace(app);
+						placeName = Algorithms.isEmpty(first.getLabel()) ? shared.nameIn(url) : first.getLabel();
+						place = shared.find(placeName, first.getLatitude(), first.getLongitude());
 					}
 					return points;
 				}
@@ -137,8 +142,8 @@ public class GeoIntentActivity extends OsmandListActivity {
 								zoom, new net.osmand.plus.mine.place.SharedPlace(app).describe(place), true, place);
 					} else {
 						PointDescription pd = new PointDescription(point.getLatitude(), point.getLongitude());
-						if (!Algorithms.isEmpty(point.getLabel())) {
-							pd.setName(point.getLabel());
+						if (!Algorithms.isEmpty(placeName)) {
+							pd.setName(placeName);
 						}
 						settings.setMapLocationToShow(point.getLatitude(), point.getLongitude(), zoom, pd);
 					}

@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.place
 
 import androidx.annotation.WorkerThread
+import java.net.URLDecoder
 import java.text.Normalizer
 import java.util.Locale
 import net.osmand.PlatformUtil
@@ -17,6 +18,21 @@ import net.osmand.util.MapUtils
  * Google's would, instead of a bare point.
  */
 class SharedPlace(private val app: OsmandApplication) {
+
+	/**
+	 * What a Google Maps link calls its place: "/maps/place/British+Museum,+Great+Russell+St,+London/data=...",
+	 * where the address follows the name. OsmAnd's parser only reads the pin. Null when there is no name: a pin
+	 * dropped on the map has its coordinates there.
+	 */
+	fun nameIn(link: String): String? {
+		val part = NAME_IN_LINK.find(link)?.groupValues?.get(1) ?: return null
+		val text = try {
+			URLDecoder.decode(part, "UTF-8")
+		} catch (e: IllegalArgumentException) {
+			return null
+		}
+		return text.substringBefore(',').trim().takeIf { name -> name.any { it.isLetter() } && '\u00B0' !in name }
+	}
 
 	/**
 	 * The open place called [name] near the pin, if there is one. The closest name comes first ("National
@@ -95,6 +111,7 @@ class SharedPlace(private val app: OsmandApplication) {
 		/** Further off than this only a place with a Wikipedia article: a chain has its name on the next corner too. */
 		const val NEAR_M = 150
 
+		val NAME_IN_LINK = Regex("/maps/place/(?!data=)([^/@?]+)")
 		val MARKS = Regex("\\p{M}+")
 		val APOSTROPHES = Regex("['’ʼ]")
 		val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
