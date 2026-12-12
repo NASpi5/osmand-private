@@ -8,7 +8,7 @@
 	android:layout_height="match_parent"
 	android:background="@android:color/transparent">
 
-	<net.osmand.plus.mapcontextmenu.InterceptorLinearLayout
+	<net.osmand.plus.mine.place.SheetLayout
 		android:id="@+id/context_menu_main"
 		android:layout_width="match_parent"
 		android:layout_height="match_parent"
@@ -543,7 +543,13 @@
 
 		</FrameLayout>
 
-	</net.osmand.plus.mapcontextmenu.InterceptorLinearLayout>
+	</net.osmand.plus.mine.place.SheetLayout>
+
+	<!-- OsmAnd's back arrow in the corner of the map: it lay over our search bar. The sheet has its own X, and Back -->
+	<FrameLayout
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:visibility="gone">
 
 	<FrameLayout
 		android:id="@+id/context_menu_top_button_container"
@@ -574,6 +580,8 @@
 			android:scaleType="center"
 			app:srcCompat="@drawable/ic_arrow_back"
 			tools:visibility="visible" />
+
+	</FrameLayout>
 
 	</FrameLayout>
 
