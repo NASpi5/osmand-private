@@ -22,7 +22,8 @@ class SharedPlace(private val app: OsmandApplication) {
 	 * The open place called [name] near the pin, if there is one. The closest name comes first ("National
 	 * Gallery" before "National Gallery Shop"); then a name that ends with the link's ("London King's Cross",
 	 * the station, before "King's Cross Clock", a clock there); then a place with a Wikipedia article, which
-	 * is what people share; then the nearest. Reads the maps: not on the UI thread.
+	 * is what people share; then the nearest. A stop or a platform, which has the name of its station, comes
+	 * last of all. Reads the maps: not on the UI thread.
 	 */
 	@WorkerThread
 	fun find(name: String?, lat: Double, lon: Double): Amenity? {
@@ -44,10 +45,12 @@ class SharedPlace(private val app: OsmandApplication) {
 		return near.asSequence()
 			.filter { it.location != null && !it.isClosed }
 			.mapNotNull { place -> match(place, wanted)?.let { place to it } }
-			.minWithOrNull(compareBy<Pair<Amenity, Match>> { it.second.extra }
-				.thenBy { if (it.second.headed) 0 else 1 }
-				.thenBy { if (isStationPart(it.first)) 1 else 0 }
-				.thenBy { if (it.first.wikidata.isNullOrEmpty()) 1 else 0 }
+			.filter { (place, match) -> MapUtils.getDistance(place.location, pin) <= NEAR_M
+				|| match.headed && !place.wikidata.isNullOrEmpty() }
+			.minWithOrNull(compareBy<Pair<Amenity, Match>> { isStationPart(it.first) }
+				.thenBy { it.second.extra }
+				.thenBy { !it.second.headed }
+				.thenBy { it.first.wikidata.isNullOrEmpty() }
 				.thenBy { MapUtils.getDistance(it.first.location, pin) })
 			?.first
 	}
@@ -72,7 +75,7 @@ class SharedPlace(private val app: OsmandApplication) {
 			}
 		}.minWithOrNull(compareBy<Match> { it.extra }.thenBy { if (it.headed) 0 else 1 })
 
-	/** A stop, platform or entrance, which has the name of its station: the station comes first. */
+	/** A stop, platform or entrance. */
 	private fun isStationPart(place: Amenity): Boolean =
 		place.subType.orEmpty().let { it.contains("stop_position") || it.contains("platform") || it.contains("entrance") }
 
@@ -87,7 +90,10 @@ class SharedPlace(private val app: OsmandApplication) {
 		val LOG = PlatformUtil.getLog(SharedPlace::class.java)
 
 		/** Google's pin on a large building can be well away from the map's point for it. */
-		const val RADIUS_M = 150
+		const val RADIUS_M = 300
+
+		/** Further off than this only a place with a Wikipedia article: a chain has its name on the next corner too. */
+		const val NEAR_M = 150
 
 		val MARKS = Regex("\\p{M}+")
 		val APOSTROPHES = Regex("['’ʼ]")
