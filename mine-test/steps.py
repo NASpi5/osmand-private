@@ -101,7 +101,8 @@ def _():
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
-    wait_for(r"King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
+    # The sheet's title can be "London King's Cross" or "King's Cross St Pancras"
+    wait_for(r".*King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
     tap("Public transport", 10); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
     shot("transit"); dump("transit")
     tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
