@@ -503,8 +503,7 @@ def _():
     back()
     back()
 
-@step("transit", 240)
-def _():
+def journeys(car_route_first):
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     since = now()
     follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
@@ -514,7 +513,8 @@ def _():
     tap_for(SHEET, "Public transport.*", 30, text_only=True)
     # TfL's card has to take the place of the car route's card, which it did not once the route was there (v5.5.0-26).
     # The car's "(5:20 AM)" has no dash
-    wait_for(ROUTE, 90)
+    if car_route_first:
+        wait_for(ROUTE, 90)
     listed = tap_for("Public transport", JOURNEY, 60, tries=2)
     if not listed and find("Try again") and tap("Try again", 1):
         listed = wait_for(JOURNEY, 60)
@@ -559,6 +559,15 @@ def _():
     tap("Driving|Car", 4)
     back()
     back()
+
+@step("transit", 240)
+def _():
+    journeys(car_route_first=True)
+
+@step("transit early", 240, extra=True)
+def _():
+    """Public transport chosen while the car's route is still being worked out."""
+    journeys(car_route_first=False)
 
 @step("menu", 150)
 def _():
