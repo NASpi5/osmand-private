@@ -25,19 +25,18 @@ def fresh():
     return wait_for(SEARCH_BAR, 60)
 
 def wait_map(box=MAP, seconds=90, dark=None):
-    """Waits until the map is drawn and stands still, with its labels: they come last. True if it is drawn."""
-    last, drawn, still = None, False, 0
+    """Waits until the map is drawn and stands still. True if it is drawn."""
+    last, drawn = None, False
     def rests():
-        nonlocal last, drawn, still
+        nonlocal last, drawn
         seen = screen()
-        if seen.is_drawn(box) and (dark is None or (seen.brightness(box) < 90) == dark):
-            drawn = True
-            still = still + 1 if last and seen.change(last, box) < 0.002 else 0
-        else:
-            still = 0
+        good = seen.is_drawn(box) and (dark is None or (seen.brightness(box) < 90) == dark)
+        drawn = drawn or good
+        # The location's cone and a name here and there may change
+        still = good and last and seen.change(last, box) < 0.01
         last = seen
-        return still >= 2
-    until(rests, seconds, every=3)
+        return still
+    until(rests, seconds, every=4)
     return drawn
 
 def dot():
@@ -526,3 +525,43 @@ def _():
     shot("configure-map")
     check("OsmAnd's map settings", find("Configure map"))
     back()
+
+def frames(seconds):
+    """How many frames each of the app's threads draws in that time, by the emulator's own log of them."""
+    since, pid = now(), sh(f"pidof {PKG}").strip()
+    time.sleep(seconds)
+    counts = Counter()
+    for line in sh(f"logcat -d -v threadtime -T '{since}' 'EGL_emulation:V' '*:S'").splitlines():
+        m = re.search(r"^\S+ \S+ +(\d+) +(\d+) .*app_time_stats.*count=(\d+)", line)
+        if m and m[1] == pid:
+            counts[m[2]] += int(m[3])
+    return dict(counts)
+
+@step("rest", 200, extra=True)
+def _():
+    """What keeps the app drawing when nothing happens: the location, the compass, or itself."""
+    fresh()
+    say("map drawn", wait_map())
+    say("at rest", frames(20))
+    sh("cmd location set-location-enabled false")
+    time.sleep(6)
+    say("no location", frames(20))
+    sh("dumpsys sensorservice restrict nobody")
+    time.sleep(6)
+    say("no location, no compass", frames(20))
+    sh("cmd location set-location-enabled true")
+    time.sleep(6)
+    say("no compass", frames(20))
+    sh("dumpsys sensorservice enable")
+    time.sleep(6)
+    say("all back", frames(20))
+    say(sh("top -b -n 1 -m 14"))
+    finger.move((540, 1400, 540, 1000), ms=400, hold=150)
+    time.sleep(20)
+    say("moved off the location", frames(20))
+    sh("cmd location set-location-enabled false")
+    time.sleep(6)
+    say("moved off, no location", frames(20))
+    shot("rest")
+    sh("cmd location set-location-enabled true")
+    check("at rest", True)

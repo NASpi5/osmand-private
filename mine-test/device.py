@@ -34,12 +34,13 @@ def until(test, seconds, every=1.0):
 ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
 
 def nodes(answer=True):
-    # A dump that fails ("could not get idle state") leaves the last one in place, which shows an old screen
-    for _ in range(3):
+    # A dump fails ("null root node", "could not get idle state") while the app's UI thread is busy, which says
+    # nothing about the screen. It then leaves the last dump in place, which shows an old screen
+    for _ in range(6):
         out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
         if "dumped to" in out:
             break
-        time.sleep(2)
+        time.sleep(1)
     else:
         say("no ui dump:", out.strip()[-120:])
         return []
@@ -173,7 +174,7 @@ class Finger:
     """Fingers on the emulator's touch screen itself. "input swipe" waits until the app has handled each event and
     leaves out the moves it is late for: with a busy app, a swipe arrived as a tap (v5.5.0-23)."""
 
-    HZ = 120
+    HZ = 60
     SYN, KEY, ABS = 0, 1, 3
     SLOT, MAJOR, X, Y, ID, PRESSURE, TOUCH = 0x2f, 0x30, 0x35, 0x36, 0x39, 0x3a, 0x14a
 
@@ -190,6 +191,12 @@ class Finger:
                 say("touch screen:", self.path, name and name[1], axes)
         if self.path is None:
             say("no touch screen found: swipes by input")
+        # One event (24 bytes) at a time: the screen refuses half an event, and cat broke a gesture off when more
+        # than the 4096 bytes it reads were waiting
+        self.feed = "dd ibs=24 obs=24 2>/dev/null"
+        if sh(f"head -c 4800 /dev/zero | {self.feed} | wc -c").strip() != "4800":
+            say("no dd for the touch screen")
+            self.feed = "cat"
 
     @staticmethod
     def event(kind, code, value):
@@ -217,7 +224,7 @@ class Finger:
         self._leave(finger)
 
     def _reach(self):
-        finger = subprocess.Popen(["adb", "shell", "-T", f"echo ready; exec cat > {self.path}"],
+        finger = subprocess.Popen(["adb", "shell", "-T", f"echo ready; exec {self.feed} > {self.path}"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         finger.stdout.readline()
         time.sleep(0.3)
@@ -226,7 +233,8 @@ class Finger:
     @staticmethod
     def _leave(finger):
         finger.stdin.close()
-        finger.wait(timeout=20)
+        if finger.wait(timeout=60):
+            say("the screen did not get the whole gesture")
 
     def _stroke(self, finger, paths, ms, hold):
         start = time.monotonic()

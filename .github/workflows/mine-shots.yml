@@ -17,6 +17,10 @@ on:
         description: "Or the ID of a Release APK run, for the APK it built"
         type: string
         default: ""
+      steps:
+        description: "Only these steps, with commas, to try them out: the run then fails (empty: all)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -125,6 +129,8 @@ jobs:
           # hardware keyboard
           timeout 60 adb shell pm disable-user --user 0 com.google.android.inputmethod.latin || true
       - name: Screenshots
+        env:
+          STEPS: ${{ inputs.steps }}
         run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
       - name: Logs
         if: always()

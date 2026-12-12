@@ -23,6 +23,8 @@ station-sheet departures transit transit-time transit-arrive transit-legs transi
 layers layers-transit transit-map configure-map""".split()
 
 APK, MAPS, OUT = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+# Only these steps, to try them out
+ONLY = [name.strip() for name in os.environ.get("STEPS", "").split(",") if name.strip()]
 
 steps, results, numbers = [], [], {}
 
@@ -57,10 +59,12 @@ def check(name, ok, detail=""):
     say("PASS" if ok else "FAIL", name, f"({detail})" if detail != "" else "")
     return bool(ok)
 
-def step(name, seconds):
-    """A step and about how long it takes, which decides whether an earlier one can be done again."""
+def step(name, seconds, extra=False):
+    """A step and about how long it takes, which decides whether an earlier one can be done again. extra: only
+    when asked for by name."""
     def register(f):
-        steps.append((name, seconds, f))
+        if name in ONLY or not ONLY and not extra:
+            steps.append((name, seconds, f))
         return f
     return register
 
@@ -135,6 +139,8 @@ report = []
 for i, (name, seconds, f) in enumerate(steps):
     for check_name, ok, detail in run(name, seconds, f, sum(s[1] for s in steps[i + 1:])):
         report.append((f"{name}: {check_name}", ok, detail))
+if ONLY:
+    report.append(("every step", False, "only " + ", ".join(s[0] for s in steps)))
 missing = [name for name in SHOTS if name not in numbers]
 report.append(("all screenshots taken", not missing, " ".join(missing) or f"{len(numbers)}"))
 crashes = [line for line in sh("logcat -b crash -d").splitlines() if f"Process: {PKG}" in line]
