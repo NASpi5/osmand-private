@@ -11,6 +11,7 @@ import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
+import net.osmand.plus.settings.enums.DayNightMode
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
 import net.osmand.plus.views.layers.base.OsmandMapLayer
@@ -35,8 +36,21 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// A swipe's glide is mine.map.Glide, in AnimateDraggingMapThread
 		AnimateDraggingMapThread.ZOOM_DIFF_SKIP_ANIMATION = 4
 		AnimateDraggingMapThread.DEFAULT_SLEEP_TO_REDRAW = 8
-		// Only the default: a style picked for a profile stays
+		// Only the defaults: a style or a map theme picked for a profile stays
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
+		darkenWithPhone()
+	}
+
+	/** The map turns dark with the phone, as in Google Maps. OsmAnd keeps it light, or goes by the sun. */
+	private fun darkenWithPhone() {
+		val mapTheme = app.settings.DAYNIGHT_MODE
+		mapTheme.setDefaultValues(null)
+		mapTheme.setDefaultValue(DayNightMode.APP_THEME)
+		// OsmAnd has read it by now, and would go on showing the old default in its menu
+		val mode = app.settings.applicationMode
+		if (!mapTheme.isSetForMode(mode)) {
+			mapTheme.resetModeToDefault(mode)
+		}
 	}
 
 	override fun getId(): String = "mine.map_screen"
