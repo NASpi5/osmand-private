@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.search
 
 import android.os.SystemClock
+import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.map.IMapLocationListener
 import net.osmand.plus.R
@@ -20,6 +21,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val mapView = app.osmandMap.mapView
 	private val finder = PlaceFinder(app)
 	private var filter: PoiUIFilter? = null
+
+	/** Whether the map shows only bike parking and stations, for the pins. */
+	private var fewIcons = false
 
 	/** What the pins are the results of, or null if there are none or they show a category. */
 	@Volatile
@@ -132,9 +136,14 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun showFewIcons(few: Boolean) {
 		NativeCoreContext.getMapRendererContext()?.setFewIcons(few)
+		if (fewIcons != few) {
+			fewIcons = few
+			LOG.info(if (few) "Quiet map: bike parking and stations only" else "Quiet map off")
+		}
 	}
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(MapSearch::class.java)
 		const val FIT_MILLIS = 2000L
 	}
 }

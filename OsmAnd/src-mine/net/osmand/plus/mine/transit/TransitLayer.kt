@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.core.graphics.ColorUtils
+import net.osmand.PlatformUtil
 import net.osmand.core.jni.PointI
 import net.osmand.core.jni.QVectorPointI
 import net.osmand.core.jni.VectorDouble
@@ -45,6 +46,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val collection = VectorLinesCollection()
 		val scale = GeometryWayDrawer.getVectorLineScale(context) * tileBox.density
 		var id = 1
+		var drawn = 0
 		// Walks first, so rides cover them where they meet
 		val legs = shown.legs.filter { it.isWalk } + shown.legs.filter { !it.isWalk }
 		for (leg in legs) {
@@ -75,9 +77,11 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 					.setOutlineColor(NativeUtilities.createFColorARGB(edge))
 			}
 			builder.buildAndAddToCollection(collection)
+			drawn += leg.path.size
 		}
 		lines = collection
 		renderer.addSymbolsProvider(collection)
+		LOG.info("TfL journey on the map: ${shown.legs.size} legs, $drawn points")
 	}
 
 	override fun onDraw(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) = Unit
@@ -85,6 +89,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	override fun drawInScreenPixels(): Boolean = false
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(TransitLayer::class.java)
 		const val RIDE_WIDTH_DP = 6.0
 		const val EDGE_DP = 1.0
 		const val EDGE_DARKEN = 0.25f

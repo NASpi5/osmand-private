@@ -28,6 +28,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	private val frameRequests = FrameRequests(app)
 
+	private val symbolUpdates = SymbolUpdates(app)
+
 	init {
 		// Glide over longer jumps instead of cutting, and refresh overlays at 120 Hz during animations.
 		// A swipe's glide is mine.map.Glide, in AnimateDraggingMapThread
@@ -61,6 +63,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		showLayer(searchPins, SEARCH_PINS_Z_ORDER)
 		showLayer(transitLayer, TRANSIT_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
+		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
 		if (isActive && mapActivity?.findViewById<View>(R.id.map_hud_container) != null) {
 			attach(mapActivity)
@@ -128,7 +131,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val SEARCH_PINS_Z_ORDER = 7.2f
 		// Just above OsmAnd's route line
 		const val TRANSIT_Z_ORDER = 1.1f
-		// Draws nothing
+		// These two draw nothing
 		const val FRAME_REQUESTS_Z_ORDER = 0.05f
+		const val SYMBOL_UPDATES_Z_ORDER = 0.06f
 	}
 }

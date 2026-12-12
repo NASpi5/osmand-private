@@ -80,6 +80,8 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			val location = place.location
 			val builder = MapMarkerBuilder()
 			builder.setIsAccuracyCircleSupported(false)
+				// Shown at the next frame, as OsmAnd's own markers: not once every label nearby has loaded
+				.setUpdateAfterCreated(true)
 				.setMarkerId(index)
 				// A lower order is drawn on top: the best match covers the others
 				.setBaseOrder(getPointsOrder() - (places.size - index))

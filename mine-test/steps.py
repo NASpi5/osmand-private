@@ -49,6 +49,8 @@ def _():
     type_text("starbuks"); time.sleep(8); shot("search-typo"); dump("search-typo")
     # The search key puts the places found on the map and closes the page
     sh("input keyevent 66"); wait_gone("starbuks", 90); time.sleep(3); shot("search-pins"); dump("search-pins")
+    # The emulator's labels and icons come late: the quiet map (bike parking and stations only) once they have
+    time.sleep(40); shot("search-pins-later")
     swipe(800, 1400, 300, 1100, 400); time.sleep(3); shot("search-moved"); dump("search-moved")
     tap("Search this area", 1); shot("search-area-busy"); wait_gone("Searching", 90); time.sleep(3)
     shot("search-area")
