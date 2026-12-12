@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same names as upstream's strings.xml: the androidFull flavour's values win. English only, other languages keep OsmAnd's words. -->
+<resources>
+	<string name="shared_string_my_location">Your location</string>
+</resources>

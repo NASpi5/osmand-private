@@ -242,7 +242,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val TURN_PANEL_DP = 112
 		const val TRIP_PANEL_DP = 84
 		const val WIDGETS_AWAY_PX = -20000f
+		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
-			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position)
+			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,
+			R.id.map_ruler_layout)
 	}
 }

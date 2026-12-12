@@ -851,9 +851,15 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	@Override
 	public int getStatusBarColorId() {
 		if (menu != null && (menu.getCurrentMenuState() == MenuState.FULL_SCREEN || menu.isLandscapeLayout())) {
-			return nightMode ? R.color.status_bar_main_dark : R.color.status_bar_main_light;
+			// Mapsand: white like the sheet's own toolbar, as in Google Maps
+			return nightMode ? R.color.status_bar_main_dark : R.color.card_and_list_background_light;
 		}
 		return -1;
+	}
+
+	@Override
+	public boolean getContentStatusBarNightMode() {
+		return nightMode;
 	}
 
 	private void processScreenHeight(@NonNull View container) {

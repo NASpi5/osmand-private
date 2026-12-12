@@ -1233,7 +1233,8 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		startButton.requestFocus();
 		View cancelButton = mainView.findViewById(R.id.cancel_button);
 		TextView cancelButtonText = mainView.findViewById(R.id.cancel_button_descr);
-		if (helper.isRouteCalculated() || helper.isRouteBeingCalculated() || isTransportRouteCalculated()) {
+		// Mapsand: "Stop" only once there is something to stop
+		if (helper.isFollowingMode() || helper.isPauseNavigation()) {
 			cancelButtonText.setText(R.string.stop_navigation_service);
 		} else {
 			cancelButtonText.setText(R.string.shared_string_cancel);
