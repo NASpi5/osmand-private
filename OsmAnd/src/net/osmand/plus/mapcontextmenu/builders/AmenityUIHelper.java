@@ -93,6 +93,10 @@ public class AmenityUIHelper extends MenuBuilder {
 		List<AmenityTagEntry> visibleTags = additionalInfo.getVisibleTags(osmEditingEnabled,
 				preferredLangCandidates, genericRowKeys);
 		for (AmenityTagEntry baseEntry : visibleTags) {
+			// Mapsand: no rows of mapping data, such as when the place was last checked
+			if (net.osmand.plus.mine.place.PlaceRows.hides(baseEntry.key)) {
+				continue;
+			}
 			AmenityTagEntry amenityEntry = buildEntryData(context, baseEntry);
 			if (amenityEntry == null) {
 				continue;

@@ -39,6 +39,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../views/OsmandMapTileView.java | No frame rate cap except in battery saving; tiles load on all cores but two | The core caps by sleeping on the GL thread and misses display frames; upstream uses half the cores |
 | OsmAnd/src/.../views/MapViewWithLayers.java | SYMBOLS_UPDATE_INTERVAL 2000 to 1200 | Labels keep up with pans. 700 was too often: placing them is slow |
 | OsmAnd/src/.../core/android/MapRendererContext.java | No limit on parallel map reads when the thread setting is 0 (its default); setFewIcons | Upstream reads at most two tiles at a time; icons out of the way of search results |
+| OsmAnd/src/.../mapcontextmenu/builders/AmenityUIHelper.java | Skips the rows that mine.place.PlaceRows hides (check date, level, source) | Mapping data, not facts about the place; Google Maps has no such rows |
 | OsmAnd/src/.../mapcontextmenu/MapContextMenuFragment.java | Buttons come from our PlaceActions; PlaceActions adds live departures on top of the details | Google-style button row and departure board on the place sheet |
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenuFragment.java | Background of the top view | Rounded directions sheet |
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, getRouteRect fits the TfL journey, and "Show on map" lowers the sheet over it | TfL journeys around London |
