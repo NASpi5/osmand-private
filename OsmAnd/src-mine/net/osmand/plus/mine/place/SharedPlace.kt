@@ -67,6 +67,7 @@ class SharedPlace(private val app: OsmandApplication) {
 				.thenBy { it.second.extra }
 				.thenBy { !it.second.headed }
 				.thenBy { it.first.wikidata.isNullOrEmpty() }
+				.thenBy { it.first.subType == HISTORIC_BUILDING }
 				.thenBy { MapUtils.getDistance(it.first.location, pin) })
 			?.first
 	}

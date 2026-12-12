@@ -293,7 +293,8 @@ public class AmenityMenuController extends MenuController {
 
 	@NonNull
 	public static String getTypeStr(@NonNull Amenity amenity) {
-		return amenity.getMainSubtype();
+		// Mapsand: a museum in a historic building is a museum
+		return net.osmand.plus.mine.place.PlaceKindKt.placeKind(amenity);
 	}
 
 	@NonNull
