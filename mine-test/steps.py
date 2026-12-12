@@ -81,7 +81,12 @@ def _():
     wait_for(r".*\d+ min.*", 60); time.sleep(2)
     swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full"); dump("directions-full")
     # Start stays at the bottom. A swipe down here closed the card, and the tap then fell on the map
-    wait_for("Start|Go", 30); tap("Start|Go", 10); shot("navigation"); dump("navigation")
+    # A tap while the app's UI thread is busy can be lost (v5.5.0-22): tap again until our panels show
+    wait_for("Start|Go", 30)
+    for _ in range(3):
+        if not tap("Start|Go", 5) or wait_for("Stop navigation", 20):
+            break
+    shot("navigation"); dump("navigation")
     time.sleep(6); shot("navigation-later")
     tap("Stop navigation", 4); wait_gone("Stop navigation", 30); shot("navigation-stopped")
 
@@ -104,9 +109,11 @@ def _():
     # The sheet's title can be "London King's Cross" or "King's Cross St Pancras"
     wait_for(r".*King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
     # TfL's card, not the car route's card that stays until the sheet is rebuilt (its "(5:20 AM)" matched)
-    tap("Public transport", 10); wait_for("Powered by TfL Open Data", 40); wait_gone("Finding journeys", 60)
+    # TfL's journeys read "6:20 AM – 6:49 AM"; its attribution is below them, off the screen
+    tap("Public transport", 10)
+    wait_for(r".*\d:\d{2}.* – .*\d:\d{2}.*|TfL .*|No connection to TfL|Try again", 60)
     time.sleep(3); shot("transit"); dump("transit")
-    tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
+    tap(r".*\d:\d{2}.* – .*\d:\d{2}.*", 4); shot("transit-legs")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
     # Lines and labels come last on the emulator's software GPU
     tap("Show on map", 12); shot("transit-on-map")
