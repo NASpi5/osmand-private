@@ -220,6 +220,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # GitHub refuses the tag (403) if .github/workflows has changed on main since this commit: no push there
+          # while this runs. The APK is this run's artifact all the same
           TAG="$GITHUB_REF_NAME"
           case "$GITHUB_REF" in refs/tags/v*) ;; *) TAG="v$VERSION_NAME-$GITHUB_RUN_NUMBER" ;; esac
           ENGINE="OsmAnd's prebuilt map engine"
