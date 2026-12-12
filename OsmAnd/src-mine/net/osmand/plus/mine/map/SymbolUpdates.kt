@@ -26,6 +26,7 @@ class SymbolUpdates(context: Context) : OsmandMapLayer(context) {
 	// Only the rendering thread touches these
 	private var lastUpdate = 0L
 	private var inRow = 0
+	private var loading = false
 	private var logged = false
 
 	@Volatile
@@ -44,7 +45,13 @@ class SymbolUpdates(context: Context) : OsmandMapLayer(context) {
 			return
 		}
 		try {
-			if (!mapRenderer.isSymbolsLoadingActive || mapRenderer.isSymbolsUpdateSuspended) {
+			val active = mapRenderer.isSymbolsLoadingActive
+			if (active != loading) {
+				loading = active
+				// The screenshot run waits for the map's names by these
+				LOG.info(if (active) "Map symbols load" else "Map symbols loaded")
+			}
+			if (!active || mapRenderer.isSymbolsUpdateSuspended) {
 				inRow = 0
 				return
 			}
@@ -53,7 +60,11 @@ class SymbolUpdates(context: Context) : OsmandMapLayer(context) {
 				return
 			}
 			val now = SystemClock.uptimeMillis()
-			val wait = lastUpdate + INTERVAL_MS - now
+			// Where a frame takes long, the symbols would wait for the processor behind frames that show
+			// nothing new
+			val frameRate = mapRenderer.frameRate
+			val frameMillis = if (frameRate > 0) (1000 / frameRate).toLong() else 0L
+			val wait = lastUpdate + maxOf(INTERVAL_MS, FRAMES_APART * frameMillis) - now
 			if (wait > 0) {
 				// Symbols that arrive now are placed at the next frame after the wait, even if nothing else
 				// asks for one
@@ -90,6 +101,9 @@ class SymbolUpdates(context: Context) : OsmandMapLayer(context) {
 
 		/** Between placements while symbols load: the engine's own pace once they have loaded. */
 		const val INTERVAL_MS = 500L
+
+		/** At least this many times the time that a frame takes. */
+		const val FRAMES_APART = 4
 
 		/** 20 s of placements with the map at rest. */
 		const val MAX_IN_ROW = 40
