@@ -20,8 +20,8 @@ TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 
        (0xDC, 0x24, 0x1F), (0x00, 0x19, 0xA8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 
-# When the app last started or got a link: its log from there on tells about the map that shows
-started = None
+# When the app last started: its log from there on tells about the map that shows
+started, launched = None, 0.0
 
 def locate(on):
     """The phone's location service. It tells the app where it is once a second, and the app then draws some frames,
@@ -31,17 +31,19 @@ def locate(on):
 
 def fresh():
     """The app from a cold start, up to its search bar."""
-    global started
+    global started, launched
     stop()
     locate(True)
-    started = now()
+    started, launched = now(), time.time()
     launch(6)
     return wait_for(SEARCH_BAR, 60)
 
 def follow(link):
-    global started
+    """Opens a link with the app. Where the app has not been started yet, the link starts it."""
+    global started, launched
     locate(True)
-    started = started or now()
+    if not started:
+        started, launched = now(), time.time()
     view(link)
 
 def names_load():
@@ -51,7 +53,10 @@ def names_load():
 
 def wait_map(box=MAP, seconds=75, dark=None, located=False):
     """Waits until the map is drawn with its names and stands still. True if it is drawn."""
-    locate(located)
+    if not located:
+        # An app that has just started needs its first location: the dot is there with the map's first frames
+        until(lambda: screen().middle_of(LOCATION_BLUE, DOT_BOX), launched + 45 - time.time())
+        locate(False)
     last, drawn = None, False
     def rests():
         nonlocal last, drawn
@@ -91,8 +96,9 @@ def red():
 
 def pins_drawn(since):
     """What the layer logged, once the emulator has drawn it: that can take it some seconds."""
+    locate(False)
     count = until(lambda: pins(since), 60)
-    until(lambda: red() >= PINS, 30)
+    until(lambda: red() >= PINS, 60)
     return count
 
 def closed():
