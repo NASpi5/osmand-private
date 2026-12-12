@@ -99,7 +99,11 @@ def settle(limit=300, load=4.0):
 def launch(wait=8):
     sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1"); time.sleep(wait)
 
-print(adb("install", "-g", APK).decode())
+# adb prints a failed install on stderr only; without the app every shot would be of the home screen
+installed = subprocess.run(["adb", "install", "-g", APK], capture_output=True, timeout=240)
+print((installed.stdout + installed.stderr).decode(errors="replace"), flush=True)
+if b"Success" not in installed.stdout + installed.stderr:
+    sys.exit("install failed")
 sh("settings put global window_animation_scale 1; settings put secure show_ime_with_hard_keyboard 1")
 adb("emu", "geo", "fix", "-0.1276", "51.5072")
 settle()
