@@ -47,6 +47,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/src/.../routepreparationmenu/MapRouteInfoMenu.java | In public transport mode: MapScreenPlugin's TfL card replaces the route cards, getRouteRect fits the TfL journey, and "Show on map" lowers the sheet over it. The left button says "Stop" only on the way, "Cancel" before | TfL journeys around London |
 | OsmAnd/src/.../routing/TransportRoutingHelper.java | No OsmAnd transport search when TfL covers both ends | TfL plans those trips; OsmAnd's search would only cost time and battery |
 | OsmAnd/src/.../settings/enums/DrivingRegion.java | UK distances in miles and yards, not miles and metres | Google Maps and the road signs use yards; "0.2 mi" beside "270 m" read as two systems |
+| OsmAnd/src/net/osmand/plus/OsmandApplication.java | getDrivingRegion knows the UK by miles and yards | It looks regions up by their units, so after the change above a phone found in London kept the region of its language (feet) |
 | OsmAnd/src/.../utils/UiUtilities.java | Status bar icons follow the map's night mode | The map runs under a transparent status bar |
 | OsmAnd/src/.../mapwidgets/WidgetsVisibilityHelper.java | Top and bottom widgets, and OsmAnd's speedometer, hidden while our navigation panels show | Same information twice otherwise |
 | OsmAnd/src/.../render/RendererRegistry.java | Registers the Mapsand style | Our map colours; MapScreenPlugin makes it the default |

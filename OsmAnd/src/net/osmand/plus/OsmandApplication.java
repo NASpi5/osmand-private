@@ -4,7 +4,7 @@ import static net.osmand.IndexConstants.ROUTING_FILE_EXT;
 import static net.osmand.plus.settings.backend.ApplicationMode.valueOfStringKey;
 import static net.osmand.shared.settings.enums.MetricsConstants.KILOMETERS_AND_METERS;
 import static net.osmand.shared.settings.enums.MetricsConstants.MILES_AND_FEET;
-import static net.osmand.shared.settings.enums.MetricsConstants.MILES_AND_METERS;
+import static net.osmand.shared.settings.enums.MetricsConstants.MILES_AND_YARDS;
 import static btools.routingapp.BRouterServiceConnection.BROUTER_CONNECT_TIMEOUT_MS;
 
 import android.content.Context;
@@ -1254,7 +1254,8 @@ public class OsmandApplication extends MultiDexApplication {
 //		boolean americanSigns = "american".equals(params.getRegionRoadSigns());
 		boolean leftHand = "yes".equals(params.getRegionLeftHandDriving());
 		MetricsConstants mc1 = "miles".equals(params.getRegionMetric()) ? MILES_AND_FEET : KILOMETERS_AND_METERS;
-		MetricsConstants mc2 = "miles".equals(params.getRegionMetric()) ? MILES_AND_METERS : KILOMETERS_AND_METERS;
+		// Mapsand: the UK's, see DrivingRegion
+		MetricsConstants mc2 = "miles".equals(params.getRegionMetric()) ? MILES_AND_YARDS : KILOMETERS_AND_METERS;
 		for (DrivingRegion region : DrivingRegion.values()) {
 			if (region.leftHandDriving == leftHand && (region.defMetrics == mc1 || region.defMetrics == mc2)) {
 				return region;
