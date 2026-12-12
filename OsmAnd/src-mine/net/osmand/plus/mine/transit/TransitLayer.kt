@@ -44,6 +44,8 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		lines = null
 		val shown = journey ?: return
 		val collection = VectorLinesCollection()
+		// Ahead of the map's tiles, as OsmAnd's route line. Without it the journey came last, after all of them
+		collection.setPriority(Long.MAX_VALUE)
 		val scale = GeometryWayDrawer.getVectorLineScale(context) * tileBox.density
 		var id = 1
 		var drawn = 0
