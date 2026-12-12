@@ -1,5 +1,5 @@
-# The steps, run by shots.py once the app is installed. Each starts the app afresh or opens a link, so it can be
-# done again by itself.
+# The steps, run by shots.py once the app is installed. Each starts from the bare map or from a link, and from a
+# cold start when it is done again.
 
 SEARCH_BAR = "Search here"
 # So many red pixels are at least three pins
@@ -37,6 +37,16 @@ def fresh():
     started, launched = now(), time.time()
     launch(6)
     return wait_for(SEARCH_BAR, 60)
+
+def at_map():
+    """The map with nothing open on it, where the step before left it. From a cold start when that is not to be had, or
+    when the step is done again: each start costs the emulator half a minute (it compiles the map's shaders anew)."""
+    for _ in range(0 if again else 4):
+        found = nodes()
+        if shown(found, SEARCH_BAR) and shown(found, "Restaurants"):
+            return True
+        back()
+    return fresh()
 
 def follow(link):
     """Opens a link with the app. Where the app has not been started yet, the link starts it."""
@@ -197,7 +207,7 @@ def _():
 
 @step("drag", 110)
 def _():
-    fresh()
+    at_map()
     wait_map()
     start = dot()
     finger.move((540, 1400, 540, 1000), ms=400, hold=150)
@@ -220,7 +230,7 @@ def _():
 
 @step("dropped pin", 50)
 def _():
-    fresh()
+    at_map()
     wait_map()
     finger.move((400, 900, 400, 900), ms=100, hold=2000)
     opened = wait_for(SHEET, 30, text_only=True)
@@ -233,7 +243,7 @@ def _():
 
 @step("zoom", 100)
 def _():
-    fresh()
+    at_map()
     wait_map()
     start = scale()
     finger.move((540, 1100, 540, 800), (540, 1300, 540, 1600), ms=500, hold=150)
@@ -313,7 +323,7 @@ def _():
 
 @step("address", 100)
 def _():
-    fresh()
+    at_map()
     tap_for(SEARCH_BAR, "More search options")
     type_text("10 downing street")
     # The field says it once
@@ -331,7 +341,7 @@ def _():
 
 @step("home", 90)
 def _():
-    fresh()
+    at_map()
     tap_for(SEARCH_BAR, "More search options")
     found = nodes()
     check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
@@ -464,7 +474,7 @@ def _():
 @step("station", 160)
 def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
-    fresh()
+    at_map()
     tap_for(SEARCH_BAR, "More search options")
     type_text("kings cross st pancras")
     # Not the field, which has no apostrophe
@@ -552,7 +562,7 @@ def _():
 
 @step("menu", 150)
 def _():
-    fresh()
+    at_map()
     tap_for("Menu", "All tools")
     shot("menu")
     found = dump("menu")

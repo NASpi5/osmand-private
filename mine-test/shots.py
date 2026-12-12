@@ -27,6 +27,8 @@ APK, MAPS, OUT = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3
 ONLY = [name.strip() for name in os.environ.get("STEPS", "").split(",") if name.strip()]
 
 steps, results, numbers = [], [], {}
+# A step is being done once more
+again = False
 
 def screen():
     for _ in range(3):
@@ -113,7 +115,9 @@ def copy_maps():
 
 def run(name, seconds, f, later):
     """Does a step, and once more if it failed and the later steps leave the time. Returns its checks."""
+    global again
     for attempt in (1, 2):
+        again = attempt == 2
         results.clear()
         began = time.time()
         sh("cmd uimode night no")
