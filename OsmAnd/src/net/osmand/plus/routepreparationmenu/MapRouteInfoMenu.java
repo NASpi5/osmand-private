@@ -1016,6 +1016,11 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			app.initVoiceCommandPlayer(mapActivity, next, null, true,
 					false, true, true);
 			routingHelper.onSettingsChanged(true);
+			// Mapsand: around London no route of OsmAnd's comes in for public transport (TransportRoutingHelper),
+			// so nothing else would put TfL's journeys in place of the last route's card
+			if (routingHelper.isPublicTransportMode()) {
+				app.runInUIThread(this::updateMenu);
+			}
 		}
 	}
 

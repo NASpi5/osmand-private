@@ -464,10 +464,10 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 				R.drawable.route_info_trans_gradient_light, R.drawable.route_info_trans_gradient_dark);
 		AndroidUtils.setBackground(ctx, view.findViewById(R.id.app_modes_fold_container), isNightMode(),
 				R.drawable.route_info_trans_gradient_left_light, R.drawable.route_info_trans_gradient_left_dark);
-		AndroidUtils.setBackground(ctx, getBottomScrollView(), isNightMode(),
-				R.color.activity_background_color_light, R.color.activity_background_color_dark);
-		AndroidUtils.setBackground(ctx, getCardsContainer(), isNightMode(),
-				R.color.activity_background_color_light, R.color.activity_background_color_dark);
+		// Mapsand: one sheet down to the buttons, not cards on grey
+		int sheetColorId = ColorUtilities.getCardAndListBackgroundColorId(isNightMode());
+		AndroidUtils.setBackground(ctx, getBottomScrollView(), sheetColorId);
+		AndroidUtils.setBackground(ctx, getCardsContainer(), sheetColorId);
 
 		if (getTopView() != null) {
 			View topView = getTopView();
