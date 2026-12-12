@@ -467,6 +467,9 @@
 					android:layout_width="wrap_content"
 					android:layout_height="match_parent"
 					android:layout_gravity="start"
+					android:clipToPadding="false"
+					android:paddingStart="12dp"
+					android:paddingLeft="12dp"
 					android:paddingTop="@dimen/bottom_sheet_content_margin_small"
 					android:paddingBottom="@dimen/bottom_sheet_content_margin_small">
 
