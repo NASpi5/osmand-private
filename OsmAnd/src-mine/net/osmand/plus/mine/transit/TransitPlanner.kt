@@ -41,14 +41,18 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private var to: LatLon? = null
 	private var failedAt = 0L
 	private var shownCard: TransitCard? = null
+	// The sheet shows our card, so the chosen journey belongs on the map
+	private var carded = false
 
 	/** A card for the sheet, or null when the trip is not around London: OsmAnd's own routes show then. */
 	fun card(night: Boolean): BaseCard? {
 		val ends = ends()
 		if (ends == null || !Tfl.covers(ends.first) || !Tfl.covers(ends.second)) {
+			carded = false
 			hide()
 			return null
 		}
+		carded = true
 		state.night = night
 		val start = from
 		val end = to
@@ -85,6 +89,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		val id = ++request
 		state.loading = true
 		state.error = null
+		// Not the journey of the trip before
+		hide()
 		executor.execute {
 			val result = runCatching { tfl.journeys(start, end) }
 			app.runInUIThread {
@@ -119,9 +125,14 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		return true
 	}
 
-	/** Called as the map changes: the journey leaves the map with the sheet or the transport mode. */
+	/**
+	 * Called as the map changes: the journey leaves the map with the sheet or the transport mode, and comes
+	 * back with them, also after the sheet was briefly away while it changed height.
+	 */
 	fun followMenu() {
-		if (!app.routingHelper.isPublicTransportMode || !activity.mapRouteInfoMenu.isVisible) {
+		if (carded && !state.loading && app.routingHelper.isPublicTransportMode && activity.mapRouteInfoMenu.isVisible) {
+			showSelected()
+		} else {
 			hide()
 		}
 	}

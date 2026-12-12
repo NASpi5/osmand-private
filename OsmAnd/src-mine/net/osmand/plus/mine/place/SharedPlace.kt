@@ -3,6 +3,7 @@ package net.osmand.plus.mine.place
 import androidx.annotation.WorkerThread
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
 import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
@@ -17,7 +18,10 @@ import net.osmand.util.MapUtils
  */
 class SharedPlace(private val app: OsmandApplication) {
 
-	/** The open place called [name] nearest to the pin, if one is close. Reads the maps: not on the UI thread. */
+	/**
+	 * The open place called [name] near the pin, if there is one: the closest name first ("National Gallery"
+	 * before "National Gallery Shop"), then the nearest. Reads the maps: not on the UI thread.
+	 */
 	@WorkerThread
 	fun find(name: String?, lat: Double, lon: Double): Amenity? {
 		val wanted = words(name ?: return null)
@@ -30,20 +34,30 @@ class SharedPlace(private val app: OsmandApplication) {
 			false, resources.defaultAmenitySearchSettings.fileVisibility(), null)
 		val pin = LatLon(lat, lon)
 		return near.asSequence()
-			.filter { it.location != null && !it.isClosed && named(it, wanted) }
-			.minByOrNull { MapUtils.getDistance(it.location, pin) }
+			.filter { it.location != null && !it.isClosed }
+			.mapNotNull { place -> mismatch(place, wanted)?.let { place to it } }
+			.minWithOrNull(compareBy<Pair<Amenity, Int>> { it.second }
+				.thenBy { MapUtils.getDistance(it.first.location, pin) })
+			?.first
 	}
 
 	/** How the sheet and the history name the place. */
 	fun describe(place: Amenity): PointDescription =
 		PointDescription(PointDescription.POINT_TYPE_POI, place.name)
 
-	/** One name holds all the words of the other: "National Gallery" and "The National Gallery". */
-	private fun named(place: Amenity, wanted: Set<String>): Boolean =
-		(listOf(place.name) + place.otherNames).any { name ->
+	/**
+	 * How many words one of the place's names has more or fewer than the link's, when one of them holds all
+	 * the words of the other ("National Gallery" and "The National Gallery" are 0 apart); null when none does.
+	 */
+	private fun mismatch(place: Amenity, wanted: Set<String>): Int? =
+		(listOf(place.name) + place.otherNames).mapNotNull { name ->
 			val words = words(name)
-			words.isNotEmpty() && (words.containsAll(wanted) || wanted.containsAll(words))
-		}
+			if (words.isNotEmpty() && (words.containsAll(wanted) || wanted.containsAll(words))) {
+				abs(words.size - wanted.size)
+			} else {
+				null
+			}
+		}.minOrNull()
 
 	private companion object {
 		/** Google's pin on a large building can be well away from the map's point for it. */

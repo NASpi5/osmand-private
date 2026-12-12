@@ -43,17 +43,18 @@ def nodes(answer=True):
                 return nodes(False)
     return found
 
-def find(pattern):
+def find(pattern, text_only=False):
+    """text_only: a button that shows the words, not an icon described by them (the map's own Directions)."""
     rx = re.compile(pattern, re.I)
     for n in nodes():
-        if rx.fullmatch(n.get("text", "")) or rx.fullmatch(n.get("content-desc", "")):
+        if rx.fullmatch(n.get("text", "")) or not text_only and rx.fullmatch(n.get("content-desc", "")):
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
             if x2 > x1 and y2 > y1:
                 return (x1 + x2) // 2, (y1 + y2) // 2
 
-def tap(pattern, wait=2.0, tries=3):
+def tap(pattern, wait=2.0, tries=3, text_only=False):
     for _ in range(tries):
-        p = find(pattern)
+        p = find(pattern, text_only)
         if p:
             sh(f"input tap {p[0]} {p[1]}")
             time.sleep(wait)
@@ -65,8 +66,34 @@ def tap(pattern, wait=2.0, tries=3):
 def back(wait=1.5):
     sh("input keyevent 4"); time.sleep(wait)
 
-def type_text(t):
-    sh("input text '" + t.replace(" ", "%s") + "'"); time.sleep(1)
+def field_text():
+    for n in nodes():
+        if n.get("class") == "android.widget.EditText":
+            return n.get("text", "")
+    return None
+
+def plain(t):
+    return re.sub(r"[^a-z0-9]", "", (t or "").lower())
+
+def type_text(t, tries=3):
+    """Types t a word at a time and checks the field. Keys reach the app through the keyboard app, which can be
+    busy for seconds on the emulator: Android then drops the keys still waiting (stale after 10 s)."""
+    for attempt in range(tries):
+        words = t.split(" ")
+        for i, word in enumerate(words):
+            sh("input text '" + ("%s" if i else "") + word + "'")
+            want = " ".join(words[:i + 1])
+            end = time.time() + 15
+            while time.time() < end and plain(field_text()) != plain(want):
+                time.sleep(1)
+        got = field_text()
+        if plain(got) == plain(t):
+            time.sleep(1)
+            return
+        print(f"typed {t!r}, field has {got!r}", flush=True)
+        # Empty the field and start again
+        sh("input keyevent " + " ".join(["67"] * (len(got or "") + 2)))
+        time.sleep(2)
 
 def dump(name):
     (OUT / f"{name}.txt").write_text("\n".join(

@@ -51,13 +51,13 @@ def _():
 @step("place")
 def _():
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)' {PKG}")
-    time.sleep(10); shot("place"); dump("place")
+    wait_for(r"National Gallery.*", 40); time.sleep(3); shot("place"); dump("place")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("place-full")
     swipe(540, 500, 540, 1700, 400); time.sleep(3)
 
 @step("directions")
 def _():
-    tap("Directions", 12); shot("directions"); dump("directions")
+    tap("Directions", 12, text_only=True); shot("directions"); dump("directions")
     swipe(540, 1900, 540, 900, 400); time.sleep(3); shot("directions-full")
     swipe(540, 900, 540, 1900, 400); time.sleep(3)
     tap("Start|Go", 10); shot("navigation"); dump("navigation")
@@ -80,12 +80,13 @@ def _():
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
-    time.sleep(10); tap("Directions", 8)
+    wait_for(r"King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
     tap("Public transport", 3); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
     shot("transit"); dump("transit")
     tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
-    tap("Show on map", 4); shot("transit-on-map")
+    # Lines and labels come last on the emulator's software GPU
+    tap("Show on map", 12); shot("transit-on-map")
     tap("Driving|Car", 4); back(); back()
 
 @step("menu")

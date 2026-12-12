@@ -77,6 +77,8 @@ jobs:
           for p in com.google.android.gms com.google.android.gsf com.google.android.googlequicksearchbox; do
             timeout 60 adb shell pm disable-user --user 0 "$p" || true
           done
+          # Android then asks again and again to turn Play services back on, in pop-ups over the app
+          timeout 60 adb shell settings put global heads_up_notifications_enabled 0 || true
       - name: Screenshots
         run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
       - name: Logs
