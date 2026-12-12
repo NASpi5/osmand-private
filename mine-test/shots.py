@@ -26,7 +26,7 @@ ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
 def nodes(answer=True):
     # A dump that fails ("could not get idle state") leaves the last one in place, which shows an old screen
     for _ in range(3):
-        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        out = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
         if "dumped to" in out:
             break
         time.sleep(2)

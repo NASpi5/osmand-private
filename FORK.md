@@ -22,7 +22,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, which icons stay while search results are on the map, and plain train lines on the transit layer |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
-| .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag) |
+| .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag); first checks the map style with mine-test/check_style.py |
 | .github/workflows/mine-shots.yml, mine-test/ | Screenshots of a release in an emulator (manual) |
 | .github/workflows/mine-core.yml, mine-core/patches/ | Our build of the native map engine (libOsmAndCoreWithJNI.so, arm64) from OsmAnd-core with our patches, published as prerelease engine-<run> (manual) |
 

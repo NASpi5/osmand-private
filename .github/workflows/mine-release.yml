@@ -53,6 +53,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: android
+      # A map style that OsmAnd cannot parse still builds, and the app then draws a blank map.
+      - name: Check map style
+        run: python3 android/mine-test/check_style.py android/OsmAnd/resources-mine/net/osmand/render/*.render.xml
       # Before the sibling checkouts: setup-gradle validates every wrapper jar in the workspace,
       # and OsmAnd-core ships one with an unknown checksum (core/wrappers/android, never run here).
       - uses: actions/setup-java@v5

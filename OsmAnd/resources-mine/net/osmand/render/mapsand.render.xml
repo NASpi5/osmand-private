@@ -598,15 +598,33 @@
 				<case maxzoom="14" strokeWidth="2:2"/>
 				<case maxzoom="16" strokeWidth="2.5:2.5"/>
 				<case strokeWidth="3:3"/>
-				<apply_if additional="color_red" color="$subwayRedColor"/>
-				<apply_if additional="color_brown" color="$subwayBrownColor"/>
-				<apply_if additional="color_orange" color="$subwayOrangeColor"/>
-				<apply_if additional="color_darkyellow" color="$subwayDarkyellowColor"/>
-				<apply_if additional="color_lightgreen" color="$subwayLightgreenColor"/>
-				<apply_if additional="color_green" color="$subwayGreenColor"/>
-				<apply_if additional="color_lightblue" color="$subwayLightblueColor"/>
-				<apply_if additional="color_blue" color="$subwayBlueColor"/>
-				<apply_if additional="color_purple" color="$subwayPurpleColor"/>
+				<!-- The default style's subway colours, written out: a style that depends on another cannot refer
+				     to its attributes ($subwayRedColor), and OsmAnd then loads no map style at all -->
+				<apply_if additional="color_red" color="#ff0000"/>
+				<apply_if additional="color_brown" color="#ba7007">
+					<apply_if nightMode="true" color="#b46100"/>
+				</apply_if>
+				<apply_if additional="color_orange" color="#ff7200">
+					<apply_if nightMode="true" color="#ffb631"/>
+				</apply_if>
+				<apply_if additional="color_darkyellow" color="#afb61c">
+					<apply_if nightMode="true" color="#737812"/>
+				</apply_if>
+				<apply_if additional="color_lightgreen" color="#6cb52b">
+					<apply_if nightMode="true" color="#95ff79"/>
+				</apply_if>
+				<apply_if additional="color_green" color="#00842b">
+					<apply_if nightMode="true" color="#38c012"/>
+				</apply_if>
+				<apply_if additional="color_lightblue" color="#2ec6ff">
+					<apply_if nightMode="true" color="#7fe5ff"/>
+				</apply_if>
+				<apply_if additional="color_blue" color="#4e4eff">
+					<apply_if nightMode="true" color="#6d74ff"/>
+				</apply_if>
+				<apply_if additional="color_purple" color="#a71de1">
+					<apply_if nightMode="true" color="#cd5efb"/>
+				</apply_if>
 			</case>
 		</switch>
 	</line>

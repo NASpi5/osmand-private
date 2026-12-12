@@ -83,7 +83,7 @@ def _():
     # Start stays at the bottom. A swipe down here closed the card, and the tap then fell on the map
     wait_for("Start|Go", 30); tap("Start|Go", 10); shot("navigation"); dump("navigation")
     time.sleep(6); shot("navigation-later")
-    tap("Stop navigation", 4); shot("navigation-stopped")
+    tap("Stop navigation", 4); wait_gone("Stop navigation", 30); shot("navigation-stopped")
 
 @step("departures")
 def _():
@@ -103,8 +103,9 @@ def _():
     sh(f"am start -a android.intent.action.VIEW -d 'geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)' {PKG}")
     # The sheet's title can be "London King's Cross" or "King's Cross St Pancras"
     wait_for(r".*King.s Cross.*", 40); time.sleep(3); tap("Directions", 8, text_only=True)
-    tap("Public transport", 10); wait_for(r".*\d{1,2}:\d{2} .*", 20); time.sleep(3)
-    shot("transit"); dump("transit")
+    # TfL's card, not the car route's card that stays until the sheet is rebuilt (its "(5:20 AM)" matched)
+    tap("Public transport", 10); wait_for("Powered by TfL Open Data", 40); wait_gone("Finding journeys", 60)
+    time.sleep(3); shot("transit"); dump("transit")
     tap(r".*\d{1,2}:\d{2} .*", 4); shot("transit-legs")
     swipe(540, 1900, 540, 700, 400); time.sleep(3); shot("transit-full")
     # Lines and labels come last on the emulator's software GPU
