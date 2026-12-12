@@ -1,0 +1,61 @@
+# Parity with Google Maps
+
+What Google Maps does that this app should do too. An item is ticked only with evidence that it works:
+
+- `step: check` is a check of the Screenshots workflow (mine-test/steps.py), listed as PASS or FAIL in the run's checks.txt and summary. The run fails if one of them fails;
+- `name.png` is a screenshot of that run;
+- a commit stands where a screenshot cannot show the behaviour.
+
+## Map
+- [ ] Search bar over the map, category chips below it, round buttons for layers, location and directions. `map: search bar`, `map: category chips`, `map: buttons for layers, location, directions and menu`, map.png
+- [ ] The map stays under the finger. `drag: the map stays under the finger`
+- [ ] The map glides on after a swipe and slows down like an Android list. `drag: the map glides on after the finger has left`, after-fling-settled.png, ce621e6a23, 4c00e34a27
+- [ ] Two fingers zoom in and out, a double tap zooms in. `zoom: two fingers apart zoom in`, `zoom: two fingers together zoom out`, `zoom: a double tap zooms in`, zoomed-in.png, zoomed-out.png, double-tap.png
+- [ ] No empty map where a swipe or a zoom ends: tiles stay in memory and the ring around the screen loads ahead. `drag: map drawn where it came to rest`, `zoom: map drawn close up`, `zoom: map drawn from further off`, 1daa378f9c, cb60f6abfb
+- [ ] Names and icons appear as their tiles arrive, not once the last tile is there. `map: labels placed while tiles still load`, 78b4b6b80d
+- [ ] Moving the map does not wait for the app's other work: frames are requested on a thread of their own. 7a84e02910
+- [ ] The location button brings the map back to where I am. `drag: the location button brings the map back`, back-to-location.png
+- [ ] A long press drops a pin and opens its sheet. `dropped pin: a long press opens the sheet of that spot`, `dropped pin: a red pin where the finger was`, dropped-pin.png
+- [ ] Dark map and panels with the phone's dark theme. `map: dark with the phone`, `map: light again`, map-night.png
+- [ ] Layers sheet with public transport, cycling and 3D buildings; Tube and rail lines in their own colours. `menu: layers sheet`, `menu: Tube and rail lines in their colours`, layers.png, transit-map.png
+- [ ] The round button in the search bar opens a card: saved places, offline maps, settings. `menu: menu card`, menu.png
+- [ ] Distances in miles and yards, speed in miles an hour. `place: distance in yards or miles`, `directions: distances in yards and miles`, `directions: speed in miles an hour`, df1d259c2c
+
+## Search
+- [ ] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
+- [ ] Home and Work are set by choosing a place, then one tap opens them. `home: the place chosen is home`, `home: Home opens its place`, home.png
+- [ ] Results while typing, also for a misspelt name. `search: a misspelt name finds the places`, search-typo.png
+- [ ] The search key puts the places on the map as pins with names; the map's own labels make room for them. `search: pins with names on the map`, `search: pins still there with the map's labels`, search-pins-later.png, fbba2f8e31
+- [ ] "Search this area" once the map has moved. `search: offer to search this area`, `search: pins of this area`, search-area.png
+- [ ] Back from the map finds the list as it was; the cross clears the pins. `search: back to the list of results as it was`, `search: pins cleared`, search-again.png, search-cleared.png
+- [ ] An address, or a place's full name, opens the place itself at once. `address: its place opens at once`, address-place.png
+- [ ] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png
+- [ ] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
+
+## Place sheet
+- [ ] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
+- [ ] The sheet comes up with the finger and shows more. `place: the sheet comes up with the finger`, `place: more about the place`, place-full.png
+- [ ] A red pin marks the open place. `address: a red pin on it`, address-place.png
+- [ ] A station's sheet has its lines, live departures and Directions. `station: the station's lines`, `station: live departures`, `station: Directions on the station's sheet`, station-sheet.png, departures.png
+
+## Directions and navigation
+- [ ] Tabs for driving, cycling, walking and public transport; a card with the route's time, distance and arrival. `directions: modes: driving, cycling, walking, public transport`, `directions: the route's time and distance`, directions.png
+- [ ] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
+- [ ] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
+- [ ] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
+
+## Public transport
+- [ ] Journeys with their times, walks and lines, from TfL. `transit: TfL's journeys with their times`, `transit: the lines to take`, transit.png
+- [ ] Leave now, depart at or arrive by a time. `transit: leave now, depart at or arrive by`, `transit: journeys that arrive by the chosen time`, transit-time.png, transit-arrive.png
+- [ ] A journey opens into its legs: walk, line, direction, stops. `transit: a journey opens into its legs`, transit-legs.png
+- [ ] The journey is drawn on the map in its lines' colours. `transit: its lines show on the map`, transit-on-map.png
+
+## Shared links
+- [ ] geo: links open on their spot, or as the place they name. `geo link: the map of the link`, `place: a shared place opens as the map's own place`, geo.png, place.png
+- [ ] Google Maps links open as the place, long ones and short ones (goo.gl/maps, maps.app.goo.gl). `google link: a Google Maps link opens the museum`, `google link: a short Google Maps link opens its place`, google-link.png, google-short-link.png, f4d71c9f05
+
+## Deferred
+- Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
+- Live traffic on the map and in driving times: the same, and routes are worked out on the phone without a connection.
+- Other routes in grey beside the best one: OsmAnd's route engine hands the app one route, so this is a task of its own.
+- 120 frames a second on the Pixel: the emulator draws in software, at about one frame a second, so only the phone can show it.
