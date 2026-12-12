@@ -23,16 +23,24 @@ ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 # When the app last started or got a link: its log from there on tells about the map that shows
 started = None
 
+def locate(on):
+    """The phone's location service. It tells the app where it is once a second, and the app then draws some frames,
+    each a second or two of work for the emulator: with it on, the app never came to rest (v5.5.0-26). So it is off
+    while the steps look at other things; the app keeps the last location."""
+    sh(f"cmd location set-location-enabled {'true' if on else 'false'}")
+
 def fresh():
     """The app from a cold start, up to its search bar."""
     global started
     stop()
+    locate(True)
     started = now()
     launch(6)
     return wait_for(SEARCH_BAR, 60)
 
 def follow(link):
     global started
+    locate(True)
     started = started or now()
     view(link)
 
@@ -41,8 +49,9 @@ def names_load():
     lines = logged(r"Map symbols (loaded|load)\b", started) if started else []
     return bool(lines) and lines[-1][1] == "load"
 
-def wait_map(box=MAP, seconds=75, dark=None):
+def wait_map(box=MAP, seconds=75, dark=None, located=False):
     """Waits until the map is drawn with its names and stands still. True if it is drawn."""
+    locate(located)
     last, drawn = None, False
     def rests():
         nonlocal last, drawn
@@ -57,8 +66,14 @@ def wait_map(box=MAP, seconds=75, dark=None):
     return drawn
 
 def dot():
-    """Where the dot of the phone's location is on the screen."""
-    return until(lambda: screen().middle_of(LOCATION_BLUE, DOT_BOX), 20)
+    """Where the dot of the phone's location is on the screen. Two minutes after the last fix it turns grey."""
+    def seen():
+        return screen().middle_of(LOCATION_BLUE, DOT_BOX)
+    at = seen()
+    if not at:
+        locate(True)
+        at = until(seen, 30)
+    return at
 
 def moved(before, after):
     return before and after and (after[0] - before[0], after[1] - before[1])
@@ -191,6 +206,7 @@ def _():
     way = moved(dragged, dot())
     check("the map glides on after the finger has left", way and way[1] > 390, way)
     check("map drawn where it came to rest", drawn)
+    locate(True)
     tap("My location", 4)
     wait_map()
     shot("back-to-location")
@@ -383,6 +399,7 @@ def _():
 def _():
     if not find("Art gallery.*"):
         open_gallery()
+    locate(True)
     tap_for(SHEET, "Driving.*", text_only=True)
     # The route's card (distance, time and arrival) once the emulator has found the route
     found_route = wait_for(ROUTE, 90)
@@ -398,11 +415,12 @@ def _():
     shot("directions-full")
     dump("directions-full")
     # Start stays at the bottom
-    started = tap_for("Start|Go", "Stop navigation", 30)
-    wait_map(seconds=40)
+    locate(True)
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    wait_map(seconds=40, located=True)
     shot("navigation")
     found = dump("navigation")
-    check("navigation starts", started)
+    check("navigation starts", going)
     check("next turn and its street, time left and arrival",
           shown(found, r"[\d.,]+ (yd|mi|ft)") and shown(found, r"\d+ (h|min).*") and shown(found, r".* · \d+:\d\d.*"))
     check("speed in miles an hour", shown(found, "mph"))

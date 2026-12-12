@@ -68,18 +68,22 @@ def step(name, seconds, extra=False):
         return f
     return register
 
-def settle(limit=300, load=4.0):
+def settle(limit=240, idle=0.5):
     """Waits until the system has finished its work after boot and install, or until limit seconds."""
-    start, avg = time.time(), -1.0
-    while time.time() - start < limit:
+    def cpu():
+        times = [int(t) for t in sh("head -1 /proc/stat").split()[1:]]
+        return times[3] + times[4], sum(times)
+    start, calm, share = time.time(), 0, 0.0
+    while calm < 2 and time.time() - start < limit:
         try:
-            avg = float(sh("cat /proc/loadavg").split()[0])
-        except (ValueError, IndexError):
+            free, total = cpu()
+            time.sleep(5)
+            free, total = [after - before for after, before in zip(cpu(), (free, total))]
+            share = free / total
+        except (ValueError, IndexError, ZeroDivisionError):
             pass
-        if 0 <= avg < load:
-            break
-        time.sleep(10)
-    say(f"load {avg} after {int(time.time() - start)} s")
+        calm = calm + 1 if share >= idle else 0
+    say(f"processor {share:.0%} idle after {int(time.time() - start)} s")
 
 def install():
     # adb prints a failed install on stderr only; without the app every shot would be of the home screen
