@@ -44,12 +44,16 @@ class SearchPageState {
 	var recents by mutableStateOf(emptyList<SearchResult>())
 	var shortcuts by mutableStateOf(emptyList<Shortcut>())
 
+	/** Home or work, while its place is being chosen: the next place tapped becomes it. */
+	var choosing by mutableStateOf<Shortcut?>(null)
+
 	/** Goes up when the list should start from the top again. */
 	var listVersion by mutableIntStateOf(0)
 }
 
-/** Home or work. */
-class Shortcut(val title: String, val iconId: Int, val point: FavouritePoint)
+/** Home or work, with its place once it has one. [hint] stands in the empty field while that is chosen. */
+class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
+	val point: FavouritePoint?)
 
 /** One line of results, as text. */
 class ResultText(val title: String, val detail: String, val distance: String)
@@ -75,7 +79,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val hide = Runnable { view.visibility = View.GONE }
 
 	private val closeOnBack = object : OnBackPressedCallback(false) {
-		override fun handleOnBackPressed() = close()
+		override fun handleOnBackPressed() = back()
 	}
 
 	private var keysTaken = false
@@ -124,6 +128,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun open(text: String, night: Boolean) {
 		handler.removeCallbacks(hide)
 		state.night = night
+		state.choosing = null
 		if (text != query.trim()) {
 			state.results = emptyList()
 			setText(text)
@@ -135,6 +140,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		takeKeys()
 		state.open = true
 		closeOnBack.isEnabled = true
+	}
+
+	/** Out of the choice of home or work first, then out of the page. */
+	fun back() {
+		if (state.choosing == null) {
+			close()
+		} else {
+			state.choosing = null
+			setText("")
+		}
 	}
 
 	fun close() {
@@ -205,7 +220,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		finder.find(text, mapCenter()) { results, finished ->
 			// The old list stays until there is something to put in its place
 			if (results.isNotEmpty() || finished) {
-				state.results = results
+				// "Cafes" cannot be anyone's home
+				state.results = if (state.choosing == null) results else results.filter(::isPlaceOrSuggestion)
 				if (first) {
 					first = false
 					state.listVersion++
@@ -216,7 +232,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				val correction = assist.correction(results)
 				if (correction != null) {
 					search(correction, submitted)
-				} else if (submitted) {
+				} else if (submitted && state.choosing == null) {
 					showOnMap(text.trim(), results)
 				}
 			}
@@ -250,12 +266,30 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			ObjectType.INDEX_ITEM -> (result.relatedObject as? IndexItem)?.let {
 				DownloadValidationManager(app).startDownload(activity, it)
 			}
-			else -> if (result.location != null && result.objectType?.hasLocation() == true) {
-				openPlace(result)
-			} else {
-				openFullSearch()
+			else -> {
+				val choosing = state.choosing
+				when {
+					!isPlace(result) -> openFullSearch()
+					choosing != null -> choose(choosing, result)
+					else -> openPlace(result)
+				}
 			}
 		}
+	}
+
+	private fun isPlace(result: SearchResult): Boolean =
+		result.location != null && result.objectType?.hasLocation() == true
+
+	private fun isPlaceOrSuggestion(result: SearchResult): Boolean =
+		isPlace(result) || result.objectType == ObjectType.SUGGESTION
+
+	/** Makes the place home or work. */
+	private fun choose(shortcut: Shortcut, result: SearchResult) {
+		val name = QuickSearchListItem.getPointDescriptionObject(app, result).first.name
+		app.favoritesHelper.setSpecialPoint(result.location, shortcut.type, name)
+		state.choosing = null
+		setText("")
+		loadSuggestions()
 	}
 
 	private fun openType(result: SearchResult) {
@@ -291,6 +325,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun open(shortcut: Shortcut) {
 		val point = shortcut.point
+		if (point == null) {
+			state.choosing = shortcut
+			return
+		}
 		close()
 		mapSearch.clear()
 		app.settings.setMapLocationToShow(point.latitude, point.longitude, PLACE_ZOOM,
@@ -314,7 +352,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			.joinToString(" · ")
 		val from = app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } ?: mapCenter()
 		val distance = result.location
-			?.takeIf { result.objectType?.hasLocation() == true }
+			?.takeIf { isPlace(result) }
 			?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, it).toFloat(), app) }
 		return ResultText(item.name.orEmpty(), detail, distance.orEmpty())
 	}
@@ -326,11 +364,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun loadSuggestions() {
 		val favorites = app.favoritesHelper
-		state.shortcuts = listOfNotNull(
-			favorites.getSpecialPoint(SpecialPointType.HOME)
-				?.let { Shortcut(app.getString(R.string.mine_home), R.drawable.ic_action_home_dark, it) },
-			favorites.getSpecialPoint(SpecialPointType.WORK)
-				?.let { Shortcut(app.getString(R.string.mine_work), R.drawable.ic_action_work, it) })
+		state.shortcuts = listOf(
+			Shortcut(SpecialPointType.HOME, app.getString(R.string.mine_home), app.getString(R.string.mine_home_address),
+				R.drawable.ic_action_home_dark, favorites.getSpecialPoint(SpecialPointType.HOME)),
+			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
+				R.drawable.ic_action_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
 		// Reads the history database
 		Thread {
 			val recents = app.searchHistoryHelper.getHistoryResults(HistorySource.SEARCH, false, false)

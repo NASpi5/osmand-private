@@ -43,6 +43,9 @@
 	<string name="mine_back" translatable="false">Back</string>
 	<string name="mine_home" translatable="false">Home</string>
 	<string name="mine_work" translatable="false">Work</string>
+	<string name="mine_set_location" translatable="false">Set location</string>
+	<string name="mine_home_address" translatable="false">Home address</string>
+	<string name="mine_work_address" translatable="false">Work address</string>
 	<string name="mine_recent" translatable="false">Recent</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>

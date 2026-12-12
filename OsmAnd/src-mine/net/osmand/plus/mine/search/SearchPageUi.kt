@@ -130,14 +130,14 @@ private fun SearchField(page: SearchPage) {
 		border = BorderStroke(1.dp, colors.outlineVariant)
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = { page.close() }) {
+			IconButton(onClick = { page.back() }) {
 				Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
 					tint = colors.onSurfaceVariant)
 			}
 			Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
 				if (text.text.isEmpty()) {
-					Text(stringResource(R.string.mine_search_here), color = colors.onSurfaceVariant,
-						style = MaterialTheme.typography.bodyLarge)
+					Text(page.state.choosing?.hint ?: stringResource(R.string.mine_search_here),
+						color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 				}
 				BasicTextField(
 					value = text,
@@ -169,7 +169,7 @@ private fun SearchField(page: SearchPage) {
 private fun Suggestions(page: SearchPage) {
 	val state = page.state
 	LazyColumn(Modifier.fillMaxSize()) {
-		if (state.shortcuts.isNotEmpty()) {
+		if (state.choosing == null) {
 			item {
 				Row(
 					modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -203,7 +203,13 @@ private fun ShortcutPill(shortcut: Shortcut, page: SearchPage) {
 			verticalAlignment = Alignment.CenterVertically) {
 			Icon(painterResource(shortcut.iconId), null, Modifier.size(20.dp), tint = colors.primary)
 			Spacer(Modifier.width(8.dp))
-			Text(shortcut.title, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+			Column {
+				Text(shortcut.title, color = colors.primary, style = MaterialTheme.typography.labelLarge)
+				if (shortcut.point == null) {
+					Text(stringResource(R.string.mine_set_location), color = colors.onSurfaceVariant,
+						style = MaterialTheme.typography.labelSmall)
+				}
+			}
 		}
 	}
 }
@@ -221,7 +227,7 @@ private fun Results(page: SearchPage) {
 	}
 	val pins = remember(state.results) { page.pinCount() }
 	LazyColumn(Modifier.fillMaxSize(), list) {
-		if (pins > 1) {
+		if (pins > 1 && state.choosing == null) {
 			item {
 				ActionRow(R.drawable.ic_action_search_dark,
 					stringResource(R.string.mine_show_on_map, state.text.text.trim())) { page.submit() }
