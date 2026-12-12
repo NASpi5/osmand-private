@@ -1,7 +1,9 @@
 package net.osmand.plus.mine.transit
 
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +58,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 		val colors = MaterialTheme.colorScheme
 		Surface(color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth()) {
+				TimeMenu(planner)
 				val error = state.error
 				when {
 					state.loading && state.journeys.isEmpty() -> Status(stringResource(R.string.mine_transit_loading), null)
@@ -69,6 +77,51 @@ fun TransitCardUi(planner: TransitPlanner) {
 			}
 		}
 	}
+}
+
+/** "Leave now", and what else there is to choose: a time to leave or to arrive at. */
+@Composable
+private fun TimeMenu(planner: TransitPlanner) {
+	var open by remember { mutableStateOf(false) }
+	val time = planner.state.time
+	val at = time.at
+	val label = when {
+		at == null -> stringResource(R.string.mine_transit_now)
+		time.arriving -> stringResource(R.string.mine_transit_arrive_by) + " " + timeAndDay(at)
+		else -> stringResource(R.string.mine_transit_depart_at) + " " + timeAndDay(at)
+	}
+	Box(Modifier.padding(start = 4.dp, top = 4.dp)) {
+		TextButton(onClick = { open = true }) {
+			Text(label)
+			Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(20.dp))
+		}
+		DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+			TimeChoice(R.string.mine_transit_now) {
+				open = false
+				planner.travel(TripTime.NOW)
+			}
+			TimeChoice(R.string.mine_transit_depart_at) {
+				open = false
+				planner.askTime(arriving = false)
+			}
+			TimeChoice(R.string.mine_transit_arrive_by) {
+				open = false
+				planner.askTime(arriving = true)
+			}
+		}
+	}
+}
+
+@Composable
+private fun TimeChoice(@StringRes title: Int, onClick: () -> Unit) {
+	DropdownMenuItem(text = { Text(stringResource(title)) }, onClick = onClick)
+}
+
+/** "18:30", or "Sun, 18:30" when that is not today. */
+@Composable
+private fun timeAndDay(at: Date): String {
+	val day = if (DateUtils.isToday(at.time)) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+	return DateUtils.formatDateTime(LocalContext.current, at.time, DateUtils.FORMAT_SHOW_TIME or day)
 }
 
 /** Finding journeys (with a spinner), or why there are none (with a retry). */

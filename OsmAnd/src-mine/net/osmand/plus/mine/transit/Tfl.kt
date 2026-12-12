@@ -53,6 +53,13 @@ class Leg(
 	val isWalk: Boolean get() = mode == Tfl.WALKING || mode == Tfl.CYCLE
 }
 
+/** When to travel: now, or so as to leave or to arrive at a time. */
+class TripTime(val at: Date?, val arriving: Boolean) {
+	companion object {
+		val NOW = TripTime(null, false)
+	}
+}
+
 /** A TfL stop or station. */
 class StopPoint(
 	val id: String,
@@ -104,9 +111,11 @@ class TflException(val code: Int) : IOException("TfL answered $code")
 class Tfl(private val appKey: String?) {
 
 	@Throws(IOException::class)
-	fun journeys(from: LatLon, to: LatLon): List<Journey> {
+	fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> {
+		val at = time.at?.let { "&date=${londonTime("yyyyMMdd", it)}&time=${londonTime("HHmm", it)}" }.orEmpty()
 		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
-			"?mode=$MODES&journeyPreference=leasttime&timeIs=Departing" + key('&')
+			"?mode=$MODES&journeyPreference=leasttime&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
+			at + key('&')
 		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
 	}
@@ -260,6 +269,12 @@ class Tfl(private val appKey: String?) {
 			points.add(if (abs(a) < abs(b)) LatLon(b, a) else LatLon(a, b))
 		}
 		return points
+	}
+
+	private fun londonTime(pattern: String, date: Date): String {
+		val format = SimpleDateFormat(pattern, Locale.US)
+		format.timeZone = LONDON
+		return format.format(date)
 	}
 
 	private fun parseTime(text: String): Date? {

@@ -1,6 +1,8 @@
 package net.osmand.plus.mine.transit
 
+import android.app.TimePickerDialog
 import android.content.Context
+import android.text.format.DateFormat
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,7 +15,9 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
+import net.osmand.plus.utils.UiUtilities
 import net.osmand.util.MapUtils
+import java.util.Calendar
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -25,6 +29,7 @@ class TransitState {
 	var selected by mutableIntStateOf(0)
 	/** The legs of the selected journey are listed. */
 	var expanded by mutableStateOf(false)
+	var time by mutableStateOf(TripTime.NOW)
 	var night by mutableStateOf(false)
 }
 
@@ -60,6 +65,10 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		val retry = state.error != null && System.currentTimeMillis() - failedAt > RETRY_MS
 		if (start == null || end == null || retry
 			|| MapUtils.getDistance(start, ends.first) > MOVED_M || MapUtils.getDistance(end, ends.second) > MOVED_M) {
+			if (end == null || MapUtils.getDistance(end, ends.second) > MOVED_M) {
+				// Another trip
+				state.time = TripTime.NOW
+			}
 			from = ends.first
 			to = ends.second
 			load()
@@ -86,19 +95,44 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	fun load() {
 		val start = from ?: return
 		val end = to ?: return
+		val time = state.time
 		val id = ++request
 		state.loading = true
 		state.error = null
 		// Not the journey of the trip before
 		hide()
 		executor.execute {
-			val result = runCatching { tfl.journeys(start, end) }
+			val result = runCatching { tfl.journeys(start, end, time) }
 			app.runInUIThread {
 				if (id == request) {
 					loaded(result)
 				}
 			}
 		}
+	}
+
+	fun travel(time: TripTime) {
+		state.time = time
+		// The journeys of another time say nothing about this one
+		state.journeys = emptyList()
+		load()
+		shownCard?.setLayoutNeeded()
+	}
+
+	/** Asks for the time to leave or to arrive at: today, or tomorrow if that has passed. */
+	fun askTime(arriving: Boolean) {
+		val shown = Calendar.getInstance()
+		state.time.at?.let { shown.time = it }
+		TimePickerDialog(UiUtilities.getThemedContext(activity, state.night), { _, hour, minute ->
+			val at = Calendar.getInstance()
+			at.set(Calendar.HOUR_OF_DAY, hour)
+			at.set(Calendar.MINUTE, minute)
+			at.set(Calendar.SECOND, 0)
+			if (at.timeInMillis < System.currentTimeMillis() - PAST_MS) {
+				at.add(Calendar.DAY_OF_YEAR, 1)
+			}
+			travel(TripTime(at.time, arriving))
+		}, shown.get(Calendar.HOUR_OF_DAY), shown.get(Calendar.MINUTE), DateFormat.is24HourFormat(activity)).show()
 	}
 
 	fun select(index: Int) {
@@ -192,6 +226,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		/** A start or end that moved less than this keeps the journeys. */
 		const val MOVED_M = 150.0
 		const val RETRY_MS = 30_000L
+		/** A time this long ago is still now, not tomorrow. */
+		const val PAST_MS = 10 * 60_000L
 		const val SHEET_MOVE_MS = 350L
 	}
 }

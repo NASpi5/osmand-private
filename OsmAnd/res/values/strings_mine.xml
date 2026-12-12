@@ -58,6 +58,9 @@
 	<string name="mine_transit_none" translatable="false">TfL found no journey</string>
 	<string name="mine_transit_busy" translatable="false">TfL is busy, try again in a minute</string>
 	<string name="mine_transit_failed" translatable="false">TfL could not plan this trip</string>
+	<string name="mine_transit_now" translatable="false">Leave now</string>
+	<string name="mine_transit_depart_at" translatable="false">Depart at</string>
+	<string name="mine_transit_arrive_by" translatable="false">Arrive by</string>
 	<string name="mine_transit_offline" translatable="false">No connection to TfL</string>
 	<string name="mine_transit_retry" translatable="false">Try again</string>
 	<string name="mine_transit_attribution" translatable="false">Powered by TfL Open Data</string>
