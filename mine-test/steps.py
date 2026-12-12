@@ -2,6 +2,8 @@
 # done again by itself.
 
 SEARCH_BAR = "Search here"
+# So many red pixels are at least three pins
+PINS = 8000
 # A place's name, kind and buttons, the map's search bar: what shows that a screen has come
 SHEET = "Directions"
 ROUTE = r".*\b\d+ (h|min)\b.*"
@@ -18,14 +20,29 @@ TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 
        (0xDC, 0x24, 0x1F), (0x00, 0x19, 0xA8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 
+# When the app last started or got a link: its log from there on tells about the map that shows
+started = None
+
 def fresh():
     """The app from a cold start, up to its search bar."""
+    global started
     stop()
-    launch(8)
+    started = now()
+    launch(6)
     return wait_for(SEARCH_BAR, 60)
 
-def wait_map(box=MAP, seconds=90, dark=None):
-    """Waits until the map is drawn and stands still. True if it is drawn."""
+def follow(link):
+    global started
+    started = started or now()
+    view(link)
+
+def names_load():
+    """Whether names and icons are still on their way, by the app's log."""
+    lines = logged(r"Map symbols (loaded|load)\b", started) if started else []
+    return bool(lines) and lines[-1][1] == "load"
+
+def wait_map(box=MAP, seconds=75, dark=None):
+    """Waits until the map is drawn with its names and stands still. True if it is drawn."""
     last, drawn = None, False
     def rests():
         nonlocal last, drawn
@@ -35,8 +52,8 @@ def wait_map(box=MAP, seconds=90, dark=None):
         # The location's cone and a name here and there may change
         still = good and last and seen.change(last, box) < 0.01
         last = seen
-        return still
-    until(rests, seconds, every=4)
+        return still and not names_load()
+    until(rests, seconds, every=3)
     return drawn
 
 def dot():
@@ -57,6 +74,12 @@ def pins(since):
 def red():
     return screen().count(PIN_RED, (0, 330, 1080, 2300))
 
+def pins_drawn(since):
+    """What the layer logged, once the emulator has drawn it: that can take it some seconds."""
+    count = until(lambda: pins(since), 60)
+    until(lambda: red() >= PINS, 30)
+    return count
+
 def closed():
     """The search page has gone: no text field on the screen."""
     found = nodes()
@@ -70,6 +93,18 @@ def top_of(found, pattern, text_only=False):
     """How far down the screen the first of them is."""
     hits = shown(found, pattern, text_only)
     return bounds(hits[0])[1] if hits else None
+
+def pull_up(path, pattern, text_only=False):
+    """A finger on the path pulls the sheet up: how far down the screen the first of the pattern was and is."""
+    before = top_of(nodes(), pattern, text_only)
+    finger.move(path, ms=400, hold=150)
+    def above():
+        found = nodes()
+        top = top_of(found, pattern, text_only)
+        return found and before and (top is None or top < before - 400)
+    up = until(above, 25)
+    time.sleep(1)
+    return up, f"{before} to {top_of(nodes(), pattern, text_only)}"
 
 def rows(found, pattern):
     return len(shown(found, pattern))
@@ -111,7 +146,7 @@ def _():
 
 @step("geo link", 50)
 def _():
-    view("geo:51.5072,-0.1276?z=15")
+    follow("geo:51.5072,-0.1276?z=15")
     time.sleep(5)
     drawn = wait_map()
     shot("geo")
@@ -217,15 +252,14 @@ def _():
     since = now()
     enter()
     until(closed, 90)
-    count = until(lambda: pins(since), 60)
-    time.sleep(2)
+    count = pins_drawn(since)
     shot("search-pins")
     dump("search-pins")
-    check("pins with names on the map", count and count[0] >= 3 and red() >= 8000, count)
+    check("pins with names on the map", count and count[0] >= 3 and red() >= PINS, count)
     # The quiet map (bike parking and stations only) once the emulator has drawn it
     wait_map()
     shot("search-pins-later")
-    check("pins still there with the map's labels", red() >= 8000, red())
+    check("pins still there with the map's labels", red() >= PINS, red())
     start = dot()
     finger.move((800, 1400, 300, 1100), ms=400, hold=150)
     time.sleep(3)
@@ -238,17 +272,17 @@ def _():
     tap("Search this area", 0.5)
     shot("search-area-busy")
     wait_gone("Searching.*", 90)
-    count = until(lambda: pins(since), 60)
-    time.sleep(2)
+    count = pins_drawn(since)
+    wait_map(seconds=40)
     shot("search-area")
-    check("pins of this area", count and count[0] + count[1] >= 3 and red() >= 8000, count)
+    check("pins of this area", count and count[0] + count[1] >= 3 and red() >= PINS, count)
     # Back to the list, back to the map, then the pins cleared
     tap_for("Back", "Show all .*")
     shot("search-again")
     found = dump("search-again")
     check("back to the list of results as it was", rows(found, "starbucks.*") >= 4, rows(found, "starbucks.*"))
     back(3)
-    check("back to the pins", closed() and red() >= 8000)
+    check("back to the pins", closed() and red() >= PINS)
     tap_for("Clear", SEARCH_BAR)
     time.sleep(2)
     shot("search-cleared")
@@ -302,11 +336,11 @@ def _():
     wait_map()
     since = now()
     tap("Coffee", 1)
-    count = until(lambda: pins(since), 90)
-    time.sleep(3)
+    count = pins_drawn(since)
+    wait_map(seconds=40)
     shot("chip")
     dump("chip")
-    check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= 8000, count)
+    check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= PINS, count)
     # The topmost pin below the chips, away from the buttons
     seen = screen()
     box = (100, 500, 850, 1900)
@@ -324,7 +358,7 @@ def _():
     tap_for("Clear", SEARCH_BAR)
 
 def open_gallery():
-    view("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
+    follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
 @step("place", 60)
@@ -338,14 +372,11 @@ def _():
     check("buttons for directions, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Save", "Website", "Share")))
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
-    before = top_of(found, SHEET, text_only=True)
     # From the title: lower down the swipe can start on the map above a short sheet
-    finger.move((540, 2050, 540, 700), ms=400, hold=150)
-    time.sleep(4)
+    up = pull_up((540, 2050, 540, 700), SHEET, text_only=True)
     shot("place-full")
     found = dump("place-full")
-    after = top_of(found, SHEET, text_only=True)
-    check("the sheet comes up with the finger", before and (after is None or after < before - 400), f"{before} to {after}")
+    check("the sheet comes up with the finger", *up)
     check("more about the place", shown(found, ".*Wikipedia.*"))
 
 @step("directions", 240)
@@ -363,8 +394,7 @@ def _():
     check("the route's time and distance", found_route)
     check("the route on the map", coloured(ROUTE_LINE, (0, 330, 1080, 1000)) >= 1000,
           coloured(ROUTE_LINE, (0, 330, 1080, 1000)))
-    finger.move((540, 1900, 540, 900), ms=400, hold=150)
-    time.sleep(3)
+    pull_up((540, 1900, 540, 900), "Driving")
     shot("directions-full")
     dump("directions-full")
     # Start stays at the bottom
@@ -387,7 +417,7 @@ def _():
 @step("google link", 90)
 def _():
     # What a link shared from Google Maps (maps.app.goo.gl) leads to: a name, an address and Google's ID
-    view("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
+    follow("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
          "data=!4m2!3m1!1s0x48761b323093d307:0x2fb199016d5642a7?utm_source=mstt_1&entry=gps")
     opened = wait_for(".*British Museum.*", 60) and wait_for(SHEET, 20, text_only=True)
     wait_map(ABOVE_SHEET)
@@ -395,7 +425,7 @@ def _():
     found = dump("google-link")
     check("a Google Maps link opens the museum", opened and shown(found, "Museum.*"))
     # A short link, from the Charles Dickens Museum's own site: only its redirect has the place
-    view("https://goo.gl/maps/gupDXFcqNxS2")
+    follow("https://goo.gl/maps/gupDXFcqNxS2")
     opened = wait_for(".*Dickens.*", 60) and wait_for(SHEET, 20, text_only=True)
     wait_map(ABOVE_SHEET)
     shot("google-short-link")
@@ -423,8 +453,7 @@ def _():
     button = shown(found, SHEET, text_only=True)
     check("Directions on the station's sheet", button and bounds(button[0])[3] < height - 60)
     check("the station's lines", all(shown(found, line) for line in ("Victoria", "Piccadilly", "Northern")))
-    finger.move((540, 2000, 540, 800), ms=400, hold=150)
-    time.sleep(4)
+    pull_up((540, 2000, 540, 800), SHEET, text_only=True)
     shot("departures")
     found = dump("departures")
     due = [n for n in shown(found, r"Due|\d+ min")]
@@ -439,7 +468,7 @@ def _():
 def _():
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     since = now()
-    view("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
     # The sheet's title can be "London King's Cross" or "King's Cross St Pancras"
     opened = wait_for(r".*King.s Cross.*", 60) and wait_for(SHEET, 30, text_only=True)
     check("the link opens the station with Directions", opened)
@@ -472,13 +501,10 @@ def _():
     shot("transit-legs")
     found = dump("transit-legs")
     check("a journey opens into its legs", shown(found, r"Walk \d+ min") and rows(found, LEG) >= 2)
-    before = top_of(found, JOURNEY)
-    finger.move((540, 1900, 540, 700), ms=400, hold=150)
-    time.sleep(3)
+    up = pull_up((540, 1900, 540, 700), JOURNEY)
     shot("transit-full")
-    found = dump("transit-full")
-    after = top_of(found, JOURNEY)
-    check("the journeys come up with the finger", before and (after is None or after < before - 400), f"{before} to {after}")
+    dump("transit-full")
+    check("the journeys come up with the finger", *up)
     tap("Show on map", 5)
     wait_map((0, 330, 1080, 1400))
     shot("transit-on-map")
