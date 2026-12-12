@@ -956,12 +956,14 @@ public class AnimateDraggingMapThread implements TouchListener {
 		MapRendererView mapRenderer = getMapRenderer();
 		MapAnimator animator = getAnimator();
 		if (mapRenderer != null && animator != null) {
-			float newVelocityX = velocityX > 0
-					? Math.min(velocityX * 3, TARGET_MOVE_VELOCITY_LIMIT)
-					: Math.max(velocityX * 3, -TARGET_MOVE_VELOCITY_LIMIT);
-			float newVelocityY = velocityY > 0
-					? Math.min(velocityY * 3, TARGET_MOVE_VELOCITY_LIMIT)
-					: Math.max(velocityY * 3, -TARGET_MOVE_VELOCITY_LIMIT);
+			// Mapsand: the map glides on at the finger's speed, as far and for as long as an Android list (and
+			// Google Maps) would. OsmAnd capped the speed at 4000 px/s and stopped within 0.7 s: the map braked
+			// as the finger left it
+			float newVelocityX = velocityX * 3;
+			float newVelocityY = velocityY * 3;
+			double speed = Math.hypot(newVelocityX, newVelocityY);
+			net.osmand.plus.mine.map.Glide glide = new net.osmand.plus.mine.map.Glide(app);
+			double glideRatio = speed > 0 ? glide.distance(speed) / speed : 0;
 
 			float azimuth = mapRenderer.getAzimuth();
 			int zoom = mapRenderer.getZoomLevel().ordinal();
@@ -978,10 +980,13 @@ public class AnimateDraggingMapThread implements TouchListener {
 			double velocityInMapSpaceX = newVelocityX * cosAngle - newVelocityY * sinAngle;
 			double velocityInMapSpaceY = newVelocityX * sinAngle + newVelocityY * cosAngle;
 
-			// Rescale speed to 31 coordinates
-			PointD velocity = new PointD(-velocityInMapSpaceX * scale31, -velocityInMapSpaceY * scale31);
-			animator.animateFlatTargetWith(velocity,
-					new PointD(TARGET_MOVE_DECELERATION * scale31, TARGET_MOVE_DECELERATION * scale31),
+			// The glide's end, in 31 coordinates: it stops at the edges of the world map
+			PointI target31 = mapRenderer.getTarget();
+			long endX = target31.getX() - Math.round(velocityInMapSpaceX * glideRatio * scale31);
+			long endY = target31.getY() - Math.round(velocityInMapSpaceY * glideRatio * scale31);
+			PointI end31 = new PointI((int) Math.max(0, Math.min((1L << 31) - 1, endX)),
+					(int) Math.max(0, Math.min((1L << 31) - 1, endY)));
+			animator.animateTargetTo(end31, (float) glide.duration(speed), TimingFunction.EaseOutCubic,
 					userInteractionAnimationKey);
 		}
 
