@@ -987,10 +987,10 @@ public class AnimateDraggingMapThread implements TouchListener {
 
 			// The glide's end, in 31 coordinates: it stops at the edges of the world map
 			PointI target31 = mapRenderer.getTarget();
-			long endX = target31.getX() - Math.round(velocityInMapSpaceX * glideRatio * scale31);
-			long endY = target31.getY() - Math.round(velocityInMapSpaceY * glideRatio * scale31);
-			PointI end31 = new PointI((int) Math.max(0, Math.min((1L << 31) - 1, endX)),
-					(int) Math.max(0, Math.min((1L << 31) - 1, endY)));
+			long glideEndX = target31.getX() - Math.round(velocityInMapSpaceX * glideRatio * scale31);
+			long glideEndY = target31.getY() - Math.round(velocityInMapSpaceY * glideRatio * scale31);
+			PointI end31 = new PointI((int) Math.max(0, Math.min((1L << 31) - 1, glideEndX)),
+					(int) Math.max(0, Math.min((1L << 31) - 1, glideEndY)));
 			animator.animateTargetTo(end31, (float) glide.duration(speed), TimingFunction.EaseOutCubic,
 					userInteractionAnimationKey);
 		}
