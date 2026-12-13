@@ -10,8 +10,8 @@ from device import *
 from screen import *
 
 START = time.time()
-# The job may take 50 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
-BUDGET = 42 * 60
+# The job may take 70 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
+BUDGET = 62 * 60
 no_waiting_after(START + BUDGET)
 
 APK, MAPS, OUT = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
