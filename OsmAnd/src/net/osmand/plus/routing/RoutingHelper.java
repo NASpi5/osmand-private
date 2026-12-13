@@ -132,6 +132,22 @@ public class RoutingHelper {
 		return true;
 	}
 
+	/**
+	 * Mapsand: takes another route to the same place, picked while the trip is planned (mine.directions.OtherRoutes).
+	 * False if the trip has started or a route is being calculated.
+	 */
+	public boolean chooseRoute(@NonNull RouteCalculationResult chosen) {
+		synchronized (this) {
+			if (isFollowingMode || !route.isCalculated() || isRouteBeingCalculated()) {
+				return false;
+			}
+			route = chosen;
+		}
+		app.getWaypointHelper().setNewRoute(chosen);
+		newRouteCalculated(false, chosen);
+		return true;
+	}
+
 	long getDeviateFromRouteDetected() {
 		return deviateFromRouteDetected;
 	}

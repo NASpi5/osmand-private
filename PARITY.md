@@ -41,6 +41,7 @@ What Google Maps does that this app should do too. An item is ticked only with e
 ## Directions and navigation
 - [ ] Tabs for driving, cycling, walking and public transport; a card with the route's time, distance and arrival. `directions: modes: driving, cycling, walking, public transport`, `directions: the route's time and distance`, directions.png
 - [ ] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
+- [ ] Other routes in grey beside the best one, by car and bicycle; a tap on one takes it. `other routes: grey routes beside the best one`, `other routes: a tap on a grey route takes it`, other-routes.png, other-route-taken.png
 - [ ] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
 - [ ] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
 
@@ -57,5 +58,4 @@ What Google Maps does that this app should do too. An item is ticked only with e
 ## Deferred
 - Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
 - Live traffic on the map and in driving times: the same, and routes are worked out on the phone without a connection.
-- Other routes in grey beside the best one: OsmAnd's Java router can find them, but nothing in the app shows or picks them yet (upstream issue 1294), so this is a task of its own.
 - 120 frames a second on the Pixel: the emulator draws in software, at about one frame a second, so only the phone can show it.

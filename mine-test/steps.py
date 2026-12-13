@@ -18,6 +18,8 @@ OVERLAY = [(0xff, 0, 0), (0x4e, 0x4e, 0xff), (0x2e, 0xc6, 0xff), (0xff, 0x72, 0)
 TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 0x2A), (0xF3, 0xA9, 0xBB),
        (0x9B, 0x00, 0x56), (0x00, 0x00, 0x00), (0x00, 0x36, 0x88), (0x00, 0x98, 0xD4), (0x69, 0x50, 0xA1),
        (0xDC, 0x24, 0x1F), (0x00, 0x19, 0xA8)]
+# OtherRoutesLayer's lines
+OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 
 # When the app last started: its log from there on tells about the map that shows
@@ -126,6 +128,13 @@ def closed():
 def coloured(colours, box=MAP, near=6):
     seen = screen()
     return sum(seen.count(c, box, near) for c in colours)
+
+def spots(seen, colours, box, near=6, step=6):
+    """Where the box has one of the colours."""
+    x1, y1, x2, _ = box
+    width = (x2 - x1 + step - 1) // step
+    return [(x1 + i % width * step, y1 + i // width * step) for i, p in enumerate(seen.sample(box, step))
+            if any(all(abs(a - b) <= near for a, b in zip(p, c)) for c in colours)]
 
 def top_of(found, pattern, text_only=False):
     """How far down the screen the first of them is."""
@@ -460,6 +469,37 @@ def _():
     stopped = tap_for("Stop navigation", SEARCH_BAR, 30)
     shot("navigation-stopped")
     check("navigation stops, the search bar is back", stopped)
+
+@step("other routes", 130, "other-routes other-route-taken")
+def _():
+    # Trafalgar Square to King's Cross: far enough for more than one way to go
+    since = now()
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    # The app looks for them once the route is there
+    count = until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
+    map_above = (0, 330, 1080, 1000)
+    until(lambda: coloured(OTHER_ROUTE, map_above) >= 1000, 40)
+    shot("other-routes")
+    seen = screen()
+    grey, blue = spots(seen, OTHER_ROUTE, map_above), spots(seen, ROUTE_LINE, map_above)
+    check("grey routes beside the best one", count and int(count[-1][1]) >= 1 and len(grey) >= 30 and blue,
+          f"{count[-1][0] if count else 'none logged'}, {len(grey)} spots")
+    taken = False
+    if grey and blue:
+        # Where it is furthest from the route
+        x, y = max(grey[::3], key=lambda g: min((g[0] - b[0]) ** 2 + (g[1] - b[1]) ** 2 for b in blue[::3]))
+        sh(f"input tap {x} {y}")
+        taken = until(lambda: logged("Other route chosen", since), 20) and until(
+            lambda: any(abs(a - x) <= 12 and abs(b - y) <= 12 for a, b in spots(screen(), ROUTE_LINE, map_above)), 40)
+    shot("other-route-taken")
+    dump("other-route-taken")
+    check("a tap on a grey route takes it", taken)
+    # An open directions sheet would stay over the next link's place
+    tap("Cancel", 3)
+    at_map()
 
 @step("google link", 125, "google-link google-short-link")
 def _():

@@ -6,6 +6,8 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.directions.OtherRoutes
+import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
@@ -26,6 +28,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** The TfL journey chosen in the directions sheet. */
 	val transitLayer = TransitLayer(app)
+
+	private val otherRoutes = OtherRoutes(app)
+
+	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes)
 
 	private val frameRequests = FrameRequests(app)
 
@@ -76,6 +82,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	override fun updateLayers(context: Context, mapActivity: MapActivity?) {
 		showLayer(searchPins, SEARCH_PINS_Z_ORDER)
 		showLayer(transitLayer, TRANSIT_Z_ORDER)
+		showLayer(otherRoutesLayer, OTHER_ROUTES_Z_ORDER)
+		if (isActive) otherRoutes.attach() else otherRoutes.detach()
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
@@ -145,6 +153,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val SEARCH_PINS_Z_ORDER = 7.2f
 		// Just above OsmAnd's route line
 		const val TRANSIT_Z_ORDER = 1.1f
+		// Above OsmAnd's context menu layer, which would take the taps. The lines themselves lie under the route
+		const val OTHER_ROUTES_Z_ORDER = 8.1f
 		// These two draw nothing
 		const val FRAME_REQUESTS_Z_ORDER = 0.05f
 		const val SYMBOL_UPDATES_Z_ORDER = 0.06f
