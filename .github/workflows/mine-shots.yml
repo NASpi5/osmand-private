@@ -6,6 +6,9 @@ name: Screenshots (private fork)
 #
 # The run stands for the commit it runs on: it fails if the APK was built from other app code. To run an older
 # release again, start the workflow on its tag (--ref v5.5.0-25 -f tag=v5.5.0-25).
+#
+# Two emulators share the steps (mine-test/shots.py, PART): with all of them, one had no time left to do a failed
+# step again.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +32,11 @@ permissions:
 
 jobs:
   shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        # One is enough to try out some steps
+        part: ${{ fromJSON(inputs.steps == '' && '[1, 2]' || '[1]') }}
     runs-on: ubuntu-24.04
     # The steps wait for slow searches and route finding now, up to 90 s each
     timeout-minutes: 50
@@ -131,6 +139,7 @@ jobs:
       - name: Screenshots
         env:
           STEPS: ${{ inputs.steps }}
+          PART: ${{ matrix.part }}/2
         run: mkdir -p shots && python3 mine-test/shots.py app.apk maps shots
       - name: Logs
         if: always()
@@ -145,7 +154,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: shots/
           retention-days: 7
       - name: Same app code
