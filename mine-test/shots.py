@@ -61,17 +61,20 @@ def check(name, ok, detail=""):
 Step = collections.namedtuple("Step", "name seconds shots do always extra")
 
 def step(name, seconds, shots, always=False, extra=False):
-    """A step: about how long it takes, and the screenshots it must take. always: each emulator needs it. extra: only
-    when asked for by name."""
+    """A step: about how long it takes (measured in run 48969763466), which decides whether an earlier one can be done
+    again, and the screenshots it must take. always: each emulator needs it. extra: only when asked for by name."""
     def register(f):
         steps.append(Step(name, seconds, shots.split(), f, always, extra))
         return f
     return register
 
 def to_do():
-    """The steps that were asked for, or this emulator's share of them all."""
+    """The steps that were asked for, after those each emulator needs, or this emulator's share of them all."""
+    unknown = set(ONLY) - {s.name for s in steps}
+    if unknown:
+        sys.exit("no such step: " + ", ".join(sorted(unknown)))
     if ONLY:
-        return [s for s in steps if s.name in ONLY]
+        return [s for s in steps if s.always or s.name in ONLY]
     shared = [s for s in steps if not s.always and not s.extra]
     total, before, share = sum(s.seconds for s in shared), 0, []
     for s in shared:
@@ -155,10 +158,11 @@ def run(step, later):
 
 exec((pathlib.Path(__file__).parent / "steps.py").read_text())
 
+# First, so that a wrong name ends the run at once
+todo = to_do()
 install()
 finger = Finger()
 report = []
-todo = to_do()
 say("steps:", ", ".join(s.name for s in todo))
 for i, at_hand in enumerate(todo):
     for name, ok, detail in run(at_hand, sum(s.seconds for s in todo[i + 1:])):

@@ -41,11 +41,18 @@ def fresh():
 def at_map():
     """The map with nothing open on it, where the step before left it. From a cold start when that is not to be had, or
     when the step is done again: each start costs the emulator half a minute (it compiles the map's shaders anew)."""
-    for _ in range(0 if again else 4):
+    def bare():
         found = nodes()
-        if shown(found, SEARCH_BAR) and shown(found, "Restaurants"):
+        return shown(found, SEARCH_BAR) and shown(found, "Restaurants")
+    # A screen that cannot be read says nothing about what is open: no Back on it
+    if not again and until(nodes, 20):
+        if bare():
             return True
-        back()
+        for _ in range(3):
+            back()
+            # A sheet takes the emulator some seconds to close, and Back on the bare map would leave the app
+            if until(bare, 8):
+                return True
     return fresh()
 
 def follow(link):
@@ -155,14 +162,14 @@ def scale():
         number, unit = re.fullmatch(r"([\d.,]+) ?(\w+)", n.get("text")).groups()
         return float(number.replace(",", "")) * {"mi": 1609, "yd": 0.914, "ft": 0.305, "km": 1000, "m": 1}[unit]
 
-@step("first run", 20, "first-run", always=True)
+@step("first run", 35, "first-run", always=True)
 def _():
     launch(15)
     shot("first-run")
     dump("first-run")
     check("the app is in front", PKG in sh("dumpsys window | grep mCurrentFocus"))
 
-@step("maps", 60, "second-run", always=True)
+@step("maps", 35, "second-run", always=True)
 def _():
     # The maps could only be copied once the app had made its folder
     copy_maps()
@@ -175,7 +182,7 @@ def _():
     found = dump("second-run")
     check("the map's search bar", shown(found, SEARCH_BAR))
 
-@step("geo link", 50, "geo")
+@step("geo link", 70, "geo")
 def _():
     follow("geo:51.5072,-0.1276?z=15")
     time.sleep(5)
@@ -185,7 +192,7 @@ def _():
     check("the map of the link", drawn)
     check("the location's dot near the middle", near(dot(), (540, 1180), 60))
 
-@step("map", 90, "map map-night")
+@step("map", 195, "map map-night")
 def _():
     since = now()
     bar = fresh()
@@ -228,7 +235,7 @@ def _():
     shot("back-to-location")
     check("the location button brings the map back", near(dot(), start, 60), f"{start}, now {dot()}")
 
-@step("dropped pin", 50, "dropped-pin")
+@step("dropped pin", 25, "dropped-pin")
 def _():
     at_map()
     wait_map()
@@ -241,7 +248,7 @@ def _():
     check("a long press opens the sheet of that spot", opened)
     check("a red pin where the finger was", pin, screen().middle_of(PIN_RED, (0, 330, 1080, 1800)))
 
-@step("zoom", 100, "zoomed-in zoomed-out double-tap")
+@step("zoom", 165, "zoomed-in zoomed-out double-tap")
 def _():
     at_map()
     wait_map()
@@ -267,7 +274,7 @@ def _():
     tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
-@step("search", 280, "search-empty search-typo search-pins search-pins-later search-moved "
+@step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")
 def _():
     # From the start: a sheet that a swipe opened would stay over the results
@@ -322,7 +329,7 @@ def _():
     shot("search-cleared")
     check("pins cleared", red() < 1000, red())
 
-@step("address", 100, "address-results address-place")
+@step("address", 105, "address-results address-place")
 def _():
     at_map()
     tap_for(SEARCH_BAR, "More search options")
@@ -340,7 +347,7 @@ def _():
     check("its place opens at once", opened and shown(found, "10 downing street", text_only=True))
     check("a red pin on it", screen().count(PIN_RED, (0, 330, 1080, 1800)) >= 1500)
 
-@step("home", 90, "home")
+@step("home", 60, "home")
 def _():
     at_map()
     tap_for(SEARCH_BAR, "More search options")
@@ -349,8 +356,10 @@ def _():
     # Home stays set when the step is done again
     if rows(found, "Set location") == 2:
         # The page then asks for the address: a hint in the field, which the dump leaves out
-        tap("Home", 1, text_only=True)
-        wait_gone("Set location", 30)
+        for _ in range(3):
+            # A tap can get lost, and the address would then be searched for, not made home
+            if not tap("Home", 1, tries=1, text_only=True) or wait_gone("Set location", 15):
+                break
         shot("home-choose")
         type_text("10 downing street")
         # The field says it once, then the house
@@ -366,7 +375,7 @@ def _():
     dump("home")
     check("Home opens its place", opened)
 
-@step("chip", 100, "chip chip-place")
+@step("chip", 130, "chip chip-place")
 def _():
     fresh()
     wait_map()
@@ -397,7 +406,7 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
-@step("place", 60, "place place-full")
+@step("place", 90, "place place-full")
 def _():
     opened = open_gallery()
     wait_map(ABOVE_SHEET)
@@ -415,7 +424,7 @@ def _():
     check("the sheet comes up with the finger", *up)
     check("more about the place", shown(found, ".*Wikipedia.*"))
 
-@step("directions", 240, "directions directions-full navigation navigation-later navigation-stopped")
+@step("directions", 270, "directions directions-full navigation navigation-later navigation-stopped")
 def _():
     if not find("Art gallery.*"):
         open_gallery()
@@ -452,7 +461,7 @@ def _():
     shot("navigation-stopped")
     check("navigation stops, the search bar is back", stopped)
 
-@step("google link", 90, "google-link google-short-link")
+@step("google link", 125, "google-link google-short-link")
 def _():
     # What a link shared from Google Maps (maps.app.goo.gl) leads to: a name, an address and Google's ID
     follow("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
@@ -472,7 +481,7 @@ def _():
     found = dump("google-short-link")
     check("a short Google Maps link opens its place", opened and shown(found, "Museum.*"))
 
-@step("station", 160, "station-results station-sheet departures")
+@step("station", 95, "station-results station-sheet departures")
 def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
     at_map()
@@ -561,16 +570,16 @@ def journeys(car_route_first):
     back()
     back()
 
-@step("transit", 240, "transit transit-time transit-arrive transit-legs transit-full transit-on-map")
+@step("transit", 250, "transit transit-time transit-arrive transit-legs transit-full transit-on-map")
 def _():
     journeys(car_route_first=True)
 
-@step("transit early", 240, "", extra=True)
+@step("transit early", 250, "", extra=True)
 def _():
     """Public transport chosen while the car's route is still being worked out."""
     journeys(car_route_first=False)
 
-@step("menu", 150, "menu menu-all layers layers-transit transit-map configure-map")
+@step("menu", 240, "menu menu-all layers layers-transit transit-map configure-map")
 def _():
     at_map()
     tap_for("Menu", "All tools")
