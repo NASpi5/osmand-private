@@ -8,6 +8,9 @@ PINS = 8000
 SHEET = "Directions"
 # The new engine's houses by day, seen from above
 HOUSE = (0xE6, 0xE8, 0xEC)
+# The round signs of the new engine's map for sights, places to eat, parks and public buildings
+# (mine-style/make_style.py, KINDS). Not those in a blue: the location and the lines of a journey have one
+SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
 # OsmAnd's compass is named after what turns the map
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
@@ -474,6 +477,37 @@ def _():
     way, off = seen.change(level_map), seen.change(leaning)
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
+
+@step("poi", 70, "poi", extra=True)
+def _():
+    """A tap on a place that the new engine's map shows opens that place. OsmAnd finds what is under a tap in
+    what its own renderer drew, which is nothing here: the engine tells what its map shows there, and
+    OsmAnd's maps, or the tiles alone, tell of the place (EnginePlacesLayer)."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    close_up()
+    # A sign of a place, clear of the buttons: the first kind that the map shows here
+    seen = screen()
+    sign = None
+    for colour in SIGNS:
+        sign = seen.dot_of((colour,), (40, 620, 900, 1700), radius=24)
+        if sign:
+            break
+    since = now()
+    if sign:
+        sh(f"input tap {sign[0]} {sign[1]}")
+    opened = sign and wait_for(SHEET, 30, text_only=True)
+    said = until(lambda: engine_said(r"tap on a place of the map, known (to OsmAnd|from the map alone)", since), 15)
+    time.sleep(3)
+    shot("poi")
+    found = dump("poi")
+    check("the map shows the sign of a place", sign, sign)
+    check("a tap on it opens that place", opened and said, said and said[-1][0])
+    # A spot that is no place has no name: its sheet says so
+    check("the sheet has the place's name", opened and not shown(found, "No address determined"))
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
 
 @step("areas", 400, "areas areas-saved areas-offline", extra=True)
 def _():
