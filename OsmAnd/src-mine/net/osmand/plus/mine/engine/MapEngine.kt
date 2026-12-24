@@ -52,6 +52,10 @@ object MapEngine {
 	internal var current: EngineHost? = null
 		private set
 
+	/** What moves the map for OsmAnd while an engine draws it: OsmAnd's map view has it in place of its own. */
+	internal var moves: EngineMoves? = null
+		private set
+
 	/** Whether the engine draws the map, in place of OsmAnd's renderer. Asked often, from any thread. */
 	@JvmStatic
 	fun isOn(context: Context): Boolean {
@@ -121,7 +125,24 @@ object MapEngine {
 		current = host
 		EngineOverlays.listener = host
 		tileView.setForeignEngine(host)
+		// OsmAnd's own movements of the map are the engine's too, a step for each frame of the screen
+		val moves = movesOf(tileView)
+		moves.replaced.stopAnimating()
+		moves.attach { current?.onMapRefresh() }
+		tileView.setAnimatedDraggingThread(moves)
 		host.onTaken()
+	}
+
+	private fun movesOf(tileView: OsmandMapTileView): EngineMoves {
+		val known = moves
+		if (known != null && known.isFor(tileView)) {
+			return known
+		}
+		known?.close()
+		val own = tileView.animatedDraggingThread
+		val made = EngineMoves(tileView, if (own is EngineMoves) own.replaced else own)
+		moves = made
+		return made
 	}
 
 	/** [host] is gone: OsmAnd's map view lets go of it, unless another has taken its place. */
@@ -133,6 +154,13 @@ object MapEngine {
 			current = null
 			EngineOverlays.listener = null
 			tileView.setForeignEngine(null)
+			// OsmAnd's own thread moves the map again
+			moves?.let {
+				it.detach()
+				if (tileView.animatedDraggingThread === it) {
+					tileView.setAnimatedDraggingThread(it.replaced)
+				}
+			}
 		}
 	}
 

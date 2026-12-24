@@ -209,7 +209,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	protected Handler handler;
 	private Handler baseHandler;
 
-	private AnimateDraggingMapThread animatedDraggingThread;
+	// Mapsand: volatile, the new map engine puts its own in (setAnimatedDraggingThread)
+	private volatile AnimateDraggingMapThread animatedDraggingThread;
 	private AnimateMapMarkersThread animatedMapMarkersThread;
 
 	Paint paintGrayFill;
@@ -2382,6 +2383,12 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	// Mapsand
 	public boolean hasForeignEngine() {
 		return foreignEngine != null;
+	}
+
+	// Mapsand: what moves the map for OsmAnd. While the new map engine draws the map it puts its own in
+	// (mine.engine.EngineMoves, a step for each frame of the screen), and OsmAnd's back afterwards
+	public void setAnimatedDraggingThread(@NonNull AnimateDraggingMapThread thread) {
+		animatedDraggingThread = thread;
 	}
 
 	// Mapsand: the new map engine moved the map (a finger did), OsmAnd's picture of where the map is follows.

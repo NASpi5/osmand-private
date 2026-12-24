@@ -288,10 +288,15 @@ def _():
     check("the map glides on after the finger has left", way and way[1] > 390, way)
     check("map drawn where it came to rest", drawn)
     locate(True)
+    since = now()
     tap("My location", 4)
     wait_map()
     shot("back-to-location")
     check("the location button brings the map back", near(dot(), start, 60), f"{start}, now {dot()}")
+    if engine_said("attached", started):
+        # With the new map engine on (the step "engine"), OsmAnd's own moves of the map go a step for each frame
+        back = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
+        check("the engine moves the map back, a step a frame", back and int(back[-1][2]) >= 2, back and back[-1][0])
 
 @step("dropped pin", 25, "dropped-pin")
 def _():

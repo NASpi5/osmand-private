@@ -44,6 +44,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
+import org.maplibre.android.gestures.RotateGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -195,9 +196,13 @@ internal class EngineHost private constructor(
 
 	val isAlive get() = !destroyed
 
-	private val pump = Choreographer.FrameCallback {
+	private val pump = Choreographer.FrameCallback { frameNanos ->
 		scheduled.set(false)
 		try {
+			// What OsmAnd moves itself goes a step on, before the engine's camera is set for this frame
+			if (MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true) {
+				onMapRefresh()
+			}
 			sync()
 		} catch (e: RuntimeException) {
 			LOG.error("Map engine: could not follow OsmAnd's map", e)
@@ -397,7 +402,11 @@ internal class EngineHost private constructor(
 
 		ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
 			// What follows the location lets go of the map, and a search offers the new area
-			override fun onMoveBegin(detector: MoveGestureDetector) = tileView.notifyMapMovedByUser()
+			override fun onMoveBegin(detector: MoveGestureDetector) {
+				// A drag takes the map from whatever OsmAnd was moving it to
+				tileView.animatedDraggingThread.stopAnimating()
+				tileView.notifyMapMovedByUser()
+			}
 
 			override fun onMove(detector: MoveGestureDetector) = Unit
 
@@ -406,6 +415,7 @@ internal class EngineHost private constructor(
 		})
 		ready.addOnScaleListener(object : MapLibreMap.OnScaleListener {
 			override fun onScaleBegin(detector: StandardScaleGestureDetector) {
+				MapEngine.moves?.onHands()
 				// A map that follows the location is zoomed about it and goes on following
 				if (!isFollowingLocation()) {
 					tileView.notifyMapMovedByUser()
@@ -415,6 +425,16 @@ internal class EngineHost private constructor(
 			override fun onScale(detector: StandardScaleGestureDetector) = Unit
 
 			override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
+		})
+
+		ready.addOnRotateListener(object : MapLibreMap.OnRotateListener {
+			override fun onRotateBegin(detector: RotateGestureDetector) {
+				MapEngine.moves?.onHands()
+			}
+
+			override fun onRotate(detector: RotateGestureDetector) = Unit
+
+			override fun onRotateEnd(detector: RotateGestureDetector) = Unit
 		})
 
 		val nightNow = isNight()
