@@ -290,6 +290,10 @@ def _():
     dump("engine-map")
     style = engine_said(r"style loaded, (light|dark), (\d+) layers, (\d+) of places", since)
     check("the engine starts with the app", engine_said("attached", since) and style, style and style[-1][0])
+    # A cold start: the engine's map is made while OsmAnd still reads its own maps and styles
+    early = engine_said(r"OsmAnd's layers come (\d+) ms after the map, which has drawn (\d+) frames", since)
+    check("the engine's map does not wait for the app's start",
+          engine_said("attached, the app still starts", since) and early, early and early[-1][0])
     full = until(lambda: engine_said(r"drawn in full after (\d+) ms, (\d+) frames", since), 60)
     check("its map is drawn", drawn and full, full and full[-1][0])
     camera = engine_said(r"camera check at zoom ([\d.]+) turned (-?\d+): centre off by ([\d.]+) px, "

@@ -177,6 +177,14 @@ public class MapViewWithLayers extends FrameLayout {
 		if (atlasMapRendererView != null) {
 			atlasMapRendererView.handleOnResume();
 		}
+		// Mapsand: the new map engine does not need OsmAnd's native parts. On a cold start its map is on the
+		// screen while the app still starts; OsmAnd's layers and touches follow in setupRenderingView, as ever
+		if (app.isApplicationInitializing() && !MapFlyoverRecorder.isRendererHeld()) {
+			NavigationSession carNavigationSession = app.getCarNavigationSession();
+			boolean useAndroidAuto = carNavigationSession != null && carNavigationSession.hasStarted()
+					&& InAppPurchaseUtils.isAndroidAutoAvailable(app);
+			MapEngine.attach(this, mapView, useAndroidAuto);
+		}
 	}
 
 	public void onPause() {

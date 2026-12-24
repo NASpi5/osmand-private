@@ -149,6 +149,13 @@ internal class EngineHost private constructor(
 	private val route = EngineRoute(app) { source(it) }
 	private val createdAt = SystemClock.uptimeMillis()
 
+	/**
+	 * Made while the app still starts ([MapViewWithLayers.onResume]): the map is on the screen before OsmAnd has
+	 * read its own maps and styles, and OsmAnd's layers and touches come when it is ready ([onTaken] again).
+	 */
+	private val early = app.isApplicationInitializing
+	private var taken = 0
+
 	/** The theme of the style that is set, or on its way. */
 	private var night = isNight()
 	private var styleText: String? = readStyle(night)
@@ -386,6 +393,9 @@ internal class EngineHost private constructor(
 		// OsmAnd's layers view speaks for the map
 		mapView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
 		container.addView(mapView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+		// Its touches come from OsmAnd's layers view, in onTouchEvent(). Before that view is up, while the app
+		// starts, the touches would come here: a finger does nothing to the map then
+		mapView.setOnTouchListener { _, _ -> true }
 		showAttribution()
 		mapView.addOnCameraDidChangeListener(cameraChanged)
 		mapView.addOnCameraIsChangingListener(cameraChanging)
@@ -406,7 +416,7 @@ internal class EngineHost private constructor(
 			start()
 			resume()
 		}
-		LOG.info("Map engine: attached")
+		LOG.info(if (early) "Map engine: attached, the app still starts" else "Map engine: attached")
 	}
 
 	private fun showAttribution() {
@@ -576,6 +586,10 @@ internal class EngineHost private constructor(
 
 	/** This map is the one on the screen (again): the engine's camera goes where OsmAnd has the map. */
 	fun onTaken() {
+		taken++
+		if (early && taken == 2) {
+			LOG.info("Map engine: OsmAnd's layers come ${sinceCreated()} ms after the map, which has drawn $frames frames")
+		}
 		shown.forget()
 		onMapRefresh()
 	}
@@ -1257,7 +1271,9 @@ internal class EngineHost private constructor(
 	 * engines. During a search the places of the map itself stay away, but for stations.
 	 */
 	private fun showDetails(always: Boolean) {
-		if (destroyed || map?.style == null) {
+		// While the app starts OsmAnd has not read its map style, which says what there is to show: the
+		// details come with the first frame after that
+		if (destroyed || map?.style == null || app.isApplicationInitializing) {
 			return
 		}
 		val transit = transport.isShowAnyTransport
