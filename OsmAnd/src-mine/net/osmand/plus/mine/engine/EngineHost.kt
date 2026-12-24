@@ -162,6 +162,16 @@ internal class EngineHost private constructor(
 	private var pushing = false
 	private var touching = false
 
+	// The map leans back while it follows a trip, and shows more of the road ahead than of what lies behind.
+	// OsmAnd's picture of the map is flat: the lean is the engine's alone. What OsmAnd still paints over the
+	// map is right where the phone is and off towards the edges while it lasts
+	private var lean = 0.0
+	private var leanFrom = 0.0
+	private var leanTo = 0.0
+	private var leanSince = 0L
+	private var leanShown = 0.0
+	private var leant = false
+
 	// The map glides on when a finger lets go of it, as far and as long as a list of the phone does. The
 	// engine's own glide is short and stops hard, and takes a quick flick to start at all
 	private val glide = OverScroller(context).apply { setFriction(ViewConfiguration.getScrollFriction() * GLIDE_FRICTION) }
@@ -539,14 +549,23 @@ internal class EngineHost private constructor(
 			// The engine may have come back into the new limits, and OsmAnd's picture with it
 			box = tileView.rotatedTileBox
 		}
-		if (shown.isFramedAs(box) && shown.isPlacedAs(box) && shown.isZoomedAs(box) && shown.isTurnedAs(box)) {
+		if (leanOn(now)) {
+			// On its way: another step at the next frame
+			onMapRefresh()
+		}
+		if (shown.isFramedAs(box) && shown.isPlacedAs(box) && shown.isZoomedAs(box) && shown.isTurnedAs(box)
+			&& lean == leanShown) {
 			return
 		}
 		if (!shown.isPlacedAs(box)) {
 			// OsmAnd has put the map somewhere: it does not glide away from there
 			stopGlide()
 		}
-		val position = EngineCamera.positionOf(box, mapView.pixelRatio) ?: return
+		val position = (if (leant || lean > 0.0) EngineCamera.positionOf(box, mapView.pixelRatio, lean)
+			else EngineCamera.positionOf(box, mapView.pixelRatio)) ?: return
+		// From the first lean on the camera is given the room around OsmAnd's centre, which the engine keeps
+		leant = leant || lean > 0.0
+		leanShown = lean
 		pushing = true
 		try {
 			if (position == map.cameraPosition) {
@@ -559,10 +578,32 @@ internal class EngineHost private constructor(
 			pushing = false
 		}
 		shown.take(box)
-		if (box.pixWidth == mapView.width && box.pixHeight == mapView.height && read(map, box) && isHeld(box)) {
+		if (box.pixWidth == mapView.width && box.pixHeight == mapView.height && read(map, box) && isHeld(box)
+			&& lean == 0.0) {
 			check(map, box)
 		}
 		layersView?.invalidate()
+	}
+
+	/**
+	 * A step of the lean towards what it should be now: back while the map follows a trip, level otherwise,
+	 * so that all OsmAnd knows of the map holds again when fingers take it. True while it is on its way.
+	 */
+	private fun leanOn(now: Long): Boolean {
+		val wanted = if (app.routingHelper.isFollowingMode && isFollowingLocation()) TRIP_LEAN else 0.0
+		if (wanted != leanTo) {
+			leanFrom = lean
+			leanTo = wanted
+			leanSince = now
+			LOG.info(if (wanted > 0.0) "Map engine: leans back to follow the trip" else "Map engine: level again")
+		}
+		if (lean == leanTo) {
+			return false
+		}
+		val done = ((now - leanSince) / LEAN_MILLIS.toDouble()).coerceIn(0.0, 1.0)
+		// Slow at both ends
+		lean = if (done >= 1.0) leanTo else leanFrom + (leanTo - leanFrom) * done * done * (3 - 2 * done)
+		return lean != leanTo
 	}
 
 	/** OsmAnd's zoom limits are the engine's: fingers stop where OsmAnd's buttons do. True when they changed. */
@@ -1205,6 +1246,10 @@ internal class EngineHost private constructor(
 
 		/** A start that the app is still alive after for this long has worked. */
 		private const val SURVIVED_MILLIS = 5000L
+
+		/** How far the map leans back while it follows a trip, in degrees, and how long it takes to. */
+		private const val TRIP_LEAN = 48.0
+		private const val LEAN_MILLIS = 700L
 
 		private const val TILES_KEPT_BYTES = 1024L * 1024 * 1024
 		private var tilesKept = false

@@ -548,11 +548,16 @@ def _():
     check("speed in miles an hour", shown(found, "mph"))
     check("distances in yards and miles", not metric(found), metric(found))
     check("the route ahead on the map", coloured(ROUTE_LINE, (0, 480, 1080, 1950)) >= 5000)
+    if on_engine():
+        # The new engine's map leans back while it follows a trip, and is level again afterwards
+        check("the engine's map leans back to follow the trip", engine_said("leans back to follow the trip", since))
     time.sleep(6)
     shot("navigation-later")
     stopped = tap_for("Stop navigation", SEARCH_BAR, 30)
     shot("navigation-stopped")
     check("navigation stops, the search bar is back", stopped)
+    if on_engine():
+        check("the engine's map is level again", until(lambda: engine_said("level again", since), 20))
 
 @step("other routes", 130, "other-routes other-route-taken")
 def _():

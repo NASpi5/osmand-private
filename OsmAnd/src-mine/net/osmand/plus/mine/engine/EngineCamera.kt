@@ -8,6 +8,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ln
 import kotlin.math.log2
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
@@ -51,6 +52,34 @@ internal object EngineCamera {
 		val inMiddle = box.centerPixelX * 2 == width && box.centerPixelY * 2 == height
 		val middle = if (inMiddle) box.centerLatLon else box.getLatLonFromPixel(width / 2f, height / 2f)
 		return positionOf(middle.latitude, middle.longitude, box, pixelRatio)
+	}
+
+	/**
+	 * The same for a map that leans back by [lean] degrees, or has done so before. OsmAnd's centre is the
+	 * engine's then, and the room around it on the screen says where it lies: a map that leans is not the same
+	 * all over, and the place it is looked at from is where OsmAnd has the phone.
+	 */
+	fun positionOf(box: RotatedTileBox, pixelRatio: Float, lean: Double): CameraPosition? {
+		val width = box.pixWidth
+		val height = box.pixHeight
+		val zoom = zoomOf(box.fullZoom, box.mapDensity, pixelRatio)
+		val latitude = box.latitude
+		val longitude = box.longitude
+		if (width <= 0 || height <= 0 || !latitude.isFinite() || !longitude.isFinite() || !zoom.isFinite()
+			|| abs(latitude) > MAX_LATITUDE) {
+			return null
+		}
+		val x = box.centerPixelX
+		val y = box.centerPixelY
+		return CameraPosition.Builder()
+			.target(LatLng(latitude, longitude))
+			.zoom(zoom.coerceAtLeast(0.0))
+			.bearing(bearingOf(box.rotate))
+			.tilt(lean)
+			// Left, top, right, bottom: the middle of what is left is OsmAnd's centre
+			.padding(max(0, 2 * x - width).toDouble(), max(0, 2 * y - height).toDouble(),
+				max(0, width - 2 * x).toDouble(), max(0, height - 2 * y).toDouble())
+			.build()
 	}
 
 	/** The same before the map has a size: OsmAnd's centre in the middle. */
