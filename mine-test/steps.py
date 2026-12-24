@@ -531,6 +531,8 @@ def _():
         check("the engine draws the route", route, route and route[-1][0])
         marks = engine_said(r"marks on the map: (.*the end of a route.*?)(?: \{|$)", since)
         check("the engine draws where the route ends", marks, marks and marks[-1][1])
+        turns = engine_said(r"draws the arrows at the route's turns, (\d+) in view", since)
+        check("the engine draws the arrows at the turns", turns, turns and turns[-1][0])
     pull_up((540, 1900, 540, 900), "Driving")
     shot("directions-full")
     dump("directions-full")

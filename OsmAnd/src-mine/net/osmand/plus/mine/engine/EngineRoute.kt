@@ -55,6 +55,7 @@ internal class EngineRoute(
 
 	/** The arrows at the turns that the engine was last told, as GeoJSON features. */
 	private var turns = ""
+	private var turnsSaid = false
 
 	// A new place on the route that was not told, the last telling being a moment ago: OsmAnd is asked to draw
 	// again when the time is up, as it may not do so by itself (a map at rest between two fixes)
@@ -143,12 +144,14 @@ internal class EngineRoute(
 	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
 		val made = EngineOverlays.Lines()
 		val heads = StringBuilder()
+		var count = 0
 		if (arrows != null) {
 			for (arrow in arrows) {
 				val last = arrow.size - 1
 				if (last < 1) {
 					continue
 				}
+				count++
 				made.begin(TURN, Color.WHITE, Color.WHITE)
 				for (point in arrow) {
 					made.point(point.location.latitude, point.location.longitude)
@@ -174,6 +177,10 @@ internal class EngineRoute(
 		val source = source(TURNS_SOURCE) ?: return
 		source.setGeoJson(EngineOverlays.collection(now))
 		turns = now
+		if (!turnsSaid && count > 0) {
+			turnsSaid = true
+			LOG.info("Map engine: draws the arrows at the route's turns, $count in view")
+		}
 	}
 
 	/** OsmAnd's layers have all drawn: a route that none of them asked for is gone. */
@@ -217,6 +224,7 @@ internal class EngineRoute(
 		owed = false
 		shown = false
 		turns = ""
+		turnsSaid = false
 		route = null
 		from = -1
 		latitude = Double.NaN
