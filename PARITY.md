@@ -21,6 +21,14 @@ What Google Maps does that this app should do too. An item is ticked only with e
 - [ ] The round button in the search bar opens a card: saved places, offline maps, settings. `menu: menu card`, menu.png
 - [ ] Distances in miles and yards, speed in miles an hour. `place: distance in yards or miles`, `directions: distances in yards and miles`, `directions: speed in miles an hour`, df1d259c2c
 
+## New map engine
+Off unless its switch in the layers sheet is on. Its checks are those of a Screenshots run with steps "engine" and then the steps to run on its map (engine,map,drag,zoom,...): such a run is marked failed, as every run of chosen steps, and its checks.txt has the evidence.
+- [ ] MapLibre draws the map from vector tiles once the switch is on, and from the first frame of the next start. `engine: the switch in the layers sheet turns it on`, `engine: the map changes hands at once`, `engine: the engine starts with the app`, `engine: its map is drawn`, engine-switch.png, engine-map.png
+- [ ] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: OsmAnd's layers stay on the engine's map`
+- [ ] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
+- [ ] The map's own places open on a tap, search pins and routes are drawn by the engine with the map.
+- [ ] Areas saved for use without a connection.
+
 ## Search
 - [ ] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
 - [ ] Home and Work are set by choosing a place, then one tap opens them. `home: the place chosen is home`, `home: Home opens its place`, home.png

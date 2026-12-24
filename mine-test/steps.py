@@ -21,6 +21,8 @@ TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 
 # OtherRoutesLayer's lines
 OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
+# The switch of the new map engine in the layers sheet
+ENGINE = "New map engine"
 
 # When the app last started: its log from there on tells about the map that shows
 started, launched = None, 0.0
@@ -190,6 +192,50 @@ def _():
         tap(label, tries=1)
     found = dump("second-run")
     check("the map's search bar", shown(found, SEARCH_BAR))
+
+def engine_said(pattern, since):
+    """What the new map engine has logged from the moment since on."""
+    return logged("Map engine: " + pattern, since)
+
+@step("engine", 240, "engine-switch engine-map", extra=True)
+def _():
+    """The new map engine (MapLibre) draws the map once its switch in the layers sheet is on. Asked for by name, and
+    before the steps that are to run on its map: the switch stays on."""
+    fresh()
+    wait_map()
+    opened = tap_for("Map layers", ENGINE)
+    shot("engine-switch")
+    dump("engine-switch")
+    # Not a second time when the step is done again: that would turn it off
+    if not engine_said("attached", started):
+        tap(ENGINE, 2)
+    check("the switch in the layers sheet turns it on", opened and until(lambda: engine_said("attached", started), 30))
+    # The app has lived through its start for some seconds: only then does it stay on at the next start
+    check("the map changes hands at once", until(lambda: engine_said("started well", started), 120))
+    back()
+    fresh()
+    since = started
+    drawn = wait_map()
+    shot("engine-map")
+    dump("engine-map")
+    style = engine_said(r"style loaded, (light|dark), (\d+) layers, (\d+) of places", since)
+    check("the engine starts with the app", engine_said("attached", since) and style, style and style[-1][0])
+    full = until(lambda: engine_said(r"drawn in full after (\d+) ms, (\d+) frames", since), 60)
+    check("its map is drawn", drawn and full, full and full[-1][0])
+    camera = engine_said(r"camera check at zoom ([\d.]+) turned (-?\d+): centre off by ([\d.]+) px, "
+                         r"\d+ px beside it off by ([\d.]+) px", since)
+    check("its map is where OsmAnd has the map",
+          camera and float(camera[-1][3]) <= 3 and float(camera[-1][4]) <= 3, camera and camera[-1][0])
+    trouble = engine_said(r"(did not start|the map did not load|no picture|off, the app did not|could not).*", since)
+    check("no trouble in its log", not trouble, trouble and trouble[-1][0])
+    start = dot()
+    since = now()
+    finger.move((540, 1400, 540, 1000), ms=400, hold=150)
+    time.sleep(4)
+    way = moved(start, dot())
+    check("OsmAnd's layers stay on the engine's map", near(way, (0, -400), 60), way)
+    by_hand = until(lambda: engine_said(r"moved by hand, (\d+) frames in (\d+) ms", since), 20)
+    check("the engine moves the map under the finger", by_hand, by_hand and by_hand[-1][0])
 
 @step("geo link", 70, "geo")
 def _():
