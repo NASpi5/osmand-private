@@ -1,0 +1,339 @@
+package net.osmand.plus.mine.engine
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import android.os.SystemClock
+import android.view.animation.LinearInterpolator
+import net.osmand.PlatformUtil
+import net.osmand.plus.utils.AndroidUtils
+import net.osmand.plus.utils.ColorUtilities
+import net.osmand.util.MapUtils
+import org.maplibre.android.location.LocationIndicatorLayer
+import org.maplibre.android.location.LocationPropertyFactory
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.TransitionOptions
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+
+/**
+ * Where the phone is, drawn by the new engine with its map. What OsmAnd paints over the map comes to the screen
+ * a frame after the map while fingers move it; this stays on the map, and glides from fix to fix.
+ *
+ * OsmAnd's location layer goes on deciding what shows (PointLocationLayer.drawMarkers): the place, the icon of
+ * the profile at rest or under way, the way it faces, how sure the fix is. Here that goes into two layers of
+ * the engine's: one for the compass's beam and the circle of the fix, and one over it for the icon, which
+ * turns with the way the phone travels.
+ *
+ * The glide is made here, a step for each frame of the screen and at an even pace: the engine's own way of
+ * moving a layer from one value to the next starts fast and ends slow, which a location that gets a fix a
+ * second would do once a second.
+ */
+internal class EnginePuck(context: Context) {
+
+	private val densityDpi = context.resources.displayMetrics.densityDpi
+	private val tint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+	private var style: Style? = null
+	private var beamLayer: LocationIndicatorLayer? = null
+	private var iconLayer: LocationIndicatorLayer? = null
+	private var failed = false
+	private var told = false
+	private var asked = false
+
+	// What the layers show now. The place is where the location is going; it shows at shownLatitude,
+	// shownLongitude on its way there
+	private var visible = false
+	private var latitude = Double.NaN
+	private var longitude = Double.NaN
+	private var placedAt = 0L
+	private var shownLatitude = Double.NaN
+	private var shownLongitude = Double.NaN
+	private var glide: ValueAnimator? = null
+	private var accuracy = -1f
+	private var colour = 0
+	private var beamTurn = Float.NaN
+	private var iconTurn = Float.NaN
+	private var icon: Drawable? = null
+	private var iconScale = 0f
+	private var iconUnderWay = false
+	private var beam: Bitmap? = null
+	private var beamColour = 0
+	private var iconImage = ""
+	private var beamImage = ""
+	private var images = 0
+
+	/** A style has loaded: the layers go into it, under the pins. They show at OsmAnd's next drawing. */
+	fun addTo(style: Style) {
+		forget()
+		if (failed) {
+			return
+		}
+		try {
+			val beam = LocationIndicatorLayer(BEAM_LAYER)
+			val icon = LocationIndicatorLayer(ICON_LAYER)
+			for (layer in arrayOf(beam, icon)) {
+				layer.setProperties(LocationPropertyFactory.visibility(Property.NONE))
+				// See the glide in place()
+				layer.locationTransition = TransitionOptions(0, 0)
+				layer.bearingTransition = TransitionOptions(TURN_MILLIS, 0)
+			}
+			if (style.getLayer(UNDER) != null) {
+				style.addLayerBelow(beam, UNDER)
+				style.addLayerBelow(icon, UNDER)
+			} else {
+				style.addLayer(beam)
+				style.addLayer(icon)
+			}
+			this.style = style
+			beamLayer = beam
+			iconLayer = icon
+		} catch (e: Throwable) {
+			// OsmAnd goes on painting the location over the map
+			failed = true
+			LOG.error("Map engine: does not draw the location", e)
+		}
+	}
+
+	/** The style is gone, and the layers with it. */
+	fun forget() {
+		glide?.cancel()
+		glide = null
+		style = null
+		beamLayer = null
+		iconLayer = null
+		visible = false
+		latitude = Double.NaN
+		longitude = Double.NaN
+		shownLatitude = Double.NaN
+		shownLongitude = Double.NaN
+		accuracy = -1f
+		colour = 0
+		beamTurn = Float.NaN
+		iconTurn = Float.NaN
+		icon = null
+		beam = null
+		iconImage = ""
+		beamImage = ""
+	}
+
+	/**
+	 * What OsmAnd would paint now. [atCentre]: the map follows the location, which stays where it is on the
+	 * screen while the map moves on. [heading] is where the phone points, [bearing] the way it travels: with
+	 * one, [moving] shows, turned that way, in place of [rest]. False if the engine cannot draw it.
+	 */
+	fun show(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
+		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
+		colour: Int, scale: Float): Boolean {
+		val style = style ?: return false
+		val beamLayer = beamLayer ?: return false
+		val iconLayer = iconLayer ?: return false
+		asked = true
+		try {
+			val underWay = bearing != null
+			val wanted = if (underWay) moving else rest
+			if (wanted !== icon || scale != iconScale || underWay != iconUnderWay) {
+				icon = wanted
+				iconScale = scale
+				iconUnderWay = underWay
+				val old = iconImage
+				// OsmAnd turns the icon of a phone under way by its bearing less a quarter turn
+				iconImage = if (wanted == null) "" else add(style, draw(wanted, scale, if (underWay) -90f else 0f))
+				iconLayer.setProperties(LocationPropertyFactory.topImage(iconImage))
+				remove(style, old)
+			}
+			val beamWanted = if (heading != null) beam else null
+			if (beamWanted !== this.beam || beamWanted != null && colour != beamColour) {
+				this.beam = beamWanted
+				beamColour = colour
+				val old = beamImage
+				beamImage = if (beamWanted == null) "" else add(style, drawBeam(beamWanted, colour))
+				beamLayer.setProperties(LocationPropertyFactory.bearingImage(beamImage))
+				remove(style, old)
+			}
+			if (colour != this.colour) {
+				this.colour = colour
+				beamLayer.setProperties(
+					LocationPropertyFactory.accuracyRadiusColor(ColorUtilities.getColorWithAlpha(colour, ACCURACY_ALPHA)),
+					LocationPropertyFactory.accuracyRadiusBorderColor(colour))
+			}
+			if (accuracy != this.accuracy) {
+				this.accuracy = accuracy
+				beamLayer.setProperties(LocationPropertyFactory.accuracyRadius(accuracy))
+			}
+			if (heading != null && !(abs(MapUtils.degreesDiff(heading.toDouble(), beamTurn.toDouble())) < TURN_NOISE)) {
+				beamTurn = heading
+				beamLayer.setProperties(LocationPropertyFactory.bearing(heading.toDouble()))
+			}
+			val turn = bearing ?: 0f
+			if (turn != iconTurn) {
+				iconTurn = turn
+				iconLayer.setProperties(LocationPropertyFactory.bearing(turn.toDouble()))
+			}
+			if (latitude != this.latitude || longitude != this.longitude) {
+				place(beamLayer, iconLayer, latitude, longitude, atCentre, pixelsPerMetre, animate)
+			}
+			if (!visible) {
+				visible = true
+				beamLayer.setProperties(LocationPropertyFactory.visibility(Property.VISIBLE))
+				iconLayer.setProperties(LocationPropertyFactory.visibility(Property.VISIBLE))
+				if (!told) {
+					told = true
+					LOG.info("Map engine: draws the location")
+				}
+			}
+			return true
+		} catch (e: RuntimeException) {
+			failed = true
+			LOG.error("Map engine: does not draw the location", e)
+			hide()
+			forget()
+			return false
+		}
+	}
+
+	/**
+	 * The location has moved. It glides there in the time since it last moved, as fixes come one a second, but
+	 * not while the map carries it along, not over less than a pixel (a phone at rest would keep the map drawing
+	 * without end), and not after a long silence.
+	 */
+	private fun place(beamLayer: LocationIndicatorLayer, iconLayer: LocationIndicatorLayer, latitude: Double,
+		longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean) {
+		val now = SystemClock.uptimeMillis()
+		val since = now - placedAt
+		val fromLatitude = shownLatitude
+		val fromLongitude = shownLongitude
+		val atOnce = !animate || atCentre || !visible || fromLatitude.isNaN() || since > LONGEST_WAIT
+				|| MapUtils.getDistance(fromLatitude, fromLongitude, latitude, longitude) * pixelsPerMetre < 1
+		this.latitude = latitude
+		this.longitude = longitude
+		placedAt = now
+		glide?.cancel()
+		glide = null
+		if (atOnce) {
+			put(beamLayer, iconLayer, latitude, longitude)
+			return
+		}
+		val animator = ValueAnimator.ofFloat(0f, 1f)
+		animator.duration = since.coerceIn(SHORTEST_GLIDE, LONGEST_GLIDE)
+		animator.interpolator = EVEN
+		animator.addUpdateListener {
+			val done = it.animatedFraction
+			if (glide === it && this.beamLayer === beamLayer) {
+				try {
+					put(beamLayer, iconLayer, fromLatitude + (latitude - fromLatitude) * done,
+						fromLongitude + (longitude - fromLongitude) * done)
+				} catch (e: RuntimeException) {
+					it.cancel()
+				}
+			}
+		}
+		glide = animator
+		animator.start()
+	}
+
+	private fun put(beamLayer: LocationIndicatorLayer, iconLayer: LocationIndicatorLayer, latitude: Double,
+		longitude: Double) {
+		shownLatitude = latitude
+		shownLongitude = longitude
+		val place = arrayOf(latitude, longitude, 0.0)
+		beamLayer.setProperties(LocationPropertyFactory.location(place))
+		iconLayer.setProperties(LocationPropertyFactory.location(place))
+	}
+
+	/** OsmAnd's layers have all drawn: a location that none of them asked for is gone. */
+	fun drawn() {
+		if (!asked) {
+			hide()
+		}
+		asked = false
+	}
+
+	private fun hide() {
+		if (visible) {
+			visible = false
+			glide?.cancel()
+			glide = null
+			try {
+				beamLayer?.setProperties(LocationPropertyFactory.visibility(Property.NONE))
+				iconLayer?.setProperties(LocationPropertyFactory.visibility(Property.NONE))
+			} catch (e: RuntimeException) {
+				LOG.warn("Map engine: could not hide the location", e)
+			}
+		}
+	}
+
+	private fun add(style: Style, bitmap: Bitmap): String {
+		val name = IMAGES + images++
+		// The engine takes the size of an image on the screen from its density
+		bitmap.density = densityDpi
+		style.addImage(name, bitmap)
+		return name
+	}
+
+	private fun remove(style: Style, name: String) {
+		if (name.isNotEmpty()) {
+			style.removeImage(name)
+		}
+	}
+
+	/** A drawable as OsmAnd draws it over the map, turned, in a square: the engine draws its images as squares. */
+	private fun draw(drawable: Drawable, scale: Float, turn: Float): Bitmap {
+		val size = ceil(max(drawable.intrinsicWidth, drawable.intrinsicHeight) * scale).toInt().coerceIn(1, MOST_PX)
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		canvas.rotate(turn, size / 2f, size / 2f)
+		if (drawable is LayerDrawable) {
+			AndroidUtils.drawScaledLayerDrawable(canvas, drawable, size / 2, size / 2, scale)
+		} else {
+			drawable.setBounds(0, 0, size, size)
+			drawable.draw(canvas)
+		}
+		return bitmap
+	}
+
+	/** The compass's beam in the profile's colour. OsmAnd turns it by the heading less half a turn. */
+	private fun drawBeam(beam: Bitmap, colour: Int): Bitmap {
+		val size = max(beam.width, beam.height).coerceIn(1, MOST_PX)
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		canvas.rotate(180f, size / 2f, size / 2f)
+		tint.colorFilter = PorterDuffColorFilter(colour, PorterDuff.Mode.SRC_IN)
+		canvas.drawBitmap(beam, (size - beam.width) / 2f, (size - beam.height) / 2f, tint)
+		return bitmap
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(EnginePuck::class.java)
+
+		const val BEAM_LAYER = "mapsand-location-beam"
+		const val ICON_LAYER = "mapsand-location"
+		const val IMAGES = "mapsand-location/"
+
+		/** The lowest layer of the pins, in mine-style/make_style.py: the location lies under them. */
+		const val UNDER = "mapsand-pin-dot"
+
+		/** As OsmAnd fills the circle of the fix. */
+		const val ACCURACY_ALPHA = 0.16f
+
+		/** A turn of the icon or the beam takes this long, so the compass does not jump. */
+		const val TURN_MILLIS = 150L
+
+		/** Less of a turn of the compass is not shown: every turn makes the engine draw the map anew. */
+		const val TURN_NOISE = 1.0
+
+		val EVEN = LinearInterpolator()
+		const val SHORTEST_GLIDE = 100L
+		const val LONGEST_GLIDE = 1500L
+		const val LONGEST_WAIT = 4000L
+		const val MOST_PX = 1024
+	}
+}

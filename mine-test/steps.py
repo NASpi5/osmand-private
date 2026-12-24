@@ -226,15 +226,18 @@ def _():
                          r"\d+ px beside it off by ([\d.]+) px", since)
     check("its map is where OsmAnd has the map",
           camera and float(camera[-1][3]) <= 3 and float(camera[-1][4]) <= 3, camera and camera[-1][0])
-    trouble = engine_said(r"(did not start|the map did not load|no picture|off, the app did not|could not).*", since)
+    trouble = engine_said(r"(did not start|the map did not load|no picture|off, the app did not|could not|does not).*",
+                          since)
     check("no trouble in its log", not trouble, trouble and trouble[-1][0])
+    # The dot is the engine's own: OsmAnd tells it where the phone is
     start = dot()
+    check("the engine draws the location", start and engine_said("draws the location", since), start)
     since = now()
     finger.move((540, 1400, 540, 1000), ms=400, hold=150)
     time.sleep(4)
     way = moved(start, dot())
-    check("OsmAnd's layers stay on the engine's map", near(way, (0, -400), 60), way)
-    by_hand = until(lambda: engine_said(r"moved by hand, (\d+) frames in (\d+) ms", since), 20)
+    check("the location stays on the engine's map", near(way, (0, -400), 60), way)
+    by_hand = until(lambda: engine_said(r"moved by hand, (\d+) frames in (\d+) ms.*", since), 20)
     check("the engine moves the map under the finger", by_hand, by_hand and by_hand[-1][0])
 
 @step("geo link", 70, "geo")
@@ -481,6 +484,7 @@ def _():
 
 @step("directions", 270, "directions directions-full navigation navigation-later navigation-stopped")
 def _():
+    since = now()
     if not find("Art gallery.*"):
         open_gallery()
     locate(True)
@@ -495,6 +499,10 @@ def _():
     check("the route's time and distance", found_route)
     check("the route on the map", coloured(ROUTE_LINE, (0, 330, 1080, 1000)) >= 1000,
           coloured(ROUTE_LINE, (0, 330, 1080, 1000)))
+    if engine_said("attached", started):
+        # With the new map engine on (the step "engine"), the route is the engine's, not painted over its map
+        route = engine_said(r"draws the route, (\d+) points", since)
+        check("the engine draws the route", route, route and route[-1][0])
     pull_up((540, 1900, 540, 900), "Driving")
     shot("directions-full")
     dump("directions-full")

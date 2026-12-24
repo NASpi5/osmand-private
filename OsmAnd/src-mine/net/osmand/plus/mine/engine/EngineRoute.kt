@@ -1,0 +1,237 @@
+package net.osmand.plus.mine.engine
+
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.graphics.ColorUtils
+import net.osmand.Location
+import net.osmand.PlatformUtil
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.routing.RouteCalculationResult
+import net.osmand.util.MapUtils
+import org.maplibre.android.style.sources.GeoJsonSource
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.min
+
+/**
+ * The route, drawn by the new engine with its map and under the map's names. What OsmAnd paints over the map
+ * comes to the screen a frame after the map while fingers move it.
+ *
+ * OsmAnd's route layer tells at each of its drawings which route shows and where on it the phone is
+ * (RouteLayer.drawLocations). The route goes to the engine in two parts. What lies far ahead is told once: a
+ * long trip has tens of thousands of points. The stretch the phone is on is told anew when the phone has moved
+ * on. While a trip is under way that is a few times a second at most (OsmAnd tells a new place with every frame
+ * of a map that follows the location), and the line begins where the phone was the time before: the location
+ * glides on, and the line reaches under it all the way.
+ */
+internal class EngineRoute(
+	private val app: OsmandApplication,
+	/** A source of the style that is loaded; null while there is none. */
+	private val source: (String) -> GeoJsonSource?
+) {
+
+	private val handler = Handler(Looper.getMainLooper())
+	private var builder: ExecutorService? = null
+
+	private var route: RouteCalculationResult? = null
+	private var colour = 0
+
+	/** The point of the route where the near part ends and the far part begins. */
+	private var split = 0
+	private var farTicket = 0
+
+	// Where the phone was on the route when the near part was last told: the next point of the route, the place
+	private var from = -1
+	private var latitude = Double.NaN
+	private var longitude = Double.NaN
+	private var toldAt = 0L
+
+	private var shown = false
+	private var asked = false
+
+	/** False if the engine cannot draw the route now: OsmAnd paints it then. */
+	fun show(route: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean {
+		val near = source(NEAR_SOURCE) ?: return false
+		source(FAR_SOURCE) ?: return false
+		val locations = route.immutableAllLocations
+		val last = locations.size - 1
+		if (last < 1) {
+			return false
+		}
+		asked = true
+		val opaque = colour or OPAQUE
+		val first = start.coerceIn(0, last)
+		val placeLatitude = projection?.latitude ?: Double.NaN
+		val placeLongitude = projection?.longitude ?: Double.NaN
+		val another = route !== this.route || opaque != this.colour
+		val underWay = app.routingHelper.isFollowingMode
+		val now = SystemClock.uptimeMillis()
+		if (!another && shown) {
+			if (first == from && same(placeLatitude, latitude) && same(placeLongitude, longitude)
+				|| underWay && now - toldAt < NEAR_MILLIS) {
+				return true
+			}
+		}
+		// Where the line begins: at the place of the phone, or where the phone was the time before
+		var headFrom = first
+		var headLatitude = placeLatitude
+		var headLongitude = placeLongitude
+		if (!another && underWay && from in 0..first && !latitude.isNaN() && !placeLatitude.isNaN()
+			&& MapUtils.getDistance(latitude, longitude, placeLatitude, placeLongitude) < BEHIND_METRES) {
+			headFrom = from
+			headLatitude = latitude
+			headLongitude = longitude
+		}
+		this.route = route
+		this.colour = opaque
+		from = first
+		latitude = placeLatitude
+		longitude = placeLongitude
+		toldAt = now
+
+		if (another) {
+			split = min(headFrom + NEAR_POINTS, last)
+			showFar(locations, split, last, opaque, 0)
+		} else if (split < last && headFrom > split - NEAR_MARGIN) {
+			// The near part reaches further at once, and lies over the start of the far part until that is cut
+			split = min(headFrom + NEAR_POINTS, last)
+			showFar(locations, split, last, opaque, FAR_DELAY)
+		}
+		val made = EngineOverlays.Lines()
+		lines(made, locations, min(headFrom, split), split, headLatitude, headLongitude, opaque)
+		near.setGeoJson(EngineOverlays.collection(made.toString()))
+		if (!shown) {
+			shown = true
+			LOG.info("Map engine: draws the route, ${locations.size} points")
+		}
+		return true
+	}
+
+	/** OsmAnd's layers have all drawn: a route that none of them asked for is gone. */
+	fun drawn() {
+		if (!asked) {
+			hide()
+		}
+		asked = false
+	}
+
+	private fun hide() {
+		if (shown) {
+			forget()
+			source(NEAR_SOURCE)?.setGeoJson(NOTHING)
+			source(FAR_SOURCE)?.setGeoJson(NOTHING)
+		}
+	}
+
+	/** The style is gone, and what its sources had: the route is told again when OsmAnd next draws. */
+	fun forget() {
+		shown = false
+		route = null
+		from = -1
+		latitude = Double.NaN
+		longitude = Double.NaN
+		farTicket++
+	}
+
+	fun close() {
+		forget()
+		builder?.shutdown()
+		builder = null
+	}
+
+	/** The far part, from [split] to the end. A long one is put into words on a thread of its own. */
+	private fun showFar(locations: List<Location>, split: Int, last: Int, colour: Int, delay: Long) {
+		val ticket = ++farTicket
+		val build = Runnable {
+			val made = EngineOverlays.Lines()
+			lines(made, locations, split, last, Double.NaN, Double.NaN, colour)
+			val data = EngineOverlays.collection(made.toString())
+			handler.postDelayed({
+				if (ticket == farTicket) {
+					source(FAR_SOURCE)?.setGeoJson(data)
+				}
+			}, delay)
+		}
+		if (last - split > ASYNC_POINTS) {
+			val worker = builder ?: Executors.newSingleThreadExecutor { task ->
+				Thread(task, "Engine route").apply { priority = Thread.NORM_PRIORITY - 1 }
+			}.also { builder = it }
+			worker.execute(build)
+		} else {
+			build.run()
+		}
+	}
+
+	/**
+	 * The route's points from [begin] to [end] as lines, after the place at [headLatitude], [headLongitude] if
+	 * there is one. Dotted where the route is not on a road: from where the trip starts to the road, and from
+	 * the road to where it ends.
+	 */
+	private fun lines(made: EngineOverlays.Lines, locations: List<Location>, begin: Int, end: Int,
+		headLatitude: Double, headLongitude: Double, colour: Int) {
+		val edge = ColorUtils.blendARGB(colour, Color.BLACK, EDGE_DARKEN) or OPAQUE
+		var open: String? = null
+		if (!headLatitude.isNaN() && !headLongitude.isNaN()) {
+			open = ON_ROAD
+			made.begin(ON_ROAD, colour, edge)
+			made.point(headLatitude, headLongitude)
+		} else if (begin >= end) {
+			return
+		}
+		for (i in begin..end) {
+			val at = locations[i]
+			if (i < end) {
+				val kind = if (isEnd(at) || isEnd(locations[i + 1])) OFF_ROAD else ON_ROAD
+				if (kind != open) {
+					if (open != null) {
+						made.point(at.latitude, at.longitude)
+						made.end()
+					}
+					made.begin(kind, colour, edge)
+					open = kind
+				}
+			}
+			made.point(at.latitude, at.longitude)
+		}
+		made.end()
+	}
+
+	private fun isEnd(location: Location) = RouteCalculationResult.FIRST_LAST_LOCATION_PROVIDER == location.provider
+
+	/** Also when both are not a number. */
+	private fun same(a: Double, b: Double) = a == b || a.isNaN() && b.isNaN()
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(EngineRoute::class.java)
+
+		/** The sources of the style, as mine-style/make_style.py names them, and the kinds of line in them. */
+		const val FAR_SOURCE = "mapsand-route"
+		const val NEAR_SOURCE = "mapsand-route-near"
+		const val ON_ROAD = "route"
+		const val OFF_ROAD = "walk"
+
+		const val NOTHING = "{\"type\":\"FeatureCollection\",\"features\":[]}"
+		const val OPAQUE = 0xFF000000.toInt()
+		const val EDGE_DARKEN = 0.25f
+
+		/** So many points of the route ahead of the phone are in the near part, which is told often. */
+		const val NEAR_POINTS = 400
+
+		/** The near part is made longer when fewer points than this are left of it. */
+		const val NEAR_MARGIN = 60
+
+		/** The far part is cut this long after the near part was made longer, when the engine has drawn that. */
+		const val FAR_DELAY = 700L
+
+		/** A far part with more points is put into words off the main thread. */
+		const val ASYNC_POINTS = 2000
+
+		/** Further than this from the last place, the phone has not travelled there along the route. */
+		const val BEHIND_METRES = 150.0
+
+		/** The near part is told no more often than this during a trip. */
+		const val NEAR_MILLIS = 300L
+	}
+}

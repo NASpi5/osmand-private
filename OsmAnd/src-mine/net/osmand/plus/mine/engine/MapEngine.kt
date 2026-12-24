@@ -2,10 +2,14 @@ package net.osmand.plus.mine.engine
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.PointF
+import android.graphics.drawable.Drawable
+import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
 
@@ -164,6 +168,26 @@ object MapEngine {
 
 	/** The place of the map's own that shows at a spot on the screen, if the engine draws the map. */
 	internal fun placeAt(point: PointF): EnginePlace? = current?.placeAt(point)
+
+	/**
+	 * OsmAnd's location layer tells what it would paint over the map now, and the engine draws that with its
+	 * map ([EnginePuck]). False if it does not: the layer paints it then.
+	 */
+	@JvmStatic
+	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
+		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
+		colour: Int, scale: Float): Boolean =
+		current?.showLocation(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
+			rest, moving, beam, colour, scale) ?: false
+
+	/**
+	 * OsmAnd's route layer tells which route it would paint over the map now, from [start] among its points
+	 * and from the place of the phone on it, and the engine draws that with its map ([EngineRoute]). False if
+	 * it does not: the layer paints it then.
+	 */
+	@JvmStatic
+	fun showRoute(route: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
+		current?.showRoute(route, projection, start, colour) ?: false
 
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {

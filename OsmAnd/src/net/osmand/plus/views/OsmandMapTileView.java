@@ -1359,6 +1359,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		} else if (doubleTapScaleDetector != null && doubleTapScaleDetector.isInZoomMode()) {
 			drawMapPosition(canvas, doubleTapScaleDetector.getCenterX(), doubleTapScaleDetector.getCenterY());
 		}
+		// Mapsand: the layers have told the new map engine what it draws for them (the location, the route)
+		EngineLink engine = foreignEngine;
+		if (engine != null) {
+			engine.onLayersDrawn();
+		}
 	}
 
 	private void updateAACanvasOffset() {

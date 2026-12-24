@@ -4,17 +4,21 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Choreographer
+import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -24,9 +28,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
+import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.views.MapViewWithLayers
@@ -127,6 +133,8 @@ internal class EngineHost private constructor(
 	private val lifecycle: Lifecycle? = activityOf(context)?.lifecycle
 	private val transport = TransportLinesMenu(app)
 	private val images = EngineImages(context)
+	private val puck = EnginePuck(context)
+	private val route = EngineRoute(app) { source(it) }
 	private val createdAt = SystemClock.uptimeMillis()
 
 	/** The theme of the style that is set, or on its way. */
@@ -146,6 +154,17 @@ internal class EngineHost private constructor(
 	private var movedByHand = false
 	private var movedAt = 0L
 	private var movedAtFrame = 0
+
+	// What a movement by hand costs, for the log: the engine's own frames, and the frames of the window with
+	// OsmAnd's layers over the map, which are drawn anew as the map moves
+	private var engineMillis = 0.0
+	private var engineWorst = 0.0
+	private var windowFrames = 0
+	private var windowNanos = 0L
+	private var windowWorst = 0L
+	private var windowLate = 0
+	private var framePeriod = 0L
+	private var watched: Window? = null
 	private var rangeLeast = -1
 	private var rangeMost = -1
 	private var rangeDensity = 0.0
@@ -189,8 +208,14 @@ internal class EngineHost private constructor(
 
 	private val cameraChanging = MapView.OnCameraIsChangingListener { onEngineCamera() }
 
-	private val frameDrawn = MapView.OnDidFinishRenderingFrameListener { fully, _, _ ->
+	private val frameDrawn = MapView.OnDidFinishRenderingFrameListener { fully, encoding, rendering ->
 		frames++
+		if (movedByHand) {
+			// The engine tells both in seconds
+			val took = (encoding + rendering) * 1000
+			engineMillis += took
+			engineWorst = maxOf(engineWorst, took)
+		}
 		if (frames == 1) {
 			LOG.info("Map engine: first frame after ${sinceCreated()} ms")
 			handler.postDelayed(survived, SURVIVED_MILLIS)
@@ -212,6 +237,22 @@ internal class EngineHost private constructor(
 				images.draw(name)?.let { style.addImage(name, it) }
 			} catch (e: RuntimeException) {
 				LOG.warn("Map engine: could not draw an image of the map", e)
+			}
+		}
+	}
+
+	private val windowFrame = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+		if (movedByHand) {
+			// What the main thread did for the frame: touches, the engine's glide and sync(), the layers' drawing
+			val busy = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) +
+					metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
+					metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) +
+					metrics.getMetric(FrameMetrics.DRAW_DURATION) + metrics.getMetric(FrameMetrics.SYNC_DURATION)
+			windowFrames++
+			windowNanos += busy
+			windowWorst = maxOf(windowWorst, busy)
+			if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > framePeriod) {
+				windowLate++
 			}
 		}
 	}
@@ -291,6 +332,7 @@ internal class EngineHost private constructor(
 		mapView.getMapAsync(OnMapReadyCallback { onMap(it) })
 		layersView?.addOnLayoutChangeListener(sized)
 		app.registerComponentCallbacks(memory)
+		watchFrames()
 		val lifecycle = lifecycle
 		if (lifecycle != null) {
 			// Tells at once what the activity has been through already
@@ -321,6 +363,17 @@ internal class EngineHost private constructor(
 				view.layoutParams = placed
 			}
 			insets
+		}
+	}
+
+	/** The frames of the window are timed while fingers move the map, see [onEngineRest]. */
+	private fun watchFrames() {
+		val window = activityOf(context)?.window ?: return
+		try {
+			window.addOnFrameMetricsAvailableListener(windowFrame, handler)
+			watched = window
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: the frames of the window are not timed", e)
 		}
 	}
 
@@ -605,6 +658,13 @@ internal class EngineHost private constructor(
 				movedByHand = true
 				movedAt = SystemClock.uptimeMillis()
 				movedAtFrame = frames
+				engineMillis = 0.0
+				engineWorst = 0.0
+				windowFrames = 0
+				windowNanos = 0L
+				windowWorst = 0L
+				windowLate = 0
+				framePeriod = (1e9 / (mapView.display?.refreshRate ?: 60f).coerceAtLeast(1f)).toLong()
 			}
 			// What OsmAnd draws over the map moves with it
 			layersView?.invalidate()
@@ -649,8 +709,12 @@ internal class EngineHost private constructor(
 			return
 		}
 		movedByHand = false
-		LOG.info("Map engine: moved by hand, ${frames - movedAtFrame} frames in "
-				+ "${SystemClock.uptimeMillis() - movedAt - REST_MILLIS} ms")
+		val engineFrames = frames - movedAtFrame
+		LOG.info(String.format(Locale.US, "Map engine: moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
+				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late",
+			engineFrames, SystemClock.uptimeMillis() - movedAt - REST_MILLIS,
+			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
+			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate))
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
@@ -688,6 +752,8 @@ internal class EngineHost private constructor(
 		styleText = null
 		placeLayers = emptyArray()
 		detailLayers = emptyList()
+		puck.forget()
+		route.forget()
 		colourAttribution()
 		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight) })
 	}
@@ -715,6 +781,9 @@ internal class EngineHost private constructor(
 		onLines()
 		onPins()
 		showDetails(true)
+		// OsmAnd's layers tell where the location is and which route shows when they next draw
+		puck.addTo(style)
+		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forNight) "dark" else "light"}, ${layers.size} layers, "
 				+ "${places.size} of places, after ${sinceCreated()} ms")
 	}
@@ -728,6 +797,24 @@ internal class EngineHost private constructor(
 	}
 
 	override fun onDetails() = showDetails(true)
+
+	/** OsmAnd's location layer, whenever it draws: see [EnginePuck.show]. */
+	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
+		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
+		colour: Int, scale: Float): Boolean =
+		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
+			rest, moving, beam, colour, scale)
+
+	/** OsmAnd's route layer, whenever it draws: see [EngineRoute.show]. */
+	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
+		!destroyed && route.show(planned, projection, start, colour)
+
+	override fun onLayersDrawn() {
+		if (!destroyed) {
+			puck.drawn()
+			route.drawn()
+		}
+	}
 
 	private fun source(id: String): GeoJsonSource? =
 		if (destroyed) null else map?.style?.getSourceAs<GeoJsonSource>(id)
@@ -859,6 +946,12 @@ internal class EngineHost private constructor(
 		MapEngine.started(app)
 		lifecycle?.removeObserver(lifecycleObserver)
 		app.unregisterComponentCallbacks(memory)
+		try {
+			watched?.removeOnFrameMetricsAvailableListener(windowFrame)
+		} catch (e: RuntimeException) {
+			// Not watched any more
+		}
+		watched = null
 		layersView?.removeOnLayoutChangeListener(sized)
 		choreographer.removeFrameCallback(pump)
 		handler.removeCallbacksAndMessages(null)
@@ -866,6 +959,8 @@ internal class EngineHost private constructor(
 		map = null
 		placeLayers = emptyArray()
 		detailLayers = emptyList()
+		puck.forget()
+		route.close()
 		try {
 			mapView.onDestroy()
 		} catch (e: RuntimeException) {

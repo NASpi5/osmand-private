@@ -61,7 +61,7 @@ object EngineOverlays {
 		}
 	}
 
-	private fun collection(features: String) = "{\"type\":\"FeatureCollection\",\"features\":[$features]}"
+	internal fun collection(features: String) = "{\"type\":\"FeatureCollection\",\"features\":[$features]}"
 
 	/** Lines as GeoJSON features. [kind] is other, walk or ride, as the style knows them. */
 	class Lines {

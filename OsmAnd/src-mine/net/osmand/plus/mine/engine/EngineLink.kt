@@ -10,4 +10,10 @@ interface EngineLink {
 
 	/** A touch on the map. True while fingers zoom or turn the map: OsmAnd's layers are left out of that. */
 	fun onTouchEvent(event: MotionEvent): Boolean
+
+	/**
+	 * OsmAnd's layers have all drawn over the map. Those that hand their drawing to the engine (the location,
+	 * the route) have told it what shows: what was not told this time is no longer there.
+	 */
+	fun onLayersDrawn()
 }

@@ -640,6 +640,22 @@ public class PointLocationLayer extends OsmandMapLayer
 	}
 
 	private void drawMarkers(@NonNull Canvas canvas, @NonNull RotatedTileBox box, @NonNull Location lastKnownLocation) {
+		// Mapsand: the new map engine draws the location with its map, from what this layer has decided
+		if (view.hasForeignEngine()) {
+			boolean atCentre = isMapLinkedToLocation()
+					&& !MapViewTrackingUtilities.isSmallSpeedForAnimation(lastKnownLocation)
+					&& !isMovingToMyLocation() && !view.isUserMapInteractionActive() && !view.isMapTargetChanged();
+			if (net.osmand.plus.mine.engine.MapEngine.showLocation(
+					atCentre ? box.getLatitude() : lastKnownLocation.getLatitude(),
+					atCentre ? box.getLongitude() : lastKnownLocation.getLongitude(),
+					atCentre, box.getPixDensity(), isAnimateMyLocation(),
+					shouldShowLocationRadius(currentMarkerState) ? lastKnownLocation.getAccuracy() : 0,
+					shouldShowHeading(currentMarkerState) ? locationProvider.getHeading() : null,
+					getBearingToShow(lastKnownLocation), locationIcon, navigationIcon, headingIcon,
+					profileColor, textScale)) {
+				return;
+			}
+		}
 		int locationX;
 		int locationY;
 		if (isMapLinkedToLocation()

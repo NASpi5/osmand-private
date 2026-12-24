@@ -557,6 +557,9 @@ public class RouteLayer extends BaseRouteLayer implements IContextMenuProvider {
 				startLocationIndex = route.getCurrentStraightAngleRoute();
 			}
 			lastRouteProjection = lastProjection;
+			// Mapsand: the new map engine draws the route with its map, from the place of the phone on it
+			boolean byEngine = view.hasForeignEngine() && net.osmand.plus.mine.engine.MapEngine.showRoute(
+					route, lastProjection, startLocationIndex, routeLineColor);
 			boolean draw = true;
 			if (routeGeometry.hasMapRenderer()) {
 				renderState.updateRouteState(lastProjection, startLocationIndex, actualColoringType, routeLineColor,
@@ -571,6 +574,11 @@ public class RouteLayer extends BaseRouteLayer implements IContextMenuProvider {
 
 			List<RouteActionPoint> actionPoints = null;
 			boolean drawTurnArrows = !directTo && tileBox.getZoom() >= 14 && shouldShowTurnArrows;
+			if (byEngine) {
+				// Mapsand: nothing of the route is painted over the engine's
+				draw = false;
+				drawTurnArrows = false;
+			}
 			if (drawTurnArrows) {
 				if (routeGeometry.hasMapRenderer()) {
 					if (routeUpdated || renderState.shouldUpdateActionPoints || mapActivityInvalidated || mapRendererChanged) {

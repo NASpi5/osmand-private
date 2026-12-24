@@ -7,7 +7,8 @@ The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.or
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
 
 What the app (mine/engine) expects of a style:
-- the sources "mapsand-lines" and "mapsand-pins", which it fills;
+- the sources "mapsand-lines", "mapsand-route", "mapsand-route-near" and "mapsand-pins", which it fills, and
+  the layer "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
@@ -325,6 +326,20 @@ def make(night):
     add("mapsand-ride", "line", filter=["==", ["get", "kind"], "ride"], **lines,
         paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 6})
 
+    # The route itself, over the others. In two sources: what lies far ahead is told once, the stretch the phone
+    # is on anew as it moves (EngineRoute). The edges lie under both, so no edge crosses where the two meet
+    parts = [("", {"source": "mapsand-route", "layout": round_line}),
+             ("-near", {"source": "mapsand-route-near", "layout": round_line})]
+    for part, route in parts:
+        add("mapsand-route" + part + "-edge", "line", filter=["==", ["get", "kind"], "route"], **route,
+            paint={"line-color": ["to-color", ["get", "edge"]], "line-width": widths(8, 5, 12, 7.5, 16, 10, 20, 15)})
+    for part, route in parts:
+        add("mapsand-route" + part + "-walk", "line", filter=["==", ["get", "kind"], "walk"], **route,
+            paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 4, "line-dasharray": [0.01, 2]})
+    for part, route in parts:
+        add("mapsand-route" + part + "-line", "line", filter=["==", ["get", "kind"], "route"], **route,
+            paint={"line-color": ["to-color", ["get", "colour"]], "line-width": widths(8, 3.5, 12, 5.5, 16, 7.5, 20, 12)})
+
     # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
     layout, paint = text(11, "text_house", halo=1)
     add("housenumber", "symbol", "housenumber", minzoom=17.5,
@@ -480,6 +495,8 @@ def make(night):
         "sources": {
             "openmaptiles": {"type": "vector", "url": TILES},
             "mapsand-lines": empty,
+            "mapsand-route": empty,
+            "mapsand-route-near": empty,
             "mapsand-pins": empty,
         },
         "glyphs": GLYPHS,
