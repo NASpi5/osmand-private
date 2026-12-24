@@ -328,6 +328,36 @@ def _():
         back = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
         check("the engine moves the map back, a step a frame", back, back and back[-1][0])
 
+@step("leave", 170, "left-and-back kept-place", extra=True)
+def _():
+    """The app is left for the home screen and opened again, then stopped and started: the map is as it was. On
+    the new engine's map the first is what the life cycle of its view is for, the second what OsmAnd keeps of its
+    map when it is left. After the step "drag", which leaves the map close up on the location."""
+    at_map()
+    wait_map()
+    before = screen()
+    since = now()
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(4)
+    launch(4)
+    bar = wait_for(SEARCH_BAR, 30)
+    drawn = wait_map(located=True)
+    shot("left-and-back")
+    way = screen().change(before)
+    check("the app comes back with its map", bar and drawn)
+    check("the map is as it was left", way < 0.05, round(way, 3))
+    if on_engine():
+        trouble = engine_said(r"(did not start|the map did not load|no picture|could not|does not).*", since)
+        check("no trouble in the engine's log", not trouble, trouble and trouble[-1][0])
+    # Left in the ordinary way, the app has kept where its map was: a start shows that place again
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    fresh()
+    drawn = wait_map()
+    shot("kept-place")
+    way = screen().change(before)
+    check("a start shows the map where it was left", drawn and way < 0.1, round(way, 3))
+
 @step("dropped pin", 25, "dropped-pin")
 def _():
     at_map()
