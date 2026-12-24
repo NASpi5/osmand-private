@@ -152,6 +152,16 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 				invalidated = false;
 				mapRendererChanged = false;
 			}
+		} else if (view.hasForeignEngine() && customObjectsDelegate == null) {
+			// Mapsand: the new map engine draws the favourites with its map, so they stay on their places while
+			// fingers move it. Here they are painted over the map, a frame late. It is told when they change
+			boolean show = showFavorites && favouritesHelper.isFavoritesLoaded();
+			if (net.osmand.plus.mine.engine.MapEngine.savedChanged(show, favoritesChangedTime, textVisible,
+					contextMenuLayer.getMoveableObject(), mapActivityInvalidated || invalidated)) {
+				showOnEngine(show, textVisible);
+				invalidated = false;
+			}
+			textLayer.putData(this, cache);
 		} else {
 			if (showFavorites && favouritesHelper.isFavoritesLoaded()) {
 				if (tileBox.getZoom() >= START_ZOOM || customObjectsDelegate != null) {
@@ -180,6 +190,34 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			}
 		}
 		mapActivityInvalidated = false;
+	}
+
+	// Mapsand: the favourites that show, with the colour, icon and shape of each, for the new map engine
+	private void showOnEngine(boolean show, boolean names) {
+		net.osmand.plus.mine.engine.EngineOverlays.Saved saved = new net.osmand.plus.mine.engine.EngineOverlays.Saved();
+		if (show) {
+			for (FavoriteGroup group : getFavoriteGroups()) {
+				boolean synced = isSynced(group);
+				for (FavouritePoint point : new ArrayList<>(group.getPoints())) {
+					if (!isPointVisibleOnMap(point) || point == contextMenuLayer.getMoveableObject()) {
+						continue;
+					}
+					int color = favouritesHelper.getColorWithCategory(point, defaultColor);
+					if (isSyncedPoint(point, synced)) {
+						MapMarker marker = mapMarkersHelper.getMapMarker(point);
+						if (marker == null || marker.history && !view.getSettings().KEEP_PASSED_MARKERS_ON_MAP.get()) {
+							continue;
+						}
+						if (marker.history) {
+							color = grayColor;
+						}
+					}
+					saved.place(point.getLatitude(), point.getLongitude(), color, point.getOverlayIconId(getContext()),
+							point.getBackgroundType().name(), names ? point.getDisplayName(getContext()) : null);
+				}
+			}
+		}
+		net.osmand.plus.mine.engine.MapEngine.showSaved(saved);
 	}
 
 	private void drawPoints(List<FavouritePoint> pointsToDraw, QuadRect latLonBounds, boolean synced, RotatedTileBox tileBox,

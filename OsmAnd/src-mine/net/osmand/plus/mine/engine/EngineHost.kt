@@ -1107,6 +1107,7 @@ internal class EngineHost private constructor(
 		// What our layers had on the map before this style, or before this engine
 		onLines()
 		onTransit()
+		onSaved()
 		onPins()
 		showDetails(true)
 		// As the style has them, lying flat
@@ -1126,6 +1127,12 @@ internal class EngineHost private constructor(
 
 	override fun onTransit() {
 		source(TRANSIT_SOURCE)?.setGeoJson(EngineOverlays.transit)
+	}
+
+	override fun onSaved() {
+		val source = source(SAVED_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.saved)
+		LOG.info("Map engine: saved places on the map, ${EngineOverlays.savedCount}")
 	}
 
 	override fun onPins() {
@@ -1371,6 +1378,7 @@ internal class EngineHost private constructor(
 		private const val HOUSES_LAYER = "building-3d"
 		private const val LINES_SOURCE = "mapsand-lines"
 		private const val TRANSIT_SOURCE = "mapsand-transit"
+		private const val SAVED_SOURCE = "mapsand-saved"
 		private const val PINS_SOURCE = "mapsand-pins"
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"

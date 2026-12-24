@@ -7,14 +7,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import net.osmand.data.BackgroundType
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.render.RenderingIcons
+import net.osmand.plus.views.PointImageUtils
 import kotlin.math.roundToInt
 
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
- * icons on them, the signs behind road numbers, the pins and dots of a search. The names say what to draw,
- * colours included; mine-style/make_style.py writes them.
+ * icons on them, the signs behind road numbers, the pins and dots of a search, the signs of saved places. The
+ * names say what to draw, colours included; mine-style/make_style.py writes them, and [EngineOverlays.Saved]
+ * those of saved places.
  */
 internal class EngineImages(private val context: Context) {
 
@@ -28,6 +31,7 @@ internal class EngineImages(private val context: Context) {
 			name == DOT -> pinArt.dot
 			name == TURN_HEAD -> turnHead()
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
+			name.startsWith(SAVED) -> saved(name.split('/'))
 			name.startsWith(POI) -> place(name.split('/'))
 			name.startsWith(SHIELD) -> shield(name.split('/'))
 			else -> null
@@ -102,6 +106,21 @@ internal class EngineImages(private val context: Context) {
 		return null
 	}
 
+	/**
+	 * saved/colour/icon/shape: the sign of a saved place as OsmAnd's own map draws it, with its shadow. The
+	 * colour has its opacity in front, the icon is the number of OsmAnd's picture, the shape the name of its
+	 * BackgroundType.
+	 */
+	private fun saved(parts: List<String>): Bitmap? {
+		if (parts.size != 4) {
+			return null
+		}
+		val colour = parts[1].toLong(16).toInt()
+		val icon = parts[2].toInt()
+		val shape = BackgroundType.valueOf(parts[3])
+		return PointImageUtils.getOrCreate(context, colour, true, false, icon, shape).getBigMergedBitmap(1f, false)
+	}
+
 	/** shield/fill/edge/letters: the sign behind a road number, as wide as that is long. */
 	private fun shield(parts: List<String>): Bitmap? {
 		if (parts.size != 4) {
@@ -145,6 +164,7 @@ internal class EngineImages(private val context: Context) {
 		const val DOT = "mapsand-dot"
 		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
+		const val SAVED = "saved/"
 		const val POI = "poi/"
 		const val SHIELD = "shield/"
 

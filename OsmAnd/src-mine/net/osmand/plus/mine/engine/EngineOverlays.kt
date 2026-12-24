@@ -4,10 +4,10 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * What our own layers have on the new engine's map: the lines of routes and journeys, the lines of public
- * transport in their colours, the pins of a search, and whether the map is quiet around those. The layers say
- * what, the engine draws it with the map, so it all moves as one. It is kept while there is no engine, and the
- * next one shows it. On the main thread.
+ * What our own layers, and OsmAnd's layer of favourites, have on the new engine's map: the lines of routes and
+ * journeys, the lines of public transport in their colours, the saved places, the pins of a search, and
+ * whether the map is quiet around those. The layers say what, the engine draws it with the map, so it all
+ * moves as one. It is kept while there is no engine, and the next one shows it. On the main thread.
  */
 object EngineOverlays {
 
@@ -15,6 +15,7 @@ object EngineOverlays {
 	internal interface Listener {
 		fun onLines()
 		fun onTransit()
+		fun onSaved()
 		fun onPins()
 		fun onDetails()
 	}
@@ -34,6 +35,18 @@ object EngineOverlays {
 	/** GeoJSON for the style's source of public transport lines in their colours: [EngineTransit] makes it. */
 	internal var transit = collection("")
 		private set
+
+	/** GeoJSON for the style's source of saved places, and how many they are. */
+	internal var saved = collection("")
+		private set
+	internal var savedCount = 0
+		private set
+
+	/** What decided which saved places show, and how, when they were last handed over ([savedChanged]). */
+	private var savedShown: Boolean? = null
+	private var savedStamp = 0L
+	private var savedNames = false
+	private var savedMoving: Any? = null
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
@@ -55,6 +68,32 @@ object EngineOverlays {
 	fun setTransit(features: String) {
 		transit = collection(features)
 		listener?.onTransit()
+	}
+
+	/**
+	 * Whether the saved places have to be handed over again ([setSaved]): OsmAnd's layer asks each time it is
+	 * to draw. [show]: they are to show at all; [stamp]: when they last changed; [names]: with their names;
+	 * [moving]: the one that is being moved to another place, which then does not show.
+	 */
+	fun savedChanged(show: Boolean, stamp: Long, names: Boolean, moving: Any?, anyway: Boolean): Boolean {
+		if (!anyway && savedShown == show && savedStamp == stamp && savedNames == names && savedMoving === moving) {
+			return false
+		}
+		savedShown = show
+		savedStamp = stamp
+		savedNames = names
+		savedMoving = moving
+		return true
+	}
+
+	/** [places]: the saved places that are to show. */
+	fun setSaved(places: Saved) {
+		val all = collection(places.toString())
+		if (saved != all) {
+			saved = all
+			savedCount = places.count
+			listener?.onSaved()
+		}
 	}
 
 	/** [features]: what [Pins] has made, empty for none. */
@@ -107,6 +146,34 @@ object EngineOverlays {
 			} else {
 				out.append("]}}")
 			}
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/**
+	 * Saved places as GeoJSON features. The sign of each is OsmAnd's: a shape in a colour with an icon on it.
+	 * The name of its image says which ([EngineImages]).
+	 */
+	class Saved {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		/** [icon]: the number of OsmAnd's picture for it; [shape]: the name of OsmAnd's BackgroundType. */
+		fun place(latitude: Double, longitude: Double, colour: Int, icon: Int, shape: String, name: String?) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.SAVED)
+				.append(Integer.toHexString(colour)).append('/').append(icon).append('/').append(shape).append('"')
+			if (!name.isNullOrEmpty()) {
+				out.append(",\"name\":").append(JSONObject.quote(name))
+			}
+			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
 		}
 
 		override fun toString(): String = out.toString()

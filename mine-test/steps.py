@@ -11,6 +11,8 @@ HOUSE = (0xE6, 0xE8, 0xEC)
 # The round signs of the new engine's map for sights, places to eat, parks and public buildings
 # (mine-style/make_style.py, KINDS). Not those in a blue: the location and the lines of a journey have one
 SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
+# The yellow of the sign OsmAnd gives the place saved as Home
+HOME_SIGN = (239, 208, 53)
 # OsmAnd's compass is named after what turns the map
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
@@ -699,6 +701,12 @@ def _():
     shot("home")
     dump("home")
     check("Home opens its place", opened)
+    if on_engine():
+        # The new engine draws the signs of saved places with its map, so they stay on their places while
+        # fingers move it. The pin of the open place stands on the sign's upper half
+        told = until(lambda: engine_said(r"saved places on the map, ([1-9]\d*)", started), 20)
+        sign = screen().count(HOME_SIGN, (0, 330, 1080, 1800), near=12)
+        check("the engine draws the sign of the saved place", told and sign >= 40, f"{told and told[-1][0]}; {sign}")
 
 @step("chip", 130, "chip chip-place")
 def _():

@@ -7,14 +7,16 @@ The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.or
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
 
 What the app (mine/engine) expects of a style:
-- the sources "mapsand-lines", "mapsand-transit", "mapsand-route", "mapsand-route-near", "mapsand-turns" and
-  "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts the location;
+- the sources "mapsand-lines", "mapsand-transit", "mapsand-route", "mapsand-route-near", "mapsand-turns",
+  "mapsand-saved" and "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts
+  the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot", "pin/<icon>" and "mapsand-turn-head" (the
-  head of the arrow at a turn, pointing up).
+  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the
+  head of the arrow at a turn, pointing up) and the signs of saved places, which the app names itself in the
+  "image" of each place of "mapsand-saved".
 """
 
 import json
@@ -510,6 +512,14 @@ def make(night):
     places("place-continent", ["==", ["get", "class"], "continent"], 0, 2, 13, "text_country", BOLD,
            **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
 
+    # ---- The saved places, each with the sign the app gives it, and its name if the app gives one. They all
+    # show, one over the other where they are close; the map's own names make room for them ----
+    layout, paint = text(12, "text_major")
+    add("mapsand-saved", "symbol", source="mapsand-saved", minzoom=5,
+        layout={**layout, "icon-image": ["get", "image"], "icon-allow-overlap": True, "text-field": ["get", "name"],
+                "text-anchor": "top", "text-offset": [0, 1.1], "text-max-width": 8, "text-optional": True},
+        paint=paint)
+
     # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
     # They overlap one another as the app arranged them, and the map's own names make room for them
     pins = {"source": "mapsand-pins"}
@@ -534,6 +544,7 @@ def make(night):
             "mapsand-route": empty,
             "mapsand-route-near": empty,
             "mapsand-turns": empty,
+            "mapsand-saved": empty,
             "mapsand-pins": empty,
         },
         "glyphs": GLYPHS,

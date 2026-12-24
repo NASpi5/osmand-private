@@ -284,6 +284,21 @@ object MapEngine {
 	@JvmStatic
 	fun hasTransit(part: QuadRect): Boolean = EngineTransit.has(part)
 
+	/**
+	 * Whether OsmAnd's layer of favourites has to hand the saved places over again ([showSaved]). It asks each
+	 * time it is to draw: [EngineOverlays.savedChanged].
+	 */
+	@JvmStatic
+	fun savedChanged(show: Boolean, stamp: Long, names: Boolean, moving: Any?, anyway: Boolean): Boolean =
+		EngineOverlays.savedChanged(show, stamp, names, moving, anyway)
+
+	/**
+	 * The saved places that are to show. The engine draws them with its map, each with OsmAnd's sign for it:
+	 * they stay on their places while fingers move the map, where OsmAnd's layer painted them a frame late.
+	 */
+	@JvmStatic
+	fun showSaved(places: EngineOverlays.Saved) = EngineOverlays.setSaved(places)
+
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {
 		current?.onDetails()
