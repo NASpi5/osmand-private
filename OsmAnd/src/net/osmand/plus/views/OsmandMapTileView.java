@@ -1343,8 +1343,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			canvas.save();
 			try {
 				OsmandMapLayer layer = layers.get(i);
-				// Mapsand: while fingers move the new engine's map, a layer that only sets views is not asked at
-				// each frame
+				// Mapsand: while the new engine's map moves, a layer that only sets views is not asked at each
+				// frame
 				if (leaning != null && leaning.skipsLayer(layer)) {
 					continue;
 				}

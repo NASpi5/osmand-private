@@ -226,12 +226,15 @@ internal class EngineHost private constructor(
 	// And which of OsmAnd's layers the drawing goes to, each time they have all drawn
 	private val layerNanos = HashMap<Class<*>, LongArray>()
 	private var layerRounds = 0
-	// When OsmAnd's layers that only set views (its widgets, its buttons) were last asked in a movement by
-	// hand, and how the map was turned then
+	// When OsmAnd's layers that only set views (its widgets, its buttons) were last asked while the map moved,
+	// and how the map was turned then
 	private var widgetsAt = 0L
 	private var widgetsAsked = 0
 	private var buttonsAt = 0L
 	private var buttonsTurn = 0f
+	// When OsmAnd last moved the map a step itself (a flight to a place, the trip that is followed)
+	private var steppedAt = 0L
+	private var askingLater = false
 	// What the layers sheet tells of a movement by hand: the engine's frames while the map moved (not while a
 	// finger held it still), and how long a move waited for the frame that shows it
 	private var moveFrames = 0
@@ -278,6 +281,7 @@ internal class EngineHost private constructor(
 			val moves = MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true
 			if (moves) {
 				stopGlide()
+				steppedAt = SystemClock.uptimeMillis()
 			}
 			if (glideStep() || moves) {
 				onMapRefresh()
@@ -360,6 +364,14 @@ internal class EngineHost private constructor(
 	private val survived = Runnable { MapEngine.started(app) }
 
 	private val rested = Runnable { onEngineRest() }
+
+	// A round of OsmAnd's layers after one in which some were left out: see skipsLayer()
+	private val askAgain = Runnable {
+		askingLater = false
+		if (!destroyed) {
+			layersView?.invalidate()
+		}
+	}
 
 	private val noPicture = Runnable {
 		if (frames == 0 && resumed) {
@@ -1323,31 +1335,45 @@ internal class EngineHost private constructor(
 
 	/**
 	 * OsmAnd's widgets and buttons are views of their own. Their layers draw nothing and set them at every
-	 * frame, which took up to 5 ms of each frame of a moving map (seen in the log of costs). While fingers
-	 * move the map they are asked some times a second; when it rests they are all asked again.
+	 * frame, which took up to 5 ms of each frame of a moving map (seen in the log of costs). While the map
+	 * moves, by hand or by OsmAnd (a flight to a place, the trip that is followed), they are asked some times
+	 * a second, and once more after the last time they were left out.
 	 */
 	override fun skipsLayer(layer: Any): Boolean {
-		if (!movedByHand) {
+		val widgets = layer is MapInfoLayer
+		if (!widgets && layer !is MapControlsLayer) {
 			return false
 		}
-		if (layer is MapInfoLayer) {
-			val now = SystemClock.uptimeMillis()
-			if (now - widgetsAt < VIEWS_MILLIS) {
+		val now = SystemClock.uptimeMillis()
+		val moving = movedByHand || now - steppedAt < STEP_MILLIS
+		if (widgets) {
+			if (moving && now - widgetsAt < VIEWS_MILLIS) {
+				askLater()
 				return true
 			}
 			widgetsAt = now
-			widgetsAsked++
-		} else if (layer is MapControlsLayer) {
-			val now = SystemClock.uptimeMillis()
+			if (movedByHand) {
+				widgetsAsked++
+			}
+		} else {
 			val turn = tileView.rotate
 			// The compass turns with the map, at each frame
-			if (now - buttonsAt < VIEWS_MILLIS && turn == buttonsTurn) {
+			if (moving && now - buttonsAt < VIEWS_MILLIS && turn == buttonsTurn) {
+				askLater()
 				return true
 			}
 			buttonsAt = now
 			buttonsTurn = turn
 		}
 		return false
+	}
+
+	/** A layer was left out of a round: all are asked again soon, should the map have stopped by then. */
+	private fun askLater() {
+		if (!askingLater) {
+			askingLater = true
+			handler.postDelayed(askAgain, VIEWS_MILLIS)
+		}
 	}
 
 	private fun source(id: String): GeoJsonSource? =
@@ -1577,8 +1603,11 @@ internal class EngineHost private constructor(
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
 
-		/** While fingers move the map, OsmAnd's layers that only set views are asked this often. */
+		/** While the map moves, OsmAnd's layers that only set views are asked this often. */
 		private const val VIEWS_MILLIS = 100L
+
+		/** OsmAnd moves the map while its steps come closer than this. */
+		private const val STEP_MILLIS = 50L
 
 		/** No frame for this long in a movement by hand: the finger held the map still, the engine was not slow. */
 		private const val PAUSE_NANOS = 100_000_000L

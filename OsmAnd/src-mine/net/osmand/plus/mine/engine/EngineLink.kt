@@ -23,7 +23,7 @@ interface EngineLink {
 
 	/**
 	 * Whether one of OsmAnd's layers is left out of this round of drawing over the map: one that draws
-	 * nothing and only sets views, asked again too soon while fingers move the map.
+	 * nothing and only sets views, asked again too soon while the map moves.
 	 */
 	fun skipsLayer(layer: Any): Boolean
 
