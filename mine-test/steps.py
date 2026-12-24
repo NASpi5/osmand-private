@@ -113,6 +113,13 @@ def dot():
 def moved(before, after):
     return before and after and (after[0] - before[0], after[1] - before[1])
 
+def list_glide(speed):
+    """How far an Android list goes on after a finger that left it at this speed, in pixels: OverScroller's
+    way of 0.015 friction on this screen."""
+    density = re.search(r"(\d+)\s*$", sh("wm density").strip())
+    drag = 0.015 * 9.80665 * 39.37 * (int(density[1]) if density else 420) * 0.84
+    return drag * (0.35 * speed / drag) ** 1.7363
+
 def near(a, b, limit):
     return bool(a and b) and abs(a[0] - b[0]) <= limit and abs(a[1] - b[1]) <= limit
 
@@ -249,6 +256,10 @@ def _():
     check("the location stays on the engine's map", near(way, (0, -400), 60), way)
     by_hand = until(lambda: engine_said(r"moved by hand, (\d+) frames in (\d+) ms.*", since), 20)
     check("the engine moves the map under the finger", by_hand, by_hand and by_hand[-1][0])
+    # The steps that follow find the map on the location, as after a start
+    locate(True)
+    tap("My location", 4)
+    wait_map()
 
 @step("geo link", 70, "geo")
 def _():
@@ -300,8 +311,11 @@ def _():
     way = moved(dragged, dot())
     check("the map glides on after the finger has left", way and way[1] > 390, way)
     if on_engine():
+        # The swipe leaves the emulator's screen at one speed or another: the way is told against that speed
         glide = engine_said(r"glides on from (\d+) px a second, for (\d+) px", since)
-        check("the engine's map glides as a list does", glide and int(glide[-1][2]) >= 150, glide and glide[-1][0])
+        like = glide and list_glide(int(glide[-1][1]))
+        check("the engine's map glides as a list does", glide and like * 0.9 <= int(glide[-1][2]) <= like * 1.6,
+              glide and f"{glide[-1][0]}; a list {like:.0f} px")
     check("map drawn where it came to rest", drawn)
     locate(True)
     since = now()
@@ -462,6 +476,9 @@ def _():
 @step("chip", 130, "chip chip-place")
 def _():
     fresh()
+    wait_map()
+    # From the location, wherever the steps before left the map: how many cafes are found depends on the place
+    tap("My location", 4)
     wait_map()
     since = now()
     tap("Coffee", 1)
