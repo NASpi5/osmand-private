@@ -22,9 +22,13 @@ on:
         description: "As a prerelease: Obtainium skips it until it is promoted"
         type: boolean
         default: false
+      compile:
+        description: "Only compile the code: no APK, no release. Some minutes, to try a change out"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-apk
@@ -38,9 +42,36 @@ env:
   ENGINE_TAG: "engine-8"
 
 jobs:
+  # The styles of the new map engine (MapLibre). A style it cannot read builds all the same, and the map then
+  # stays empty. In a job of its own: the checker comes from npm, and this job has no secrets and no write access
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            mine-style
+            OsmAnd/res-mine/raw
+      - name: Styles are what mine-style/make_style.py writes
+        run: |
+          python3 mine-style/make_style.py "$RUNNER_TEMP/style"
+          for f in mapsand_light.json mapsand_dark.json; do
+            cmp "$RUNNER_TEMP/style/$f" "OsmAnd/res-mine/raw/$f" \
+              || { echo "::error::OsmAnd/res-mine/raw/$f is not what mine-style/make_style.py writes: run it and commit"; exit 1; }
+          done
+      - name: Styles follow the MapLibre style specification
+        run: |
+          for f in mapsand_light.json mapsand_dark.json; do
+            npx --yes --package @maplibre/maplibre-gl-style-spec gl-style-validate "OsmAnd/res-mine/raw/$f"
+          done
+
   apk:
+    needs: style
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - name: Free disk space
         # resources + Gradle cache + NDK build outgrow the runner's free space otherwise.
@@ -112,7 +143,7 @@ jobs:
       # Our engine goes in a jniLibs folder of the app (OsmAnd/mine.gradle), which wins over the AAR's copy.
       # Not in OsmAnd/libs: ndk-build empties that folder when it builds the legacy core.
       - name: Engine
-        if: env.ENGINE_TAG != ''
+        if: ${{ env.ENGINE_TAG != '' && !inputs.compile }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -136,7 +167,18 @@ jobs:
           echo "VERSION_NAME=$BASE_NAME" >> "$GITHUB_ENV"
           echo "versionName $BASE_NAME, versionCode $CODE"
 
+      # The Kotlin and Java of the app, without the legacy core (ten minutes of ndk-build) and without R8
+      - name: Compile only
+        if: ${{ inputs.compile }}
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          printf "\norg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+          ./gradlew :OsmAnd:compileAndroidFullOpenglArm64ReleaseJavaWithJavac --no-daemon \
+            -x buildOsmAndCore -x cleanupDuplicatesInCore
+
       - name: Keystore
+        if: ${{ !inputs.compile }}
         env:
           KEYSTORE_B64: ${{ secrets.MINE_KEYSTORE_B64 }}
         run: |
@@ -144,6 +186,7 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
 
       - name: Build
+        if: ${{ !inputs.compile }}
         working-directory: android
         env:
           KS_PASS: ${{ secrets.MINE_KEYSTORE_PASSWORD }}
@@ -160,13 +203,15 @@ jobs:
             -Pandroid.injected.signing.key.password="$KS_PASS"
 
       - name: Check APK
+        if: ${{ !inputs.compile }}
         run: |
           APK="$(ls android/OsmAnd/build/outputs/apk/$VARIANT_DIR/*.apk | head -1)"
           echo "APK: $APK"
           LIBS="$(unzip -Z1 "$APK" 'lib/*')"
           echo "$LIBS"
-          # Legacy core (ndk-build, exits 0 silently without the NDK) and the OpenGL core (prebuilt AAR).
-          for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so; do
+          # Legacy core (ndk-build, exits 0 silently without the NDK), the OpenGL core (prebuilt AAR), and the
+          # new map engine (MapLibre, OsmAnd/mine.gradle).
+          for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so lib/arm64-v8a/libmaplibre.so; do
             grep -qx "$so" <<<"$LIBS" || { echo "::error::$so missing from APK"; exit 1; }
           done
           if [ -n "$ENGINE_TAG" ]; then
@@ -210,13 +255,14 @@ jobs:
           (cd out && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
 
       - uses: actions/upload-artifact@v6
+        if: ${{ !inputs.compile }}
         with:
           name: apk
           path: out/
           retention-days: 14
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+        if: ${{ !inputs.compile && (startsWith(github.ref, 'refs/tags/v') || inputs.release) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -228,7 +274,7 @@ jobs:
           [ -n "$ENGINE_TAG" ] && ENGINE="map engine $ENGINE_TAG"
           gh release create "$TAG" out/*.apk out/*.sha256 --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$TAG" ${{ inputs.prerelease && '--prerelease' || '' }} \
-            --notes "Mapsand~, a private build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION, $ENGINE. Not for distribution."
+            --notes "Mapsand~, one person's build of OsmAnd $VERSION_NAME, versionCode $APK_NUMBER_VERSION, $ENGINE. Not a release of OsmAnd's, and without support."
 
       - name: Remove keystore
         if: always()
