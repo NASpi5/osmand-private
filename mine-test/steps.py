@@ -188,6 +188,23 @@ def minutes(clock):
     hour, minute, half = re.fullmatch(r"(\d+):(\d\d)(?:\s?([AP]M))?", clock).groups()
     return (int(hour) % 12 + (12 if half == "PM" else 0) if half else int(hour)) * 60 + int(minute)
 
+def close_up():
+    """Sets the map on the location at the zoom its button gives, wherever it was and however close: the
+    button brings a map that was moved away back, close up if it was further off, and leaves one that is
+    closer as it is. So the map is first moved, and taken further off."""
+    finger.move((540, 1500, 540, 1350), ms=300, hold=150)
+    time.sleep(2)
+    for _ in range(5):
+        far = scale()
+        if far and far >= 400:
+            break
+        # Two fingers that halve their way apart: one zoom level
+        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
+        time.sleep(3)
+    locate(True)
+    tap("My location", 4)
+    return wait_map()
+
 def scale():
     """The distance on the map's scale bar, in metres."""
     for n in shown(nodes(), r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
@@ -412,10 +429,12 @@ def _():
     """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
     down, as does a tap on the compass, which shows while the map leans. A long press on the map that leans
     drops its pin under the finger: OsmAnd's own picture of the map is flat, and the place has to be asked of
-    the engine."""
+    the engine. From the zoom the location's button gives: what a long press finds under the finger depends
+    on how much the map shows."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
+    close_up()
     level_map = screen()
     since = now()
     finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
@@ -426,10 +445,12 @@ def _():
     # Up and to the right of the middle, where a map that leans is furthest from a flat one
     finger.move((800, 750, 800, 750), ms=100, hold=2000)
     opened = wait_for(SHEET, 30, text_only=True)
-    pin = until(lambda: near(screen().middle_of(PIN_RED, (0, 330, 1080, 1800)), (800, 710), 110), 40)
+    # Not where the compass is, which shows while the map leans and has red in it
+    beside = (300, 330, 1080, 1800)
+    pin = until(lambda: near(screen().middle_of(PIN_RED, beside), (800, 690), 80), 40)
     shot("tilted-pin")
     check("a long press on the leaning map opens the sheet of that spot", opened)
-    check("its pin is where the finger was", pin, screen().middle_of(PIN_RED, (0, 330, 1080, 1800)))
+    check("its pin is where the finger was", pin, screen().middle_of(PIN_RED, beside))
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
     since = now()
@@ -463,11 +484,7 @@ def _():
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
-    # Close up on the location, wherever the map was (a map that is moved away comes back close up)
-    finger.move((540, 1500, 540, 1350), ms=300, hold=150)
-    time.sleep(2)
-    tap("My location", 4)
-    wait_map()
+    close_up()
     # Two zoom levels further off, half a mile on the scale, a level for each time two fingers halve their
     # way apart. Then some four miles south: past all the tiles with houses in them that the map has shown
     far = scale()
@@ -524,16 +541,8 @@ def _():
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
-    # The steps that follow find the map close up on the location: from further off, the button sets the zoom
-    for _ in range(5):
-        far = scale()
-        if far and far >= 400:
-            break
-        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
-        time.sleep(3)
-    locate(True)
-    tap("My location", 4)
-    wait_map()
+    # The steps that follow find the map close up on the location
+    close_up()
 
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")
