@@ -6,7 +6,7 @@ What Google Maps does that this app should do too. An item is ticked only with e
 - `name.png` is a screenshot of that run;
 - a commit stands where a screenshot cannot show the behaviour.
 
-Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9ebaf2464): run 51655933358 did every regular step with the new map engine off, and all its 81 checks passed; the engine's items are from runs 51655880659 and 51655908056, the steps on the engine's map. Two items were ticked later that day from the runs of build 51662066186 (commit 3e2e15b59c): the saved places and TfL's colours, both from run 51664095275, steps on the engine's map; run 51664121793 did every regular step of that build with the engine off, and all its 81 checks passed. An item that is still open has no check that ran in them.
+Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9ebaf2464): run 51655933358 did every regular step with the new map engine off, and all its 81 checks passed; the engine's items are from runs 51655880659 and 51655908056, the steps on the engine's map. Two items were ticked later that day from the runs of build 51662066186 (commit 3e2e15b59c): the saved places and TfL's colours, both from run 51664095275, steps on the engine's map; run 51664121793 did every regular step of that build with the engine off, and all its 81 checks passed. The lines on the dark map were ticked from run 51673178203 of build 51669400560, which is v5.5.0-59 (commit d418bfd833); of that build, run 51671515567 did every regular step with the engine off, and all its 81 checks passed. An item that is still open has no check that ran in them.
 
 ## Map
 - [x] Search bar over the map, category chips below it, round buttons for layers, location and directions. `map: search bar`, `map: category chips`, `map: buttons for layers, location, directions and menu`, map.png
@@ -37,7 +37,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [x] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
 - [x] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
 - [x] London's lines are in TfL's own colours, the Bakerloo line brown and the Piccadilly line dark blue. Step "menu" after "engine": `menu: London's lines in TfL's own colours`, transit-map.png
-- [ ] On the dark map the lines are where they were, the dark ones in a lighter colour. Step "menu" after "engine": `menu: the lines keep their colours on the dark map`, transit-night.png
+- [x] On the dark map the lines are where they were, the dark ones in a lighter colour. Step "menu" after "engine": `menu: the lines keep their colours on the dark map`, transit-night.png
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search
