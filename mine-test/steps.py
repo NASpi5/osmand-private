@@ -489,7 +489,8 @@ def _():
     tap("Save the area on the screen", 2)
     saved = until(lambda: engine_said(r"saved an area( in part)?, (\d+) tiles, ([\d.]+) MB", since), 300)
     said = wait_for(r"Area saved\.", 20)
-    listed = find(r".* · [\d.,]+\s?(B|kB|MB|GB)")
+    # The list is asked of the engine's store once the area is there
+    listed = until(lambda: find(r".* · [\d.,]+\s?(B|kB|MB|GB)"), 15)
     shot("areas-saved")
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
