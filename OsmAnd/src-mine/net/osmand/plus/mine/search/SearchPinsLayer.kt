@@ -249,12 +249,21 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		val space = PinSpace(art)
 		val edgeX = box.pixWidth * EDGE
 		val edgeY = box.pixHeight * EDGE
+		// The best matches in view have the pins, as in Google Maps, and the rest are dots, however much room
+		// there is: a street of cafes is not a wall of pins. Around the screen it is the same, by its size
+		var pinsInView = 0
+		var pinsAround = 0
 		for (spot in spots) {
 			val x = box.getPixXFromLatLon(spot.location.latitude, spot.location.longitude)
 			val y = box.getPixYFromLatLon(spot.location.latitude, spot.location.longitude)
 			// Those further off get their turn when the map comes near them
 			if (x > -edgeX && x < box.pixWidth + edgeX && y > -edgeY && y < box.pixHeight + edgeY) {
-				spot.look = space.lookAt(x, y) { spot.nameSize }
+				val inView = x >= 0 && x <= box.pixWidth && y >= 0 && y <= box.pixHeight
+				val pinLeft = if (inView) pinsInView < MOST_PINS else pinsAround < MOST_PINS * AROUND
+				spot.look = space.lookAt(x, y, pinLeft) { spot.nameSize }
+				if (spot.look == PinLook.PIN || spot.look == PinLook.NAMED_PIN) {
+					if (inView) pinsInView++ else pinsAround++
+				}
 			}
 		}
 	}
@@ -389,6 +398,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val MOVE_STEP = 0.25f
 		/** How far off the screen (in screens) the pins are arranged too. */
 		const val EDGE = 0.5f
+		/** The pins of one screen, and how many screens lie around it within [EDGE]. */
+		const val MOST_PINS = 20
+		const val AROUND = 3
 
 		/** Drawn in one frame: at least so many, and more while it has taken less than this. */
 		const val FRAME_PINS = 8

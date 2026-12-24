@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.map
 
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +13,7 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.dashboard.DashboardType
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.SearchPage
@@ -31,6 +33,7 @@ import net.osmand.plus.views.controls.maphudbuttons.QuickSearchButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomInButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
+import kotlin.math.abs
 
 /** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
 class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) {
@@ -47,6 +50,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
+
+	// The scale on the new engine's map, see placeScale
+	private var scaleZoom = Double.NaN
+	private var scaleUntil = 0L
+	private val scaleOver = Runnable { placeScale() }
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
@@ -103,6 +111,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		transit.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
+		hudContainer.removeCallbacks(scaleOver)
 		clearOnBack.remove()
 		searchPage.detach()
 		mapSearch.detach()
@@ -149,6 +158,33 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		button.setShown(state.locationVisible || state.directionsVisible)
 		layersButton.setShown(state.layersVisible)
 		updateHudPadding()
+
+		val zoom = activity.mapView.currentRotatedTileBox.fullZoom
+		if (!scaleZoom.isNaN() && abs(zoom - scaleZoom) > SCALE_ZOOM_STEP) {
+			scaleUntil = SystemClock.uptimeMillis() + SCALE_MILLIS
+			hudContainer.removeCallbacks(scaleOver)
+			hudContainer.postDelayed(scaleOver, SCALE_MILLIS + 50)
+		}
+		scaleZoom = zoom
+		placeScale()
+	}
+
+	/**
+	 * OsmAnd's scale, at the bottom of the map. On the new engine's map the line of credits lies there, and
+	 * the scale is as in Google Maps: there while the map is zoomed and a moment after, above that line.
+	 */
+	private fun placeScale() {
+		val scale = activity.findViewById<View>(R.id.map_ruler_layout) ?: return
+		val engine = MapEngine.current
+		val shift = when {
+			isNavigating -> WIDGETS_AWAY_PX
+			engine == null -> 0f
+			SystemClock.uptimeMillis() < scaleUntil -> -engine.creditsHeight.toFloat()
+			else -> WIDGETS_AWAY_PX
+		}
+		if (scale.translationY != shift) {
+			scale.translationY = shift
+		}
 	}
 
 	private fun showNavigation(shown: Boolean, night: Boolean) {
@@ -243,6 +279,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val TURN_PANEL_DP = 112
 		const val TRIP_PANEL_DP = 84
 		const val WIDGETS_AWAY_PX = -20000f
+		/** The scale shows on the new engine's map once it is zoomed by this much, and for so long after. */
+		const val SCALE_ZOOM_STEP = 0.01
+		const val SCALE_MILLIS = 1500L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,

@@ -423,6 +423,10 @@ internal class EngineHost private constructor(
 		}
 	}
 
+	/** How high the line of credits stands at the bottom of the map: what else shows there goes above it. */
+	val creditsHeight: Int
+		get() = if (attribution.height > 0) attribution.height + (ATTRIBUTION_MARGIN_DP * density / 2).toInt() else 0
+
 	/**
 	 * A tap on the line that names where the map comes from tells the rest: whose the tiles and the data
 	 * are, and the licence of the engine, which asks to be shown with what is built from it. True if the
