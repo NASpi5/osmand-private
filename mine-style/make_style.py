@@ -10,7 +10,8 @@ What the app (mine/engine) expects of a style:
 - the sources "mapsand-lines", "mapsand-route", "mapsand-route-near", "mapsand-turns" and "mapsand-pins",
   which it fills, and the layer "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
-  "cycle-" for cycleways, which it shows and hides;
+  "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
+  map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
   s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot", "pin/<icon>" and "mapsand-turn-head" (the
   head of the arrow at a turn, pointing up).
@@ -49,6 +50,7 @@ COLOURS = {
     "runway": ("#d5dae3", "#343d49"),
     "building": ("#e6e8ec", "#2b343a"),
     "building_edge": ("#cfd3da", "#3a454d"),
+    "building_3d": ("#dcdfe6", "#36414a"),
     "pedestrian_area": ("#eceef1", "#2b353d"),
     "motorway": ("#8fa9c4", "#5a7186"),
     "motorway_edge": ("#7790ab", "#46586a"),
@@ -312,6 +314,16 @@ def make(night):
     add("boundary-country", "line", "boundary",
         filter=["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], layout=round_line,
         paint={"line-color": colour("boundary"), "line-width": widths(1, 0.6, 5, 1.2, 10, 2)})
+
+    # ---- Buildings as they stand, for a map that leans back: the app shows this layer then (EngineHost). Over
+    # the roads, and under our lines, so that no house hides the route ----
+    add("building-3d", "fill-extrusion", "building", minzoom=15, filter=["!=", ["get", "hide_3d"], True],
+        layout={"visibility": "none"},
+        paint={"fill-extrusion-color": colour("building_3d"), "fill-extrusion-opacity": 0.85,
+               "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 15, 0,
+                                         15.6, ["coalesce", ["get", "render_height"], 6]],
+               "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 15, 0,
+                                       15.6, ["coalesce", ["get", "render_min_height"], 0]]})
 
     # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes

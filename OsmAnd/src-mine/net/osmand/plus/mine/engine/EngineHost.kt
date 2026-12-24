@@ -171,6 +171,7 @@ internal class EngineHost private constructor(
 	private var leanSince = 0L
 	private var leanShown = 0.0
 	private var leant = false
+	private var housesStand = false
 
 	// The map glides on when a finger lets go of it, as far and as long as a list of the phone does. The
 	// engine's own glide is short and stops hard, and takes a quick flick to start at all
@@ -603,7 +604,19 @@ internal class EngineHost private constructor(
 		val done = ((now - leanSince) / LEAN_MILLIS.toDouble()).coerceIn(0.0, 1.0)
 		// Slow at both ends
 		lean = if (done >= 1.0) leanTo else leanFrom + (leanTo - leanFrom) * done * done * (3 - 2 * done)
+		standHouses()
 		return lean != leanTo
+	}
+
+	/** The buildings stand up on a map that leans back, and lie flat on one seen from above. */
+	private fun standHouses() {
+		val stand = lean > 0.0 || leanTo > 0.0
+		if (stand == housesStand) {
+			return
+		}
+		val houses = map?.style?.getLayer(HOUSES_LAYER) ?: return
+		houses.setProperties(PropertyFactory.visibility(if (stand) Property.VISIBLE else Property.NONE))
+		housesStand = stand
 	}
 
 	/** OsmAnd's zoom limits are the engine's: fingers stop where OsmAnd's buttons do. True when they changed. */
@@ -965,6 +978,9 @@ internal class EngineHost private constructor(
 		onLines()
 		onPins()
 		showDetails(true)
+		// As the style has them, lying flat
+		housesStand = false
+		standHouses()
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
 		marks.addTo(style)
@@ -1182,6 +1198,7 @@ internal class EngineHost private constructor(
 		private val LOG = PlatformUtil.getLog(EngineHost::class.java)
 
 		/** The sources and layers of the style, as mine-style/make_style.py names them. */
+		private const val HOUSES_LAYER = "building-3d"
 		private const val LINES_SOURCE = "mapsand-lines"
 		private const val PINS_SOURCE = "mapsand-pins"
 		private const val PLACE_LAYERS = "poi-"
