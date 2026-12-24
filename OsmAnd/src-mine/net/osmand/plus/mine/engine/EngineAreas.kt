@@ -30,8 +30,11 @@ import kotlin.math.tan
  *
  * The limits are those OpenFreeMap, whose tiles these are, sets in its terms of use (19 December 2026): one
  * download is at most 3,000 tiles and 50 MB, made by MapLibre's own offline download, and a larger area is
- * saved in parts that the person asks for one by one. The names on the map are not part of it: their fonts
- * are kept as the map shows them, and a region would fetch every script there is, more than the tiles weigh.
+ * saved in parts that the person asks for one by one.
+ *
+ * The names on the map need the letters of their fonts, which the engine fetches script by script as names
+ * show. A region would fetch every script there is of each font, more than its tiles weigh. So the first
+ * area brings the scripts in [LETTERS] along, some 3 MB, and later ones find them there.
  */
 internal object EngineAreas {
 
@@ -66,11 +69,23 @@ internal object EngineAreas {
 	private const val MOST_BYTES = 50L * 1024 * 1024
 	private const val MAX_LATITUDE = 85.0
 	private const val TILES_SOURCE = "openmaptiles"
+	private const val FONT = "{fontstack}"
+	private const val RANGE = "{range}"
+	private const val HEX = "0123456789abcdef"
 	/**
 	 * The name the style of a region goes by in MapLibre's store. It is put there by hand and never fetched:
 	 * no such host exists. It holds the tiles' address alone, so a region is its tiles and nothing else.
 	 */
 	private const val SAVING_STYLE = "https://mapsand.invalid/saving-style.json"
+	/**
+	 * The letters kept with a saved area, as the files of a font are cut: Latin with all its accents, the
+	 * marks that go with it, Greek, Cyrillic, Armenian and Hebrew, Arabic, and dashes and quotes. Chinese,
+	 * Japanese and Korean are drawn with the phone's own fonts. Other scripts need a connection once.
+	 */
+	private val LETTERS = arrayOf("0-255", "256-511", "512-767", "768-1023", "1024-1279", "1280-1535",
+		"1536-1791", "7680-7935", "8192-8447")
+	/** Where the files of letters are said to lie as pictures: nowhere that matters, the style is never drawn. */
+	private const val NOWHERE = "[[0,1],[1,1],[1,0],[0,0]]"
 
 	private var saving: OfflineRegion? = null
 	/** Asked for, and the region not there yet; given up meanwhile. */
@@ -239,8 +254,11 @@ internal object EngineAreas {
 			saving = null
 			region.setObserver(null)
 			region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-			LOG.info(String.format(Locale.US, "Map engine: saved an area%s, %d tiles, %.1f MB",
-				if (whole) "" else " in part", status.completedTileCount, status.completedResourceSize / 1048576.0))
+			// All but the tiles and the style are files of letters
+			val letters = (status.completedResourceCount - status.completedTileCount - 1).coerceAtLeast(0)
+			LOG.info(String.format(Locale.US, "Map engine: saved an area%s, %d tiles and %d files of letters, %.1f MB",
+				if (whole) "" else " in part", status.completedTileCount, letters,
+				status.completedResourceSize / 1048576.0))
 			end(app, if (whole) Outcome.SAVED else Outcome.SAVED_IN_PART)
 			return
 		}
@@ -319,13 +337,29 @@ internal object EngineAreas {
 		null
 	}
 
-	/** A style of the tiles alone, by the address the map's own style has for them. */
+	/**
+	 * A style of what a saved area holds: the tiles, by the address the map's own style has for them, and
+	 * the files of letters of each font the map writes in. Those are named as pictures: a region fetches a
+	 * picture as it is and keeps it under its address, where the map then finds its letters. Named as the
+	 * style's fonts they would come with every script there is.
+	 */
 	private fun savingStyle(app: OsmandApplication): ByteArray? = try {
 		val style = JSONObject(app.resources.openRawResource(R.raw.mapsand_light).bufferedReader().use { it.readText() })
-		val tiles = style.getJSONObject("sources").getJSONObject(TILES_SOURCE)
+		val sources = JSONObject().put(TILES_SOURCE, style.getJSONObject("sources").getJSONObject(TILES_SOURCE))
+		val address = style.optString("glyphs")
+		if (address.contains(FONT) && address.contains(RANGE)) {
+			var number = 0
+			for (font in fontsOf(style)) {
+				for (range in LETTERS) {
+					val file = address.replace(FONT, encoded(font)).replace(RANGE, range)
+					sources.put("letters-${number++}", JSONObject().put("type", "image").put("url", file)
+						.put("coordinates", JSONArray(NOWHERE)))
+				}
+			}
+		}
 		JSONObject()
 			.put("version", 8)
-			.put("sources", JSONObject().put(TILES_SOURCE, tiles))
+			.put("sources", sources)
 			.put("layers", JSONArray().put(JSONObject().put("id", "land").put("type", "background")))
 			.toString().toByteArray()
 	} catch (e: JSONException) {
@@ -335,6 +369,37 @@ internal object EngineAreas {
 		null
 	} catch (e: Resources.NotFoundException) {
 		null
+	}
+
+	/** The fonts a style writes in, each by the name the engine asks for its letters with. */
+	private fun fontsOf(style: JSONObject): Set<String> {
+		val fonts = LinkedHashSet<String>()
+		val layers = style.optJSONArray("layers") ?: return fonts
+		for (index in 0 until layers.length()) {
+			val font = layers.optJSONObject(index)?.optJSONObject("layout")?.optJSONArray("text-font") ?: continue
+			val names = (0 until font.length()).map { font.opt(it) }
+			// Plain names only: not a rule that picks a font
+			if (names.isNotEmpty() && names.all { it is String }) {
+				fonts.add(names.joinToString(","))
+			}
+		}
+		return fonts
+	}
+
+	/** A font's name as the engine writes it into an address (its util::percentEncode). */
+	private fun encoded(name: String): String {
+		val address = StringBuilder()
+		for (byte in name.toByteArray()) {
+			val letter = byte.toInt() and 0xFF
+			val plain = letter in 'a'.code..'z'.code || letter in 'A'.code..'Z'.code || letter in '0'.code..'9'.code
+					|| letter == '-'.code || letter == '_'.code || letter == '.'.code || letter == '~'.code
+			if (plain) {
+				address.append(letter.toChar())
+			} else {
+				address.append('%').append(HEX[letter shr 4]).append(HEX[letter and 0x0F])
+			}
+		}
+		return address.toString()
 	}
 
 	/** How many tiles of a zoom level touch the area. */

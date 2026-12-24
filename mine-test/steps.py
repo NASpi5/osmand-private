@@ -538,7 +538,8 @@ def _():
     shot("areas")
     check("the menu opens the saved areas", opened)
     tap("Save the area on the screen", 2)
-    saved = until(lambda: engine_said(r"saved an area( in part)?, (\d+) tiles, ([\d.]+) MB", since), 300)
+    saved = until(lambda: engine_said(
+        r"saved an area( in part)?, (\d+) tiles and (\d+) files of letters, ([\d.]+) MB", since), 300)
     said = wait_for(r"Area saved\.", 20)
     # The list is asked of the engine's store once the area is there
     listed = until(lambda: find(r".* · [\d.,]+\s?(B|kB|MB|GB)"), 15)
@@ -546,6 +547,8 @@ def _():
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
           f"{saved and saved[-1][0]}; the scale at {far} m")
+    # The letters of the names come along: nine scripts of each of the map's three fonts
+    check("with the letters of its names", saved and int(saved[-1][3]) >= 27, saved and saved[-1][3])
     check("and is in the list", listed)
     back()
     at_map()
