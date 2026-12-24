@@ -34,7 +34,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import net.osmand.Location
 import net.osmand.PlatformUtil
-import net.osmand.data.LatLon
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
@@ -416,8 +415,11 @@ internal class EngineHost private constructor(
 	 * are, and the licence of the engine, which asks to be shown with what is built from it. True if the
 	 * tap was on that line.
 	 */
-	fun tapOnAttribution(x: Float, y: Float): Boolean {
+	fun tapOnAttribution(tappedX: Float, tappedY: Float): Boolean {
 		val reach = ATTRIBUTION_REACH_DP * density
+		val tapped = toScreen(tappedX, tappedY)
+		val x = tapped.x
+		val y = tapped.y
 		if (destroyed || attribution.width == 0 || x < attribution.left - reach || x > attribution.right + reach
 			|| y < attribution.top - reach || y > attribution.bottom + reach) {
 			return false
@@ -1019,20 +1021,35 @@ internal class EngineHost private constructor(
 	}
 
 	/**
-	 * What is under a spot of the screen while the map leans back, where OsmAnd's flat picture of the map
-	 * cannot tell. Null on a level map: OsmAnd's picture holds there.
+	 * While the map leans back: the spot of OsmAnd's flat picture of the map that shows what is under a spot
+	 * of the screen. Null on a level map, where the two are one, and above the horizon.
 	 */
-	fun placeOnLeaningMap(point: PointF): LatLon? {
+	fun toFlat(x: Float, y: Float): PointF? {
 		val map = map
 		if (destroyed || map == null || leanShown == 0.0) {
 			return null
 		}
 		return try {
-			val place = map.projection.fromScreenLocation(point)
-			LatLon(place.latitude, MapUtils.checkLongitude(place.longitude))
+			val place = map.projection.fromScreenLocation(PointF(x, y))
+			val longitude = MapUtils.checkLongitude(place.longitude)
+			val box = tileView.rotatedTileBox
+			PointF(box.getPixXFromLatLon(place.latitude, longitude), box.getPixYFromLatLon(place.latitude, longitude))
 		} catch (e: RuntimeException) {
-			// Above the horizon there is no place
 			null
+		}
+	}
+
+	/** The other way: where the map shows what OsmAnd's flat picture has at a spot. The spot itself on a level map. */
+	private fun toScreen(x: Float, y: Float): PointF {
+		val map = map
+		if (destroyed || map == null || leanShown == 0.0) {
+			return PointF(x, y)
+		}
+		return try {
+			val place = tileView.rotatedTileBox.getLatLonFromPixel(x, y)
+			map.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
+		} catch (e: RuntimeException) {
+			PointF(x, y)
 		}
 	}
 
@@ -1085,11 +1102,13 @@ internal class EngineHost private constructor(
 	}
 
 	/** The named place of the map's own that shows nearest to a spot on the screen, within a fingertip. */
-	fun placeAt(point: PointF): EnginePlace? {
+	fun placeAt(tapped: PointF): EnginePlace? {
 		val map = map
 		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
 			return null
 		}
+		// OsmAnd's layers hear of a tap on a map that leans back by their flat picture of it
+		val point = toScreen(tapped.x, tapped.y)
 		val reach = TAP_REACH_DP * density
 		val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
 		val features = try {

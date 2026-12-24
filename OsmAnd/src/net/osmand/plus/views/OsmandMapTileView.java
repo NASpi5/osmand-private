@@ -3074,7 +3074,28 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		@Override
 		public void onLongPress(MotionEvent e) {
 			if (!foreignSecondTap) {
-				super.onLongPress(e);
+				MotionEvent flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(e);
+				try {
+					super.onLongPress(flat != null ? flat : e);
+				} finally {
+					if (flat != null) {
+						flat.recycle();
+					}
+				}
+			}
+		}
+
+		// On a map that leans back, the layers hear of a tap at the spot of OsmAnd's flat picture of the map
+		// that shows the place under the finger: by that picture they tell what was tapped
+		@Override
+		public boolean onSingleTapConfirmed(MotionEvent e) {
+			MotionEvent flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(e);
+			try {
+				return super.onSingleTapConfirmed(flat != null ? flat : e);
+			} finally {
+				if (flat != null) {
+					flat.recycle();
+				}
 			}
 		}
 	}

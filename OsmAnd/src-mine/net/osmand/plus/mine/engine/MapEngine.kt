@@ -5,9 +5,9 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.drawable.Drawable
+import android.view.MotionEvent
 import net.osmand.Location
 import net.osmand.PlatformUtil
-import net.osmand.data.LatLon
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.helpers.TargetPoint
@@ -233,11 +233,15 @@ object MapEngine {
 	}
 
 	/**
-	 * What is under a spot of the screen on a map of the engine's that leans back, where OsmAnd's flat picture
-	 * of the map cannot tell. Null on a level map and on OsmAnd's own.
+	 * A tap on a map of the engine's that leans back, moved to the spot of OsmAnd's flat picture of the map
+	 * that shows the place under the finger: OsmAnd's layers tell by that picture what was tapped. To be
+	 * recycled by who asked. Null on a level map and on OsmAnd's own, where the tap is right as it is.
 	 */
 	@JvmStatic
-	fun placeOnLeaningMap(point: PointF): LatLon? = current?.placeOnLeaningMap(point)
+	fun onFlatMap(event: MotionEvent): MotionEvent? {
+		val flat = current?.toFlat(event.x, event.y) ?: return null
+		return MotionEvent.obtain(event).apply { setLocation(flat.x, flat.y) }
+	}
 
 	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]
