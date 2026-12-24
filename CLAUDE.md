@@ -1,12 +1,14 @@
 @AGENTS.md
 
-You're working on my private fork of OsmAnd (Android) on NASPi5. Read this whole brief, then do task 0.
+You're working on my fork of OsmAnd (Android) on NASPi5. Read this whole brief, then carry on with task 6 (tasks 0 to 4 are done).
 
 ## Goal
-A personal maps app for my Pixel 10 (GrapheneOS, no Google Play services). Keep OsmAnd's offline OSM data, routing and OpenGL engine. Give it a UI as fluid as Google Maps and as close to its layout as possible, plus proper London transit. It's for me only.
+A personal maps app for my Pixel 10 (GrapheneOS, no Google Play services). Keep OsmAnd's offline OSM data and routing. Give it a UI as fluid as Google Maps and as close to its layout as possible, plus proper London transit. It's for me only.
+
+Goal since 24 Dec 2026: a new map engine, as close as possible to Google Maps in fluidity, responsiveness and features. OsmAnd's OpenGL engine draws the map as pictures on the processor and cannot get there, so MapLibre Native draws the base map instead (task 6). OsmAnd's engine stays as a fallback behind a switch.
 
 ## Hard rules
-- Private only. Never make the repo or anything in it public. Never push anywhere except origin (NASpi5/osmand-private). Never open PRs or issues upstream. The code is GPLv3 and the UI assets are CC-BY-NC-ND, which is fine for private use, so this must never be distributed.
+- The repo is public since 24 Dec 2026: my decision, for free GitHub Actions minutes. Everything pushed is visible to anyone at once, so nothing personal goes into code, tests, commit messages or logs: no addresses, trips, names, keys or tokens; test places are public landmarks. Never push anywhere except origin (NASpi5/osmand-private). Never open PRs or issues upstream. The code is GPLv3 and OsmAnd's UI assets are CC-BY-NC-ND: add no more changed copies of OsmAnd's layouts or icons (res-mine holds 12 from before), restyle in code instead.
 - Never run Gradle, Android or NDK builds on the Pi. My guard hook blocks them; don't work around it. All builds run in GitHub Actions. Locally, use fast checks only (git diff --check, XML validation, reading code).
 - No new services or containers on the Pi for this project. Don't touch anything else on the Pi.
 - Ask me before installing packages on the Pi, adding dependencies, changing repo settings or visibility, or doing anything irreversible (force-push, deleting branches, tags or releases).
@@ -50,3 +52,4 @@ Do one at a time. After each one: stop, report what changed and how you verified
 3. Google-style UI: floating search bar, category chips, a draggable bottom sheet for place details, a directions sheet with mode tabs and route cards, smooth camera animations. Same patterns as Google Maps, but our own icons, colours and type, with no Google assets or branding. Keep OsmAnd's existing screens reachable from a menu. Propose the design and the hook points before building.
 4. London transit: the TfL Unified API (journey planner and live arrivals) for bus, Tube, Overground, Elizabeth line and DLR, called directly from the app with no server. Store the key as an Actions secret; ask me for it.
 5. Upstream bump once r5.6 exists: merge upstream/r5.6, switch the CI checkouts to r5.6, rebuild.
+6. New map engine (24 Dec 2026). MapLibre Native (GPU vector renderer, BSD, no Google code) draws the base map and owns the gestures; OsmAnd keeps search, routing, navigation and our screens. Vector tiles come from OpenFreeMap (OpenMapTiles schema, free, no key), cached on the phone, with areas saved for offline use. Our own map style in Google-like colours, light and dark. Pins, route lines and the location marker move to MapLibre layers so they stay glued to the map. A switch keeps OsmAnd's engine available. I chose this over strictly offline tiles made from OsmAnd's maps and over more patches to OsmAnd's engine.

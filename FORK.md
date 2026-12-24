@@ -1,8 +1,10 @@
 # FORK.md
 
-Private fork of OsmAnd, based on upstream branch r5.5. Not for distribution.
+Personal fork of OsmAnd, based on upstream branch r5.5. Public on GitHub since 24 Dec 2026, for free build minutes; it is one person's app, not a product.
 
-Remotes: origin = NASpi5/osmand-private (private), upstream = osmandapp/OsmAnd.
+Remotes: origin = NASpi5/osmand-private, upstream = osmandapp/OsmAnd.
+
+Licences: OsmAnd's code is GPLv3 and its artwork (layouts, icons) is CC-BY-NC-ND 4.0, both (c) OsmAnd BV, see LICENSE. Our own code and files are GPLv3. The four layouts and four drawables in OsmAnd/res-mine that carry an upstream name are changed copies of OsmAnd's files.
 Upgrades: merge upstream/r5.6 and later release branches, never master.
 
 ## Files added (ours only, no merge risk)
