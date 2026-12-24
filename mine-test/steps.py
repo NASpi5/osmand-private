@@ -448,7 +448,7 @@ def _():
     way = screen().change(level_map)
     check("a tap on the compass sets it level", compass and said and way < 0.1, round(way, 3))
 
-@step("areas", 330, "areas areas-saved areas-offline", extra=True)
+@step("areas", 400, "areas areas-saved areas-offline", extra=True)
 def _():
     """A part of the new engine's map is saved from the menu, and shows down to its streets with no connection
     where the map had only been seen from further off. After a step that leaves the map close up on the
@@ -456,9 +456,14 @@ def _():
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
-    # From two levels further off: the part on the screen is then much more than the map has shown close up
-    finger.move((540, 800, 540, 1100), (540, 1600, 540, 1300), ms=500, hold=150)
-    time.sleep(3)
+    # From further off, half a mile on the scale: the part on the screen is then much more than the map has
+    # shown close up, which is two or three tiles around the location
+    for _ in range(4):
+        far = scale()
+        if far and far >= 800:
+            break
+        finger.move((540, 900, 540, 1050), (540, 1500, 540, 1350), ms=500, hold=150)
+        time.sleep(3)
     wait_map()
     since = now()
     tap_for("Menu", "All tools")
@@ -486,17 +491,22 @@ def _():
         fresh()
         wait_map()
         # To a part of the saved area some way from the location, then close up: the tiles of its streets
-        # and houses are the saved ones, the map never was that close there
+        # and houses are the saved ones, the map never was that close there. The upper half of the map is
+        # looked at, which is furthest from what was seen close up before
         finger.move((540, 700, 540, 1500), ms=600, hold=150)
         time.sleep(2)
-        for _ in range(2):
+        for _ in range(5):
+            close = scale()
+            if close and close <= 190:
+                break
             finger.double_tap(540, 1100)
             time.sleep(4)
         drawn = wait_map(seconds=60, located=True)
-        houses = screen().count(HOUSE, MAP, near=3)
+        houses = screen().count(HOUSE, (0, 480, 1080, 1100), near=3)
         shot("areas-offline")
         check("the phone has no connection", offline)
-        check("the saved area shows its houses without a connection", drawn and houses > 40000, houses)
+        check("the saved area shows its houses without a connection", drawn and close and close <= 190
+              and houses > 15000, f"{houses} at {close} m")
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
