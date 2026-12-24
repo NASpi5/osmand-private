@@ -657,6 +657,9 @@ internal class EngineHost private constructor(
 		// Slow at both ends
 		lean = if (done >= 1.0) leanTo else leanFrom + (leanTo - leanFrom) * done * done * (3 - 2 * done)
 		standHouses()
+		if (lean == leanTo) {
+			LOG.info(String.format(Locale.US, "Map engine: the lean has come to %.0f degrees", lean))
+		}
 		return lean != leanTo
 	}
 

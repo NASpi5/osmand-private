@@ -440,13 +440,19 @@ def _():
     # Leant once more: the compass is there now, and a tap on it sets the map level
     finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
     time.sleep(2)
+    leaning = screen()
     since = now()
     compass = tap(COMPASS, 2)
     said = until(lambda: engine_said("set level by the compass", since), 15)
+    came = until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 15)
     wait_map(located=True)
     shot("tilted-level")
-    way = screen().change(level_map)
-    check("a tap on the compass sets it level", compass and said and way < 0.1, round(way, 3))
+    # Two fingers take the map along a few pixels before they lean it: the level map is near what it was
+    # before, and far from the leaning one
+    seen = screen()
+    way, off = seen.change(level_map), seen.change(leaning)
+    check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
+          and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
 @step("areas", 400, "areas areas-saved areas-offline", extra=True)
 def _():
@@ -456,8 +462,13 @@ def _():
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
-    # From further off, half a mile on the scale: the part on the screen is then much more than the map has
+    # Close up on the location, wherever the map was (a map that is moved away comes back close up), then
+    # from further off, half a mile on the scale: the part on the screen is then much more than the map has
     # shown close up, which is two or three tiles around the location
+    finger.move((540, 1500, 540, 1350), ms=300, hold=150)
+    time.sleep(2)
+    tap("My location", 4)
+    wait_map()
     for _ in range(4):
         far = scale()
         if far and far >= 800:
@@ -473,7 +484,7 @@ def _():
     tap("Save the area on the screen", 2)
     saved = until(lambda: engine_said(r"saved an area( in part)?, (\d+) tiles, ([\d.]+) MB", since), 300)
     said = wait_for(r"Area saved\.", 20)
-    listed = find(r".* · [\d.,]+ ?(B|kB|MB|GB)")
+    listed = find(r".* · [\d.,]+\s?(B|kB|MB|GB)")
     shot("areas-saved")
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
@@ -490,22 +501,23 @@ def _():
         offline = "1 received" not in sh("ping -c 1 -W 3 1.1.1.1 2>&1")
         fresh()
         wait_map()
-        # To a part of the saved area some way from the location, then close up: the tiles of its streets
-        # and houses are the saved ones, the map never was that close there. The upper half of the map is
-        # looked at, which is furthest from what was seen close up before
-        finger.move((540, 700, 540, 1500), ms=600, hold=150)
+        # To a part of the saved area some way south of the location (a map that leant has seen further
+        # north), then close up, to where the houses show: their tiles are the saved ones, the map never was
+        # that close there. The lower half of the map is looked at, which is furthest from what was seen
+        finger.move((540, 1500, 540, 700), ms=600, hold=150)
         time.sleep(2)
+        close = scale()
         for _ in range(5):
-            close = scale()
-            if close and close <= 190:
+            if close and close <= 100:
                 break
             finger.double_tap(540, 1100)
             time.sleep(4)
+            close = scale()
         drawn = wait_map(seconds=60, located=True)
-        houses = screen().count(HOUSE, (0, 480, 1080, 1100), near=3)
+        houses = screen().count(HOUSE, (0, 1100, 1080, 1700), near=3)
         shot("areas-offline")
         check("the phone has no connection", offline)
-        check("the saved area shows its houses without a connection", drawn and close and close <= 190
+        check("the saved area shows its houses without a connection", drawn and close and close <= 100
               and houses > 15000, f"{houses} at {close} m")
     finally:
         sh("svc wifi enable; svc data enable")

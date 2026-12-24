@@ -176,7 +176,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/**
 	 * OsmAnd's scale, at the bottom of the map. On the new engine's map the line of credits lies there, and
 	 * the scale is as in Google Maps: above that line, and to be seen while the map is zoomed and a moment
-	 * after. It fades and stays where it is, so what reads the screen still finds it.
+	 * after. It fades to next to nothing and stays where it is: what reads the screen (a screen reader, the
+	 * tests) passes over a view that has no alpha at all.
 	 */
 	private fun placeScale() {
 		val scale = activity.findViewById<View>(R.id.map_ruler_layout) ?: return
@@ -196,7 +197,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			if (shown) {
 				scale.alpha = 1f
 			} else {
-				scale.animate().alpha(0f).setDuration(SCALE_FADE_MILLIS).start()
+				scale.animate().alpha(SCALE_FAINT).setDuration(SCALE_FADE_MILLIS).start()
 			}
 		}
 	}
@@ -297,6 +298,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val SCALE_ZOOM_STEP = 0.01
 		const val SCALE_MILLIS = 1500L
 		const val SCALE_FADE_MILLIS = 300L
+		const val SCALE_FAINT = 0.01f
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,
