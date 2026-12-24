@@ -24,10 +24,15 @@ What Google Maps does that this app should do too. An item is ticked only with e
 ## New map engine
 Off unless its switch in the layers sheet is on. Its checks are those of a Screenshots run with steps "engine" and then the steps to run on its map (engine,map,drag,zoom,...): such a run is marked failed, as every run of chosen steps, and its checks.txt has the evidence.
 - [ ] MapLibre draws the map from vector tiles once the switch is on, and from the first frame of the next start. `engine: the switch in the layers sheet turns it on`, `engine: the map changes hands at once`, `engine: the engine starts with the app`, `engine: its map is drawn`, engine-switch.png, engine-map.png
-- [ ] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: OsmAnd's layers stay on the engine's map`
+- [ ] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: the location stays on the engine's map`
 - [ ] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
-- [ ] The map's own places open on a tap, search pins and routes are drawn by the engine with the map.
-- [ ] Areas saved for use without a connection.
+- [ ] The location, the pin of an open place, search pins, the route with its ends and the arrows at its turns are drawn by the engine with the map. `engine: the engine draws the location`, `dropped pin: the pin is the engine's`, `directions: the engine draws the route`, `directions: the engine draws where the route ends`, `directions: the engine draws the arrows at the turns`
+- [ ] The map's own places open on a tap.
+- [ ] The map glides on after a swipe as an Android list does, and OsmAnd's own moves of the map go a step a frame. `drag: the engine's map glides as a list does`, `drag: the engine moves the map back, a step a frame`
+- [ ] The map leans back with standing buildings while a trip is followed, and is level again after. `directions: the engine's map leans back to follow the trip`, `directions: the engine's map is level again`, navigation-later.png
+- [ ] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
+- [ ] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
+- [ ] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search
 - [ ] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
