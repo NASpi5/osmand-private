@@ -480,7 +480,9 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		}
 		hideVisibleMenues();
 		MapRendererView mapRenderer = getMapRenderer();
-		LatLon latLon = NativeUtilities.getLatLonFromElevatedPixel(mapRenderer, tileBox, point);
+		// Mapsand: a map of the new engine that leans back tells itself what is under the finger
+		LatLon leaning = net.osmand.plus.mine.engine.MapEngine.placeOnLeaningMap(point);
+		LatLon latLon = leaning != null ? leaning : NativeUtilities.getLatLonFromElevatedPixel(mapRenderer, tileBox, point);
 		menu.show(latLon, null, null);
 
 		view.refreshMap();
@@ -934,7 +936,9 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 
 		if (selectOnMap != null) {
 			MapRendererView mapRenderer = getMapRenderer();
-			LatLon latlon = NativeUtilities.getLatLonFromElevatedPixel(mapRenderer, tileBox, point);
+			// Mapsand: as above
+			LatLon leaning = net.osmand.plus.mine.engine.MapEngine.placeOnLeaningMap(point);
+			LatLon latlon = leaning != null ? leaning : NativeUtilities.getLatLonFromElevatedPixel(mapRenderer, tileBox, point);
 			menu.init(latlon, null, null);
 			CallbackWithObject<LatLon> cb = selectOnMap;
 			cb.processResult(latlon);

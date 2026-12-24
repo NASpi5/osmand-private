@@ -7,6 +7,7 @@ import android.graphics.PointF
 import android.graphics.drawable.Drawable
 import net.osmand.Location
 import net.osmand.PlatformUtil
+import net.osmand.data.LatLon
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.helpers.TargetPoint
@@ -230,6 +231,13 @@ object MapEngine {
 	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
 		current?.showTurns(arrows)
 	}
+
+	/**
+	 * What is under a spot of the screen on a map of the engine's that leans back, where OsmAnd's flat picture
+	 * of the map cannot tell. Null on a level map and on OsmAnd's own.
+	 */
+	@JvmStatic
+	fun placeOnLeaningMap(point: PointF): LatLon? = current?.placeOnLeaningMap(point)
 
 	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]

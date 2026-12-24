@@ -34,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import net.osmand.Location
 import net.osmand.PlatformUtil
+import net.osmand.data.LatLon
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
@@ -1014,6 +1015,24 @@ internal class EngineHost private constructor(
 	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
 		if (!destroyed) {
 			route.showTurns(arrows)
+		}
+	}
+
+	/**
+	 * What is under a spot of the screen while the map leans back, where OsmAnd's flat picture of the map
+	 * cannot tell. Null on a level map: OsmAnd's picture holds there.
+	 */
+	fun placeOnLeaningMap(point: PointF): LatLon? {
+		val map = map
+		if (destroyed || map == null || leanShown == 0.0) {
+			return null
+		}
+		return try {
+			val place = map.projection.fromScreenLocation(point)
+			LatLon(place.latitude, MapUtils.checkLongitude(place.longitude))
+		} catch (e: RuntimeException) {
+			// Above the horizon there is no place
+			null
 		}
 	}
 
