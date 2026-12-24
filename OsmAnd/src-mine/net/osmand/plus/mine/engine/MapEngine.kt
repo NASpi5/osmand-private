@@ -13,6 +13,7 @@ import net.osmand.plus.helpers.TargetPoint
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
+import net.osmand.plus.views.layers.RouteActionPoint
 
 /**
  * The new map engine: MapLibre draws the map on the graphics chip from vector tiles (OpenFreeMap's, which
@@ -220,6 +221,15 @@ object MapEngine {
 	@JvmStatic
 	fun showRoute(route: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
 		current?.showRoute(route, projection, start, colour) ?: false
+
+	/**
+	 * OsmAnd's route layer tells which arrows it would paint at the turns of the route that the engine draws,
+	 * each a line along the route through a turn; null for none. The engine draws them on the route's line.
+	 */
+	@JvmStatic
+	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
+		current?.showTurns(arrows)
+	}
 
 	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]

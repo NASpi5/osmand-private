@@ -575,8 +575,13 @@ public class RouteLayer extends BaseRouteLayer implements IContextMenuProvider {
 			List<RouteActionPoint> actionPoints = null;
 			boolean drawTurnArrows = !directTo && tileBox.getZoom() >= 14 && shouldShowTurnArrows;
 			if (byEngine) {
-				// Mapsand: nothing of the route is painted over the engine's
+				// Mapsand: nothing of the route is painted over the engine's, which draws the arrows at its
+				// turns too
 				draw = false;
+				net.osmand.plus.mine.engine.MapEngine.showTurns(drawTurnArrows ? routeGeometry.getActionArrows(
+						calculateActionPoints(topLatitude, leftLongitude, bottomLatitude, rightLongitude,
+								helper.getLastProjection(), route.getRouteLocations(), route.getCurrentRoute(),
+								tileBox.getZoom())) : null);
 				drawTurnArrows = false;
 			}
 			if (drawTurnArrows) {

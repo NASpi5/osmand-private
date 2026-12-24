@@ -9,6 +9,7 @@ import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.routing.RouteCalculationResult
+import net.osmand.plus.views.layers.RouteActionPoint
 import net.osmand.util.MapUtils
 import org.maplibre.android.style.sources.GeoJsonSource
 import java.util.concurrent.ExecutorService
@@ -51,6 +52,9 @@ internal class EngineRoute(
 
 	private var shown = false
 	private var asked = false
+
+	/** The arrows at the turns that the engine was last told, as GeoJSON features. */
+	private var turns = ""
 
 	// A new place on the route that was not told, the last telling being a moment ago: OsmAnd is asked to draw
 	// again when the time is up, as it may not do so by itself (a map at rest between two fixes)
@@ -132,6 +136,46 @@ internal class EngineRoute(
 		return true
 	}
 
+	/**
+	 * The arrows at the turns of the route that OsmAnd would paint now, each a line along the route through a
+	 * turn; null for none. The engine draws them in white on the route's line, with a head where each ends.
+	 */
+	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
+		val made = EngineOverlays.Lines()
+		val heads = StringBuilder()
+		if (arrows != null) {
+			for (arrow in arrows) {
+				val last = arrow.size - 1
+				if (last < 1) {
+					continue
+				}
+				made.begin(TURN, Color.WHITE, Color.WHITE)
+				for (point in arrow) {
+					made.point(point.location.latitude, point.location.longitude)
+				}
+				made.end()
+				// The head points the way the arrow's last stretch goes that is long enough to tell
+				val end = arrow[last].location
+				var before = last - 1
+				while (before > 0 && arrow[before].location.distanceTo(end) < HEAD_METRES) {
+					before--
+				}
+				heads.append(",{\"type\":\"Feature\",\"properties\":{\"kind\":\"").append(TURN_HEAD)
+					.append("\",\"turn\":").append(Math.round(arrow[before].location.bearingTo(end)))
+					.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+					.append(end.longitude).append(',').append(end.latitude).append("]}}")
+			}
+		}
+		val lines = made.toString()
+		val now = if (lines.isEmpty()) "" else lines + heads
+		if (now == turns) {
+			return
+		}
+		val source = source(TURNS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.collection(now))
+		turns = now
+	}
+
 	/** OsmAnd's layers have all drawn: a route that none of them asked for is gone. */
 	fun drawn() {
 		if (!asked) {
@@ -163,6 +207,7 @@ internal class EngineRoute(
 			forget()
 			source(NEAR_SOURCE)?.setGeoJson(NOTHING)
 			source(FAR_SOURCE)?.setGeoJson(NOTHING)
+			source(TURNS_SOURCE)?.setGeoJson(NOTHING)
 		}
 	}
 
@@ -171,6 +216,7 @@ internal class EngineRoute(
 		handler.removeCallbacks(catchUp)
 		owed = false
 		shown = false
+		turns = ""
 		route = null
 		from = -1
 		latitude = Double.NaN
@@ -252,8 +298,14 @@ internal class EngineRoute(
 		/** The sources of the style, as mine-style/make_style.py names them, and the kinds of line in them. */
 		const val FAR_SOURCE = "mapsand-route"
 		const val NEAR_SOURCE = "mapsand-route-near"
+		const val TURNS_SOURCE = "mapsand-turns"
 		const val ON_ROAD = "route"
 		const val OFF_ROAD = "walk"
+		const val TURN = "turn"
+		const val TURN_HEAD = "head"
+
+		/** A last stretch of an arrow shorter than this does not tell which way its head points. */
+		const val HEAD_METRES = 2f
 
 		const val NOTHING = "{\"type\":\"FeatureCollection\",\"features\":[]}"
 		const val OPAQUE = 0xFF000000.toInt()

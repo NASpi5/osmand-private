@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.render.RenderingIcons
@@ -25,6 +26,7 @@ internal class EngineImages(private val context: Context) {
 	fun draw(name: String): Bitmap? = try {
 		when {
 			name == DOT -> pinArt.dot
+			name == TURN_HEAD -> turnHead()
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
 			name.startsWith(POI) -> place(name.split('/'))
 			name.startsWith(SHIELD) -> shield(name.split('/'))
@@ -123,11 +125,32 @@ internal class EngineImages(private val context: Context) {
 		return bitmap
 	}
 
+	/** The head of the arrow at a turn of the route: white, pointing up, its foot where the arrow's line ends. */
+	private fun turnHead(): Bitmap {
+		val width = (TURN_HEAD_WIDTH_DP * density).roundToInt()
+		val height = (TURN_HEAD_HEIGHT_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		paint.color = Color.WHITE
+		val shape = Path()
+		shape.moveTo(width / 2f, 0f)
+		shape.lineTo(width.toFloat(), height.toFloat())
+		shape.lineTo(0f, height.toFloat())
+		shape.close()
+		Canvas(bitmap).drawPath(shape, paint)
+		return bitmap
+	}
+
 	companion object {
 		const val DOT = "mapsand-dot"
+		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
 		const val POI = "poi/"
 		const val SHIELD = "shield/"
+
+		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
+		private const val TURN_HEAD_WIDTH_DP = 11f
+		private const val TURN_HEAD_HEIGHT_DP = 9f
 
 		private const val PLACE_DP = 19f
 		private const val PLACE_EDGE_DP = 1f

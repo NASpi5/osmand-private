@@ -7,12 +7,13 @@ The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.or
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
 
 What the app (mine/engine) expects of a style:
-- the sources "mapsand-lines", "mapsand-route", "mapsand-route-near" and "mapsand-pins", which it fills, and
-  the layer "mapsand-pin-dot", under which it puts the location;
+- the sources "mapsand-lines", "mapsand-route", "mapsand-route-near", "mapsand-turns" and "mapsand-pins",
+  which it fills, and the layer "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot" and "pin/<icon>".
+  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot", "pin/<icon>" and "mapsand-turn-head" (the
+  head of the arrow at a turn, pointing up).
 """
 
 import json
@@ -339,6 +340,15 @@ def make(night):
     for part, route in parts:
         add("mapsand-route" + part + "-line", "line", filter=["==", ["get", "kind"], "route"], **route,
             paint={"line-color": ["to-color", ["get", "colour"]], "line-width": widths(8, 3.5, 12, 5.5, 16, 7.5, 20, 12)})
+    # The arrows at the turns of the route, white on its line: a line through the turn, and a head where it
+    # ends, turned the way the route goes on (EngineRoute.showTurns)
+    turns = {"source": "mapsand-turns"}
+    add("mapsand-turn", "line", filter=["==", ["get", "kind"], "turn"], **turns, layout=round_line,
+        paint={"line-color": "#ffffff", "line-width": widths(8, 1.4, 12, 2.2, 16, 3, 20, 4.8)})
+    add("mapsand-turn-head", "symbol", filter=["==", ["get", "kind"], "head"], **turns,
+        layout={"icon-image": "mapsand-turn-head", "icon-anchor": "bottom", "icon-rotate": ["get", "turn"],
+                "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True,
+                "icon-size": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.47, 12, 0.73, 16, 1, 20, 1.6]})
 
     # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
     layout, paint = text(11, "text_house", halo=1)
@@ -497,6 +507,7 @@ def make(night):
             "mapsand-lines": empty,
             "mapsand-route": empty,
             "mapsand-route-near": empty,
+            "mapsand-turns": empty,
             "mapsand-pins": empty,
         },
         "glyphs": GLYPHS,

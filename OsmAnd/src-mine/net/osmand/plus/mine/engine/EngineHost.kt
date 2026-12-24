@@ -42,6 +42,7 @@ import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
+import net.osmand.plus.views.layers.RouteActionPoint
 import net.osmand.plus.views.layers.base.OsmandMapLayer.MapGestureType
 import net.osmand.util.MapUtils
 import org.maplibre.android.MapLibre
@@ -950,6 +951,13 @@ internal class EngineHost private constructor(
 	/** OsmAnd's route layer, whenever it draws: see [EngineRoute.show]. */
 	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
 		!destroyed && route.show(planned, projection, start, colour)
+
+	/** OsmAnd's route layer, whenever it draws a route that the engine has: see [EngineRoute.showTurns]. */
+	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
+		if (!destroyed) {
+			route.showTurns(arrows)
+		}
+	}
 
 	/** OsmAnd's layer of the open place's pin, whenever it draws: see [EngineMarks.showPin]. */
 	fun showPin(latitude: Double, longitude: Double, width: Int, height: Int): Boolean =
