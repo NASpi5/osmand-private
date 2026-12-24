@@ -456,26 +456,31 @@ def _():
 
 @step("areas", 400, "areas areas-saved areas-offline", extra=True)
 def _():
-    """A part of the new engine's map is saved from the menu, and shows down to its streets with no connection
-    where the map had only been seen from further off. After a step that leaves the map close up on the
-    location (drag)."""
+    """A part of the new engine's map is saved from the menu, and shows down to its houses with no connection
+    where the map had never been close up. The part lies some miles south of the location, and the map goes
+    there from far off: at that zoom it asks for tiles that hold no houses yet, so those it shows later,
+    without a connection, can only be the saved ones."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
-    # Close up on the location, wherever the map was (a map that is moved away comes back close up), then
-    # from further off, half a mile on the scale: the part on the screen is then much more than the map has
-    # shown close up, which is two or three tiles around the location
+    # Close up on the location, wherever the map was (a map that is moved away comes back close up)
     finger.move((540, 1500, 540, 1350), ms=300, hold=150)
     time.sleep(2)
     tap("My location", 4)
     wait_map()
-    for _ in range(4):
-        far = scale()
+    # Two zoom levels further off, half a mile on the scale, a level for each time two fingers halve their
+    # way apart. Then some four miles south: past all the tiles with houses in them that the map has shown
+    far = scale()
+    for _ in range(5):
         if far and far >= 800:
             break
-        finger.move((540, 900, 540, 1050), (540, 1500, 540, 1350), ms=500, hold=150)
+        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
         time.sleep(3)
-    wait_map()
+        far = scale()
+    for _ in range(2):
+        finger.move((540, 1650, 540, 750), ms=700, hold=150)
+        time.sleep(2)
+    wait_map(located=True)
     since = now()
     tap_for("Menu", "All tools")
     opened = tap_for("Save map area", "Save the area on the screen")
@@ -488,7 +493,7 @@ def _():
     shot("areas-saved")
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
-          saved and saved[-1][0])
+          f"{saved and saved[-1][0]}; the scale at {far} m")
     check("and is in the list", listed)
     back()
     at_map()
@@ -500,28 +505,31 @@ def _():
     try:
         offline = "1 received" not in sh("ping -c 1 -W 3 1.1.1.1 2>&1")
         fresh()
-        wait_map()
-        # To a part of the saved area some way south of the location (a map that leant has seen further
-        # north), then close up, to where the houses show: their tiles are the saved ones, the map never was
-        # that close there. The lower half of the map is looked at, which is furthest from what was seen
-        finger.move((540, 1500, 540, 700), ms=600, hold=150)
-        time.sleep(2)
+        wait_map(located=True)
+        # Close up on the middle of the saved part, to where the houses show at their full colour
         close = scale()
-        for _ in range(5):
-            if close and close <= 100:
+        for _ in range(6):
+            if close and close <= 50:
                 break
-            finger.double_tap(540, 1100)
+            finger.double_tap(540, 1170)
             time.sleep(4)
             close = scale()
         drawn = wait_map(seconds=60, located=True)
-        houses = screen().count(HOUSE, (0, 1100, 1080, 1700), near=3)
+        houses = screen().count(HOUSE, MAP, near=3)
         shot("areas-offline")
         check("the phone has no connection", offline)
-        check("the saved area shows its houses without a connection", drawn and close and close <= 100
-              and houses > 15000, f"{houses} at {close} m")
+        check("the saved area shows its houses without a connection", drawn and close and close <= 50
+              and houses > 40000, f"{houses} at {close} m")
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
+    # The steps that follow find the map close up on the location: from further off, the button sets the zoom
+    for _ in range(5):
+        far = scale()
+        if far and far >= 400:
+            break
+        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
+        time.sleep(3)
     locate(True)
     tap("My location", 4)
     wait_map()
