@@ -57,6 +57,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.OnMapReadyCallback
 import org.maplibre.android.maps.Style
+import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -1205,9 +1206,13 @@ internal class EngineHost private constructor(
 		/** A start that the app is still alive after for this long has worked. */
 		private const val SURVIVED_MILLIS = 5000L
 
+		private const val TILES_KEPT_BYTES = 1024L * 1024 * 1024
+		private var tilesKept = false
+
 		/** Makes the engine's map in [container]. Throws when the engine cannot start on this phone. */
 		fun create(container: MapViewWithLayers, tileView: OsmandMapTileView): EngineHost {
 			MapLibre.getInstance(tileView.application)
+			keepTiles(tileView.application)
 			val host = EngineHost(container, tileView)
 			try {
 				host.show()
@@ -1216,6 +1221,30 @@ internal class EngineHost private constructor(
 				throw e
 			}
 			return host
+		}
+
+		/**
+		 * The tiles and names of what the map has shown are kept on the phone up to [TILES_KEPT_BYTES], where the
+		 * engine keeps 50 MB by itself: the parts of the world looked at before draw at once, and without a
+		 * connection too. Said once, when the engine first starts.
+		 */
+		private fun keepTiles(context: Context) {
+			if (tilesKept) {
+				return
+			}
+			tilesKept = true
+			try {
+				OfflineManager.getInstance(context).setMaximumAmbientCacheSize(TILES_KEPT_BYTES,
+					object : OfflineManager.FileSourceCallback {
+						override fun onSuccess() = Unit
+
+						override fun onError(message: String) {
+							LOG.warn("Map engine: could not make room to keep more of the map: $message")
+						}
+					})
+			} catch (e: RuntimeException) {
+				LOG.warn("Map engine: could not make room to keep more of the map", e)
+			}
 		}
 
 		private fun activityOf(context: Context): ComponentActivity? {
