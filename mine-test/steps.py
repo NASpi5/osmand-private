@@ -624,12 +624,15 @@ def _():
     shot("search-pins-later")
     check("pins still there with the map's labels", red() >= PINS, red())
     start = dot()
-    finger.move((800, 1400, 300, 1100), ms=400, hold=150)
+    # Not so far that the dot is at the edge of the screen after it. And the finger rests well before it lifts:
+    # a busy emulator hears of its last moves late, takes the finger for one that left at speed, and the map
+    # glides on with the dot
+    finger.move((800, 1400, 400, 1100), ms=400, hold=500)
     time.sleep(3)
     shot("search-moved")
     found = dump("search-moved")
     way = moved(start, dot())
-    check("the map moves with the finger under the pins", near(way, (-500, -300), 60), way)
+    check("the map moves with the finger under the pins", near(way, (-400, -300), 60), way)
     check("offer to search this area", shown(found, "Search this area"))
     since = now()
     tap("Search this area", 0.5)
