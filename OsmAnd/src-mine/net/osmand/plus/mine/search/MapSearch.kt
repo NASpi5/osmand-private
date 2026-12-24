@@ -10,6 +10,7 @@ import net.osmand.data.RotatedTileBox
 import net.osmand.map.IMapLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.map.MapCategory
 import net.osmand.plus.mine.map.MapScreenState
 import net.osmand.plus.poi.PoiUIFilter
@@ -191,6 +192,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun showFewIcons(few: Boolean) {
 		NativeCoreContext.getMapRendererContext()?.setFewIcons(few)
+		// The new map engine has places of its own to keep away
+		EngineOverlays.setQuiet(few)
 		if (fewIcons != few) {
 			fewIcons = few
 			LOG.info(if (few) "Quiet map: bike parking and stations only" else "Quiet map off")

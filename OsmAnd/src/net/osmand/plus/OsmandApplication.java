@@ -78,6 +78,7 @@ import net.osmand.plus.keyevent.KeyEventHelper;
 import net.osmand.plus.mapmarkers.MapMarkersDbHelper;
 import net.osmand.plus.mapmarkers.MapMarkersHelper;
 import net.osmand.plus.measurementtool.MeasurementEditingContext;
+import net.osmand.plus.mine.engine.MapEngine;
 import net.osmand.plus.myplaces.favorites.FavouritesHelper;
 import net.osmand.plus.myplaces.favorites.dialogs.FavoriteSortModesHelper;
 import net.osmand.plus.notifications.NotificationHelper;
@@ -1335,7 +1336,8 @@ public class OsmandApplication extends MultiDexApplication {
 	}
 
 	public boolean useOpenGlRenderer() {
-		return NativeCoreContext.isInit() && settings.isOpenGlRendererEnabled();
+		// Mapsand: not while the new map engine (mine/engine) draws the map
+		return NativeCoreContext.isInit() && settings.isOpenGlRendererEnabled() && !MapEngine.isOn(this);
 	}
 
 	private void enableStrictMode() {

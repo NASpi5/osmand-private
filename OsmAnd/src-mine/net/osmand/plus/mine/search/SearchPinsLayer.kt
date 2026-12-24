@@ -14,6 +14,7 @@ import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.helpers.LocaleHelper
+import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
@@ -36,6 +37,8 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	private class Spot(val place: Amenity, val name: String, art: PinArt) {
 		val location: LatLon = place.location
 		val nameSize by lazy(LazyThreadSafetyMode.NONE) { if (name.isEmpty()) null else art.nameSize(name) }
+		/** For the new map engine, which draws the pin itself: the name in its lines. */
+		val nameLines by lazy(LazyThreadSafetyMode.NONE) { art.nameLines(name).joinToString("\n") }
 		val markers = EnumMap<PinLook, MapMarker>(PinLook::class.java)
 		var look = PinLook.HIDDEN
 		var shown = PinLook.HIDDEN
@@ -48,6 +51,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	private var night = false
 	private var reported = true
 	private var lastMarkerId = 0
+
+	/** The new map engine draws the map, and the pins with it: see [prepareForEngine]. */
+	private var onEngine = false
 
 	// Markers that others took the place of, hidden once those had the time to show: nothing blinks
 	private val replaced = ArrayList<MapMarker>()
@@ -83,7 +89,19 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
 		super.onPrepareBufferImage(canvas, tileBox, settings)
-		val renderer = mapRenderer ?: return
+		val renderer = mapRenderer
+		if (renderer == null) {
+			if (view.hasForeignEngine()) {
+				prepareForEngine(tileBox, settings)
+			}
+			return
+		}
+		if (onEngine) {
+			// Back on OsmAnd's renderer: the pins are its markers again
+			onEngine = false
+			EngineOverlays.setPins("")
+			startOver()
+		}
 		if (mapRendererChanged || mapActivityInvalidated || night != settings.isNightMode) {
 			mapRendererChanged = false
 			mapActivityInvalidated = false
@@ -111,6 +129,65 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 				+ "${spots.count { it.shown == PinLook.PIN }} without, "
 				+ "${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places")
 		}
+	}
+
+	/**
+	 * The same for the new map engine. The room on the screen is handed out here as ever, and the engine is
+	 * told what shows at each place: it draws the pins with its map, so they move with it.
+	 */
+	private fun prepareForEngine(tileBox: RotatedTileBox, settings: DrawSettings) {
+		if (!onEngine || night != settings.isNightMode) {
+			onEngine = true
+			night = settings.isNightMode
+			startOver()
+		}
+		if (places.isEmpty() && spots.isEmpty()) {
+			return
+		}
+		val art = art ?: PinArt(context, tileBox.density, night, textScale).also { this.art = it }
+		var changed = false
+		if (placesChanged) {
+			placesChanged = false
+			replaceSpots(art)
+			arrangedCenter = null
+			reported = places.isEmpty()
+			changed = true
+		}
+		if (hasMoved(tileBox)) {
+			arrange(tileBox, art)
+		}
+		for (spot in spots) {
+			if (spot.shown != spot.look) {
+				spot.shown = spot.look
+				changed = true
+			}
+		}
+		if (changed) {
+			EngineOverlays.setPins(pinsForEngine())
+		}
+		if (!reported) {
+			reported = true
+			LOG.info("Search pins: ${spots.count { it.shown == PinLook.NAMED_PIN }} with names, "
+				+ "${spots.count { it.shown == PinLook.PIN }} without, "
+				+ "${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places")
+		}
+	}
+
+	private fun pinsForEngine(): String {
+		val pins = EngineOverlays.Pins()
+		for ((rank, spot) in spots.withIndex()) {
+			val place = spot.location
+			// The best match on top, as the engine draws a higher order over a lower one
+			val order = MAX_PLACES - rank
+			when (spot.shown) {
+				PinLook.HIDDEN -> Unit
+				PinLook.DOT -> pins.pin(place.latitude, place.longitude, "dot", "", null, order)
+				PinLook.PIN -> pins.pin(place.latitude, place.longitude, "pin", iconOf(spot.place), null, order)
+				PinLook.NAMED_PIN ->
+					pins.pin(place.latitude, place.longitude, "named", iconOf(spot.place), spot.nameLines, order)
+			}
+		}
+		return pins.toString()
 	}
 
 	/** The markers are gone with the renderer, or were drawn for the other theme. */
@@ -230,8 +307,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		return builder.buildAndAddToCollection(markers(renderer))
 	}
 
-	private fun pinOf(place: Amenity, art: PinArt): Bitmap =
-		art.pin(RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty())
+	private fun pinOf(place: Amenity, art: PinArt): Bitmap = art.pin(iconOf(place))
+
+	/** OsmAnd's icon for the kind of place, empty when it has none. */
+	private fun iconOf(place: Amenity): String =
+		RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty()
 
 	/** One collection for all searches: the engine drops what leaves it and loads what is new. */
 	private fun markers(renderer: MapRendererView): MapMarkersCollection =

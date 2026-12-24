@@ -11,6 +11,7 @@ import net.osmand.core.jni.VectorDouble
 import net.osmand.core.jni.VectorLineBuilder
 import net.osmand.core.jni.VectorLinesCollection
 import net.osmand.data.RotatedTileBox
+import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.base.OsmandMapLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
@@ -24,6 +25,9 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	private var changed = false
 	private var lines: VectorLinesCollection? = null
 
+	/** The new map engine draws the map, and the journey with it: see [showOnEngine]. */
+	private var onEngine = false
+
 	fun show(shown: Journey?) {
 		if (journey !== shown) {
 			journey = shown
@@ -34,7 +38,19 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
 		super.onPrepareBufferImage(canvas, tileBox, settings)
-		val renderer = mapRenderer ?: return
+		val renderer = mapRenderer
+		if (renderer == null) {
+			if (view.hasForeignEngine()) {
+				showOnEngine()
+			}
+			return
+		}
+		if (onEngine) {
+			// Back on OsmAnd's renderer, which draws the journey itself
+			onEngine = false
+			EngineOverlays.setLines(EngineOverlays.JOURNEY, "")
+			changed = true
+		}
 		if (!changed && !mapRendererChanged) {
 			return
 		}
@@ -84,6 +100,39 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		lines = collection
 		renderer.addSymbolsProvider(collection)
 		LOG.info("TfL journey on the map: ${shown.legs.size} legs, $drawn points")
+	}
+
+	/** The same journey for the new map engine: it is told the lines, and draws them with its map. */
+	private fun showOnEngine() {
+		if (!changed && onEngine) {
+			return
+		}
+		changed = false
+		onEngine = true
+		lines = null
+		val shown = journey
+		val made = EngineOverlays.Lines()
+		var drawn = 0
+		for (leg in shown?.legs.orEmpty()) {
+			if (leg.path.size < 2) {
+				continue
+			}
+			val color = TflColors.of(leg)
+			if (leg.isWalk) {
+				made.begin("walk", color, color)
+			} else {
+				made.begin("ride", color, ColorUtils.blendARGB(color, Color.BLACK, EDGE_DARKEN) or OPAQUE)
+			}
+			for (point in leg.path) {
+				made.point(point.latitude, point.longitude)
+			}
+			made.end()
+			drawn += leg.path.size
+		}
+		EngineOverlays.setLines(EngineOverlays.JOURNEY, made.toString())
+		if (shown != null) {
+			LOG.info("TfL journey on the map: ${shown.legs.size} legs, $drawn points")
+		}
 	}
 
 	override fun onDraw(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) = Unit

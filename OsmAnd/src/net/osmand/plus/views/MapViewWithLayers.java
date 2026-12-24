@@ -23,6 +23,7 @@ import net.osmand.plus.auto.NavigationSession;
 import net.osmand.plus.flyover.MapFlyoverRecorder;
 import net.osmand.plus.helpers.AndroidUiHelper;
 import net.osmand.plus.inapp.InAppPurchaseUtils;
+import net.osmand.plus.mine.engine.MapEngine;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.plus.settings.enums.ThemeUsageContext;
 import net.osmand.plus.utils.AndroidUtils;
@@ -81,6 +82,21 @@ public class MapViewWithLayers extends FrameLayout {
 
 		OsmAndMapSurfaceView surfaceView = findViewById(R.id.MapView);
 		OsmAndMapLayersView mapLayersView = findViewById(R.id.MapLayersView);
+
+		// Mapsand: the new map engine draws the map in a view of its own under OsmAnd's layers, which draw
+		// on a canvas as they do without OsmAnd's OpenGL renderer. See mine/engine
+		if (MapEngine.attach(this, mapView, useAndroidAuto)) {
+			surfaceView.setMapView(null);
+			mapView.setMapRenderer(null, false);
+			resetMapRendererView();
+			mapLayersView.setMapView(mapView);
+			app.getMapViewTrackingUtilities().setMapView(mapView);
+			AndroidUiHelper.updateVisibility(surfaceView, false);
+			AndroidUiHelper.updateVisibility(mapLayersView, true);
+			AndroidUiHelper.updateVisibility(atlasMapRendererView, false);
+			AndroidUiHelper.updateVisibility(androidAutoPlaceholder, false);
+			return;
+		}
 
 		boolean useOpenglRender = app.useOpenGlRenderer();
 		surfaceView.setMapView(!useOpenglRender && !useAndroidAuto ? mapView : null);

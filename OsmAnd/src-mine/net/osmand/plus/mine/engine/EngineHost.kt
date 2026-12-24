@@ -1,0 +1,974 @@
+package net.osmand.plus.mine.engine
+
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PointF
+import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import net.osmand.PlatformUtil
+import net.osmand.data.RotatedTileBox
+import net.osmand.plus.R
+import net.osmand.plus.settings.enums.ThemeUsageContext
+import net.osmand.plus.transport.TransportLinesMenu
+import net.osmand.plus.views.MapViewWithLayers
+import net.osmand.plus.views.OsmandMapTileView
+import net.osmand.plus.views.layers.base.OsmandMapLayer.MapGestureType
+import net.osmand.util.MapUtils
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.gestures.MoveGestureDetector
+import org.maplibre.android.gestures.StandardScaleGestureDetector
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.OnMapReadyCallback
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Layer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.Point
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * The new engine's map in one map screen: MapLibre's view under OsmAnd's layers, and all that keeps the two
+ * in step. See [MapEngine].
+ *
+ * OsmAnd moves the map by changing its own picture of it (where the centre is, the zoom, the turn). The
+ * engine follows at the next frame of the screen ([sync]). Fingers move the engine's map directly, and
+ * OsmAnd's picture follows at once ([onEngineCamera]), so what OsmAnd draws over the map stays on it.
+ * [shown] holds where the engine's camera is in OsmAnd's terms: what differs from it in OsmAnd's picture
+ * is what OsmAnd has changed itself, and that goes to the engine.
+ */
+internal class EngineHost private constructor(
+	private val container: MapViewWithLayers,
+	private val tileView: OsmandMapTileView
+) : EngineLink, EngineOverlays.Listener {
+
+	/** Where the engine's camera is, as OsmAnd tells where the map is. */
+	private class Shown {
+		var latitude = Double.NaN
+		var longitude = Double.NaN
+		var zoom = 0
+		var zoomAnimation = 0.0
+		var zoomFloatPart = 0.0
+		var rotate = 0f
+		var centerX = 0
+		var centerY = 0
+		var width = 0
+		var height = 0
+		var mapDensity = 0.0
+
+		val fullZoom get() = zoom + zoomAnimation + zoomFloatPart
+
+		fun isFramedAs(box: RotatedTileBox) = centerX == box.centerPixelX && centerY == box.centerPixelY
+				&& width == box.pixWidth && height == box.pixHeight && mapDensity == box.mapDensity
+
+		fun isPlacedAs(box: RotatedTileBox) = latitude == box.latitude && longitude == box.longitude
+
+		fun isZoomedAs(box: RotatedTileBox) = zoom == box.zoom && zoomAnimation == box.zoomAnimation
+				&& zoomFloatPart == box.zoomFloatPart
+
+		fun isTurnedAs(box: RotatedTileBox) = rotate == box.rotate
+
+		fun take(box: RotatedTileBox) {
+			latitude = box.latitude
+			longitude = box.longitude
+			zoom = box.zoom
+			zoomAnimation = box.zoomAnimation
+			zoomFloatPart = box.zoomFloatPart
+			rotate = box.rotate
+			centerX = box.centerPixelX
+			centerY = box.centerPixelY
+			width = box.pixWidth
+			height = box.pixHeight
+			mapDensity = box.mapDensity
+		}
+
+		/** Nothing is known of the camera: the next frame sets it. */
+		fun forget() {
+			latitude = Double.NaN
+		}
+	}
+
+	private val app = tileView.application
+	private val context: Context = container.context
+	private val density = context.resources.displayMetrics.density
+	private val handler = Handler(Looper.getMainLooper())
+	private val choreographer: Choreographer = Choreographer.getInstance()
+	private val layersView: View? = container.findViewById(R.id.MapLayersView)
+	private val lifecycle: Lifecycle? = activityOf(context)?.lifecycle
+	private val transport = TransportLinesMenu(app)
+	private val images = EngineImages(context)
+	private val createdAt = SystemClock.uptimeMillis()
+
+	/** The theme of the style that is set, or on its way. */
+	private var night = isNight()
+	private var styleText: String? = readStyle(night)
+
+	private val mapView = MapView(context, options())
+	private val attribution = TextView(context)
+	private var map: MapLibreMap? = null
+	private var placeLayers = emptyArray<String>()
+	private var detailLayers = emptyList<Layer>()
+
+	private val shown = Shown()
+	private val scheduled = AtomicBoolean()
+	private var pushing = false
+	private var touching = false
+	private var movedByHand = false
+	private var movedAt = 0L
+	private var movedAtFrame = 0
+	private var rangeLeast = -1
+	private var rangeMost = -1
+	private var rangeDensity = 0.0
+
+	// Where the engine's camera is now, by read()
+	private val probe = DoubleArray(4)
+	private val probed = DoubleArray(4)
+	private var liveLatitude = 0.0
+	private var liveLongitude = 0.0
+	private var liveZoom = 0.0
+	private var liveBearing = 0.0
+
+	private var detailsAt = 0L
+	private var detailsKnown = false
+	private var transitShown = false
+	private var cyclingShown = false
+	private var quietShown = false
+
+	private var started = false
+	private var resumed = false
+	@Volatile
+	private var destroyed = false
+	private var frames = 0
+	private var drawnInFull = false
+	private var checkedStraight = false
+	private var checkedTurned = false
+	private var constrained = 0
+
+	val isAlive get() = !destroyed
+
+	private val pump = Choreographer.FrameCallback {
+		scheduled.set(false)
+		try {
+			sync()
+		} catch (e: RuntimeException) {
+			LOG.error("Map engine: could not follow OsmAnd's map", e)
+		}
+	}
+
+	private val cameraChanged = MapView.OnCameraDidChangeListener { onEngineCamera() }
+
+	private val cameraChanging = MapView.OnCameraIsChangingListener { onEngineCamera() }
+
+	private val frameDrawn = MapView.OnDidFinishRenderingFrameListener { fully, _, _ ->
+		frames++
+		if (frames == 1) {
+			LOG.info("Map engine: first frame after ${sinceCreated()} ms")
+			handler.postDelayed(survived, SURVIVED_MILLIS)
+		}
+		if (fully && !drawnInFull && map?.style != null) {
+			drawnInFull = true
+			LOG.info("Map engine: drawn in full after ${sinceCreated()} ms, $frames frames")
+		}
+	}
+
+	private val loadFailed = MapView.OnDidFailLoadingMapListener { message ->
+		LOG.warn("Map engine: the map did not load: $message")
+	}
+
+	private val imageMissing = MapView.OnStyleImageMissingListener { name ->
+		val style = map?.style
+		if (style != null && !destroyed) {
+			try {
+				images.draw(name)?.let { style.addImage(name, it) }
+			} catch (e: RuntimeException) {
+				LOG.warn("Map engine: could not draw an image of the map", e)
+			}
+		}
+	}
+
+	// Drawn once, kept: the same signs come back as the map moves
+	private val keepImages = MapView.OnCanRemoveUnusedStyleImageListener { false }
+
+	private val survived = Runnable { MapEngine.started(app) }
+
+	private val rested = Runnable { onEngineRest() }
+
+	private val noPicture = Runnable {
+		if (frames == 0 && resumed) {
+			LOG.warn("Map engine: no picture ${NO_PICTURE_MILLIS / 1000} s after the map came to the screen")
+		}
+	}
+
+	private val sized = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+		if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+			// OsmAnd learns the size of its map when it next refreshes it
+			tileView.refreshMap()
+		}
+	}
+
+	private val memory = object : ComponentCallbacks2 {
+		override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+		override fun onLowMemory() {
+			if (!destroyed) {
+				mapView.onLowMemory()
+			}
+		}
+
+		override fun onTrimMemory(level: Int) = Unit
+	}
+
+	private val lifecycleObserver = LifecycleEventObserver { _, event ->
+		when (event) {
+			Lifecycle.Event.ON_START -> start()
+			Lifecycle.Event.ON_RESUME -> resume()
+			Lifecycle.Event.ON_PAUSE -> pause()
+			Lifecycle.Event.ON_STOP -> stop()
+			Lifecycle.Event.ON_DESTROY -> destroy()
+			else -> Unit
+		}
+	}
+
+	private fun options(): MapLibreMapOptions {
+		val options = MapLibreMapOptions.createFromAttributes(context)
+			// A surface of its own under the window: the quickest way to the screen
+			.textureMode(false)
+			.compassEnabled(false)
+			.logoEnabled(false)
+			.attributionEnabled(false)
+			.tiltGesturesEnabled(false)
+			// Over the surface until the first frames are drawn: the colour of the map's ground, not black
+			.foregroundLoadColor(groundOf(styleText, night))
+			// Our pins and the map's own names do not write over each other
+			.crossSourceCollisions(true)
+			.setPrefetchesTiles(true)
+		EngineCamera.firstPositionOf(tileView.rotatedTileBox, density)?.let { options.camera(it) }
+		return options
+	}
+
+	private fun show() {
+		mapView.onCreate(null)
+		// OsmAnd's layers view speaks for the map
+		mapView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+		container.addView(mapView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+		showAttribution()
+		mapView.addOnCameraDidChangeListener(cameraChanged)
+		mapView.addOnCameraIsChangingListener(cameraChanging)
+		mapView.addOnDidFinishRenderingFrameListener(frameDrawn)
+		mapView.addOnDidFailLoadingMapListener(loadFailed)
+		mapView.addOnStyleImageMissingListener(imageMissing)
+		mapView.addOnCanRemoveUnusedStyleImageListener(keepImages)
+		// The map itself comes once its surface is there
+		mapView.getMapAsync(OnMapReadyCallback { onMap(it) })
+		layersView?.addOnLayoutChangeListener(sized)
+		app.registerComponentCallbacks(memory)
+		val lifecycle = lifecycle
+		if (lifecycle != null) {
+			// Tells at once what the activity has been through already
+			lifecycle.addObserver(lifecycleObserver)
+		} else {
+			start()
+			resume()
+		}
+		LOG.info("Map engine: attached")
+	}
+
+	private fun showAttribution() {
+		val margin = (ATTRIBUTION_MARGIN_DP * density).toInt()
+		attribution.setText(R.string.mine_engine_attribution)
+		attribution.setTextSize(TypedValue.COMPLEX_UNIT_SP, ATTRIBUTION_SP)
+		attribution.maxLines = 1
+		colourAttribution()
+		val params = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START)
+		params.marginStart = margin
+		params.bottomMargin = margin
+		container.addView(attribution, 1, params)
+		// Above the system's bar when the map runs under it
+		ViewCompat.setOnApplyWindowInsetsListener(attribution) { view, insets ->
+			val bottom = margin + insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+			val placed = view.layoutParams as FrameLayout.LayoutParams
+			if (placed.bottomMargin != bottom) {
+				placed.bottomMargin = bottom
+				view.layoutParams = placed
+			}
+			insets
+		}
+	}
+
+	private fun colourAttribution() {
+		attribution.setTextColor(if (night) ATTRIBUTION_ON_DARK else ATTRIBUTION_ON_LIGHT)
+		attribution.setShadowLayer(ATTRIBUTION_HALO_DP * density, 0f, 0f,
+			if (night) ATTRIBUTION_HALO_ON_DARK else ATTRIBUTION_HALO_ON_LIGHT)
+	}
+
+	private fun onMap(ready: MapLibreMap) {
+		if (destroyed) {
+			return
+		}
+		map = ready
+		// The view lies under OsmAnd's layers and gets its touches from them, in onTouchEvent()
+		mapView.isClickable = false
+		mapView.isLongClickable = false
+		mapView.isFocusable = false
+		mapView.isFocusableInTouchMode = false
+		ready.uiSettings.isTiltGesturesEnabled = false
+
+		ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+			// What follows the location lets go of the map, and a search offers the new area
+			override fun onMoveBegin(detector: MoveGestureDetector) = tileView.notifyMapMovedByUser()
+
+			override fun onMove(detector: MoveGestureDetector) = Unit
+
+			// Again, so that navigation counts its seconds back to the location from here
+			override fun onMoveEnd(detector: MoveGestureDetector) = tileView.notifyMapMovedByUser()
+		})
+		ready.addOnScaleListener(object : MapLibreMap.OnScaleListener {
+			override fun onScaleBegin(detector: StandardScaleGestureDetector) {
+				// A map that follows the location is zoomed about it and goes on following
+				if (!isFollowingLocation()) {
+					tileView.notifyMapMovedByUser()
+				}
+			}
+
+			override fun onScale(detector: StandardScaleGestureDetector) = Unit
+
+			override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
+		})
+
+		val nightNow = isNight()
+		if (nightNow != night) {
+			night = nightNow
+			styleText = null
+		}
+		loadStyle(ready)
+		LOG.info("Map engine: map ready after ${sinceCreated()} ms")
+		shown.forget()
+		onMapRefresh()
+	}
+
+	// ---- OsmAnd moves the map ----
+
+	override fun onMapRefresh() {
+		if (!destroyed && scheduled.compareAndSet(false, true)) {
+			choreographer.postFrameCallback(pump)
+		}
+	}
+
+	/** This map is the one on the screen (again): the engine's camera goes where OsmAnd has the map. */
+	fun onTaken() {
+		shown.forget()
+		onMapRefresh()
+	}
+
+	/** Once a frame at most: takes the engine's camera to where OsmAnd has the map, if that has changed. */
+	private fun sync() {
+		val map = map
+		if (destroyed || map == null) {
+			return
+		}
+		val nightNow = isNight()
+		if (nightNow != night) {
+			night = nightNow
+			loadStyle(map)
+		}
+		val now = SystemClock.uptimeMillis()
+		if (now - detailsAt >= DETAILS_MILLIS) {
+			// OsmAnd's own screens change these too, and refresh the map when they do
+			detailsAt = now
+			showDetails(false)
+		}
+		var box = tileView.rotatedTileBox
+		if (box.pixWidth <= 0 || box.pixHeight <= 0) {
+			return
+		}
+		if (keepZoomRange(map, box)) {
+			// The engine may have come back into the new limits, and OsmAnd's picture with it
+			box = tileView.rotatedTileBox
+		}
+		if (shown.isFramedAs(box) && shown.isPlacedAs(box) && shown.isZoomedAs(box) && shown.isTurnedAs(box)) {
+			return
+		}
+		val position = EngineCamera.positionOf(box, mapView.pixelRatio) ?: return
+		pushing = true
+		try {
+			if (position == map.cameraPosition) {
+				// The engine takes a camera it last heard of as done, even after fingers moved the map
+				map.moveCamera(CameraUpdateFactory.newCameraPosition(
+					CameraPosition.Builder(position).zoom(position.zoom + NUDGE).build()))
+			}
+			map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
+		} finally {
+			pushing = false
+		}
+		shown.take(box)
+		if (box.pixWidth == mapView.width && box.pixHeight == mapView.height && read(map, box) && isHeld(box)) {
+			check(map, box)
+		}
+		layersView?.invalidate()
+	}
+
+	/** OsmAnd's zoom limits are the engine's: fingers stop where OsmAnd's buttons do. True when they changed. */
+	private fun keepZoomRange(map: MapLibreMap, box: RotatedTileBox): Boolean {
+		val least = tileView.minZoom
+		val most = tileView.maxZoom
+		val mapDensity = box.mapDensity
+		if (least == rangeLeast && most == rangeMost && mapDensity == rangeDensity) {
+			return false
+		}
+		rangeLeast = least
+		rangeMost = most
+		rangeDensity = mapDensity
+		val ratio = mapView.pixelRatio
+		map.setMinZoomPreference(EngineCamera.zoomOf(least.toDouble(), mapDensity, ratio).coerceIn(LEAST_ZOOM, MOST_ZOOM))
+		map.setMaxZoomPreference(EngineCamera.zoomOf(most.toDouble(), mapDensity, ratio).coerceIn(LEAST_ZOOM, MOST_ZOOM))
+		return true
+	}
+
+	/**
+	 * After the camera was set and read back: true when the engine is where it was sent. If it did not go all
+	 * the way (the end of the world, the end of its zooms), OsmAnd's picture comes back to where the engine
+	 * is, so the two do not drift apart.
+	 */
+	private fun isHeld(box: RotatedTileBox): Boolean {
+		val x = box.getPixXFromLatLon(liveLatitude, liveLongitude)
+		val y = box.getPixYFromLatLon(liveLatitude, liveLongitude)
+		val held = hypot(x - box.centerPixelX, y - box.centerPixelY) <= HELD_PX
+				&& abs(liveZoom - box.fullZoom) <= HELD_ZOOM
+				&& EngineCamera.apart(liveBearing, EngineCamera.bearingOf(box.rotate)) <= HELD_TURN
+		if (held) {
+			return true
+		}
+		val base = EngineCamera.baseOf(liveZoom, box.zoom)
+		val rotate = EngineCamera.rotateOf(liveBearing)
+		tileView.setPlaceFromEngine(liveLatitude, liveLongitude)
+		tileView.setZoomFromEngine(base, liveZoom - base)
+		tileView.setRotateFromEngine(rotate)
+		shown.latitude = liveLatitude
+		shown.longitude = liveLongitude
+		shown.zoom = base
+		shown.zoomAnimation = 0.0
+		shown.zoomFloatPart = liveZoom - base
+		shown.rotate = rotate
+		if (constrained++ % CONSTRAINED_LOGGED == 0) {
+			LOG.info("Map engine: the map does not go that far, OsmAnd follows it back")
+		}
+		return false
+	}
+
+	/** In the log, once straight and once turned: how far the engine's map is from where OsmAnd has it. */
+	private fun check(map: MapLibreMap, box: RotatedTileBox) {
+		val turned = abs(box.rotate) > CHECK_TURNED
+		if (if (turned) checkedTurned else checkedStraight) {
+			return
+		}
+		if (turned) checkedTurned = true else checkedStraight = true
+		val x = box.centerPixelX.toFloat()
+		val y = box.centerPixelY.toFloat()
+		val beside = box.getLatLonFromPixel(x + CHECK_PX, y)
+		val centre = map.projection.toScreenLocation(LatLng(box.latitude, box.longitude))
+		val side = map.projection.toScreenLocation(LatLng(beside.latitude, beside.longitude))
+		LOG.info(String.format(Locale.US,
+			"Map engine: camera check at zoom %.2f turned %.0f: centre off by %.1f px, %d px beside it off by %.1f px",
+			box.fullZoom, box.rotate, hypot(centre.x - x, centre.y - y),
+			CHECK_PX.toInt(), hypot(side.x - (x + CHECK_PX), side.y - y)))
+	}
+
+	// ---- Fingers move the map ----
+
+	override fun onTouchEvent(event: MotionEvent): Boolean {
+		val map = map
+		if (destroyed || map == null) {
+			return false
+		}
+		val ui = map.uiSettings
+		val action = event.actionMasked
+		if (action == MotionEvent.ACTION_DOWN) {
+			touching = true
+			// A finger stops a map that glides
+			map.cancelTransitions()
+			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
+			ui.isDoubleTapGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_IN)
+			ui.isQuickZoomGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_CHANGE)
+			ui.isScrollGesturesEnabled = true
+			// A map that follows the location is zoomed about it, by a double tap too
+			ui.focalPoint = if (isFollowingLocation()) centreOnScreen() else null
+		} else if (action == MotionEvent.ACTION_POINTER_DOWN && isFollowingLocation()) {
+			// Two fingers zoom and turn such a map about the location, and do not drag it away
+			ui.focalPoint = centreOnScreen()
+			ui.isScrollGesturesEnabled = false
+		}
+		mapView.onTouchEvent(event)
+		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+			touching = false
+			ui.isScrollGesturesEnabled = true
+		}
+		return event.pointerCount > 1 || map.gesturesManager.standardScaleGestureDetector.isInProgress
+	}
+
+	private fun isFollowingLocation() = app.mapViewTrackingUtilities.isMapLinkedToLocation
+
+	private fun centreOnScreen(): PointF {
+		val box = tileView.rotatedTileBox
+		return PointF(box.centerPixelX.toFloat(), box.centerPixelY.toFloat())
+	}
+
+	/**
+	 * The engine's camera has moved, and OsmAnd did not move it: fingers did, or the glide after them.
+	 * OsmAnd's picture of the map follows, but for what OsmAnd has changed itself since the last frame
+	 * (navigation moves a map while fingers zoom it): that still goes to the engine at the next frame.
+	 */
+	private fun onEngineCamera() {
+		val map = map
+		if (pushing || destroyed || map == null || MapEngine.current !== this) {
+			return
+		}
+		val box = tileView.rotatedTileBox
+		if (box.pixWidth != mapView.width || box.pixHeight != mapView.height || !shown.isFramedAs(box)) {
+			// The size of the map is changing. OsmAnd's picture gets the new one first, the engine follows it
+			onMapRefresh()
+			return
+		}
+		if (!read(map, box)) {
+			return
+		}
+		val placedByApp = !shown.isPlacedAs(box)
+		val zoomedByApp = !shown.isZoomedAs(box)
+		val turnedByApp = !shown.isTurnedAs(box)
+		var moved = false
+
+		if (abs(liveZoom - shown.fullZoom) > ZOOM_NOISE) {
+			val base = EngineCamera.baseOf(liveZoom, shown.zoom)
+			shown.zoom = base
+			shown.zoomAnimation = 0.0
+			shown.zoomFloatPart = liveZoom - base
+			if (!zoomedByApp) {
+				tileView.setZoomFromEngine(base, liveZoom - base)
+				// Navigation leaves a zoom chosen by hand alone for a while
+				app.mapViewTrackingUtilities.setZoomTime(System.currentTimeMillis())
+				moved = true
+			}
+		}
+		if (EngineCamera.apart(liveBearing, EngineCamera.bearingOf(shown.rotate)) > TURN_NOISE) {
+			val rotate = EngineCamera.rotateOf(liveBearing)
+			shown.rotate = rotate
+			if (!turnedByApp) {
+				tileView.setRotateFromEngine(rotate)
+				moved = true
+			}
+		}
+		if (liveLatitude != shown.latitude || liveLongitude != shown.longitude) {
+			shown.latitude = liveLatitude
+			shown.longitude = liveLongitude
+			if (!placedByApp) {
+				tileView.setPlaceFromEngine(liveLatitude, liveLongitude)
+				moved = true
+			}
+		}
+		if (placedByApp || zoomedByApp || turnedByApp) {
+			onMapRefresh()
+		}
+		if (moved) {
+			if (!movedByHand) {
+				movedByHand = true
+				movedAt = SystemClock.uptimeMillis()
+				movedAtFrame = frames
+			}
+			// What OsmAnd draws over the map moves with it
+			layersView?.invalidate()
+			handler.removeCallbacks(rested)
+			handler.postDelayed(rested, REST_MILLIS)
+		}
+	}
+
+	/** Fills the live fields with where the engine's camera is, in OsmAnd's terms. False if it cannot be told. */
+	private fun read(map: MapLibreMap, box: RotatedTileBox): Boolean {
+		val x = box.centerPixelX.toDouble()
+		val y = box.centerPixelY.toDouble()
+		probe[0] = x
+		probe[1] = y
+		probe[2] = x
+		probe[3] = y - PROBE_PX
+		map.projection.fromScreenLocations(probe, probed)
+		val zoom = map.zoom
+		if (!probed[0].isFinite() || !probed[1].isFinite() || !probed[2].isFinite() || !probed[3].isFinite()
+			|| !zoom.isFinite()) {
+			return false
+		}
+		liveLatitude = probed[0]
+		liveLongitude = MapUtils.checkLongitude(probed[1])
+		liveZoom = EngineCamera.fullZoomOf(zoom, box.mapDensity, mapView.pixelRatio)
+		// Up on the screen from the centre is the way the map is turned
+		liveBearing = EngineCamera.direction(probed[0], probed[1], probed[2], probed[3])
+		return true
+	}
+
+	/**
+	 * The map that fingers moved has come to rest: a pause after the last move, with no finger on it. (The
+	 * engine's own word for rest comes after every camera OsmAnd sets too.) OsmAnd refreshes what depends
+	 * on where the map is.
+	 */
+	private fun onEngineRest() {
+		if (!movedByHand || destroyed) {
+			return
+		}
+		if (touching) {
+			handler.postDelayed(rested, REST_MILLIS)
+			return
+		}
+		movedByHand = false
+		LOG.info("Map engine: moved by hand, ${frames - movedAtFrame} frames in "
+				+ "${SystemClock.uptimeMillis() - movedAt - REST_MILLIS} ms")
+		// A map turned by hand comes back turned that way
+		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
+		tileView.refreshMap()
+	}
+
+	// ---- The style and what shows on the map ----
+
+	private fun isNight() = app.daynightHelper.isNightMode(ThemeUsageContext.MAP)
+
+	private fun readStyle(night: Boolean): String =
+		context.resources.openRawResource(if (night) R.raw.mapsand_dark else R.raw.mapsand_light)
+			.bufferedReader().use { it.readText() }
+
+	/** The colour of the map's ground in a style: its first background. */
+	private fun groundOf(style: String?, night: Boolean): Int {
+		val fallback = if (night) GROUND_DARK else GROUND_LIGHT
+		if (style == null) {
+			return fallback
+		}
+		val named = style.indexOf("\"background-color\"")
+		val start = if (named < 0) -1 else style.indexOf('#', named)
+		if (start < 0 || start + 7 > style.length) {
+			return fallback
+		}
+		return try {
+			Color.parseColor(style.substring(start, start + 7))
+		} catch (e: IllegalArgumentException) {
+			fallback
+		}
+	}
+
+	private fun loadStyle(map: MapLibreMap) {
+		val forNight = night
+		val text = styleText ?: readStyle(forNight)
+		styleText = null
+		placeLayers = emptyArray()
+		detailLayers = emptyList()
+		colourAttribution()
+		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight) })
+	}
+
+	private fun onStyle(style: Style, forNight: Boolean) {
+		if (destroyed || forNight != night) {
+			return
+		}
+		val places = ArrayList<String>()
+		val details = ArrayList<Layer>()
+		val layers = style.layers
+		for (layer in layers) {
+			val id = layer.id
+			val ofPlaces = id.startsWith(PLACE_LAYERS)
+			if (ofPlaces || id == AIRPORT_LAYER) {
+				places.add(id)
+			}
+			if (ofPlaces || id.startsWith(TRANSIT_LAYERS) || id.startsWith(CYCLING_LAYERS)) {
+				details.add(layer)
+			}
+		}
+		placeLayers = places.toTypedArray()
+		detailLayers = details
+		// What our layers had on the map before this style, or before this engine
+		onLines()
+		onPins()
+		showDetails(true)
+		LOG.info("Map engine: style loaded, ${if (forNight) "dark" else "light"}, ${layers.size} layers, "
+				+ "${places.size} of places, after ${sinceCreated()} ms")
+	}
+
+	override fun onLines() {
+		source(LINES_SOURCE)?.setGeoJson(EngineOverlays.lines)
+	}
+
+	override fun onPins() {
+		source(PINS_SOURCE)?.setGeoJson(EngineOverlays.pins)
+	}
+
+	override fun onDetails() = showDetails(true)
+
+	private fun source(id: String): GeoJsonSource? =
+		if (destroyed) null else map?.style?.getSourceAs<GeoJsonSource>(id)
+
+	/**
+	 * Public transport lines and cycleways show as OsmAnd's settings say, so there is one switch for both
+	 * engines. During a search the places of the map itself stay away, but for stations.
+	 */
+	private fun showDetails(always: Boolean) {
+		if (destroyed || map?.style == null) {
+			return
+		}
+		val transit = transport.isShowAnyTransport
+		val cycling = app.routeLayersHelper.isCycleRoutesEnabled
+		val quiet = EngineOverlays.quiet
+		if (!always && detailsKnown && transit == transitShown && cycling == cyclingShown && quiet == quietShown) {
+			return
+		}
+		detailsKnown = true
+		transitShown = transit
+		cyclingShown = cycling
+		quietShown = quiet
+		for (layer in detailLayers) {
+			val id = layer.id
+			val show = when {
+				id.startsWith(TRANSIT_LAYERS) -> transit
+				id.startsWith(CYCLING_LAYERS) -> cycling
+				else -> !quiet || id.startsWith(STATION_LAYERS)
+			}
+			layer.setProperties(PropertyFactory.visibility(if (show) Property.VISIBLE else Property.NONE))
+		}
+	}
+
+	/** The named place of the map's own that shows nearest to a spot on the screen, within a fingertip. */
+	fun placeAt(point: PointF): EnginePlace? {
+		val map = map
+		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
+			return null
+		}
+		val reach = TAP_REACH_DP * density
+		val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+		val features = try {
+			map.queryRenderedFeatures(area, *placeLayers)
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: could not ask the map what is at a tap", e)
+			return null
+		}
+		var nearest: EnginePlace? = null
+		var nearestDistance = Float.MAX_VALUE
+		for (feature in features) {
+			val at = feature.geometry() as? Point ?: continue
+			val names = NAME_KEYS.mapNotNull { textOf(feature, it) }.distinct()
+			if (names.isEmpty() || abs(at.latitude()) > 90.0) {
+				continue
+			}
+			val onScreen = map.projection.toScreenLocation(LatLng(at.latitude(), at.longitude()))
+			val distance = hypot(onScreen.x - point.x, onScreen.y - point.y)
+			if (distance < nearestDistance) {
+				nearestDistance = distance
+				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation
+				val number = feature.id()
+				val id = number?.toLongOrNull() ?: number?.toDoubleOrNull()?.toLong() ?: 0L
+				nearest = EnginePlace(names, at.latitude(), at.longitude(), id / 10, (id % 10).toInt(),
+					textOf(feature, "class").orEmpty(), textOf(feature, "subclass").orEmpty())
+			}
+		}
+		return nearest
+	}
+
+	private fun textOf(feature: Feature, key: String): String? = try {
+		if (feature.hasProperty(key)) feature.getStringProperty(key)?.takeIf { it.isNotBlank() } else null
+	} catch (e: RuntimeException) {
+		null
+	}
+
+	// ---- With the activity ----
+
+	private fun start() {
+		if (destroyed || started) {
+			return
+		}
+		started = true
+		mapView.onStart()
+	}
+
+	private fun resume() {
+		if (destroyed || resumed) {
+			return
+		}
+		start()
+		resumed = true
+		mapView.onResume()
+		if (frames == 0) {
+			handler.removeCallbacks(noPicture)
+			handler.postDelayed(noPicture, NO_PICTURE_MILLIS)
+		}
+		// The settings of the map may have changed on another screen
+		showDetails(false)
+		onMapRefresh()
+	}
+
+	private fun pause() {
+		if (destroyed || !resumed) {
+			return
+		}
+		resumed = false
+		mapView.onPause()
+	}
+
+	private fun stop() {
+		if (destroyed || !started) {
+			return
+		}
+		pause()
+		started = false
+		mapView.onStop()
+		// Off the screen in good order: this start is not held against the engine
+		handler.removeCallbacks(survived)
+		MapEngine.started(app)
+	}
+
+	fun destroy() {
+		if (destroyed) {
+			return
+		}
+		stop()
+		destroyed = true
+		// Gone in good order: this start is not held against the engine
+		MapEngine.started(app)
+		lifecycle?.removeObserver(lifecycleObserver)
+		app.unregisterComponentCallbacks(memory)
+		layersView?.removeOnLayoutChangeListener(sized)
+		choreographer.removeFrameCallback(pump)
+		handler.removeCallbacksAndMessages(null)
+		MapEngine.released(this, container, tileView)
+		map = null
+		placeLayers = emptyArray()
+		detailLayers = emptyList()
+		try {
+			mapView.onDestroy()
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: the map did not close cleanly", e)
+		}
+		container.removeView(mapView)
+		container.removeView(attribution)
+		LOG.info("Map engine: detached")
+	}
+
+	private fun sinceCreated() = SystemClock.uptimeMillis() - createdAt
+
+	companion object {
+		private val LOG = PlatformUtil.getLog(EngineHost::class.java)
+
+		/** The sources and layers of the style, as mine-style/make_style.py names them. */
+		private const val LINES_SOURCE = "mapsand-lines"
+		private const val PINS_SOURCE = "mapsand-pins"
+		private const val PLACE_LAYERS = "poi-"
+		private const val STATION_LAYERS = "poi-stations"
+		private const val AIRPORT_LAYER = "airport-name"
+		private const val TRANSIT_LAYERS = "transit-"
+		private const val CYCLING_LAYERS = "cycle-"
+
+		/** The names the tiles have of a place: its own, in English, in Latin letters. */
+		private val NAME_KEYS = arrayOf("name", "name_en", "name:latin")
+
+		/** The grounds of the two styles, for when a style does not tell. */
+		private const val GROUND_LIGHT = 0xFFF7F6F4.toInt()
+		private const val GROUND_DARK = 0xFF212A33.toInt()
+
+		private const val ATTRIBUTION_SP = 10f
+		private const val ATTRIBUTION_MARGIN_DP = 6f
+		private const val ATTRIBUTION_HALO_DP = 1.5f
+		private const val ATTRIBUTION_ON_LIGHT = 0xCC3C4043.toInt()
+		private const val ATTRIBUTION_ON_DARK = 0xCCE8EAED.toInt()
+		private const val ATTRIBUTION_HALO_ON_LIGHT = 0xCCFFFFFF.toInt()
+		private const val ATTRIBUTION_HALO_ON_DARK = 0xCC000000.toInt()
+
+		/** What the engine can zoom to at all. */
+		private const val LEAST_ZOOM = 0.0
+		private const val MOST_ZOOM = 25.5
+
+		/** Too little to see: makes a camera differ from the one the engine remembers. */
+		private const val NUDGE = 1e-6
+
+		/** How far up from the centre the direction of the map is read, in pixels. */
+		private const val PROBE_PX = 200.0
+
+		/** Less than this is the arithmetic, not a finger. */
+		private const val ZOOM_NOISE = 1e-6
+		private const val TURN_NOISE = 0.01
+
+		/** Within this the engine has gone where it was sent: the engine counts its pixels in whole points. */
+		private const val HELD_PX = 3f
+		private const val HELD_ZOOM = 1e-3
+		private const val HELD_TURN = 0.1
+		private const val CONSTRAINED_LOGGED = 200
+
+		private const val CHECK_PX = 300f
+		private const val CHECK_TURNED = 10f
+
+		private const val TAP_REACH_DP = 14f
+		private const val DETAILS_MILLIS = 1000L
+
+		/** A map that fingers moved is at rest when it has not moved for this long. */
+		private const val REST_MILLIS = 150L
+		private const val NO_PICTURE_MILLIS = 10_000L
+
+		/** A start that the app is still alive after for this long has worked. */
+		private const val SURVIVED_MILLIS = 5000L
+
+		/** Makes the engine's map in [container]. Throws when the engine cannot start on this phone. */
+		fun create(container: MapViewWithLayers, tileView: OsmandMapTileView): EngineHost {
+			MapLibre.getInstance(tileView.application)
+			val host = EngineHost(container, tileView)
+			try {
+				host.show()
+			} catch (e: Throwable) {
+				host.destroy()
+				throw e
+			}
+			return host
+		}
+
+		private fun activityOf(context: Context): ComponentActivity? {
+			var current: Context? = context
+			while (current is ContextWrapper) {
+				if (current is ComponentActivity) {
+					return current
+				}
+				current = current.baseContext
+			}
+			return null
+		}
+	}
+}
+
+/** A place of the map's own under a tap, as the map's tiles tell of it. */
+internal class EnginePlace(
+	/** Its names, the local one first. */
+	val names: List<String>,
+	val latitude: Double,
+	val longitude: Double,
+	/** OpenStreetMap's number of it, and what it is there: 1 a node, 2 a way, 3 a relation. 0 when the tiles do not tell. */
+	val osmId: Long,
+	val osmType: Int,
+	/** What kind of place, in the tiles' words: the group (class) and the kind in it. */
+	val kind: String,
+	val subclass: String
+)

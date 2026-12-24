@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""Writes the map styles of the new map engine (MapLibre): OsmAnd/res-mine/raw/mapsand_light.json and
+mapsand_dark.json. Run it after a change here and commit what it wrote: the release workflow checks that the
+files in the repo are what this script writes.
+
+The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.org/schema/). The colours are
+those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
+
+What the app (mine/engine) expects of a style:
+- the sources "mapsand-lines" and "mapsand-pins", which it fills;
+- layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
+  "cycle-" for cycleways, which it shows and hides;
+- images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
+  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot" and "pin/<icon>".
+"""
+
+import json
+import os
+import sys
+
+TILES = "https://tiles.openfreemap.org/planet"
+GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
+REGULAR = ["Noto Sans Regular"]
+BOLD = ["Noto Sans Bold"]
+ITALIC = ["Noto Sans Italic"]
+
+# name: (day, night)
+COLOURS = {
+    "land": ("#f7f6f4", "#212a33"),
+    "water": ("#90daee", "#0d3b53"),
+    "water_text": ("#3c7f9e", "#8fc3da"),
+    "wood": ("#c5e8cc", "#1f3a33"),
+    "grass": ("#d6f4de", "#22392f"),
+    "park": ("#d0f5dc", "#203c32"),
+    "park_edge": ("#b9e0c2", "#2a4a3e"),
+    "cemetery": ("#d5ebd8", "#22392f"),
+    "pitch": ("#b7e3c5", "#2b4d40"),
+    "farm": ("#eeefe3", "#232d2a"),
+    "sand": ("#f6efd5", "#33342c"),
+    "ice": ("#f0f6f8", "#2a353d"),
+    "wetland": ("#cfe9dd", "#1f3a36"),
+    "residential": ("#f2f1ee", "#232c35"),
+    "industrial": ("#ecedee", "#242b31"),
+    "school": ("#eeebe4", "#282d33"),
+    "hospital": ("#f6e9e8", "#30292d"),
+    "aerodrome": ("#e6e9f0", "#262d37"),
+    "runway": ("#d5dae3", "#343d49"),
+    "building": ("#e6e8ec", "#2b343a"),
+    "building_edge": ("#cfd3da", "#3a454d"),
+    "pedestrian_area": ("#eceef1", "#2b353d"),
+    "motorway": ("#8fa9c4", "#5a7186"),
+    "motorway_edge": ("#7790ab", "#46586a"),
+    "trunk": ("#9db4cb", "#536879"),
+    "trunk_edge": ("#8aa2ba", "#414f5c"),
+    "primary": ("#b4c5d6", "#4b5d6c"),
+    "primary_edge": ("#a3b5c8", "#3b4853"),
+    "secondary": ("#c5d1de", "#44545f"),
+    "secondary_edge": ("#b3c0ce", "#37434c"),
+    "tertiary": ("#d3dbe4", "#3e4b55"),
+    "tertiary_edge": ("#c3ccd6", "#323c44"),
+    "minor": ("#dce2e9", "#39454e"),
+    "minor_edge": ("#ced5dd", "#2f3940"),
+    "service": ("#e4e8ed", "#343f47"),
+    "service_edge": ("#d6dce3", "#2c353c"),
+    "pedestrian": ("#e9ebee", "#36414a"),
+    "pedestrian_edge": ("#d9dde3", "#2c353c"),
+    "path": ("#a3aeb9", "#7c8994"),
+    "rail": ("#b3b9c0", "#4c5963"),
+    "transit": ("#6f7d8b", "#8796a5"),
+    "cycleway": ("#2e9d5b", "#4bbf7b"),
+    "ferry": ("#6fb4cc", "#2f6c88"),
+    "boundary": ("#a9b2bc", "#55616b"),
+    "halo": ("#ffffff", "#1f262b"),
+    "text_minor": ("#4a545e", "#aab6c0"),
+    "text_major": ("#3d4751", "#c8d2da"),
+    "text_country": ("#4a545e", "#b6c0c9"),
+    "text_city": ("#1f2a33", "#e3e8ec"),
+    "text_town": ("#333d46", "#d0d7dd"),
+    "text_suburb": ("#5b6670", "#9aa6b0"),
+    "text_house": ("#8a949e", "#75818b"),
+    "pin_name": ("#a50e0e", "#f6aea9"),
+    "other_route": ("#9aa5b8", "#7f8ba0"),
+    "other_route_edge": ("#6b778c", "#56627a"),
+    "shield": ("#ffffff", "#3a454d"),
+    "shield_edge": ("#9aa3ad", "#5b6771"),
+    "shield_text": ("#2c353d", "#e3e8ec"),
+}
+
+# Road numbers. Motorways have white on blue, the A roads that are trunk roads yellow on green, as on the
+# signs along them. The same by day and by night: (the sign, its edge, the letters)
+MOTORWAY_SHIELD = ("2b6fc2", "1f55a0", "#ffffff")
+TRUNK_SHIELD = ("1f7a4d", "165c39", "#ffd84d")
+
+# The kinds of places, told apart by colour as in Google Maps: the round sign, the name by day and by night
+KINDS = {
+    "food": ("f29d38", "#b5651a", "#f6b56b"),
+    "shop": ("4a8bf5", "#2c62c4", "#8fb7fa"),
+    "health": ("ee675c", "#c0392f", "#f59a92"),
+    "lodging": ("f06fa0", "#c2417a", "#f7a3c3"),
+    "sight": ("12b5cb", "#0b7f90", "#6fd3e0"),
+    "outdoors": ("34a853", "#1e7a3a", "#7fcf95"),
+    "civic": ("7c8dd9", "#5262b8", "#aab5ec"),
+    "transit": ("3f7ee8", "#2a5cb8", "#8fb4f6"),
+    "other": ("7b8794", "#5b6670", "#aab4be"),
+}
+
+# The classes of the poi layer by kind. A class that is in none of these lists stays off the map: gates,
+# bollards, bins and the like.
+# Landmarks show from far out; the everyday ones by their rank among their neighbours; the late ones only
+# close up.
+LANDMARKS = {
+    "sight": ["attraction", "museum", "castle", "zoo", "aquarium", "amusement_park", "stadium", "theatre"],
+    "health": ["hospital"],
+    "outdoors": ["park", "golf"],
+    "civic": ["college"],
+}
+EVERYDAY = {
+    "food": ["restaurant", "fast_food", "cafe", "bar", "beer", "ice_cream", "bakery"],
+    "shop": ["shop", "grocery", "clothing_store", "butcher", "music", "gift", "laundry", "hairdresser",
+             "alcohol_shop", "car", "bicycle"],
+    "health": ["pharmacy", "doctors", "dentist", "veterinary"],
+    "lodging": ["lodging", "campsite"],
+    "sight": ["cinema", "monument", "library", "art_gallery"],
+    "outdoors": ["garden", "playground", "swimming", "sports_centre", "dog_park", "cemetery"],
+    "civic": ["bank", "post", "fuel", "police", "fire_station", "town_hall", "school", "embassy"],
+    "other": ["place_of_worship"],
+}
+LATE = {
+    "civic": ["atm", "parking", "bicycle_rental", "toilets", "drinking_water", "office", "information"],
+    "outdoors": ["picnic_site", "pitch"],
+}
+STATIONS = ["railway", "airport", "ferry_terminal", "harbor", "aerialway"]
+STOPS = ["bus", "entrance"]
+# Subclasses that stay off the map whatever their class
+NOT_SHOWN = ["post_box", "artwork", "map", "guidepost", "board", "terminal", "bbq", "dormitory"]
+
+NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]]
+# Towns and countries in English where they have such a name
+PLACE_NAME = ["coalesce", ["get", "name_en"], ["get", "name:latin"], ["get", "name"]]
+
+LINE = ["match", ["geometry-type"], ["LineString", "MultiLineString"], True, False]
+AREA = ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], True, False]
+POINT = ["match", ["geometry-type"], ["Point", "MultiPoint"], True, False]
+ON_GROUND = ["match", ["get", "brunnel"], ["bridge", "tunnel"], False, True]
+IN_TUNNEL = ["==", ["get", "brunnel"], "tunnel"]
+ON_BRIDGE = ["==", ["get", "brunnel"], "bridge"]
+# Slip roads are narrower than the road they leave
+RAMP = ["case", ["==", ["get", "ramp"], 1], 0.6, 1]
+
+
+def one_of(key, values):
+    return ["match", ["get", key], values, True, False]
+
+
+def widths(*stops, ramps=False, extra=0.0):
+    """A line width in dp that grows with the zoom: zoom, width, zoom, width... [extra] is added to each."""
+    out = ["interpolate", ["exponential", 1.5], ["zoom"]]
+    for index, value in enumerate(stops):
+        if index % 2 == 0:
+            out.append(value)
+        elif ramps:
+            out.append(["+", ["*", RAMP, value], extra] if extra else ["*", RAMP, value])
+        else:
+            out.append(round(value + extra, 2))
+    return out
+
+
+# name, its classes, name of the colour, widths of the road, zoom from which it shows, and its edge shows
+ROADS = [
+    ("service", ["service", "track"], "service", (15, 1.5, 16, 3, 18, 9, 20, 20), 15, 16),
+    ("minor", ["minor", "busway"], "minor", (12, 0.5, 14, 2, 16, 6.5, 18, 18, 20, 40), 12, 14),
+    ("tertiary", ["tertiary"], "tertiary", (10, 0.5, 12, 1.4, 14, 3.5, 16, 8.5, 18, 22, 20, 46), 10, 12.5),
+    ("secondary", ["secondary"], "secondary", (9, 0.5, 12, 1.8, 14, 4, 16, 9, 18, 23, 20, 48), 9, 11.5),
+    ("primary", ["primary"], "primary", (7, 0.6, 10, 1.5, 13, 3.2, 15, 8, 17, 16, 20, 54), 7, 10.5),
+    ("trunk", ["trunk"], "trunk", (6, 0.7, 10, 1.8, 13, 3.6, 15, 8.5, 17, 17, 20, 56), 6, 9.5),
+    ("motorway", ["motorway"], "motorway", (5, 0.8, 10, 2.2, 13, 4, 15, 9, 17, 18, 20, 60), 5, 9),
+]
+STREET = (14, 1.5, 16, 5, 18, 14, 20, 30)
+FOOTPATH = (14, 0.6, 16, 1.4, 18, 3, 20, 6)
+
+
+def make(night):
+    def colour(name):
+        return COLOURS[name][1 if night else 0]
+
+    layers = []
+
+    def add(layer_id, kind, source_layer=None, **parts):
+        layer = {"id": layer_id, "type": kind}
+        if source_layer:
+            layer["source"] = "openmaptiles"
+            layer["source-layer"] = source_layer
+        for key in ("source", "minzoom", "maxzoom", "filter", "layout", "paint"):
+            if parts.get(key) is not None:
+                layer[key] = parts[key]
+        layers.append(layer)
+
+    def fill(layer_id, source_layer, name, which=None, **parts):
+        add(layer_id, "fill", source_layer, filter=which, paint={"fill-color": colour(name)}, **parts)
+
+    def text(size, name, font=REGULAR, halo=1.4):
+        return ({"text-font": font, "text-size": size},
+                {"text-color": colour(name), "text-halo-color": colour("halo"), "text-halo-width": halo})
+
+    round_line = {"line-cap": "round", "line-join": "round"}
+
+    add("background", "background", paint={"background-color": colour("land")})
+
+    # ---- Land ----
+    fill("landuse-residential", "landuse", "residential", ["==", ["get", "class"], "residential"], maxzoom=13)
+    fill("landcover-farm", "landcover", "farm", ["==", ["get", "class"], "farmland"])
+    fill("landcover-grass", "landcover", "grass", ["==", ["get", "class"], "grass"])
+    fill("landcover-park", "landcover", "park",
+         one_of("subclass", ["park", "garden", "recreation_ground", "village_green", "golf_course"]))
+    fill("landcover-wood", "landcover", "wood", ["==", ["get", "class"], "wood"])
+    fill("landcover-wetland", "landcover", "wetland", ["==", ["get", "class"], "wetland"])
+    fill("landcover-ice", "landcover", "ice", ["==", ["get", "class"], "ice"])
+    fill("landcover-sand", "landcover", "sand", ["==", ["get", "class"], "sand"])
+    fill("landuse-industrial", "landuse", "industrial", one_of("class", ["industrial", "railway", "quarry"]))
+    fill("landuse-school", "landuse", "school", one_of("class", ["school", "university", "college", "kindergarten"]))
+    fill("landuse-hospital", "landuse", "hospital", ["==", ["get", "class"], "hospital"])
+    fill("landuse-cemetery", "landuse", "cemetery", ["==", ["get", "class"], "cemetery"])
+    fill("park", "park", "park", AREA)
+    add("park-edge", "line", "park", filter=AREA, minzoom=12,
+        paint={"line-color": colour("park_edge"), "line-width": 1})
+    fill("landuse-pitch", "landuse", "pitch", one_of("class", ["pitch", "track", "playground", "stadium"]))
+
+    # ---- Water ----
+    add("waterway", "line", "waterway", filter=["!=", ["get", "brunnel"], "tunnel"], layout=round_line,
+        paint={"line-color": colour("water"),
+               "line-width": ["interpolate", ["exponential", 1.3], ["zoom"], 8, 0.6, 13, 1.6, 16, 4, 20, 14]})
+    fill("water", "water", "water", ["!=", ["get", "brunnel"], "tunnel"])
+    fill("pier", "transportation", "land", ["all", AREA, ["==", ["get", "class"], "pier"]])
+    add("pier-line", "line", "transportation", filter=["all", LINE, ["==", ["get", "class"], "pier"]],
+        paint={"line-color": colour("land"), "line-width": widths(14, 1, 17, 5, 20, 20)})
+
+    # ---- Airports ----
+    fill("aeroway-area", "aeroway", "aerodrome", AREA, minzoom=10)
+    add("aeroway-runway", "line", "aeroway", minzoom=10, filter=["all", LINE, ["==", ["get", "class"], "runway"]],
+        paint={"line-color": colour("runway"), "line-width": widths(10, 1.5, 14, 14, 18, 90)})
+    add("aeroway-taxiway", "line", "aeroway", minzoom=12, filter=["all", LINE, ["==", ["get", "class"], "taxiway"]],
+        paint={"line-color": colour("runway"), "line-width": widths(12, 0.8, 15, 4, 18, 22)})
+
+    # ---- Buildings, under the roads as Google Maps has them ----
+    add("building", "fill", "building", minzoom=14,
+        paint={"fill-color": colour("building"), "fill-outline-color": colour("building_edge"),
+               "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, 1]})
+
+    # ---- Roads: tunnels, the ground, bridges. In each first every edge, then every road ----
+    fill("road-area", "transportation", "pedestrian_area", ["all", AREA, ["==", ["get", "class"], "path"]])
+    # Streets for people on foot are roads to look at, not paths
+    street = ["all", LINE, ["==", ["get", "class"], "path"], ["==", ["get", "subclass"], "pedestrian"]]
+    for place, where, opacity in (("tunnel", IN_TUNNEL, 0.55), ("road", ON_GROUND, 1), ("bridge", ON_BRIDGE, 1)):
+        edge_layout = {"line-cap": "butt" if place == "bridge" else "round", "line-join": "round"}
+        if place != "tunnel":
+            add(f"{place}-street-edge", "line", "transportation", minzoom=15, filter=street + [where],
+                layout=edge_layout,
+                paint={"line-color": colour("pedestrian_edge"), "line-width": widths(*STREET, extra=1.6)})
+        for name, classes, colour_name, width, minzoom, edge_zoom in ROADS:
+            add(f"{place}-{name}-edge", "line", "transportation", minzoom=edge_zoom,
+                filter=["all", LINE, where, one_of("class", classes)], layout=edge_layout,
+                paint={"line-color": colour(colour_name + "_edge"), "line-opacity": opacity,
+                       "line-width": widths(*width, ramps=True, extra=1.6)})
+        if place != "tunnel":
+            # Footpaths, steps and cycle paths. Not the ways inside buildings and stations
+            add(f"{place}-path", "line", "transportation", minzoom=14,
+                filter=["all", LINE, where, ["==", ["get", "class"], "path"],
+                        one_of("subclass", ["footway", "path", "steps", "cycleway", "bridleway"]),
+                        ["!=", ["get", "indoor"], 1]],
+                layout=round_line,
+                paint={"line-color": colour("path"), "line-opacity": 0.7, "line-width": widths(*FOOTPATH)})
+            add(f"cycle-{place}", "line", "transportation", minzoom=12,
+                filter=["all", LINE, where, ["==", ["get", "subclass"], "cycleway"]],
+                layout={**round_line, "visibility": "none"},
+                paint={"line-color": colour("cycleway"), "line-width": widths(12, 1, 15, 2, 18, 4, 20, 7)})
+            add(f"{place}-street", "line", "transportation", minzoom=14, filter=street + [where],
+                layout=round_line, paint={"line-color": colour("pedestrian"), "line-width": widths(*STREET)})
+        for name, classes, colour_name, width, minzoom, edge_zoom in ROADS:
+            add(f"{place}-{name}", "line", "transportation", minzoom=minzoom,
+                filter=["all", LINE, where, one_of("class", classes)], layout=round_line,
+                paint={"line-color": colour(colour_name), "line-opacity": opacity,
+                       "line-width": widths(*width, ramps=True)})
+        if place != "tunnel":
+            add(f"{place}-rail", "line", "transportation", minzoom=9,
+                filter=["all", LINE, where, ["==", ["get", "class"], "rail"]],
+                paint={"line-color": colour("rail"), "line-width": widths(9, 0.5, 14, 1.2, 18, 3)})
+            add(f"{place}-rail-ties", "line", "transportation", minzoom=15,
+                filter=["all", LINE, where, ["==", ["get", "class"], "rail"]],
+                paint={"line-color": colour("rail"), "line-dasharray": [0.25, 3],
+                       "line-width": widths(15, 4, 18, 9)})
+            add(f"{place}-tram", "line", "transportation", minzoom=13,
+                filter=["all", LINE, where, ["==", ["get", "class"], "transit"]],
+                paint={"line-color": colour("rail"), "line-width": widths(13, 0.5, 16, 1.2, 19, 2.5)})
+    add("ferry", "line", "transportation", minzoom=8, filter=["all", LINE, ["==", ["get", "class"], "ferry"]],
+        paint={"line-color": colour("ferry"), "line-dasharray": [3, 3], "line-width": 1})
+
+    # ---- Public transport lines, when chosen in the layers sheet: also those under the ground ----
+    for layer_id, of_class, width in (("transit-rail", "rail", widths(8, 0.8, 13, 2, 17, 4)),
+                                      ("transit-metro", "transit", widths(10, 0.8, 13, 2, 17, 4))):
+        add(layer_id, "line", "transportation", minzoom=8,
+            filter=["all", LINE, ["==", ["get", "class"], of_class]],
+            layout={**round_line, "visibility": "none"},
+            paint={"line-color": colour("transit"), "line-width": width})
+
+    # ---- Borders ----
+    add("boundary-region", "line", "boundary", minzoom=5,
+        filter=["all", ["==", ["typeof", ["get", "admin_level"]], "number"], [">=", ["get", "admin_level"], 3],
+                ["<=", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+        paint={"line-color": colour("boundary"), "line-dasharray": [2, 2], "line-width": 0.8})
+    add("boundary-country", "line", "boundary",
+        filter=["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], layout=round_line,
+        paint={"line-color": colour("boundary"), "line-width": widths(1, 0.6, 5, 1.2, 10, 2)})
+
+    # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
+    # Under every name on the map, as Google Maps has routes
+    lines = {"source": "mapsand-lines", "layout": round_line}
+    add("mapsand-route-other-edge", "line", filter=["==", ["get", "kind"], "other"], **lines,
+        paint={"line-color": colour("other_route_edge"), "line-width": 7})
+    add("mapsand-route-other", "line", filter=["==", ["get", "kind"], "other"], **lines,
+        paint={"line-color": colour("other_route"), "line-width": 5})
+    add("mapsand-walk", "line", filter=["==", ["get", "kind"], "walk"], **lines,
+        paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 4, "line-dasharray": [0.01, 2]})
+    add("mapsand-ride-edge", "line", filter=["==", ["get", "kind"], "ride"], **lines,
+        paint={"line-color": ["to-color", ["get", "edge"]], "line-width": 8})
+    add("mapsand-ride", "line", filter=["==", ["get", "kind"], "ride"], **lines,
+        paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 6})
+
+    # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
+    layout, paint = text(11, "text_house", halo=1)
+    add("housenumber", "symbol", "housenumber", minzoom=17.5,
+        layout={**layout, "text-field": ["get", "housenumber"], "text-padding": 4}, paint=paint)
+
+    layout, paint = text(["interpolate", ["linear"], ["zoom"], 10, 11, 16, 13], "water_text", ITALIC)
+    add("waterway-name", "symbol", "waterway", minzoom=12, filter=LINE,
+        layout={**layout, "text-field": NAME, "symbol-placement": "line", "symbol-spacing": 400,
+                "text-letter-spacing": 0.1}, paint=paint)
+    add("water-name-line", "symbol", "water_name", filter=LINE,
+        layout={**layout, "text-field": PLACE_NAME, "symbol-placement": "line", "symbol-spacing": 400,
+                "text-letter-spacing": 0.1}, paint=paint)
+    add("water-name", "symbol", "water_name", filter=POINT,
+        layout={**layout, "text-field": PLACE_NAME, "text-max-width": 6, "text-letter-spacing": 0.1},
+        paint=paint)
+
+    def road_names(layer_id, which, minzoom, size, colour_name):
+        layout, paint = text(size, colour_name)
+        add(layer_id, "symbol", "transportation_name", minzoom=minzoom, filter=["all", LINE, which],
+            layout={**layout, "text-field": NAME, "symbol-placement": "line", "symbol-spacing": 350,
+                    "text-rotation-alignment": "map", "text-letter-spacing": 0.02, "text-max-angle": 30},
+            paint=paint)
+
+    road_names("road-name-path", ["all", ["==", ["get", "class"], "path"], ["!=", ["get", "indoor"], 1]],
+               16, 11, "text_minor")
+    road_names("road-name-minor", one_of("class", ["minor", "service", "track"]), 14.5,
+               ["interpolate", ["linear"], ["zoom"], 14.5, 10.5, 17, 13], "text_minor")
+    road_names("road-name-major", one_of("class", ["primary", "secondary", "tertiary", "trunk", "motorway"]),
+               11.5, ["interpolate", ["linear"], ["zoom"], 11.5, 11, 17, 14], "text_major")
+
+    # Road numbers on a sign that the app draws, as wide as the number is long
+    is_motorway = ["any", one_of("network", ["gb-motorway", "ie-motorway", "us-interstate"]),
+                   ["all", ["==", ["get", "network"], "road"], ["==", ["get", "class"], "motorway"]]]
+    is_trunk = ["any", one_of("network", ["gb-trunk", "ie-national"]),
+                ["all", ["==", ["get", "network"], "road"], ["==", ["get", "class"], "trunk"]]]
+    plain = (colour("shield")[1:], colour("shield_edge")[1:], colour("shield_text"))
+
+    def by_road(index):
+        return ["case", is_motorway, MOTORWAY_SHIELD[index], is_trunk, TRUNK_SHIELD[index], plain[index]]
+
+    add("road-shield", "symbol", "transportation_name", minzoom=8,
+        filter=["all", LINE, ["has", "ref"], ["<=", ["get", "ref_length"], 6],
+                one_of("class", ["motorway", "trunk", "primary", "secondary"])],
+        layout={"icon-image": ["concat", "shield/", by_road(0), "/", by_road(1), "/",
+                               ["to-string", ["get", "ref_length"]]],
+                "text-field": ["get", "ref"], "text-font": BOLD, "text-size": 10.5,
+                "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport",
+                "symbol-placement": "line", "icon-padding": 8,
+                "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 8, 250, 14, 500]},
+        paint={"text-color": by_road(2)})
+
+    # ---- Places ----
+    kind_of_class = {}
+    for group in (LANDMARKS, EVERYDAY, LATE):
+        for kind, classes in group.items():
+            for name in classes:
+                assert name not in kind_of_class, name
+                kind_of_class[name] = kind
+    for name in STATIONS + STOPS:
+        assert name not in kind_of_class, name
+        kind_of_class[name] = "transit"
+    by_kind = {}
+    for name, kind in kind_of_class.items():
+        by_kind.setdefault(kind, []).append(name)
+    badge = ["match", ["get", "class"]]
+    name_colour = ["match", ["get", "class"]]
+    for kind, classes in by_kind.items():
+        badge += [classes, ("s/" if kind == "transit" else "o/") + KINDS[kind][0]]
+        name_colour += [classes, KINDS[kind][2 if night else 1]]
+    badge.append("o/" + KINDS["other"][0])
+    name_colour.append(KINDS["other"][2 if night else 1])
+    poi_layout = {
+        "icon-image": ["concat", "poi/", badge, "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
+        "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
+        "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
+        "text-justify": "auto", "text-optional": True, "icon-padding": 3, "text-padding": 2,
+        "symbol-sort-key": ["get", "rank"],
+    }
+    poi_paint = {"text-color": name_colour, "text-halo-color": colour("halo"), "text-halo-width": 1.3}
+    shown = ["!", one_of("subclass", NOT_SHOWN)]
+    named = ["has", "name"]
+
+    def classes_of(group):
+        return one_of("class", [name for classes in group.values() for name in classes])
+
+    def poi(layer_id, minzoom, *which, maxzoom=None, **more):
+        add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
+            layout={**poi_layout, **more}, paint=poi_paint)
+
+    # The least important first: a later layer takes its room on the map before an earlier one
+    poi("poi-late", 17, classes_of(LATE))
+    poi("poi-rest", 17.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 20])
+    poi("poi-low", 16.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 8], ["<=", ["get", "rank"], 20])
+    poi("poi-mid", 15.3, classes_of(EVERYDAY), named, ["<=", ["get", "rank"], 8])
+    poi("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3])
+    poi("poi-landmark-top", 12.5, classes_of(LANDMARKS), named, ["<=", ["get", "rank"], 3])
+    poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11})
+    stations = {"text-size": 12.5, "text-font": BOLD}
+    poi("poi-stations", 13.5, one_of("class", STATIONS), named, **stations)
+    # From further out only the main ones, and no tram stops
+    poi("poi-stations-far", 11, one_of("class", STATIONS), named, ["<=", ["get", "rank"], 2],
+        ["!=", ["get", "subclass"], "tram_stop"], maxzoom=13.5, **stations)
+
+    layout, paint = text(12, "text_major")
+    add("airport-name", "symbol", "aerodrome_label", minzoom=9, filter=["has", "iata"],
+        layout={**layout, "icon-image": "poi/s/" + KINDS["transit"][0] + "/aerodrome/airport",
+                "text-field": PLACE_NAME, "text-max-width": 8, "text-variable-anchor": ["left", "right", "top"],
+                "text-radial-offset": 1.05, "text-justify": "auto", "text-optional": True},
+        paint=paint)
+
+    def places(layer_id, which, minzoom, maxzoom, size, colour_name, font=REGULAR, **more):
+        layout, paint = text(size, colour_name, font, 1.6)
+        add(layer_id, "symbol", "place", minzoom=minzoom, maxzoom=maxzoom, filter=which,
+            layout={**layout, "text-field": PLACE_NAME, "text-max-width": 8, **more}, paint=paint)
+
+    by_rank = {"symbol-sort-key": ["get", "rank"]}
+    places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter", "hamlet", "isolated_dwelling"]),
+           13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb",
+           **{"text-letter-spacing": 0.06}, **by_rank)
+    places("place-suburb", ["==", ["get", "class"], "suburb"], 10.5, 16,
+           ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD,
+           **{"text-letter-spacing": 0.06}, **by_rank)
+    places("place-village", ["==", ["get", "class"], "village"], 10, 16,
+           ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town", **by_rank)
+    places("place-town", ["==", ["get", "class"], "town"], 7, 15,
+           ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town", **by_rank)
+    places("place-state", one_of("class", ["state", "province"]), 4, 8, 11.5, "text_country",
+           **{"text-transform": "uppercase", "text-letter-spacing": 0.12}, **by_rank)
+    places("place-city", ["==", ["get", "class"], "city"], 3, 14,
+           ["interpolate", ["linear"], ["zoom"], 4, 12, 8, 16, 12, 22], "text_city", BOLD, **by_rank)
+    places("place-country", ["==", ["get", "class"], "country"], 1, 8,
+           ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 16], "text_country", BOLD,
+           **{"text-letter-spacing": 0.08}, **by_rank)
+    places("place-continent", ["==", ["get", "class"], "continent"], 0, 2, 13, "text_country", BOLD,
+           **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
+
+    # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
+    # They overlap one another as the app arranged them, and the map's own names make room for them
+    pins = {"source": "mapsand-pins"}
+    add("mapsand-pin-dot", "symbol", filter=["==", ["get", "look"], "dot"], **pins,
+        layout={"icon-image": "mapsand-dot", "icon-allow-overlap": True, "symbol-sort-key": ["get", "order"]})
+    layout, paint = text(13, "pin_name", halo=1.6)
+    add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "named"]), **pins,
+        layout={**layout, "icon-image": ["concat", "pin/", ["get", "icon"]], "icon-anchor": "bottom",
+                "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": "top",
+                "text-max-width": 40, "text-allow-overlap": True, "symbol-sort-key": ["get", "order"]},
+        paint=paint)
+
+    empty = {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
+    return {
+        "version": 8,
+        "name": "Mapsand dark" if night else "Mapsand light",
+        "sources": {
+            "openmaptiles": {"type": "vector", "url": TILES},
+            "mapsand-lines": empty,
+            "mapsand-pins": empty,
+        },
+        "glyphs": GLYPHS,
+        "layers": layers,
+    }
+
+
+def check(style):
+    """What a typing mistake here most likely breaks."""
+    ids = [layer["id"] for layer in style["layers"]]
+    assert len(ids) == len(set(ids)), "a layer id is there twice"
+    for layer in style["layers"]:
+        assert layer["type"] == "background" or layer["source"] in style["sources"], layer["id"]
+    assert "null" not in json.dumps(style), "a value is missing"
+
+
+def main():
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "OsmAnd", "res-mine", "raw")
+    if len(sys.argv) > 1:
+        out = sys.argv[1]
+    os.makedirs(out, exist_ok=True)
+    for night, name in ((False, "mapsand_light.json"), (True, "mapsand_dark.json")):
+        style = make(night)
+        check(style)
+        with open(os.path.join(out, name), "w", encoding="utf-8") as file:
+            json.dump(style, file, separators=(",", ":"), ensure_ascii=False)
+            file.write("\n")
+        print(f"{name}: {len(style['layers'])} layers")
+
+
+if __name__ == "__main__":
+    main()

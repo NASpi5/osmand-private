@@ -57,6 +57,10 @@
 	<string name="mine_layer_cycling" translatable="false">Cycling</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
 	<string name="mine_more_map_settings" translatable="false">More map settings</string>
+	<string name="mine_engine_switch" translatable="false">New map engine</string>
+	<string name="mine_engine_note" translatable="false">Smoother map from online tiles. New areas need a connection.</string>
+	<string name="mine_engine_failed" translatable="false">The new map engine did not start, so it is off. You can turn it on again under Layers.</string>
+	<string name="mine_engine_attribution" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
 	<string name="mine_transit_loading" translatable="false">Finding journeys</string>
 	<string name="mine_transit_now" translatable="false">Leave now</string>
 	<string name="mine_transit_depart_at" translatable="false">Depart at</string>

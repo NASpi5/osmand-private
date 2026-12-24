@@ -16,19 +16,26 @@ import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.MapTextLayer
 
 /** What the pins of a search look like: red with the icon of the kind of place, or a small dot in a crowd. */
-internal class PinArt(private val context: Context, private val density: Float, night: Boolean, textScale: Float) {
+internal class PinArt(
+	private val context: Context,
+	private val density: Float,
+	private val night: Boolean,
+	private val textScale: Float,
+) {
 
 	val pinWidth = PIN_WIDTH_DP * density
 	val pinHeight = PIN_HEIGHT_DP * density
 	val dotSize = DOT_SIZE_DP * density
 
-	/** How the engine writes a place's name under its pin. */
-	val nameStyle: TextRasterizer.Style = MapTextLayer.getTextStyle(context, night, textScale, density).apply {
-		setColor(NativeUtilities.createColorARGB(
-			colorOf(if (night) R.color.mine_pin_name_dark else R.color.mine_pin_name_light)))
-		// The same numbers as LINE_LETTERS and NAME_LINES
-		setWrapWidth(20)
-		setMaxLines(2)
+	/** How OsmAnd's engine writes a place's name under its pin. Not made for the new map engine, which has no use for it. */
+	val nameStyle: TextRasterizer.Style by lazy(LazyThreadSafetyMode.NONE) {
+		MapTextLayer.getTextStyle(context, night, textScale, density).apply {
+			setColor(NativeUtilities.createColorARGB(
+				colorOf(if (night) R.color.mine_pin_name_dark else R.color.mine_pin_name_light)))
+			// The same numbers as LINE_LETTERS and NAME_LINES
+			setWrapWidth(20)
+			setMaxLines(2)
+		}
 	}
 
 	private val namePaint = Paint().apply { textSize = NAME_SIZE_DP * textScale * density }
@@ -39,8 +46,8 @@ internal class PinArt(private val context: Context, private val density: Float, 
 	/** [iconName]: OsmAnd's big map icon, or empty for a pin without one. */
 	fun pin(iconName: String): Bitmap = pins.getOrPut(iconName) { drawPin(iconName) }
 
-	/** The room a name takes in pixels, broken at spaces into short lines as the engine does. */
-	fun nameSize(name: String): PointF {
+	/** A name in short lines, broken at spaces as OsmAnd's engine does. */
+	fun nameLines(name: String): List<String> {
 		val lines = ArrayList<String>()
 		var line = ""
 		for (word in name.split(' ')) {
@@ -53,7 +60,12 @@ internal class PinArt(private val context: Context, private val density: Float, 
 			}
 		}
 		lines.add(line)
-		val shown = lines.take(NAME_LINES)
+		return lines.take(NAME_LINES)
+	}
+
+	/** The room a name takes in pixels. */
+	fun nameSize(name: String): PointF {
+		val shown = nameLines(name)
 		return PointF(shown.maxOf { namePaint.measureText(it) } + 2 * NAME_MARGIN_DP * density,
 			shown.size * namePaint.fontSpacing)
 	}

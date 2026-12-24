@@ -1,0 +1,151 @@
+package net.osmand.plus.mine.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import net.osmand.plus.mine.search.PinArt
+import net.osmand.plus.render.RenderingIcons
+import kotlin.math.roundToInt
+
+/**
+ * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
+ * icons on them, the signs behind road numbers, the pins and dots of a search. The names say what to draw,
+ * colours included; mine-style/make_style.py writes them.
+ */
+internal class EngineImages(private val context: Context) {
+
+	private val density = context.resources.displayMetrics.density
+	private val densityDpi = context.resources.displayMetrics.densityDpi
+	private val pinArt by lazy(LazyThreadSafetyMode.NONE) { PinArt(context, density, false, 1f) }
+
+	/** The image of this name; null when the name is not one of ours. */
+	fun draw(name: String): Bitmap? = try {
+		when {
+			name == DOT -> pinArt.dot
+			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
+			name.startsWith(POI) -> place(name.split('/'))
+			name.startsWith(SHIELD) -> shield(name.split('/'))
+			else -> null
+		// The engine reads from this how many pixels of the image make a point of the screen
+		}?.also { it.density = densityDpi }
+	} catch (e: IllegalArgumentException) {
+		null
+	}
+
+	/** poi/shape/colour/subclass/class: a disc (o) or a square (s) in the colour, the icon of the place in white. */
+	private fun place(parts: List<String>): Bitmap? {
+		if (parts.size != 5) {
+			return null
+		}
+		val size = (PLACE_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		val area = RectF(0f, 0f, size.toFloat(), size.toFloat())
+		val square = parts[1] == "s"
+		// A white edge keeps the sign apart from the map under it
+		paint.color = Color.WHITE
+		sign(canvas, area, square, paint)
+		area.inset(PLACE_EDGE_DP * density, PLACE_EDGE_DP * density)
+		paint.color = Color.parseColor("#" + parts[2])
+		sign(canvas, area, square, paint)
+
+		val icon = iconOf(parts[4], parts[3])?.let { RenderingIcons.getBigIcon(context, it) }
+		if (icon != null) {
+			val half = (size * PLACE_ICON / 2).roundToInt()
+			val middle = size / 2
+			icon.mutate().apply {
+				setTint(Color.WHITE)
+				setBounds(middle - half, middle - half, middle + half, middle + half)
+				draw(canvas)
+			}
+		} else {
+			paint.color = Color.WHITE
+			canvas.drawCircle(size / 2f, size / 2f, size * PLACE_NO_ICON / 2, paint)
+		}
+		return bitmap
+	}
+
+	private fun sign(canvas: Canvas, area: RectF, square: Boolean, paint: Paint) {
+		if (square) {
+			val corner = area.width() * SQUARE_CORNER
+			canvas.drawRoundRect(area, corner, corner, paint)
+		} else {
+			canvas.drawOval(area, paint)
+		}
+	}
+
+	/** OsmAnd's icon for a place of the map's tiles: these name the kind as OpenStreetMap's tags do, mostly. */
+	private fun iconOf(kind: String, subclass: String): String? {
+		if (kind == "railway" && subclass == "subway" && RenderingIcons.containsBigIcon("subway_station")) {
+			return "subway_station"
+		}
+		for (value in arrayOf(subclass, kind)) {
+			if (value.isEmpty()) {
+				continue
+			}
+			for (key in TAG_KEYS) {
+				val name = key + "_" + value
+				if (RenderingIcons.containsBigIcon(name)) {
+					return name
+				}
+			}
+			if (RenderingIcons.containsBigIcon(value)) {
+				return value
+			}
+		}
+		return null
+	}
+
+	/** shield/fill/edge/letters: the sign behind a road number, as wide as that is long. */
+	private fun shield(parts: List<String>): Bitmap? {
+		if (parts.size != 4) {
+			return null
+		}
+		val letters = (parts[3].toIntOrNull() ?: return null).coerceIn(1, SHIELD_MAX_LETTERS)
+		val width = ((SHIELD_SIDES_DP + SHIELD_LETTER_DP * letters) * density).roundToInt()
+		val height = (SHIELD_HEIGHT_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		val edge = SHIELD_EDGE_DP * density
+		val corner = SHIELD_CORNER_DP * density
+		val area = RectF(edge / 2, edge / 2, width - edge / 2, height - edge / 2)
+		paint.color = Color.parseColor("#" + parts[1])
+		canvas.drawRoundRect(area, corner, corner, paint)
+		paint.style = Paint.Style.STROKE
+		paint.strokeWidth = edge
+		paint.color = Color.parseColor("#" + parts[2])
+		canvas.drawRoundRect(area, corner, corner, paint)
+		return bitmap
+	}
+
+	companion object {
+		const val DOT = "mapsand-dot"
+		const val PIN = "pin/"
+		const val POI = "poi/"
+		const val SHIELD = "shield/"
+
+		private const val PLACE_DP = 19f
+		private const val PLACE_EDGE_DP = 1f
+		/** How much of the sign the icon takes, and the white dot of a place without one. */
+		private const val PLACE_ICON = 0.66f
+		private const val PLACE_NO_ICON = 0.3f
+		private const val SQUARE_CORNER = 0.22f
+
+		private const val SHIELD_HEIGHT_DP = 16f
+		private const val SHIELD_SIDES_DP = 8f
+		private const val SHIELD_LETTER_DP = 6.4f
+		private const val SHIELD_EDGE_DP = 1f
+		private const val SHIELD_CORNER_DP = 3f
+		private const val SHIELD_MAX_LETTERS = 6
+
+		/** The tags of OpenStreetMap that OsmAnd's icons are named after, the likeliest first. */
+		private val TAG_KEYS = arrayOf("amenity", "shop", "tourism", "leisure", "historic", "railway", "highway",
+			"aeroway", "office", "craft", "natural", "man_made", "sport", "building", "public_transport",
+			"emergency", "healthcare", "religion")
+	}
+}

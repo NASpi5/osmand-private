@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -69,11 +70,31 @@ fun LayersSheetUi(sheet: LayersSheet) {
 					LayerTile(R.drawable.ic_action_bicycle_dark, R.string.mine_layer_cycling, state.cycling) {
 						sheet.setCycling(it)
 					}
-					LayerTile(R.drawable.ic_action_3d_buildings, R.string.mine_layer_buildings, state.buildings) {
-						sheet.setBuildings(it)
+					// Buildings stand up in OsmAnd's own renderer only
+					if (!state.engine) {
+						LayerTile(R.drawable.ic_action_3d_buildings, R.string.mine_layer_buildings, state.buildings) {
+							sheet.setBuildings(it)
+						}
 					}
 				}
 				HorizontalDivider(Modifier.padding(top = 20.dp, bottom = 4.dp), color = colors.outlineVariant)
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(RoundedCornerShape(8.dp))
+						.toggleable(value = state.engine, role = Role.Switch, onValueChange = { sheet.setEngine(it) })
+						.padding(vertical = 10.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Column(Modifier.weight(1f)) {
+						Text(stringResource(R.string.mine_engine_switch), style = MaterialTheme.typography.bodyLarge)
+						Text(stringResource(R.string.mine_engine_note), style = MaterialTheme.typography.bodySmall,
+							color = colors.onSurfaceVariant)
+					}
+					Spacer(Modifier.width(16.dp))
+					// The whole row is the switch
+					Switch(checked = state.engine, onCheckedChange = null)
+				}
 				Row(
 					modifier = Modifier
 						.fillMaxWidth()

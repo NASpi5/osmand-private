@@ -186,7 +186,8 @@ public class MapVectorLayer extends BaseMapLayer {
 			}
 			mapRendererChanged = false;
 			mapActivityInvalidated = false;
-		} else if (visible) {
+		} else if (visible && !view.hasForeignEngine()) {
+			// Mapsand: not with the new map engine, which draws the map itself
 			if (!view.isZooming()) {
 				if (resourceManager.updateRenderedMapNeeded(tilesRect, drawSettings)) {
 					// pixRect.set(-view.getWidth(), -view.getHeight() / 2, 2 * view.getWidth(), 3 *

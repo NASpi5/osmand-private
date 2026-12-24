@@ -8,6 +8,7 @@ import net.osmand.core.jni.QVectorPointI
 import net.osmand.core.jni.VectorLineBuilder
 import net.osmand.core.jni.VectorLinesCollection
 import net.osmand.data.RotatedTileBox
+import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.base.OsmandMapLayer
@@ -21,10 +22,28 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	private var drawn = emptyList<RouteCalculationResult>()
 	private var lines: VectorLinesCollection? = null
 
+	/** The new map engine draws the map, and these routes with it: see [showOnEngine]. */
+	private var onEngine = false
+
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
 		super.onPrepareBufferImage(canvas, tileBox, settings)
-		val renderer = mapRenderer ?: return
 		val shown = routes.shown
+		val renderer = mapRenderer
+		if (renderer == null) {
+			if (view.hasForeignEngine() && (shown !== drawn || !onEngine)) {
+				drawn = shown
+				onEngine = true
+				lines = null
+				showOnEngine(shown)
+			}
+			return
+		}
+		if (onEngine) {
+			// Back on OsmAnd's renderer, which draws the routes itself
+			onEngine = false
+			EngineOverlays.setLines(EngineOverlays.ROUTES, "")
+			mapRendererChanged = true
+		}
 		if (shown === drawn && !mapRendererChanged) {
 			return
 		}
@@ -59,6 +78,19 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 		}
 		lines = collection
 		renderer.addSymbolsProvider(collection)
+	}
+
+	/** The same routes for the new map engine: it is told the lines, and draws them with its map. */
+	private fun showOnEngine(shown: List<RouteCalculationResult>) {
+		val made = EngineOverlays.Lines()
+		for (route in shown) {
+			made.begin("other", GREY, EDGE)
+			for (location in route.immutableAllLocations) {
+				made.point(location.latitude, location.longitude)
+			}
+			made.end()
+		}
+		EngineOverlays.setLines(EngineOverlays.ROUTES, made.toString())
 	}
 
 	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean {

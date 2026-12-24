@@ -53,6 +53,7 @@ import net.osmand.plus.auto.views.CarSurfaceView;
 import net.osmand.plus.base.MapViewTrackingUtilities;
 import net.osmand.plus.helpers.MapDisplayPositionManager;
 import net.osmand.plus.helpers.TwoFingerTapDetector;
+import net.osmand.plus.mine.engine.EngineLink;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.accessibility.AccessibilityActionsProvider;
 import net.osmand.plus.plugins.development.OsmandDevelopmentPlugin;
@@ -258,6 +259,15 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	private int secondTouchLocationY;
 	private float secondTouchLocationHeight;
 	private boolean touchActive;
+
+	// Mapsand: the new map engine (mine/engine). While one is attached it draws the map under OsmAnd's
+	// layers and has the map gestures; mapRenderer is null then and the layers draw on the canvas
+	@Nullable
+	private volatile EngineLink foreignEngine;
+	private GestureDetector foreignGestureDetector;
+	private boolean foreignSecondTap;
+	private double foreignPinchZoom;
+	private float foreignPinchRotate;
 
 	public OsmandMapTileView(@NonNull Context ctx, int width, int height) {
 		this.ctx = ctx;
@@ -1181,6 +1191,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 				currentViewport.setHeight(0.0f);
 				mapRenderer.restoreFlatZoom(height);
 			}
+			// Mapsand: the size of the map or the place of its centre on the screen changed
+			EngineLink engine = foreignEngine;
+			if (engine != null) {
+				engine.onMapRefresh();
+			}
 		}
 		if (view instanceof SurfaceView) {
 			SurfaceHolder holder = ((SurfaceView) view).getHolder();
@@ -1297,12 +1312,14 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (DISABLE_MAP_LAYERS) {
 			return;
 		}
-		if (mapRenderer == null) {
+		// Mapsand: the new engine's map shows through, and there is no buffer image of OsmAnd's own map
+		boolean foreign = foreignEngine != null;
+		if (mapRenderer == null && !foreign) {
 			fillCanvas(canvas, drawSettings);
 		}
 		QuadPoint c = tileBox.getCenterPixelPoint();
 		synchronized (this) {
-			if (bufferBitmap != null && !bufferBitmap.isRecycled() && mapRenderer == null) {
+			if (bufferBitmap != null && !bufferBitmap.isRecycled() && mapRenderer == null && !foreign) {
 				canvas.save();
 				canvas.rotate(tileBox.getRotate(), c.x, c.y);
 				drawBasemap(canvas);
@@ -1324,7 +1341,7 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 				if (!layer.drawInScreenPixels()) {
 					canvas.rotate(tileBox.getRotate(), c.x, c.y);
 				}
-				if (mapRenderer != null) {
+				if (mapRenderer != null || foreign) {
 					layer.onPrepareBufferImage(canvas, tileBox, drawSettings);
 				}
 				updateAACanvasOffset();
@@ -1374,6 +1391,10 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	}
 
 	private void refreshBufferImage(@NonNull DrawSettings drawSettings) {
+		if (foreignEngine != null) {
+			// Mapsand: the layers draw straight to the screen over the new engine's map
+			return;
+		}
 		if (mapRenderer == null && (!baseHandler.hasMessages(BASE_REFRESH_MESSAGE) || drawSettings.isUpdateVectorRendering())) {
 			Message msg = Message.obtain(baseHandler, () -> {
 				baseHandler.removeMessages(BASE_REFRESH_MESSAGE);
@@ -1425,6 +1446,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			DrawSettings drawSettings = new DrawSettings(nightMode, updateVectorRendering || forceUpdateVectorDrawing);
 			sendRefreshMapMsg(drawSettings, 20);
 			refreshBufferImage(drawSettings);
+			// Mapsand: OsmAnd may have moved the map, the new engine follows at the next frame
+			EngineLink engine = foreignEngine;
+			if (engine != null) {
+				engine.onMapRefresh();
+			}
 		}
 	}
 
@@ -2192,6 +2218,10 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (touchesBlocked) {
 			return true;
 		}
+		EngineLink engine = foreignEngine;
+		if (engine != null) {
+			return onForeignTouchEvent(event, engine);
+		}
 		if (mapRenderer != null) {
 			if (event.getAction() == MotionEvent.ACTION_DOWN) {
 				mapRenderer.suspendSymbolsUpdate();
@@ -2285,6 +2315,90 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			gestureDetector.onTouchEvent(event);
 		}
 		return true;
+	}
+
+	// Mapsand: with the new map engine. It has the gestures that move the map; OsmAnd keeps taps, long presses
+	// and what its layers do with touches
+	private boolean onForeignTouchEvent(@NonNull MotionEvent event, @NonNull EngineLink engine) {
+		int action = event.getActionMasked();
+		if (action == MotionEvent.ACTION_DOWN) {
+			touchActive = true;
+			foreignSecondTap = false;
+		}
+		for (TouchListener listener : touchListeners) {
+			listener.onTouchEvent(event);
+		}
+		boolean ended = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+		// What OsmAnd's own detector tells of two fingers: the ruler between them has its ends, and the
+		// compass does not turn the map under them
+		if (action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2) {
+			firstTouchPointLatLon = currentViewport.getLatLonFromPixel(event.getX(0), event.getY(0));
+			secondTouchPointLatLon = currentViewport.getLatLonFromPixel(event.getX(1), event.getY(1));
+			foreignPinchZoom = currentViewport.getFullZoom();
+			foreignPinchRotate = currentViewport.getRotate();
+			multiTouch = true;
+			wasZoomInMultiTouch = false;
+			multiTouchStartTime = System.currentTimeMillis();
+		}
+		boolean zooming = engine.onTouchEvent(event);
+		if (multiTouch && (ended || action == MotionEvent.ACTION_POINTER_UP)) {
+			multiTouch = false;
+			wasZoomInMultiTouch = Math.abs(currentViewport.getFullZoom() - foreignPinchZoom) > 0.05
+					|| Math.abs(MapUtils.unifyRotationDiff(currentViewport.getRotate(), foreignPinchRotate)) > 2;
+			if (!wasZoomInMultiTouch) {
+				multiTouchEndTime = System.currentTimeMillis();
+			}
+		}
+		// As without the engine: the layers are left out of a pinch, but they do learn that the touch is over
+		if (!zooming || ended) {
+			List<OsmandMapLayer> layers = getLayers();
+			for (int i = layers.size() - 1; i >= 0; i--) {
+				layers.get(i).onTouchEvent(event, getCurrentRotatedTileBox());
+			}
+		}
+		if (foreignGestureDetector == null) {
+			View view = this.view;
+			foreignGestureDetector = new GestureDetector(view != null ? view.getContext() : ctx,
+					new ForeignGestureListener());
+		}
+		foreignGestureDetector.onTouchEvent(event);
+		if (ended) {
+			touchActive = false;
+		}
+		return true;
+	}
+
+	// Mapsand
+	public void setForeignEngine(@Nullable EngineLink engine) {
+		foreignEngine = engine;
+		foreignGestureDetector = null;
+	}
+
+	// Mapsand
+	public boolean hasForeignEngine() {
+		return foreignEngine != null;
+	}
+
+	// Mapsand: the new map engine moved the map (a finger did), OsmAnd's picture of where the map is follows.
+	// Nothing is drawn and nobody is told: the engine does that when it has finished
+	public void setPlaceFromEngine(double latitude, double longitude) {
+		currentViewport.setLatLonCenter(latitude, longitude);
+	}
+
+	// Mapsand: the same for the zoom
+	public void setZoomFromEngine(int zoom, double zoomFloatPart) {
+		currentViewport.setZoomAndAnimation(zoom, 0, zoomFloatPart);
+	}
+
+	// Mapsand: and for the angle the map is turned by
+	public void setRotateFromEngine(float rotate) {
+		currentViewport.setRotate(rotate);
+		this.rotate = rotate;
+	}
+
+	// Mapsand: a finger moved the map in the new engine. What follows the location lets go, as after a drag
+	public void notifyMapMovedByUser() {
+		notifyLocationListeners(getLatitude(), getLongitude());
 	}
 
 	public void setMapRenderer(@Nullable MapRendererView mapRenderer, boolean disable) {
@@ -2926,6 +3040,33 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		}
 	}
 
+	// Mapsand: OsmAnd's taps and long presses with the new map engine, which drags and flings the map itself
+	private class ForeignGestureListener extends MapTileViewOnGestureListener {
+		@Override
+		public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+			return false;
+		}
+
+		@Override
+		public boolean onScroll(MotionEvent e1, @NonNull MotionEvent e2, float distanceX, float distanceY) {
+			return false;
+		}
+
+		@Override
+		public boolean onDoubleTap(MotionEvent e) {
+			// Android goes on timing a long press through a second tap that is held to zoom
+			foreignSecondTap = true;
+			return false;
+		}
+
+		@Override
+		public void onLongPress(MotionEvent e) {
+			if (!foreignSecondTap) {
+				super.onLongPress(e);
+			}
+		}
+	}
+
 	public Resources getResources() {
 		return app.getResources();
 	}
@@ -2976,7 +3117,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	}
 
 	private boolean isSteplessZoomSupported() {
-		return hasMapRenderer();
+		// Mapsand: the new map engine zooms without steps too
+		return hasMapRenderer() || foreignEngine != null;
 	}
 
 	public interface ElevationListener {

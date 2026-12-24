@@ -8,6 +8,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
+import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
@@ -32,6 +33,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	private val otherRoutes = OtherRoutes(app)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes)
+
+	private val enginePlaces = EnginePlacesLayer(app)
 
 	private val frameRequests = FrameRequests(app)
 
@@ -84,6 +87,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		showLayer(transitLayer, TRANSIT_Z_ORDER)
 		showLayer(otherRoutesLayer, OTHER_ROUTES_Z_ORDER)
 		if (isActive) otherRoutes.attach() else otherRoutes.detach()
+		showLayer(enginePlaces, ENGINE_PLACES_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
@@ -155,6 +159,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val TRANSIT_Z_ORDER = 1.1f
 		// Above OsmAnd's context menu layer, which would take the taps. The lines themselves lie under the route
 		const val OTHER_ROUTES_Z_ORDER = 8.1f
+		// Draws nothing. After every layer that knows of things on the map: it speaks when none of them does
+		const val ENGINE_PLACES_Z_ORDER = 8.05f
 		// These two draw nothing
 		const val FRAME_REQUESTS_Z_ORDER = 0.05f
 		const val SYMBOL_UPDATES_Z_ORDER = 0.06f

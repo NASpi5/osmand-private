@@ -1,0 +1,175 @@
+package net.osmand.plus.mine.engine
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.PointF
+import net.osmand.PlatformUtil
+import net.osmand.plus.R
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.views.MapViewWithLayers
+import net.osmand.plus.views.OsmandMapTileView
+
+/**
+ * The new map engine: MapLibre draws the map on the graphics chip from vector tiles (OpenFreeMap's, which
+ * need no key and no Google), and moves it under the fingers itself. OsmAnd keeps everything else: search,
+ * routes, navigation, its screens, and what its layers draw over the map.
+ *
+ * The engine's map lies in a view of its own under OsmAnd's layers ([EngineHost]). OsmAnd's picture of where
+ * the map is and the engine's camera are kept the same in both directions. OsmAnd's own renderer stays in
+ * the app: with the engine off, or after a start it did not get through, the map is drawn as before.
+ *
+ * On the main thread, but for [isOn].
+ */
+object MapEngine {
+
+	private val LOG = PlatformUtil.getLog(MapEngine::class.java)
+
+	private const val PREFERENCES = "mapsand_engine"
+	private const val KEY_ON = "on"
+	private const val KEY_STARTING = "starting"
+
+	/** Off until it has shown that it works on the phone. */
+	private const val ON_AT_FIRST = false
+
+	private const val UNKNOWN = 0
+	private const val OFF = 1
+	private const val ON = 2
+
+	@Volatile
+	private var state = UNKNOWN
+
+	/** The engine was turned off because the app did not live through its last start: to be said once. */
+	private var failedToStart = false
+
+	/** One for each map screen that has the engine's map, until its activity is gone. */
+	private val hosts = HashMap<MapViewWithLayers, EngineHost>()
+
+	/** The engine of the map on the screen, the one OsmAnd's map view talks to. */
+	internal var current: EngineHost? = null
+		private set
+
+	/** Whether the engine draws the map, in place of OsmAnd's renderer. Asked often, from any thread. */
+	@JvmStatic
+	fun isOn(context: Context): Boolean {
+		val known = state
+		return (if (known == UNKNOWN) read(context) else known) == ON
+	}
+
+	@Synchronized
+	private fun read(context: Context): Int {
+		if (state == UNKNOWN) {
+			val preferences = preferences(context)
+			var on = preferences.getBoolean(KEY_ON, ON_AT_FIRST)
+			if (on && preferences.getBoolean(KEY_STARTING, false)) {
+				// The app died while the engine started. Not again: OsmAnd's renderer draws the map
+				preferences.edit().putBoolean(KEY_ON, false).remove(KEY_STARTING).commit()
+				on = false
+				failedToStart = true
+				LOG.warn("Map engine: off, the app did not get through its last start")
+			}
+			state = if (on) ON else OFF
+		}
+		return state
+	}
+
+	/**
+	 * Puts the engine's map into [container] if the engine is on, or takes it out if it is off. True when the
+	 * engine draws the map there: OsmAnd's own renderers are left out then. Called whenever OsmAnd sets up
+	 * what draws its map.
+	 */
+	@JvmStatic
+	fun attach(container: MapViewWithLayers, tileView: OsmandMapTileView, androidAuto: Boolean): Boolean {
+		val app = tileView.application
+		val existing = hosts[container]
+		if (androidAuto || !isOn(app)) {
+			if (existing != null) {
+				hosts.remove(container)
+				existing.destroy()
+			}
+			if (failedToStart) {
+				failedToStart = false
+				app.showToastMessage(R.string.mine_engine_failed)
+			}
+			return false
+		}
+		if (existing != null && existing.isAlive) {
+			take(existing, tileView)
+			return true
+		}
+		hosts.remove(container)
+		// Kept until the map has been on the screen for a while: a start that kills the app is not tried twice
+		preferences(app).edit().putBoolean(KEY_STARTING, true).commit()
+		val host = try {
+			EngineHost.create(container, tileView)
+		} catch (e: Throwable) {
+			LOG.error("Map engine: did not start", e)
+			write(app, false)
+			app.showToastMessage(R.string.mine_engine_failed)
+			return false
+		}
+		hosts[container] = host
+		take(host, tileView)
+		return true
+	}
+
+	/** The last map to be set up is the one on the screen. */
+	private fun take(host: EngineHost, tileView: OsmandMapTileView) {
+		current = host
+		EngineOverlays.listener = host
+		tileView.setForeignEngine(host)
+		host.onTaken()
+	}
+
+	/** [host] is gone: OsmAnd's map view lets go of it, unless another has taken its place. */
+	internal fun released(host: EngineHost, container: MapViewWithLayers, tileView: OsmandMapTileView) {
+		if (hosts[container] === host) {
+			hosts.remove(container)
+		}
+		if (current === host) {
+			current = null
+			EngineOverlays.listener = null
+			tileView.setForeignEngine(null)
+		}
+	}
+
+	/** The engine's map has been on the screen for a while, or is off it again in good order: it starts. */
+	internal fun started(context: Context) {
+		val preferences = preferences(context)
+		if (preferences.getBoolean(KEY_STARTING, false)) {
+			preferences.edit().remove(KEY_STARTING).apply()
+			LOG.info("Map engine: started well")
+		}
+	}
+
+	/** The switch in the layers sheet. The map changes hands at once. */
+	fun setOn(activity: MapActivity, on: Boolean) {
+		val app = activity.getApp()
+		if (isOn(app) == on) {
+			return
+		}
+		write(app, on)
+		LOG.info("Map engine: turned " + if (on) "on" else "off")
+		// As OsmAnd does when its own renderer is changed in its settings
+		app.osmandMap.setupRenderingView()
+		activity.refreshMapComplete()
+		app.downloadThread.runReloadIndexFilesSilent()
+	}
+
+	private fun write(context: Context, on: Boolean) {
+		synchronized(this) {
+			state = if (on) ON else OFF
+		}
+		preferences(context).edit().putBoolean(KEY_ON, on).remove(KEY_STARTING).apply()
+	}
+
+	/** The place of the map's own that shows at a spot on the screen, if the engine draws the map. */
+	internal fun placeAt(point: PointF): EnginePlace? = current?.placeAt(point)
+
+	/** A setting of what the map shows (public transport, cycleways) has changed. */
+	fun detailsChanged() {
+		current?.onDetails()
+	}
+
+	private fun preferences(context: Context): SharedPreferences =
+		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+}

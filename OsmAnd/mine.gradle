@@ -34,6 +34,13 @@ android {
 	}
 }
 
+// The new map engine (src-mine/.../mine/engine): MapLibre Native draws the map on the graphics chip from
+// vector tiles. BSD-2-Clause, no Google code. The variant that draws with OpenGL ES, which every phone and
+// the emulator of the Screenshots workflow have.
+dependencies {
+	androidFullImplementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+}
+
 // No Google libraries in our variant: Play services location, Play billing, Play in-app review.
 configurations.matching { it.name ==~ /androidFull\w*(Compile|Runtime)Classpath/ }.configureEach {
 	exclude group: 'com.google.android.gms'
