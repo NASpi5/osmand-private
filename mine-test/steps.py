@@ -477,7 +477,11 @@ def _():
 def _():
     fresh()
     wait_map()
-    # From the location, wherever the steps before left the map: how many cafes are found depends on the place
+    # From the location and close up, wherever the steps before left the map: how many cafes are found depends
+    # on the place. (An app stopped by force has not kept where its map was, and starts far out; only a map
+    # that was moved away comes back close up.)
+    finger.move((540, 1500, 540, 1350), ms=300, hold=150)
+    time.sleep(2)
     tap("My location", 4)
     wait_map()
     since = now()
