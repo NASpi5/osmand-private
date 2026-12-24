@@ -9,6 +9,7 @@ import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.helpers.TargetPoint
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
@@ -219,6 +220,23 @@ object MapEngine {
 	@JvmStatic
 	fun showRoute(route: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
 		current?.showRoute(route, projection, start, colour) ?: false
+
+	/**
+	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]
+	 * pixels, and the engine draws it with its map ([EngineMarks]). False if it does not: the layer paints it.
+	 */
+	@JvmStatic
+	fun showPin(latitude: Double, longitude: Double, width: Int, height: Int): Boolean =
+		current?.showPin(latitude, longitude, width, height) ?: false
+
+	/**
+	 * OsmAnd's layer of a route's ends tells what it would paint now: where the route starts, if not where the
+	 * phone is, the stops on it and where it ends. The engine draws them with its map ([EngineMarks]). False
+	 * if it does not: the layer paints its flags.
+	 */
+	@JvmStatic
+	fun showRouteEnds(start: TargetPoint?, stops: List<TargetPoint>, end: TargetPoint?, scale: Float): Boolean =
+		current?.showRouteEnds(start, stops, end, scale) ?: false
 
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {

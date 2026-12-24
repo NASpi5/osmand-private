@@ -318,6 +318,7 @@ def _():
 def _():
     at_map()
     wait_map()
+    since = now()
     finger.move((400, 900, 400, 900), ms=100, hold=2000)
     opened = wait_for(SHEET, 30, text_only=True)
     # The emulator can draw it some seconds after the sheet
@@ -326,6 +327,10 @@ def _():
     dump("dropped-pin")
     check("a long press opens the sheet of that spot", opened)
     check("a red pin where the finger was", pin, screen().middle_of(PIN_RED, (0, 330, 1080, 1800)))
+    if on_engine():
+        # The new engine draws the pin with its map; OsmAnd does not paint it over the map
+        marks = engine_said(r"marks on the map: (.*the pin of a place.*?)(?: \{|$)", since)
+        check("the pin is the engine's", marks, marks and marks[-1][1])
 
 @step("zoom", 165, "zoomed-in zoomed-out double-tap")
 def _():
@@ -524,6 +529,8 @@ def _():
         # With the new map engine on (the step "engine"), the route is the engine's, not painted over its map
         route = engine_said(r"draws the route, (\d+) points", since)
         check("the engine draws the route", route, route and route[-1][0])
+        marks = engine_said(r"marks on the map: (.*the end of a route.*?)(?: \{|$)", since)
+        check("the engine draws where the route ends", marks, marks and marks[-1][1])
     pull_up((540, 1900, 540, 900), "Driving")
     shot("directions-full")
     dump("directions-full")

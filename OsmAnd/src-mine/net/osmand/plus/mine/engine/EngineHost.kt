@@ -36,6 +36,7 @@ import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
+import net.osmand.plus.helpers.TargetPoint
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
@@ -140,6 +141,7 @@ internal class EngineHost private constructor(
 	private val transport = TransportLinesMenu(app)
 	private val images = EngineImages(context)
 	private val puck = EnginePuck(context)
+	private val marks = EngineMarks(context)
 	private val route = EngineRoute(app) { source(it) }
 	private val createdAt = SystemClock.uptimeMillis()
 
@@ -892,6 +894,7 @@ internal class EngineHost private constructor(
 		detailLayers = emptyList()
 		puck.forget()
 		route.forget()
+		marks.forget()
 		colourAttribution()
 		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight) })
 	}
@@ -921,6 +924,7 @@ internal class EngineHost private constructor(
 		showDetails(true)
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
+		marks.addTo(style)
 		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forNight) "dark" else "light"}, ${layers.size} layers, "
 				+ "${places.size} of places, after ${sinceCreated()} ms")
@@ -947,10 +951,19 @@ internal class EngineHost private constructor(
 	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
 		!destroyed && route.show(planned, projection, start, colour)
 
+	/** OsmAnd's layer of the open place's pin, whenever it draws: see [EngineMarks.showPin]. */
+	fun showPin(latitude: Double, longitude: Double, width: Int, height: Int): Boolean =
+		!destroyed && marks.showPin(latitude, longitude, width, height)
+
+	/** OsmAnd's layer of a route's ends, whenever it draws: see [EngineMarks.showRouteEnds]. */
+	fun showRouteEnds(start: TargetPoint?, stops: List<TargetPoint>, end: TargetPoint?, scale: Float): Boolean =
+		!destroyed && marks.showRouteEnds(start, stops, end, scale)
+
 	override fun onLayersDrawn() {
 		if (!destroyed) {
 			puck.drawn()
 			route.drawn()
+			marks.drawn()
 		}
 	}
 
@@ -1102,6 +1115,7 @@ internal class EngineHost private constructor(
 		detailLayers = emptyList()
 		puck.forget()
 		route.close()
+		marks.forget()
 		try {
 			mapView.onDestroy()
 		} catch (e: RuntimeException) {

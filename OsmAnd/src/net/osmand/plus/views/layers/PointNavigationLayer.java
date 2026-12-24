@@ -122,6 +122,13 @@ public class PointNavigationLayer extends OsmandMapLayer implements
 			}
 			return;
 		}
+		// Mapsand: the new map engine draws the ends of a route and the stops on it with its map, but for
+		// one that is being moved
+		if (getMapView().hasForeignEngine() && contextMenuLayer.getMoveableObject() == null
+				&& net.osmand.plus.mine.engine.MapEngine.showRouteEnds(targetPoints.getPointToStart(),
+				targetPoints.getIntermediatePoints(), targetPoints.getPointToNavigate(), textScale)) {
+			return;
+		}
 		TargetPoint pointToStart = targetPoints.getPointToStart();
 		if (pointToStart != null) {
 			if (isLocationVisible(tb, pointToStart)) {

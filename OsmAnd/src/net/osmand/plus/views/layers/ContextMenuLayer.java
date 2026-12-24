@@ -337,6 +337,11 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			}
 			contextCoreMarker.setIsHidden(target == null);
 		} else if (latLon != null) {
+			// Mapsand: the new map engine draws the pin with its map
+			if (view.hasForeignEngine() && net.osmand.plus.mine.engine.MapEngine.showPin(latLon.getLatitude(),
+					latLon.getLongitude(), contextMarker.getWidth(), contextMarker.getHeight())) {
+				return;
+			}
 			int x = (int) tileBox.getPixXFromLatLon(latLon.getLatitude(), latLon.getLongitude());
 			int y = (int) tileBox.getPixYFromLatLon(latLon.getLatitude(), latLon.getLongitude());
 			canvas.translate(x - contextMarker.getWidth() / 2f, y - contextMarker.getHeight());
