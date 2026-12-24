@@ -77,6 +77,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	 * Moves the map to the best matches, unless some are already in view at a useful zoom. They come to lie
 	 * below the top [covered] pixels of the map, where the search bar and the chips are.
 	 */
+	@JvmOverloads
 	fun fit(covered: Int = 0) {
 		val best = places.firstOrNull()?.location ?: return
 		val box = view.currentRotatedTileBox
