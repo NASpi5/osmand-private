@@ -50,7 +50,7 @@ COLOURS = {
     "runway": ("#d5dae3", "#343d49"),
     "building": ("#e6e8ec", "#2b343a"),
     "building_edge": ("#cfd3da", "#3a454d"),
-    "building_3d": ("#dcdfe6", "#36414a"),
+    "building_3d": ("#e9ebef", "#36414a"),
     "pedestrian_area": ("#eceef1", "#2b353d"),
     "motorway": ("#8fa9c4", "#5a7186"),
     "motorway_edge": ("#7790ab", "#46586a"),
@@ -319,7 +319,7 @@ def make(night):
     # the roads, and under our lines, so that no house hides the route ----
     add("building-3d", "fill-extrusion", "building", minzoom=15, filter=["!=", ["get", "hide_3d"], True],
         layout={"visibility": "none"},
-        paint={"fill-extrusion-color": colour("building_3d"), "fill-extrusion-opacity": 0.85,
+        paint={"fill-extrusion-color": colour("building_3d"), "fill-extrusion-opacity": 0.8,
                "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 15, 0,
                                          15.6, ["coalesce", ["get", "render_height"], 6]],
                "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 15, 0,
@@ -523,6 +523,8 @@ def make(night):
             "mapsand-pins": empty,
         },
         "glyphs": GLYPHS,
+        # For the buildings that stand: little between the sides in the light and those in the shade
+        "light": {"anchor": "viewport", "intensity": 0.3},
         "layers": layers,
     }
 
