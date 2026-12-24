@@ -124,7 +124,10 @@ public class CompassButton extends MapButton {
 						return true;
 					}
 					if (settings.getCompassMode() == NORTH_IS_UP) {
-						app.showShortToastMessage(R.string.compass_click_north_is_up);
+						// Mapsand: north is up, but the map may lean, see rotateMapToNorth
+						if (!net.osmand.plus.mine.engine.MapEngine.setLevel()) {
+							app.showShortToastMessage(R.string.compass_click_north_is_up);
+						}
 					} else {
 						rotateMapToNorth();
 					}
@@ -158,6 +161,8 @@ public class CompassButton extends MapButton {
 	}
 
 	private void rotateMapToNorth() {
+		// Mapsand: as in Google Maps, the compass also sets a map level that two fingers leant back
+		net.osmand.plus.mine.engine.MapEngine.setLevel();
 		getMapView().resetRotation();
 		app.getMapViewTrackingUtilities().setLastResetRotationToNorth(System.currentTimeMillis());
 		if (settings.getCompassMode() == MANUALLY_ROTATED) {
@@ -176,7 +181,10 @@ public class CompassButton extends MapButton {
 		if (forceHideCompass) {
 			return false;
 		}
-		return visibility == VISIBLE_IF_MAP_ROTATED ? mapActivity.getMapRotate() != 0 : visibility == ALWAYS_VISIBLE;
+		// Mapsand: there too while two fingers have leant the new engine's map back, which a tap on it undoes
+		return visibility == VISIBLE_IF_MAP_ROTATED
+				? mapActivity.getMapRotate() != 0 || net.osmand.plus.mine.engine.MapEngine.leansByHand()
+				: visibility == ALWAYS_VISIBLE;
 	}
 
 	@Override

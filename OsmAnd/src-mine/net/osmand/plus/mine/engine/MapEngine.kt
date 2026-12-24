@@ -232,6 +232,14 @@ object MapEngine {
 		current?.showTurns(arrows)
 	}
 
+	/** Two fingers have leant the engine's map back: OsmAnd's compass shows then, as for a map that is turned. */
+	@JvmStatic
+	fun leansByHand(): Boolean = current?.leansByHand ?: false
+
+	/** A tap on the compass sets such a map level, as in Google Maps. False if the map did not lean. */
+	@JvmStatic
+	fun setLevel(): Boolean = current?.setLevel() ?: false
+
 	/**
 	 * A tap on a map of the engine's that leans back, moved to the spot of OsmAnd's flat picture of the map
 	 * that shows the place under the finger: OsmAnd's layers tell by that picture what was tapped. To be

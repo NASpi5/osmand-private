@@ -6,6 +6,8 @@ SEARCH_BAR = "Search here"
 PINS = 8000
 # A place's name, kind and buttons, the map's search bar: what shows that a screen has come
 SHEET = "Directions"
+# OsmAnd's compass is named after what turns the map
+COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
 JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
 LEG = r"Walk \d+ min|towards .*|\d+ stops? · \d+ min"
@@ -403,14 +405,16 @@ def _():
     tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
-@step("tilt", 120, "tilted tilted-pin", extra=True)
+@step("tilt", 150, "tilted tilted-pin tilted-level", extra=True)
 def _():
     """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
-    down. A long press on the map that leans drops its pin under the finger: OsmAnd's own picture of the map
-    is flat, and the place has to be asked of the engine."""
+    down, as does a tap on the compass, which shows while the map leans. A long press on the map that leans
+    drops its pin under the finger: OsmAnd's own picture of the map is flat, and the place has to be asked of
+    the engine."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
+    level_map = screen()
     since = now()
     finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
     leant = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
@@ -431,6 +435,16 @@ def _():
     level = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
     check("and set it level again", level and int(level[-1][1]) == 0, level and level[-1][0])
     wait_map(located=True)
+    # Leant once more: the compass is there now, and a tap on it sets the map level
+    finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
+    time.sleep(2)
+    since = now()
+    compass = tap(COMPASS, 2)
+    said = until(lambda: engine_said("set level by the compass", since), 15)
+    wait_map(located=True)
+    shot("tilted-level")
+    way = screen().change(level_map)
+    check("a tap on the compass sets it level", compass and said and way < 0.1, round(way, 3))
 
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")

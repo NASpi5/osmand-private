@@ -660,6 +660,24 @@ internal class EngineHost private constructor(
 		return lean != leanTo
 	}
 
+	/** Two fingers have leant the map back and it stays so: not the lean of a trip, which ends with it. */
+	val leansByHand: Boolean
+		get() = !destroyed && !onTrip && handLean > 0.0
+
+	/** Sets a map level that two fingers leant back. False if there is none: nothing is done. */
+	fun setLevel(): Boolean {
+		if (!leansByHand) {
+			return false
+		}
+		handLean = 0.0
+		leanFrom = lean
+		leanTo = 0.0
+		leanSince = SystemClock.uptimeMillis()
+		LOG.info("Map engine: set level by the compass")
+		onMapRefresh()
+		return true
+	}
+
 	/**
 	 * Two fingers have leant the engine's map back or set it level: that is its lean now. It holds until they
 	 * change it; set during a trip, until the map follows the trip no longer.
