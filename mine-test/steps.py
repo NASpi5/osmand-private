@@ -125,11 +125,12 @@ def red():
     return screen().count(PIN_RED, (0, 330, 1080, 2300))
 
 def pins_drawn(since):
-    """What the layer logged, once the emulator has drawn it: that can take it some seconds."""
+    """What the layer last logged, once the emulator has drawn it: that can take it some seconds."""
     locate(False)
-    count = until(lambda: pins(since), 60)
+    until(lambda: pins(since), 60)
     until(lambda: red() >= PINS, 60)
-    return count
+    # On the new engine's map the layer tells again as the map comes to the places and more of them show
+    return pins(since)
 
 def closed():
     """The search page has gone: no text field on the screen."""
@@ -291,12 +292,16 @@ def _():
     dragged = dot()
     check("the map stays under the finger", near(moved(start, dragged), (0, -400), 60), moved(start, dragged))
     # 300 pixels in 0.15 s: an Android list would go on for about 300 more
+    since = now()
     finger.move((540, 1000, 540, 1300), ms=150)
     shot("after-fling")
     drawn = wait_map()
     shot("after-fling-settled")
     way = moved(dragged, dot())
     check("the map glides on after the finger has left", way and way[1] > 390, way)
+    if on_engine():
+        glide = engine_said(r"glides on from (\d+) px a second, for (\d+) px", since)
+        check("the engine's map glides as a list does", glide and int(glide[-1][2]) >= 150, glide and glide[-1][0])
     check("map drawn where it came to rest", drawn)
     locate(True)
     since = now()

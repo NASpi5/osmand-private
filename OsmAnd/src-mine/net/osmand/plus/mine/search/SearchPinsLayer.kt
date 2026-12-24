@@ -50,6 +50,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	private var art: PinArt? = null
 	private var night = false
 	private var reported = true
+	private var said = ""
 	private var lastMarkerId = 0
 
 	/** The new map engine draws the map, and the pins with it: see [prepareForEngine]. */
@@ -165,11 +166,16 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		if (changed) {
 			EngineOverlays.setPins(pinsForEngine())
 		}
-		if (!reported) {
-			reported = true
-			LOG.info("Search pins: ${spots.count { it.shown == PinLook.NAMED_PIN }} with names, "
-				+ "${spots.count { it.shown == PinLook.PIN }} without, "
-				+ "${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places")
+		if (changed || !reported) {
+			// More of them show as the map comes to the places found: the log tells of each change
+			val now = "${spots.count { it.shown == PinLook.NAMED_PIN }} with names, " +
+				"${spots.count { it.shown == PinLook.PIN }} without, " +
+				"${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places"
+			if (!reported || now != said) {
+				reported = true
+				said = now
+				LOG.info("Search pins: $now")
+			}
 		}
 	}
 

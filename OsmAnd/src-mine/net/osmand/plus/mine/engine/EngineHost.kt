@@ -17,11 +17,14 @@ import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.Window
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.OverScroller
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
@@ -62,6 +65,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * The new engine's map in one map screen: MapLibre's view under OsmAnd's layers, and all that keeps the two
@@ -153,6 +157,20 @@ internal class EngineHost private constructor(
 	private val scheduled = AtomicBoolean()
 	private var pushing = false
 	private var touching = false
+
+	// The map glides on when a finger lets go of it, as far and as long as a list of the phone does. The
+	// engine's own glide is short and stops hard, and takes a quick flick to start at all
+	private val glide = OverScroller(context).apply { setFriction(ViewConfiguration.getScrollFriction() * GLIDE_FRICTION) }
+	private val leastFling =
+		maxOf(ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat(), LEAST_FLING_DP * density)
+	private val mostFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+	private var gliding = false
+	private var glideX = 0f
+	private var glideY = 0f
+	private var glided = 0
+	private var speeds: VelocityTracker? = null
+	private var dragged = false
+	private var fingersAt = 0L
 	private var movedByHand = false
 	private var movedAt = 0L
 	private var movedAtFrame = 0
@@ -200,8 +218,13 @@ internal class EngineHost private constructor(
 	private val pump = Choreographer.FrameCallback { frameNanos ->
 		scheduled.set(false)
 		try {
-			// What OsmAnd moves itself goes a step on, before the engine's camera is set for this frame
-			if (MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true) {
+			// What OsmAnd moves itself and the glide after a finger go a step on, before the engine's camera
+			// is set for this frame
+			val moves = MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true
+			if (moves) {
+				stopGlide()
+			}
+			if (glideStep() || moves) {
 				onMapRefresh()
 			}
 			sync()
@@ -421,6 +444,8 @@ internal class EngineHost private constructor(
 		mapView.isFocusable = false
 		mapView.isFocusableInTouchMode = false
 		ready.uiSettings.isTiltGesturesEnabled = false
+		// The glide after a finger is our own, see glideOn()
+		ready.uiSettings.isFlingVelocityAnimationEnabled = false
 
 		ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
 			// What follows the location lets go of the map, and a search offers the new area
@@ -428,6 +453,7 @@ internal class EngineHost private constructor(
 				// A drag takes the map from whatever OsmAnd was moving it to
 				tileView.animatedDraggingThread.stopAnimating()
 				tileView.notifyMapMovedByUser()
+				dragged = true
 			}
 
 			override fun onMove(detector: MoveGestureDetector) = Unit
@@ -511,6 +537,10 @@ internal class EngineHost private constructor(
 		}
 		if (shown.isFramedAs(box) && shown.isPlacedAs(box) && shown.isZoomedAs(box) && shown.isTurnedAs(box)) {
 			return
+		}
+		if (!shown.isPlacedAs(box)) {
+			// OsmAnd has put the map somewhere: it does not glide away from there
+			stopGlide()
 		}
 		val position = EngineCamera.positionOf(box, mapView.pixelRatio) ?: return
 		pushing = true
@@ -610,6 +640,10 @@ internal class EngineHost private constructor(
 			touching = true
 			// A finger stops a map that glides
 			map.cancelTransitions()
+			stopGlide()
+			dragged = false
+			speeds?.recycle()
+			speeds = VelocityTracker.obtain()
 			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
 			ui.isDoubleTapGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_IN)
 			ui.isQuickZoomGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_CHANGE)
@@ -621,12 +655,74 @@ internal class EngineHost private constructor(
 			ui.focalPoint = centreOnScreen()
 			ui.isScrollGesturesEnabled = false
 		}
+		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+			fingersAt = event.eventTime
+		}
+		speeds?.addMovement(event)
 		mapView.onTouchEvent(event)
 		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
 			touching = false
 			ui.isScrollGesturesEnabled = true
+			if (action == MotionEvent.ACTION_UP) {
+				glideOn(event)
+			}
+			speeds?.recycle()
+			speeds = null
 		}
 		return event.pointerCount > 1 || map.gesturesManager.standardScaleGestureDetector.isInProgress
+	}
+
+	/**
+	 * The finger that dragged the map has let go of it: the map glides on at the finger's speed and slows down
+	 * as a list of the phone does. Not after two fingers, which seldom leave at the same moment and speed.
+	 */
+	private fun glideOn(event: MotionEvent) {
+		val speeds = speeds ?: return
+		if (!dragged || event.eventTime - fingersAt < AFTER_FINGERS_MILLIS) {
+			return
+		}
+		speeds.computeCurrentVelocity(1000, mostFling)
+		val finger = event.getPointerId(event.actionIndex)
+		val x = speeds.getXVelocity(finger)
+		val y = speeds.getYVelocity(finger)
+		if (hypot(x, y) < leastFling) {
+			return
+		}
+		// One way along the finger's line, as two would each stop in their own time and bend it
+		val speed = hypot(x, y)
+		glide.fling(0, 0, speed.roundToInt(), 0, 0, Int.MAX_VALUE, 0, 0)
+		glideX = x / speed
+		glideY = y / speed
+		glided = 0
+		gliding = true
+		LOG.info("Map engine: glides on from ${speed.roundToInt()} px a second, for ${glide.finalX} px")
+		onMapRefresh()
+	}
+
+	/** A frame of the glide: the engine's map goes on, and OsmAnd hears of it as of a finger's move. True while it lasts. */
+	private fun glideStep(): Boolean {
+		val map = map
+		if (!gliding || destroyed || map == null) {
+			return false
+		}
+		if (!glide.computeScrollOffset()) {
+			gliding = false
+			return false
+		}
+		val way = glide.currX - glided
+		glided = glide.currX
+		if (way != 0) {
+			map.scrollBy(way * glideX, way * glideY)
+		}
+		gliding = !glide.isFinished
+		return gliding
+	}
+
+	private fun stopGlide() {
+		if (gliding) {
+			gliding = false
+			glide.forceFinished(true)
+		}
 	}
 
 	private fun isFollowingLocation() = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -983,6 +1079,9 @@ internal class EngineHost private constructor(
 			return
 		}
 		stop()
+		stopGlide()
+		speeds?.recycle()
+		speeds = null
 		destroyed = true
 		// Gone in good order: this start is not held against the engine
 		MapEngine.started(app)
@@ -1072,6 +1171,13 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** The glide after a finger: a little further than a list goes, from this speed on (dp a second). */
+		private const val GLIDE_FRICTION = 0.85f
+		private const val LEAST_FLING_DP = 80f
+
+		/** No glide when a second finger was on the map this short a time before the last one left. */
+		private const val AFTER_FINGERS_MILLIS = 300L
 		private const val NO_PICTURE_MILLIS = 10_000L
 
 		/** A start that the app is still alive after for this long has worked. */

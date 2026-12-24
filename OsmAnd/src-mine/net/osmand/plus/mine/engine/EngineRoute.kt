@@ -13,6 +13,7 @@ import net.osmand.util.MapUtils
 import org.maplibre.android.style.sources.GeoJsonSource
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -51,6 +52,15 @@ internal class EngineRoute(
 	private var shown = false
 	private var asked = false
 
+	// A new place on the route that was not told, the last telling being a moment ago: OsmAnd is asked to draw
+	// again when the time is up, as it may not do so by itself (a map at rest between two fixes)
+	private var owed = false
+	private val catchUp = Runnable {
+		owed = false
+		app.osmandMap.refreshMap()
+	}
+	private var saidAt = 0L
+
 	/** False if the engine cannot draw the route now: OsmAnd paints it then. */
 	fun show(route: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean {
 		val near = source(NEAR_SOURCE) ?: return false
@@ -69,8 +79,14 @@ internal class EngineRoute(
 		val underWay = app.routingHelper.isFollowingMode
 		val now = SystemClock.uptimeMillis()
 		if (!another && shown) {
-			if (first == from && same(placeLatitude, latitude) && same(placeLongitude, longitude)
-				|| underWay && now - toldAt < NEAR_MILLIS) {
+			if (first == from && same(placeLatitude, latitude) && same(placeLongitude, longitude)) {
+				return true
+			}
+			if (underWay && now - toldAt < NEAR_MILLIS) {
+				if (!owed) {
+					owed = true
+					handler.postDelayed(catchUp, NEAR_MILLIS - (now - toldAt))
+				}
 				return true
 			}
 		}
@@ -84,6 +100,7 @@ internal class EngineRoute(
 			headLatitude = latitude
 			headLongitude = longitude
 		}
+		val before = from
 		this.route = route
 		this.colour = opaque
 		from = first
@@ -101,10 +118,16 @@ internal class EngineRoute(
 		}
 		val made = EngineOverlays.Lines()
 		lines(made, locations, min(headFrom, split), split, headLatitude, headLongitude, opaque)
-		near.setGeoJson(EngineOverlays.collection(made.toString()))
+		val told = made.toString()
+		near.setGeoJson(EngineOverlays.collection(told))
 		if (!shown) {
 			shown = true
 			LOG.info("Map engine: draws the route, ${locations.size} points")
+		} else if (now - saidAt >= SAY_MILLIS && (told.isEmpty() || abs(first - before) > SAY_POINTS)) {
+			// The phone does not leap along a route: this tells of a place on it that is not the phone's
+			saidAt = now
+			LOG.info("Map engine: the route from point $first of $last now, from $before before"
+					+ (if (projection == null) ", no place on it" else "") + (if (told.isEmpty()) ", nothing left" else ""))
 		}
 		return true
 	}
@@ -112,13 +135,31 @@ internal class EngineRoute(
 	/** OsmAnd's layers have all drawn: a route that none of them asked for is gone. */
 	fun drawn() {
 		if (!asked) {
-			hide()
+			if (!isRenewed()) {
+				hide()
+			} else if (!owed) {
+				// Looked at again in a while, should OsmAnd give the route up without drawing the map anew
+				owed = true
+				handler.postDelayed(catchUp, RENEW_MILLIS)
+			}
 		}
 		asked = false
 	}
 
+	/**
+	 * OsmAnd has let go of the route to work it out again, to the place it led to: at the start of a trip, or
+	 * for another way of travelling. The line stays until the new one comes, and does not flicker.
+	 */
+	private fun isRenewed(): Boolean {
+		val end = route?.immutableAllLocations?.lastOrNull() ?: return false
+		val helper = app.routingHelper
+		val goal = helper.finalLocation ?: return false
+		return helper.isRouteBeingCalculated && MapUtils.getDistance(goal, end.latitude, end.longitude) < SAME_GOAL_METRES
+	}
+
 	private fun hide() {
 		if (shown) {
+			LOG.info("Map engine: no route to draw any more")
 			forget()
 			source(NEAR_SOURCE)?.setGeoJson(NOTHING)
 			source(FAR_SOURCE)?.setGeoJson(NOTHING)
@@ -127,6 +168,8 @@ internal class EngineRoute(
 
 	/** The style is gone, and what its sources had: the route is told again when OsmAnd next draws. */
 	fun forget() {
+		handler.removeCallbacks(catchUp)
+		owed = false
 		shown = false
 		route = null
 		from = -1
@@ -233,5 +276,13 @@ internal class EngineRoute(
 
 		/** The near part is told no more often than this during a trip. */
 		const val NEAR_MILLIS = 300L
+
+		/** A route that ends this near to where OsmAnd is heading leads to the same place. */
+		const val SAME_GOAL_METRES = 300.0
+		const val RENEW_MILLIS = 1000L
+
+		/** The log tells of a leap along the route of more points than this, and no more often than this. */
+		const val SAY_POINTS = 3
+		const val SAY_MILLIS = 1000L
 	}
 }
