@@ -365,7 +365,15 @@ public class MapActions {
 			PointDescription pointDescription = menu.getPointDescriptionForTarget();
 			menu.hide();
 
-			if (routingHelper.isFollowingMode() || routingHelper.isRoutePlanningMode()) {
+			// Mapsand: while a route is only planned, Directions to another place puts that route aside and opens
+			// the directions to the place. OsmAnd asked what the place is to be: the new destination, the start
+			// or a stop. On a trip that is being followed, or that is paused, it still asks
+			if (routingHelper.isRoutePlanningMode() && !routingHelper.isFollowingMode()
+					&& !routingHelper.isPauseNavigation()) {
+				targetHelper.removeAllWayPoints(false, true);
+				startRoutePlanningWithDestination(latLon, pointDescription, targetHelper);
+				menu.close();
+			} else if (routingHelper.isFollowingMode() || routingHelper.isRoutePlanningMode()) {
 				DirectionsDialogs.addWaypointDialogAndLaunchMap(activity, latLon.getLatitude(), latLon.getLongitude(), pointDescription);
 			} else if (targetHelper.getIntermediatePoints().isEmpty()) {
 				startRoutePlanningWithDestination(latLon, pointDescription, targetHelper);

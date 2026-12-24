@@ -898,6 +898,9 @@ def journeys(car_route_first):
     opened = wait_for(r".*King.s Cross.*", 60) and wait_for(SHEET, 30, text_only=True)
     check("the link opens the station with Directions", opened)
     tap_for(SHEET, "Public transport.*", 30, text_only=True)
+    # A route that was planned before and left with Back is put aside. OsmAnd asked what the new place is to
+    # be: the destination, the start or a stop
+    check("Directions asks nothing about a route planned before", not find("You have already set a destination.*"))
     # TfL's card has to take the place of the car route's card, which it did not once the route was there (v5.5.0-26).
     # The car's "(5:20 AM)" has no dash
     if car_route_first:

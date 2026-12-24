@@ -804,6 +804,18 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		if (objectSelectionThreshold < 0) {
 			selectedObjects = objectsAvailableForSelection;
 		}
+		// Mapsand: a pin of the search results under the finger is the place that was meant. OsmAnd lists all
+		// that lies there, such as a sign of the map under the pin, and asks which
+		boolean onPin = false;
+		if (selectedObjects.size() > 1) {
+			for (SelectedMapObject selectedObject : selectedObjects) {
+				if (net.osmand.plus.mine.search.SearchPins.isTouched(selectedObject.object())) {
+					selectedObjects = java.util.Collections.singletonList(selectedObject);
+					onPin = true;
+					break;
+				}
+			}
+		}
 		if (selectedObjects.size() == 1) {
 			SelectedMapObject selectedObject = selectedObjects.get(0);
 			Object selectedObj = selectedObject.object();
@@ -811,7 +823,8 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			PointDescription pointDescription = null;
 			IContextMenuProvider provider = selectedObject.provider();
 			if (provider != null) {
-				if (latLon == null || objectSelectionThreshold < 0) {
+				// Mapsand: the pin's own place, not that of the sign under it
+				if (latLon == null || objectSelectionThreshold < 0 || onPin) {
 					latLon = provider.getObjectLocation(selectedObj);
 				}
 				pointDescription = provider.getObjectName(selectedObj);

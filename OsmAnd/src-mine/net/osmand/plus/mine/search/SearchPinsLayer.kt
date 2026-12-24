@@ -10,6 +10,7 @@ import net.osmand.core.jni.MapMarker
 import net.osmand.core.jni.MapMarkerBuilder
 import net.osmand.core.jni.MapMarkersCollection
 import net.osmand.data.Amenity
+import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.RotatedTileBox
@@ -351,11 +352,13 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	override fun drawInScreenPixels(): Boolean = true
 
 	override fun collectObjectsFromPoint(result: MapSelectionResult, rules: MapSelectionRules) {
+		SearchPins.touched = null
 		val art = art ?: return
-		val touched = spots.mapNotNull { spot -> distance(spot, result, art)?.let { spot to it } }
-			.minByOrNull { it.second }?.first ?: return
+		val place = spots.mapNotNull { spot -> distance(spot, result, art)?.let { spot to it } }
+			.minByOrNull { it.second }?.first?.place ?: return
+		SearchPins.touched = place
 		// OsmAnd's layer knows how to open a place
-		result.collect(touched.place, application.osmandMap.mapLayers.poiMapLayer)
+		result.collect(place, application.osmandMap.mapLayers.poiMapLayer)
 	}
 
 	/** How far a tap is from the middle of what shows at a place, or null when it missed it. */
@@ -406,5 +409,22 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val FRAME_PINS = 8
 		const val FRAME_MILLIS = 4L
 		const val SWAP_MILLIS = 100L
+	}
+}
+
+/** What OsmAnd's own code asks about the pins. */
+object SearchPins {
+	/** The place whose pin the last tap on the map was on, if it was on one. */
+	internal var touched: Amenity? = null
+
+	/**
+	 * Whether this, of what lies under a finger, is the place whose pin the finger was on: that place was
+	 * meant, where OsmAnd would list all that lies there and ask which. [found] is the place itself, or
+	 * OsmAnd's gathering of what it knows of one place.
+	 */
+	@JvmStatic
+	fun isTouched(found: Any?): Boolean {
+		val place = touched ?: return false
+		return found === place || (found as? BaseDetailsObject)?.objects?.any { it === place } == true
 	}
 }

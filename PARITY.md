@@ -57,6 +57,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [ ] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
 - [ ] Other routes in grey beside the best one, by car and bicycle; a tap on one takes it. `other routes: grey routes beside the best one`, `other routes: a tap on a grey route takes it`, other-routes.png, other-route-taken.png
 - [ ] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
+- [ ] Directions to another place while a route is planned open the directions to that place, and ask nothing. `transit early: Directions asks nothing about a route planned before` (a chosen-steps run, after `transit`)
 - [ ] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
 
 ## Public transport
