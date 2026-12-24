@@ -162,6 +162,27 @@ def coloured(colours, box=MAP, near=6):
     seen = screen()
     return sum(seen.count(c, box, near) for c in colours)
 
+def by_night(colour):
+    """A line's colour on the engine's dark map, as EngineTransit.byNight has it: the dark ones lighter."""
+    light = (0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2]) / 255
+    share = 1.0 if light < 0.08 else 0.35 if light < 0.35 else 0.0
+    return tuple(round(v + (255 - v) * share) for v in colour)
+
+def night_lines(day, night, box=MAP, near=8, step=6):
+    """Of the places where the light map shows one of TfL's lines, how many show that line's night colour on
+    the dark map, and how many there are. Not the black line: names are black too, and turn white as it does."""
+    was, there = day.sample(box, step), night.sample(box, step)
+    kept = places = 0
+    for colour in TFL:
+        if colour == (0, 0, 0):
+            continue
+        wanted = by_night(colour)
+        for a, b in zip(was, there):
+            if all(abs(x - y) <= 6 for x, y in zip(a, colour)):
+                places += 1
+                kept += all(abs(x - y) <= near for x, y in zip(b, wanted))
+    return kept, places
+
 def spots(seen, colours, box, near=6, step=6):
     """Where the box has one of the colours."""
     x1, y1, x2, _ = box
@@ -1009,6 +1030,16 @@ def _():
         # A town has stops by the thousand: on the engine's map they show from close up only
         stops = coloured([STOP], near=14)
         check("no crowd of single stops from this far", stops < 3000, stops)
+        # The dark map: the lines are where they were, the dark ones in a lighter colour
+        day = screen()
+        sh("cmd uimode night yes")
+        dark = wait_map(dark=True)
+        shot("transit-night")
+        kept, places = night_lines(day, screen())
+        check("the lines keep their colours on the dark map", dark and places >= 300 and kept >= 0.6 * places,
+              f"{kept} of {places}")
+        sh("cmd uimode night no")
+        wait_map(dark=False)
     tap_for("Map layers", "Map details")
     tap("Public transport", 4)
     back()
