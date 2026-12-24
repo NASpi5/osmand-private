@@ -153,6 +153,12 @@ def run(step, later):
             if time.time() - START + took + later > BUDGET:
                 say("no time to do it again")
                 break
+            # What this attempt showed: the next one takes the same pictures again
+            wanted = [s for each in steps for s in each.shots]
+            for name in step.shots:
+                picture = OUT / f"{wanted.index(name) + 1:02d}-{name}.png"
+                if name in taken and picture.exists():
+                    (OUT / f"failed-{step.name.replace(' ', '-')}-1-{name}.png").write_bytes(picture.read_bytes())
             say("once more:", step.name)
     return list(results)
 
