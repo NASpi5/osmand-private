@@ -73,19 +73,27 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	fun clear() = show(emptyList())
 
-	/** Moves the map to the best matches, unless some are already in view at a useful zoom. */
-	fun fit() {
+	/**
+	 * Moves the map to the best matches, unless some are already in view at a useful zoom. They come to lie
+	 * below the top [covered] pixels of the map, where the search bar and the chips are.
+	 */
+	fun fit(covered: Int = 0) {
 		val best = places.firstOrNull()?.location ?: return
 		val box = view.currentRotatedTileBox
-		if (box.zoom >= MIN_USEFUL_ZOOM && places.any { box.containsLatLon(it.location) }) {
+		if (box.zoom >= MIN_USEFUL_ZOOM && places.any {
+				box.containsLatLon(it.location)
+					&& box.getPixYFromLatLon(it.location.latitude, it.location.longitude) >= covered
+			}) {
 			return
 		}
 		val near = places.take(FIT_PINS).map { it.location }
 			.filter { MapUtils.getDistance(it, best) <= FIT_RADIUS_M }
+		// The part of the map that shows, and how far its middle is below the map's own
+		val free = if (covered > 0 && covered < box.pixHeight / 2) box.pixHeight - covered else 0
 		view.fitRectToMap(
 			near.minOf { it.longitude } - FIT_PADDING_DEG, near.maxOf { it.longitude } + FIT_PADDING_DEG,
 			near.maxOf { it.latitude } + FIT_PADDING_DEG, near.minOf { it.latitude } - FIT_PADDING_DEG,
-			0, 0, 0)
+			0, free, if (free > 0) covered / 2 else 0)
 	}
 
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {

@@ -42,6 +42,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private val isOnMap: Boolean get() = query != null || type != null
 
+	/** How many pixels of the map's top our bar and chips cover: the places found are shown below them. */
+	var covered: () -> Int = { 0 }
+
 	// The search itself moves the map to its results until then
 	@Volatile
 	private var settledAt = 0L
@@ -164,7 +167,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun fitPins() {
 		waitForMap()
-		pins.fit()
+		pins.fit(covered())
 	}
 
 	/** No offer to search another area while the search itself moves the map. */

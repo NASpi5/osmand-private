@@ -87,6 +87,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		menuCard.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
+		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
 		mapSearch.attach()
 		searchPage.attach()
 
