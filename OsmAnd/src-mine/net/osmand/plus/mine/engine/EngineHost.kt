@@ -24,6 +24,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -369,6 +370,27 @@ internal class EngineHost private constructor(
 			}
 			insets
 		}
+	}
+
+	/**
+	 * A tap on the line that names where the map comes from tells the rest: whose the tiles and the data
+	 * are, and the licence of the engine, which asks to be shown with what is built from it. True if the
+	 * tap was on that line.
+	 */
+	fun tapOnAttribution(x: Float, y: Float): Boolean {
+		val reach = ATTRIBUTION_REACH_DP * density
+		if (destroyed || attribution.width == 0 || x < attribution.left - reach || x > attribution.right + reach
+			|| y < attribution.top - reach || y > attribution.bottom + reach) {
+			return false
+		}
+		val activity = activityOf(context) ?: return false
+		AlertDialog.Builder(activity)
+			.setTitle(R.string.mine_engine_about_title)
+			.setMessage(context.getString(R.string.mine_engine_about) + "\n\n"
+					+ context.getString(R.string.mine_engine_licence))
+			.setPositiveButton(R.string.shared_string_ok, null)
+			.show()
+		return true
 	}
 
 	/** The frames of the window are timed while fingers move the map, see [onEngineRest]. */
@@ -1014,6 +1036,7 @@ internal class EngineHost private constructor(
 
 		private const val ATTRIBUTION_SP = 10f
 		private const val ATTRIBUTION_MARGIN_DP = 6f
+		private const val ATTRIBUTION_REACH_DP = 10f
 		private const val ATTRIBUTION_HALO_DP = 1.5f
 		private const val ATTRIBUTION_ON_LIGHT = 0xCC3C4043.toInt()
 		private const val ATTRIBUTION_ON_DARK = 0xCCE8EAED.toInt()

@@ -194,6 +194,9 @@ object MapEngine {
 		preferences(context).edit().putBoolean(KEY_ON, on).remove(KEY_STARTING).apply()
 	}
 
+	/** A tap on the line that names where the engine's map comes from: it tells the rest. True if it was. */
+	internal fun tapOnAttribution(point: PointF): Boolean = current?.tapOnAttribution(point.x, point.y) ?: false
+
 	/** The place of the map's own that shows at a spot on the screen, if the engine draws the map. */
 	internal fun placeAt(point: PointF): EnginePlace? = current?.placeAt(point)
 

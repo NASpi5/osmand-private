@@ -2,6 +2,7 @@ package net.osmand.plus.mine.engine
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.PointF
 import net.osmand.PlatformUtil
 import net.osmand.binary.ObfConstants
 import net.osmand.data.Amenity
@@ -83,6 +84,9 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 		}
 		return asked
 	}
+
+	/** The line at the foot of the engine's map that names where it comes from. */
+	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean = MapEngine.tapOnAttribution(point)
 
 	override fun getObjectLocation(o: Any?): LatLon? = (o as? Amenity)?.location
 
