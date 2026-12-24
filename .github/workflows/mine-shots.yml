@@ -123,7 +123,9 @@ jobs:
             fi
           fi
           cat emulator-*.log > emulator.log
-          adb root; sleep 3; timeout 120 adb wait-for-device
+          # adbd can still be on its way up when the boot is done: "unable to connect for root: closed"
+          for try in 1 2 3 4 5 6; do adb root && break; sleep 5; done
+          sleep 3; timeout 120 adb wait-for-device
           # No Google Play services, like the phone. They took most of the emulator's CPU for minutes after
           # boot, and the app hit "isn't responding" while they did
           for p in com.google.android.gms com.google.android.gsf com.google.android.googlequicksearchbox; do
