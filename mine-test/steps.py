@@ -194,12 +194,13 @@ def minutes(clock):
 def close_up():
     """Sets the map on the location at the zoom its button gives, wherever it was and however close: the
     button brings a map that was moved away back, close up if it was further off, and leaves one that is
-    closer as it is. So the map is first moved, and taken further off."""
+    closer as it is. So the map is first moved, and taken well further off: a map that is half a level
+    short of that zoom counts as there already."""
     finger.move((540, 1500, 540, 1350), ms=300, hold=150)
     time.sleep(2)
-    for _ in range(5):
+    for _ in range(6):
         far = scale()
-        if far and far >= 400:
+        if far and far >= 800:
             break
         # Two fingers that halve their way apart: one zoom level
         finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
@@ -438,7 +439,6 @@ def _():
     wait_map()
     check("the new engine draws the map", on_engine())
     close_up()
-    level_map = screen()
     since = now()
     finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
     leant = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
@@ -453,7 +453,10 @@ def _():
     pin = until(lambda: near(screen().middle_of(PIN_RED, beside), (800, 690), 80), 40)
     shot("tilted-pin")
     check("a long press on the leaning map opens the sheet of that spot", opened)
-    check("its pin is where the finger was", pin, screen().middle_of(PIN_RED, beside))
+    # Where the finger was on the name of a place, the pin is on that place, which can be some way off
+    place = engine_said("tap on a place of the map", since)
+    check("its pin is where the finger was", pin or place,
+          f"{screen().middle_of(PIN_RED, beside)}{', on a place of the map' if place else ''}")
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
     since = now()
@@ -461,6 +464,8 @@ def _():
     level = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
     check("and set it level again", level and int(level[-1][1]) == 0, level and level[-1][0])
     wait_map(located=True)
+    # As the level map looks now: the sheet of a place may have moved the map
+    level_map = screen()
     # Leant once more: the compass is there now, and a tap on it sets the map level
     finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
     time.sleep(2)
@@ -578,8 +583,13 @@ def _():
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
-    # The steps that follow find the map close up on the location
+    # The steps that follow find the map close up on the location, and so does a start of the app: it shows
+    # the map as it was when the app was last left, which was over the saved part
     close_up()
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    launch(4)
+    wait_for(SEARCH_BAR, 30)
 
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")
