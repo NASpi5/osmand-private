@@ -8,6 +8,8 @@ import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import net.osmand.Location
 import net.osmand.PlatformUtil
+import net.osmand.data.TransportStop
+import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.helpers.TargetPoint
@@ -25,7 +27,7 @@ import net.osmand.plus.views.layers.RouteActionPoint
  * the map is and the engine's camera are kept the same in both directions. OsmAnd's own renderer stays in
  * the app: with the engine off, or after a start it did not get through, the map is drawn as before.
  *
- * On the main thread, but for [isOn].
+ * On the main thread, but for [isOn] and [showTransit].
  */
 object MapEngine {
 
@@ -267,6 +269,14 @@ object MapEngine {
 	@JvmStatic
 	fun showRouteEnds(start: TargetPoint?, stops: List<TargetPoint>, end: TargetPoint?, scale: Float): Boolean =
 		current?.showRouteEnds(start, stops, end, scale) ?: false
+
+	/**
+	 * OsmAnd's layer of public transport stops hands over the stops it has read for the part of the map on the
+	 * screen, with the lines that call at them: the engine draws those lines, each in its colour
+	 * ([EngineTransit]). From the layer's own thread.
+	 */
+	@JvmStatic
+	fun showTransit(app: OsmandApplication, stops: List<TransportStop>) = EngineTransit.take(app, stops)
 
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {

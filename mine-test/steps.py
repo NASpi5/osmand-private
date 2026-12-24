@@ -21,6 +21,10 @@ METRIC = r"(≈ ?)?[\d.,]+ ?(m|km)"
 DOT_BOX = (0, 480, 900, 2330)
 # The lines of mapsand.render.xml's public transport overlay around King's Cross and Trafalgar Square
 OVERLAY = [(0xff, 0, 0), (0x4e, 0x4e, 0xff), (0x2e, 0xc6, 0xff), (0xff, 0x72, 0), (0xa2, 0x41, 0x41)]
+# More of the colours OsmAnd's style has for lines: green, brown and purple. And the square of a single stop,
+# as it shows on a pale map
+LINES = OVERLAY + [(0x00, 0x84, 0x2b), (0xba, 0x70, 0x07), (0xa7, 0x1d, 0xe1)]
+STOP = (0x72, 0x86, 0xfc)
 # TflColors' lines and buses. Not the greys
 TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 0x2A), (0xF3, 0xA9, 0xBB),
        (0x9B, 0x00, 0x56), (0x00, 0x00, 0x00), (0x00, 0x36, 0x88), (0x00, 0x98, 0xD4), (0x69, 0x50, 0xA1),
@@ -92,7 +96,8 @@ def wait_map(box=MAP, seconds=75, dark=None, located=False):
     """Waits until the map is drawn with its names and stands still. True if it is drawn."""
     if not located:
         # An app that has just started needs its first location: the dot is there with the map's first frames
-        until(lambda: screen().dot_of(LOCATION_BLUES, DOT_BOX), launched + 45 - time.time())
+        until(lambda: screen().dot_of(LOCATION_BLUES, DOT_BOX, middle=LOCATION_MIDDLES),
+              launched + 45 - time.time())
         locate(False)
     last, drawn = None, False
     def rests():
@@ -110,7 +115,7 @@ def wait_map(box=MAP, seconds=75, dark=None, located=False):
 def dot():
     """Where the dot of the phone's location is on the screen. Two minutes after the last fix it turns grey."""
     def seen():
-        return screen().dot_of(LOCATION_BLUES, DOT_BOX)
+        return screen().dot_of(LOCATION_BLUES, DOT_BOX, middle=LOCATION_MIDDLES)
     at = seen()
     if not at:
         locate(True)
@@ -961,7 +966,12 @@ def _():
     check("OsmAnd's own menu", shown(dump("menu-all"), "Maps & Resources|Plugins"))
     back()
     wait_map()
-    before = coloured(OVERLAY)
+    engine = on_engine()
+    if engine:
+        # The lines come with the stops that OsmAnd reads, from a map of a town on: close up for sure
+        close_up()
+    before = coloured(LINES)
+    since = now()
     opened = tap_for("Map layers", "Map details")
     time.sleep(1)
     shot("layers")
@@ -970,10 +980,17 @@ def _():
     tap("Public transport", 8)
     shot("layers-transit")
     back(3)
+    told = engine and until(lambda: engine_said(
+        r"lines of public transport in their colours, (\d+) of (\d+) on rails", since), 90)
     wait_map()
     shot("transit-map")
-    after = coloured(OVERLAY)
+    after = coloured(LINES)
     check("Tube and rail lines in their colours", after >= before + 4000, f"{before} to {after}")
+    if engine:
+        check("lines that OsmAnd's maps give a colour", told and int(told[-1][1]) >= 10, told and told[-1][0])
+        # A town has stops by the thousand: on the engine's map they show from close up only
+        stops = coloured([STOP], near=14)
+        check("no crowd of single stops from this far", stops < 3000, stops)
     tap_for("Map layers", "Map details")
     tap("Public transport", 4)
     back()

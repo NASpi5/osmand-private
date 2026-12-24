@@ -7,8 +7,8 @@ The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.or
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
 
 What the app (mine/engine) expects of a style:
-- the sources "mapsand-lines", "mapsand-route", "mapsand-route-near", "mapsand-turns" and "mapsand-pins",
-  which it fills, and the layer "mapsand-pin-dot", under which it puts the location;
+- the sources "mapsand-lines", "mapsand-transit", "mapsand-route", "mapsand-route-near", "mapsand-turns" and
+  "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
@@ -330,6 +330,13 @@ def make(night):
                "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 15, 0,
                                        15.6, ["coalesce", ["get", "render_min_height"], 0]]})
 
+    # ---- Public transport lines each in its own colour, when chosen in the layers sheet. The tiles know the
+    # rails (the grey lines further up), not whose they are: the app tells these from OsmAnd's maps, each with
+    # a colour for the day and one for the night ----
+    add("transit-lines", "line", source="mapsand-transit", layout={**round_line, "visibility": "none"},
+        paint={"line-color": ["to-color", ["get", "night" if night else "colour"]],
+               "line-width": widths(9, 1.5, 12, 3, 15, 4.5, 18, 7)})
+
     # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes
     lines = {"source": "mapsand-lines", "layout": round_line}
@@ -523,6 +530,7 @@ def make(night):
             "openmaptiles": {"type": "vector", "tiles": [TILES], "minzoom": TILES_ZOOMS[0],
                              "maxzoom": TILES_ZOOMS[1]},
             "mapsand-lines": empty,
+            "mapsand-transit": empty,
             "mapsand-route": empty,
             "mapsand-route-near": empty,
             "mapsand-turns": empty,

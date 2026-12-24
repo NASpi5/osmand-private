@@ -11,8 +11,9 @@ ABOVE_SHEET = (0, 480, 1080, 960)
 
 PIN_RED = (0xEA, 0x43, 0x35)
 # The dot of the phone's location: as OsmAnd's OpenGL map draws it, and the middle and the rim of it as OsmAnd's
-# plain map and the new engine do
+# plain map and the new engine do. The first two are the dot's middle
 LOCATION_BLUES = ((45, 150, 255), (35, 123, 255), (32, 111, 230))
+LOCATION_MIDDLES = 2
 
 class Screen:
     """A raw screencap: width, height, format (and colour space), then RGBA."""
@@ -64,24 +65,38 @@ class Screen:
         return (x1 + step * sum(i % width for i in hits) // len(hits),
                 y1 + step * sum(i // width for i in hits) // len(hits))
 
-    def dot_of(self, colours, box, near=12, step=3, radius=18, least=25):
+    def dot_of(self, colours, box, near=12, step=3, radius=18, least=25, middle=0):
         """The middle of a small disc in one of the colours with little of them around it: the dot of the location,
-        and not a button, a line or words in a blue like its own. None if there is no such disc."""
+        and not a button, a line or words in a blue like its own. None if there is no such disc. The first
+        [middle] of the colours are those of the disc's middle, the rest of its rim: a disc has to show its middle,
+        so the button of a sheet in the blue of the rim is not looked at, however large."""
+        def of(p, some):
+            return any(abs(p[0] - r) <= near and abs(p[1] - g) <= near and abs(p[2] - b) <= near for r, g, b in some)
         x1, y1, x2, _ = box
         width = (x2 - x1 + step - 1) // step
-        hits = [(x1 + step * (i % width), y1 + step * (i // width)) for i, p in enumerate(self.sample(box, step))
-                if any(abs(p[0] - r) <= near and abs(p[1] - g) <= near and abs(p[2] - b) <= near for r, g, b in colours)]
+        hits, inside = [], set()
+        for i, p in enumerate(self.sample(box, step)):
+            if of(p, colours):
+                at = (x1 + step * (i % width), y1 + step * (i // width))
+                hits.append(at)
+                if middle and of(p, colours[:middle]):
+                    inside.add(at)
         cells = {}
-        for x, y in hits:
-            cells.setdefault((x // (2 * radius), y // (2 * radius)), []).append((x, y))
-        for cell in sorted(cells.values(), key=len, reverse=True)[:12]:
+        for at in hits:
+            cells.setdefault((at[0] // (2 * radius), at[1] // (2 * radius)), []).append(at)
+        if middle:
+            first = sorted((c for c in cells.values() if any(at in inside for at in c)),
+                           key=lambda c: sum(at in inside for at in c), reverse=True)[:12]
+        else:
+            first = sorted(cells.values(), key=len, reverse=True)[:12]
+        for cell in first:
             inner = cell
             for _ in range(3):
                 cx, cy = sum(x for x, _ in inner) / len(inner), sum(y for _, y in inner) / len(inner)
                 inner = [(x, y) for x, y in hits if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2]
                 if not inner:
                     break
-            if len(inner) < least:
+            if len(inner) < least or middle and sum(at in inside for at in inner) < least // 3:
                 continue
             wide = (2.5 * radius) ** 2
             around = sum(1 for x, y in hits if radius ** 2 < (x - cx) ** 2 + (y - cy) ** 2 <= wide)

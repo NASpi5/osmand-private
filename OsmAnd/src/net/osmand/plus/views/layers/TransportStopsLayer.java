@@ -65,6 +65,9 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 	public static final String TRANSPORT_STOPS_OVER_MAP = "transportStops";
 
 	private static final int START_ZOOM_ALL_TRANSPORT_STOPS = 12;
+	// Mapsand: on the new map engine's map single stops show from close up only, as in Google Maps: a city has
+	// thousands of them. The lines are there from further out, each in its colour
+	private static final int START_ZOOM_STOPS_ON_ENGINE = 16;
 	private static final int START_ZOOM_SELECTED_TRANSPORT_ROUTE = 10;
 
 	private RenderingLineAttributes attrs;
@@ -134,6 +137,10 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 							});
 					Collections.sort(res, (lhs, rhs) -> lhs.getId() < rhs.getId()
 							? -1 : (lhs.getId().longValue() == rhs.getId().longValue() ? 0 : 1));
+					// Mapsand: the new map engine draws the lines of these stops, each in its colour
+					if (view.hasForeignEngine()) {
+						net.osmand.plus.mine.engine.MapEngine.showTransit(view.getApplication(), res);
+					}
 					return new Pair<>(res, res);
 				} catch (IOException e) {
 					return new Pair<>(Collections.emptyList(), Collections.emptyList());
@@ -294,7 +301,10 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 
 		if (isShowTransportStops() && tb.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && objects == null) {
 			data.queryNewData(tb);
-			objects = data.getResults();
+			// Mapsand: read from as far out as ever, for the lines; the stops themselves show from startZoomStops()
+			if (tb.getZoom() >= startZoomStops()) {
+				objects = data.getResults();
+			}
 		}
 
 		if (objects != null) {
@@ -379,9 +389,14 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 		RotatedTileBox tileBox = result.getTileBox();
 		if (tileBox.getZoom() >= START_ZOOM_SELECTED_TRANSPORT_ROUTE && stopRoute != null) {
 			collectTransportStopsFromPoint(result, stopRoute.route.getForwardStops());
-		} else if (tileBox.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && data.getResults() != null) {
+		} else if (tileBox.getZoom() >= startZoomStops() && data.getResults() != null) {
 			collectTransportStopsFromPoint(result, data.getResults());
 		}
+	}
+
+	// Mapsand: see START_ZOOM_STOPS_ON_ENGINE
+	private int startZoomStops() {
+		return view != null && view.hasForeignEngine() ? START_ZOOM_STOPS_ON_ENGINE : START_ZOOM_ALL_TRANSPORT_STOPS;
 	}
 
 	@Override

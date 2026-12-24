@@ -32,6 +32,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [ ] The map leans back with standing buildings while a trip is followed, and is level again after. `directions: the engine's map leans back to follow the trip`, `directions: the engine's map is level again`, navigation-later.png
 - [ ] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
 - [ ] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
+- [ ] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
 - [ ] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search

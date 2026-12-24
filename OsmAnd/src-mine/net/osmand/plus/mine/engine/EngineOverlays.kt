@@ -4,15 +4,17 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * What our own layers have on the new engine's map: the lines of routes and journeys, the pins of a search,
- * and whether the map is quiet around those. The layers say what, the engine draws it with the map, so it all
- * moves as one. It is kept while there is no engine, and the next one shows it. On the main thread.
+ * What our own layers have on the new engine's map: the lines of routes and journeys, the lines of public
+ * transport in their colours, the pins of a search, and whether the map is quiet around those. The layers say
+ * what, the engine draws it with the map, so it all moves as one. It is kept while there is no engine, and the
+ * next one shows it. On the main thread.
  */
 object EngineOverlays {
 
 	/** Told when something here has changed. */
 	internal interface Listener {
 		fun onLines()
+		fun onTransit()
 		fun onPins()
 		fun onDetails()
 	}
@@ -29,6 +31,10 @@ object EngineOverlays {
 	internal val lines: String
 		get() = collection(linesOf.filter { it.isNotEmpty() }.joinToString(","))
 
+	/** GeoJSON for the style's source of public transport lines in their colours: [EngineTransit] makes it. */
+	internal var transit = collection("")
+		private set
+
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
 		private set
@@ -43,6 +49,12 @@ object EngineOverlays {
 			linesOf[owner] = features
 			listener?.onLines()
 		}
+	}
+
+	/** [features]: the lines as [EngineTransit] has them now. They show while public transport is chosen. */
+	fun setTransit(features: String) {
+		transit = collection(features)
+		listener?.onTransit()
 	}
 
 	/** [features]: what [Pins] has made, empty for none. */
