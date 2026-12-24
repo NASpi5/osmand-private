@@ -21,6 +21,10 @@ on:
         description: "Only these steps, with commas, to try them out: the run then fails (empty: all)"
         type: string
         default: ""
+      gpu:
+        description: "What draws for the emulator: swiftshader_indirect (old software OpenGL) or swangle_indirect (ANGLE on software Vulkan)"
+        type: string
+        default: "swiftshader_indirect"
 
 permissions:
   contents: read
@@ -90,6 +94,8 @@ jobs:
           done
           ls -l . maps || true
       - name: Emulator
+        env:
+          GPU: ${{ inputs.gpu }}
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           # google_apis, not the plain AOSP image: only it translates ARM code, and the app is arm64 only
@@ -108,8 +114,9 @@ jobs:
             timeout 180 adb wait-for-device && timeout 360 bash -c \
               'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           }
-          if ! boot swiftshader_indirect; then
-            tail -60 emulator-swiftshader_indirect.log; echo "::warning::emulator did not boot, trying -gpu guest"
+          case "$GPU" in swiftshader_indirect|swangle_indirect|angle_indirect|guest) ;; *) echo "::error::unknown gpu $GPU"; exit 1;; esac
+          if ! boot "$GPU"; then
+            tail -60 "emulator-$GPU.log"; echo "::warning::emulator did not boot, trying -gpu guest"
             timeout 20 adb emu kill || true; pkill -f qemu-system || true; sleep 5
             if ! boot guest; then
               tail -80 emulator-guest.log; echo "::error::emulator did not boot"; exit 1
