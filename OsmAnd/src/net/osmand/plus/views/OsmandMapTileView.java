@@ -1350,11 +1350,16 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 				if (!layer.drawInScreenPixels()) {
 					canvas.rotate(tileBox.getRotate(), c.x, c.y);
 				}
+				// Mapsand: the new map engine notes what each layer costs while fingers move its map
+				long began = leaning != null ? System.nanoTime() : 0;
 				if (mapRenderer != null || foreign) {
 					layer.onPrepareBufferImage(canvas, tileBox, drawSettings);
 				}
 				updateAACanvasOffset();
 				layer.onDraw(canvas, tileBox, drawSettings);
+				if (leaning != null) {
+					leaning.onLayerDrawn(layer, System.nanoTime() - began);
+				}
 			} catch (IndexOutOfBoundsException e) {
 				// skip it
 			} finally {

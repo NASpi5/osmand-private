@@ -212,6 +212,11 @@ internal class EngineHost private constructor(
 	private var windowWorst = 0L
 	private var windowLate = 0
 	private var framePeriod = 0L
+	// The parts of those frames: touches, the glide, laying out, the layers' drawing, handing over to the screen
+	private val windowParts = LongArray(PARTS.size)
+	// And which of OsmAnd's layers the drawing goes to, each time they have all drawn
+	private val layerNanos = HashMap<Class<*>, LongArray>()
+	private var layerRounds = 0
 	private var watched: Window? = null
 	private var rangeLeast = -1
 	private var rangeMost = -1
@@ -308,6 +313,9 @@ internal class EngineHost private constructor(
 			windowFrames++
 			windowNanos += busy
 			windowWorst = maxOf(windowWorst, busy)
+			for (i in PARTS.indices) {
+				windowParts[i] += metrics.getMetric(PARTS[i])
+			}
 			if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > framePeriod) {
 				windowLate++
 			}
@@ -990,6 +998,9 @@ internal class EngineHost private constructor(
 				windowNanos = 0L
 				windowWorst = 0L
 				windowLate = 0
+				windowParts.fill(0L)
+				layerNanos.values.forEach { it[0] = 0L }
+				layerRounds = 0
 				framePeriod = (1e9 / (mapView.display?.refreshRate ?: 60f).coerceAtLeast(1f)).toLong()
 			}
 			// What OsmAnd draws over the map moves with it
@@ -1041,9 +1052,29 @@ internal class EngineHost private constructor(
 			engineFrames, SystemClock.uptimeMillis() - movedAt - REST_MILLIS,
 			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
 			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate))
+		logCosts()
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
+	}
+
+	/**
+	 * Where the main thread's time went in the movement by hand that has ended: the parts of its frames, and
+	 * the layers of OsmAnd that took most of the drawing. What is slow here holds the finger's next move up.
+	 */
+	private fun logCosts() {
+		if (windowFrames == 0 || layerRounds == 0) {
+			return
+		}
+		val parts = PART_NAMES.indices.joinToString(", ") {
+			String.format(Locale.US, "%s %.1f", PART_NAMES[it], windowParts[it] / 1e6 / windowFrames)
+		}
+		val all = layerNanos.values.sumOf { it[0] }
+		val most = layerNanos.entries.sortedByDescending { it.value[0] }.take(MOST_LAYERS).joinToString(", ") {
+			String.format(Locale.US, "%s %.2f", it.key.simpleName, it.value[0] / 1e6 / layerRounds)
+		}
+		LOG.info(String.format(Locale.US, "Map engine: a frame of that took ms: %s; OsmAnd's layers %.2f ms in each "
+				+ "of %d rounds, most: %s", parts, all / 1e6 / layerRounds, layerRounds, most))
 	}
 
 	// ---- The style and what shows on the map ----
@@ -1205,6 +1236,16 @@ internal class EngineHost private constructor(
 			puck.drawn()
 			route.drawn()
 			marks.drawn()
+		}
+		if (movedByHand) {
+			layerRounds++
+		}
+	}
+
+	override fun onLayerDrawn(layer: Any, nanos: Long) {
+		if (movedByHand) {
+			val sum = layerNanos.getOrPut(layer.javaClass) { LongArray(1) }
+			sum[0] += nanos
 		}
 	}
 
@@ -1431,6 +1472,12 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		// The parts of a frame of the window that the main thread works on, and their names in the log
+		private val PARTS = intArrayOf(FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION,
+			FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION, FrameMetrics.SYNC_DURATION)
+		private val PART_NAMES = arrayOf("touches", "animations", "layout", "drawing", "sync")
+		private const val MOST_LAYERS = 6
 
 		/** The glide after a finger: a little further than a list goes, from this speed on (dp a second). */
 		private const val GLIDE_FRICTION = 0.85f

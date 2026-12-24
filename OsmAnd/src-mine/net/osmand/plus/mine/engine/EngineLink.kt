@@ -18,6 +18,9 @@ interface EngineLink {
 	 */
 	fun onLayersDrawn()
 
+	/** One of OsmAnd's layers has drawn over the map, in [nanos]: for the log of what a movement by hand costs. */
+	fun onLayerDrawn(layer: Any, nanos: Long)
+
 	/**
 	 * While the engine's map leans back: how OsmAnd's flat picture of the map lies on the screen, for what the
 	 * layers paint over the map by that picture. Null on a level map, where the picture is the screen.

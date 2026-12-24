@@ -309,6 +309,9 @@ def _():
     check("the location stays on the engine's map", near(way, (0, -400), 60), way)
     by_hand = until(lambda: engine_said(r"moved by hand, (\d+) frames in (\d+) ms.*", since), 20)
     check("the engine moves the map under the finger", by_hand, by_hand and by_hand[-1][0])
+    # Where the main thread's time went in that move: what is slow there holds the next move up
+    costs = by_hand and until(lambda: engine_said(r"a frame of that took ms: .*", since), 5)
+    check("the engine tells what the move cost", costs, costs and costs[-1][0])
     # The steps that follow find the map on the location, as after a start
     locate(True)
     tap("My location", 4)
