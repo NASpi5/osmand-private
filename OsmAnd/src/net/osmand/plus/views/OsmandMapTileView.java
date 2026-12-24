@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.Bitmap.Config;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Paint.Style;
 import android.graphics.PointF;
@@ -1332,12 +1333,19 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			onDrawMapListener.onDrawOverMap();
 		}
 
+		// Mapsand: on a map of the new engine that leans back, what the layers paint by OsmAnd's flat picture of
+		// the map is laid on the map as that picture lies on it
+		EngineLink leaning = foreignEngine;
+		Matrix lean = leaning != null ? leaning.flatToScreen() : null;
 		List<OsmandMapLayer> layers = getLayers();
 		for (int i = 0; i < layers.size(); i++) {
 			final int saveCount = canvas.getSaveCount();
 			canvas.save();
 			try {
 				OsmandMapLayer layer = layers.get(i);
+				if (lean != null) {
+					canvas.concat(lean);
+				}
 				// rotate if needed
 				if (!layer.drawInScreenPixels()) {
 					canvas.rotate(tileBox.getRotate(), c.x, c.y);

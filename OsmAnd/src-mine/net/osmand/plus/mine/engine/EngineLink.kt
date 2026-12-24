@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.engine
 
+import android.graphics.Matrix
 import android.view.MotionEvent
 
 /** What OsmAnd's map view asks of the new map engine while that draws the map. See [MapEngine]. */
@@ -16,4 +17,10 @@ interface EngineLink {
 	 * the route) have told it what shows: what was not told this time is no longer there.
 	 */
 	fun onLayersDrawn()
+
+	/**
+	 * While the engine's map leans back: how OsmAnd's flat picture of the map lies on the screen, for what the
+	 * layers paint over the map by that picture. Null on a level map, where the picture is the screen.
+	 */
+	fun flatToScreen(): Matrix?
 }

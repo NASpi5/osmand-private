@@ -402,6 +402,35 @@ def _():
     tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
+@step("tilt", 120, "tilted tilted-pin", extra=True)
+def _():
+    """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
+    down. A long press on the map that leans drops its pin under the finger: OsmAnd's own picture of the map
+    is flat, and the place has to be asked of the engine."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    since = now()
+    finger.move((400, 1800, 400, 1250), (700, 1800, 700, 1250), ms=700, hold=150)
+    leant = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
+    wait_map(located=True)
+    shot("tilted")
+    check("two fingers lean the map back", leant and int(leant[-1][1]) >= 20, leant and leant[-1][0])
+    # Up and to the right of the middle, where a map that leans is furthest from a flat one
+    finger.move((800, 750, 800, 750), ms=100, hold=2000)
+    opened = wait_for(SHEET, 30, text_only=True)
+    pin = until(lambda: near(screen().middle_of(PIN_RED, (0, 330, 1080, 1800)), (800, 710), 110), 40)
+    shot("tilted-pin")
+    check("a long press on the leaning map opens the sheet of that spot", opened)
+    check("its pin is where the finger was", pin, screen().middle_of(PIN_RED, (0, 330, 1080, 1800)))
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    since = now()
+    finger.move((400, 1100, 400, 1900), (700, 1100, 700, 1900), ms=700, hold=150)
+    level = until(lambda: engine_said(r"leant by hand to (\d+) degrees", since), 20)
+    check("and set it level again", level and int(level[-1][1]) == 0, level and level[-1][0])
+    wait_map(located=True)
+
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")
 def _():

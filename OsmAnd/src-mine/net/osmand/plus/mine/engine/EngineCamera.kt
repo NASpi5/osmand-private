@@ -42,22 +42,11 @@ internal object EngineCamera {
 		return (if (rotate > 180.0) rotate - 360.0 else rotate).toFloat()
 	}
 
-	/** Where the engine's camera goes for [box]; null while that has no size or no place on earth. */
-	fun positionOf(box: RotatedTileBox, pixelRatio: Float): CameraPosition? {
-		val width = box.pixWidth
-		val height = box.pixHeight
-		if (width <= 0 || height <= 0) {
-			return null
-		}
-		val inMiddle = box.centerPixelX * 2 == width && box.centerPixelY * 2 == height
-		val middle = if (inMiddle) box.centerLatLon else box.getLatLonFromPixel(width / 2f, height / 2f)
-		return positionOf(middle.latitude, middle.longitude, box, pixelRatio)
-	}
-
 	/**
-	 * The same for a map that leans back by [lean] degrees, or has done so before. OsmAnd's centre is the
-	 * engine's then, and the room around it on the screen says where it lies: a map that leans is not the same
-	 * all over, and the place it is looked at from is where OsmAnd has the phone.
+	 * Where the engine's camera goes for [box], on a map that leans back by [lean] degrees; null while the box
+	 * has no size or no place on earth. OsmAnd's centre is the engine's, and the room around it on the screen
+	 * says where it lies: a map that leans is not the same all over, and it leans about the spot OsmAnd has its
+	 * centre at (the phone, on a trip), where OsmAnd's flat picture of the map and the engine's then agree.
 	 */
 	fun positionOf(box: RotatedTileBox, pixelRatio: Float, lean: Double): CameraPosition? {
 		val width = box.pixWidth
@@ -82,11 +71,10 @@ internal object EngineCamera {
 			.build()
 	}
 
-	/** The same before the map has a size: OsmAnd's centre in the middle. */
-	fun firstPositionOf(box: RotatedTileBox, pixelRatio: Float): CameraPosition? =
-		positionOf(box.latitude, box.longitude, box, pixelRatio)
-
-	private fun positionOf(latitude: Double, longitude: Double, box: RotatedTileBox, pixelRatio: Float): CameraPosition? {
+	/** The same before the map has a size: OsmAnd's centre in the middle, seen from above. */
+	fun firstPositionOf(box: RotatedTileBox, pixelRatio: Float): CameraPosition? {
+		val latitude = box.latitude
+		val longitude = box.longitude
 		val zoom = zoomOf(box.fullZoom, box.mapDensity, pixelRatio)
 		if (!latitude.isFinite() || !longitude.isFinite() || !zoom.isFinite() || abs(latitude) > MAX_LATITUDE) {
 			return null

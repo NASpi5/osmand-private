@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -51,6 +52,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.gestures.RotateGestureDetector
+import org.maplibre.android.gestures.ShoveGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -162,16 +164,27 @@ internal class EngineHost private constructor(
 	private var pushing = false
 	private var touching = false
 
-	// The map leans back while it follows a trip, and shows more of the road ahead than of what lies behind.
-	// OsmAnd's picture of the map is flat: the lean is the engine's alone. What OsmAnd still paints over the
-	// map is right where the phone is and off towards the edges while it lasts
+	// The map leans back while it follows a trip, and shows more of the road ahead than of what lies behind;
+	// and two fingers side by side lean it back or set it level, as far as they are moved up or down.
+	// OsmAnd's picture of the map is flat: the lean is the engine's alone. The camera is always given OsmAnd's
+	// centre and the room around it on the screen, so the map leans about the spot OsmAnd has its centre at,
+	// and there the two pictures agree. For the rest, what OsmAnd paints over the map is laid on it
+	// (flatToScreen) and taps are moved to the flat picture (toFlat)
 	private var lean = 0.0
 	private var leanFrom = 0.0
 	private var leanTo = 0.0
 	private var leanSince = 0L
 	private var leanShown = 0.0
-	private var leant = false
 	private var housesStand = false
+	// What two fingers last set, and whether they are at it; a trip has its own lean while it is followed
+	private var handLean = 0.0
+	private var shoving = false
+	private var onTrip = false
+	private val flatOnScreen = Matrix()
+	private val flatSpots = FloatArray(8)
+	private val screenSpots = FloatArray(8)
+	private val spotPlaces = DoubleArray(8)
+	private val spotsOnScreen = DoubleArray(8)
 
 	// The map glides on when a finger lets go of it, as far and as long as a list of the phone does. The
 	// engine's own glide is short and stops hard, and takes a quick flick to start at all
@@ -461,7 +474,6 @@ internal class EngineHost private constructor(
 		mapView.isLongClickable = false
 		mapView.isFocusable = false
 		mapView.isFocusableInTouchMode = false
-		ready.uiSettings.isTiltGesturesEnabled = false
 		// The glide after a finger is our own, see glideOn()
 		ready.uiSettings.isFlingVelocityAnimationEnabled = false
 
@@ -501,6 +513,34 @@ internal class EngineHost private constructor(
 			override fun onRotate(detector: RotateGestureDetector) = Unit
 
 			override fun onRotateEnd(detector: RotateGestureDetector) = Unit
+		})
+		ready.addOnShoveListener(object : MapLibreMap.OnShoveListener {
+			override fun onShoveBegin(detector: ShoveGestureDetector) {
+				MapEngine.moves?.onHands()
+				shoving = true
+			}
+
+			// The engine has leant its map by so much for each pixel the fingers went, and does not tell how
+			// far it leans until the camera next comes to rest: the same sum is done here
+			override fun onShove(detector: ShoveGestureDetector) =
+				leanByHand(lean - SHOVE_DEGREES * detector.deltaPixelSinceLast)
+
+			override fun onShoveEnd(detector: ShoveGestureDetector) {
+				shoving = false
+				if (lean < LEAST_LEAN && lean > 0.0) {
+					// Nearly level is meant as level
+					if (!onTrip) {
+						handLean = 0.0
+					}
+					leanFrom = lean
+					leanTo = 0.0
+					leanSince = SystemClock.uptimeMillis()
+				}
+				// The camera is set once more, should the sum here be a hair off the engine's
+				leanShown = Double.NaN
+				LOG.info(String.format(Locale.US, "Map engine: leant by hand to %.0f degrees", leanTo))
+				onMapRefresh()
+			}
 		})
 
 		val nightNow = isNight()
@@ -553,7 +593,7 @@ internal class EngineHost private constructor(
 			// The engine may have come back into the new limits, and OsmAnd's picture with it
 			box = tileView.rotatedTileBox
 		}
-		if (leanOn(now)) {
+		if (!shoving && leanOn(now)) {
 			// On its way: another step at the next frame
 			onMapRefresh()
 		}
@@ -565,10 +605,7 @@ internal class EngineHost private constructor(
 			// OsmAnd has put the map somewhere: it does not glide away from there
 			stopGlide()
 		}
-		val position = (if (leant || lean > 0.0) EngineCamera.positionOf(box, mapView.pixelRatio, lean)
-			else EngineCamera.positionOf(box, mapView.pixelRatio)) ?: return
-		// From the first lean on the camera is given the room around OsmAnd's centre, which the engine keeps
-		leant = leant || lean > 0.0
+		val position = EngineCamera.positionOf(box, mapView.pixelRatio, lean) ?: return
 		leanShown = lean
 		pushing = true
 		try {
@@ -590,16 +627,24 @@ internal class EngineHost private constructor(
 	}
 
 	/**
-	 * A step of the lean towards what it should be now: back while the map follows a trip, level otherwise,
-	 * so that all OsmAnd knows of the map holds again when fingers take it. True while it is on its way.
+	 * A step of the lean towards what it should be now: that of a trip while the map follows one, and what
+	 * two fingers last set when it does so no longer. True while it is on its way.
 	 */
 	private fun leanOn(now: Long): Boolean {
-		val wanted = if (app.routingHelper.isFollowingMode && isFollowingLocation()) TRIP_LEAN else 0.0
-		if (wanted != leanTo) {
-			leanFrom = lean
-			leanTo = wanted
-			leanSince = now
-			LOG.info(if (wanted > 0.0) "Map engine: leans back to follow the trip" else "Map engine: level again")
+		val trip = app.routingHelper.isFollowingMode && isFollowingLocation()
+		if (trip != onTrip) {
+			onTrip = trip
+			val wanted = if (trip) TRIP_LEAN else handLean
+			if (wanted != leanTo) {
+				leanFrom = lean
+				leanTo = wanted
+				leanSince = now
+			}
+			LOG.info(when {
+				trip -> "Map engine: leans back to follow the trip"
+				wanted > 0.0 -> "Map engine: leans as it did before the trip"
+				else -> "Map engine: level again"
+			})
 		}
 		if (lean == leanTo) {
 			return false
@@ -609,6 +654,61 @@ internal class EngineHost private constructor(
 		lean = if (done >= 1.0) leanTo else leanFrom + (leanTo - leanFrom) * done * done * (3 - 2 * done)
 		standHouses()
 		return lean != leanTo
+	}
+
+	/**
+	 * Two fingers have leant the engine's map back or set it level: that is its lean now. It holds until they
+	 * change it; set during a trip, until the map follows the trip no longer.
+	 */
+	private fun leanByHand(tilt: Double) {
+		if (destroyed || !tilt.isFinite()) {
+			return
+		}
+		lean = tilt.coerceIn(0.0, MOST_LEAN)
+		leanTo = lean
+		leanShown = lean
+		if (!onTrip) {
+			handLean = lean
+		}
+		standHouses()
+		// What OsmAnd paints over the map lies on it another way now
+		layersView?.invalidate()
+	}
+
+	/**
+	 * While the map leans back: how OsmAnd's flat picture of the map lies on the screen. What OsmAnd's layers
+	 * paint over the map by that picture is laid on the map with it. Null on a level map.
+	 */
+	override fun flatToScreen(): Matrix? {
+		val map = map
+		if (destroyed || map == null || leanShown == 0.0) {
+			return null
+		}
+		val box = tileView.rotatedTileBox
+		val x = box.centerPixelX.toFloat()
+		val y = box.centerPixelY.toFloat()
+		// Four spots around the middle, where they are in each picture
+		for (corner in 0 until 4) {
+			val spotX = x + if (corner == 0 || corner == 3) -FLAT_SPOT_PX else FLAT_SPOT_PX
+			val spotY = y + if (corner < 2) -FLAT_SPOT_PX else FLAT_SPOT_PX
+			val place = box.getLatLonFromPixel(spotX, spotY)
+			flatSpots[2 * corner] = spotX
+			flatSpots[2 * corner + 1] = spotY
+			spotPlaces[2 * corner] = place.latitude
+			spotPlaces[2 * corner + 1] = place.longitude
+		}
+		try {
+			map.projection.toScreenLocations(spotPlaces, spotsOnScreen)
+		} catch (e: RuntimeException) {
+			return null
+		}
+		for (index in 0 until 8) {
+			if (!spotsOnScreen[index].isFinite()) {
+				return null
+			}
+			screenSpots[index] = spotsOnScreen[index].toFloat()
+		}
+		return if (flatOnScreen.setPolyToPoly(flatSpots, 0, screenSpots, 0, 4)) flatOnScreen else null
 	}
 
 	/** The buildings stand up on a map that leans back, and lie flat on one seen from above. */
@@ -699,6 +799,7 @@ internal class EngineHost private constructor(
 		val action = event.actionMasked
 		if (action == MotionEvent.ACTION_DOWN) {
 			touching = true
+			shoving = false
 			// A finger stops a map that glides
 			map.cancelTransitions()
 			stopGlide()
@@ -706,6 +807,7 @@ internal class EngineHost private constructor(
 			speeds?.recycle()
 			speeds = VelocityTracker.obtain()
 			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
+			ui.isTiltGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_TILT)
 			ui.isDoubleTapGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_IN)
 			ui.isQuickZoomGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_CHANGE)
 			ui.isScrollGesturesEnabled = true
@@ -1305,6 +1407,13 @@ internal class EngineHost private constructor(
 		/** How far the map leans back while it follows a trip, in degrees, and how long it takes to. */
 		private const val TRIP_LEAN = 48.0
 		private const val LEAN_MILLIS = 700L
+		/** As far as two fingers lean it (the engine's own limit), and from where down they mean level. */
+		private const val MOST_LEAN = 60.0
+		private const val LEAST_LEAN = 4.0
+		/** MapLibreConstants.SHOVE_PIXEL_CHANGE_FACTOR: the degrees for each pixel two fingers go up. */
+		private const val SHOVE_DEGREES = 0.1f
+		/** How far from the map's middle the two pictures of the map are compared, to lay one on the other. */
+		private const val FLAT_SPOT_PX = 200f
 
 		private const val TILES_KEPT_BYTES = 1024L * 1024 * 1024
 		private var tilesKept = false
