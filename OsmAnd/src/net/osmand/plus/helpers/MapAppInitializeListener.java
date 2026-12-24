@@ -3,6 +3,7 @@ package net.osmand.plus.helpers;
 import static net.osmand.plus.AppInitEvents.BROUTER_INITIALIZED;
 import static net.osmand.plus.AppInitEvents.FAVORITES_INITIALIZED;
 import static net.osmand.plus.AppInitEvents.INDEX_REGION_BOUNDARIES;
+import static net.osmand.plus.AppInitEvents.INIT_RENDERERS;
 import static net.osmand.plus.AppInitEvents.MAPS_INITIALIZED;
 import static net.osmand.plus.AppInitEvents.NATIVE_INITIALIZED;
 import static net.osmand.plus.AppInitEvents.NATIVE_OPEN_GL_INITIALIZED;
@@ -12,6 +13,7 @@ import android.view.View;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.Lifecycle;
 
 import net.osmand.PlatformUtil;
 import net.osmand.plus.AppInitEvents;
@@ -43,9 +45,19 @@ public class MapAppInitializeListener implements AppInitializeListener {
 			((TextView) activity.findViewById(R.id.ProgressMessage)).setText(tn);
 		}
 		boolean openGlInitialized = event == NATIVE_OPEN_GL_INITIALIZED && NativeCoreContext.isInit();
-		if ((openGlInitialized || event == NATIVE_INITIALIZED) && !renderingViewSetup) {
+		// Mapsand: the new map engine needs neither OsmAnd's OpenGL core nor its native library. OsmAnd's layers
+		// come over its map once the map styles are read, on a map activity that has put the map where it was
+		// left (one that has not is set up in MapViewWithLayers.onResume). Not with a map in the car: as ever then
+		boolean engine = net.osmand.plus.mine.engine.MapEngine.isOn(app);
+		net.osmand.plus.auto.NavigationSession carSession = app.getCarNavigationSession();
+		boolean stylesRead = event == INIT_RENDERERS && engine && (carSession == null || !carSession.hasStarted())
+				&& activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+		if ((openGlInitialized || event == NATIVE_INITIALIZED || stylesRead) && !renderingViewSetup) {
 			app.getOsmandMap().setupRenderingView();
 			renderingViewSetup = true;
+		} else if (openGlInitialized && !engine && !activity.getMapView().hasForeignEngine()) {
+			// Mapsand: the engine was switched off while the app started: OsmAnd's OpenGL map can draw only now
+			app.getOsmandMap().setupRenderingView();
 		}
 		if (openGlInitialized) {
 			app.getOsmandMap().getMapLayers().updateLayers(activity);

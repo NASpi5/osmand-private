@@ -22,6 +22,12 @@ interface EngineLink {
 	fun onLayerDrawn(layer: Any, nanos: Long)
 
 	/**
+	 * Whether one of OsmAnd's layers is left out of this round of drawing over the map: one that draws
+	 * nothing and only sets views, asked again too soon while fingers move the map.
+	 */
+	fun skipsLayer(layer: Any): Boolean
+
+	/**
 	 * While the engine's map leans back: how OsmAnd's flat picture of the map lies on the screen, for what the
 	 * layers paint over the map by that picture. Null on a level map, where the picture is the screen.
 	 */

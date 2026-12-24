@@ -290,8 +290,8 @@ def _():
     dump("engine-map")
     style = engine_said(r"style loaded, (light|dark), (\d+) layers, (\d+) of places", since)
     check("the engine starts with the app", engine_said("attached", since) and style, style and style[-1][0])
-    # A cold start: the engine's map is made while OsmAnd still reads its own maps and styles
-    early = engine_said(r"OsmAnd's layers come (\d+) ms after the map, which has drawn (\d+) frames", since)
+    # A cold start: the engine's map is made while OsmAnd still reads its own maps, and fingers can move it
+    early = engine_said(r"OsmAnd's layers are over the map after (\d+) ms, the app still starts", since)
     check("the engine's map does not wait for the app's start",
           engine_said("attached, the app still starts", since) and early, early and early[-1][0])
     full = until(lambda: engine_said(r"drawn in full after (\d+) ms, (\d+) frames", since), 60)
@@ -316,6 +316,12 @@ def _():
     # Where the main thread's time went in that move: what is slow there holds the next move up
     costs = by_hand and until(lambda: engine_said(r"a frame of that took ms: .*", since), 5)
     check("the engine tells what the move cost", costs, costs and costs[-1][0])
+    # OsmAnd's widgets are views: while the finger moves the map they are set ten times a second at most (and
+    # some more for the pause after which the map counts as at rest)
+    asked = engine_said(r"in each of (\d+) rounds, its widgets asked in (\d+) of them", since)
+    check("OsmAnd's widgets are asked ten times a second at most",
+          by_hand and asked and int(asked[-1][2]) <= int(by_hand[-1][2]) / 100 + 3,
+          asked and by_hand and f"{asked[-1][0]}, in {by_hand[-1][2]} ms")
     # The steps that follow find the map on the location, as after a start
     locate(True)
     tap("My location", 4)
@@ -346,7 +352,12 @@ def _():
     if not on_engine():
         # OsmAnd's own renderer says so; the new engine places its names by itself
         check("labels placed while tiles still load", logged("Map symbols are placed as they load", since))
+    began = now()
     sh("cmd uimode night yes")
+    if on_engine():
+        # The location is off by now, and nothing refreshes the map: the engine has to see the phone go dark itself
+        check("the engine's map goes dark with the phone at once",
+              until(lambda: engine_said("style loaded, dark", began), 12))
     dark = wait_map(dark=True)
     shot("map-night")
     check("dark with the phone", dark)

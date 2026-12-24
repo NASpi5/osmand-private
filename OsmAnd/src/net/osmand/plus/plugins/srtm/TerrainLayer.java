@@ -139,6 +139,11 @@ public class TerrainLayer extends MapTileLayer {
 
 	@Override
 	public void onPrepareBufferImage(Canvas canvas, RotatedTileBox tileBox, DrawSettings drawSettings) {
+		// Mapsand: over the new map engine's map this layer can only draw terrain files of the old kind (sqlite)
+		// on the canvas. With none of them it looked for tiles in vain, up to 4 ms of each frame of a moving map
+		if (view != null && view.hasForeignEngine() && resources.isEmpty()) {
+			return;
+		}
 		int zoom = tileBox.getZoom();
 		int newMinVisibleZoom = srtmPlugin.getTerrainMinZoom();
 		int newMaxVisibleZoom = srtmPlugin.getTerrainMaxZoom();

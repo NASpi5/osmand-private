@@ -43,6 +43,8 @@ import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
+import net.osmand.plus.views.layers.MapControlsLayer
+import net.osmand.plus.views.layers.MapInfoLayer
 import net.osmand.plus.views.layers.RouteActionPoint
 import net.osmand.plus.views.layers.base.OsmandMapLayer.MapGestureType
 import net.osmand.util.MapUtils
@@ -151,10 +153,10 @@ internal class EngineHost private constructor(
 
 	/**
 	 * Made while the app still starts ([MapViewWithLayers.onResume]): the map is on the screen before OsmAnd has
-	 * read its own maps and styles, and OsmAnd's layers and touches come when it is ready ([onTaken] again).
+	 * read its own maps, and OsmAnd's layers and touches come once it has read its map styles.
 	 */
 	private val early = app.isApplicationInitializing
-	private var taken = 0
+	private var layersSeen = false
 
 	/** The theme of the style that is set, or on its way. */
 	private var night = isNight()
@@ -224,6 +226,12 @@ internal class EngineHost private constructor(
 	// And which of OsmAnd's layers the drawing goes to, each time they have all drawn
 	private val layerNanos = HashMap<Class<*>, LongArray>()
 	private var layerRounds = 0
+	// When OsmAnd's layers that only set views (its widgets, its buttons) were last asked in a movement by
+	// hand, and how the map was turned then
+	private var widgetsAt = 0L
+	private var widgetsAsked = 0
+	private var buttonsAt = 0L
+	private var buttonsTurn = 0f
 	private var watched: Window? = null
 	private var rangeLeast = -1
 	private var rangeMost = -1
@@ -350,7 +358,13 @@ internal class EngineHost private constructor(
 	}
 
 	private val memory = object : ComponentCallbacks2 {
-		override fun onConfigurationChanged(newConfig: Configuration) = Unit
+		// The phone has gone dark or light: sync() sees to the map's style. OsmAnd's own refreshes of the map
+		// did so only by the way, and none may come: the map stayed light on a dark phone (seen in a test)
+		override fun onConfigurationChanged(newConfig: Configuration) {
+			if (!destroyed) {
+				onMapRefresh()
+			}
+		}
 
 		override fun onLowMemory() {
 			if (!destroyed) {
@@ -586,10 +600,6 @@ internal class EngineHost private constructor(
 
 	/** This map is the one on the screen (again): the engine's camera goes where OsmAnd has the map. */
 	fun onTaken() {
-		taken++
-		if (early && taken == 2) {
-			LOG.info("Map engine: OsmAnd's layers come ${sinceCreated()} ms after the map, which has drawn $frames frames")
-		}
 		shown.forget()
 		onMapRefresh()
 	}
@@ -1015,6 +1025,7 @@ internal class EngineHost private constructor(
 				windowParts.fill(0L)
 				layerNanos.values.forEach { it[0] = 0L }
 				layerRounds = 0
+				widgetsAsked = 0
 				framePeriod = (1e9 / (mapView.display?.refreshRate ?: 60f).coerceAtLeast(1f)).toLong()
 			}
 			// What OsmAnd draws over the map moves with it
@@ -1088,7 +1099,8 @@ internal class EngineHost private constructor(
 			String.format(Locale.US, "%s %.2f", it.key.simpleName, it.value[0] / 1e6 / layerRounds)
 		}
 		LOG.info(String.format(Locale.US, "Map engine: a frame of that took ms: %s; OsmAnd's layers %.2f ms in each "
-				+ "of %d rounds, most: %s", parts, all / 1e6 / layerRounds, layerRounds, most))
+				+ "of %d rounds, its widgets asked in %d of them, most: %s",
+			parts, all / 1e6 / layerRounds, layerRounds, widgetsAsked, most))
 	}
 
 	// ---- The style and what shows on the map ----
@@ -1251,6 +1263,12 @@ internal class EngineHost private constructor(
 			route.drawn()
 			marks.drawn()
 		}
+		if (!layersSeen) {
+			layersSeen = true
+			// From then on fingers move the map
+			val starting = if (app.isApplicationInitializing) ", the app still starts" else ""
+			LOG.info("Map engine: OsmAnd's layers are over the map after ${sinceCreated()} ms$starting")
+		}
 		if (movedByHand) {
 			layerRounds++
 		}
@@ -1263,6 +1281,35 @@ internal class EngineHost private constructor(
 		}
 	}
 
+	/**
+	 * OsmAnd's widgets and buttons are views of their own. Their layers draw nothing and set them at every
+	 * frame, which took up to 5 ms of each frame of a moving map (seen in the log of costs). While fingers
+	 * move the map they are asked some times a second; when it rests they are all asked again.
+	 */
+	override fun skipsLayer(layer: Any): Boolean {
+		if (!movedByHand) {
+			return false
+		}
+		if (layer is MapInfoLayer) {
+			val now = SystemClock.uptimeMillis()
+			if (now - widgetsAt < VIEWS_MILLIS) {
+				return true
+			}
+			widgetsAt = now
+			widgetsAsked++
+		} else if (layer is MapControlsLayer) {
+			val now = SystemClock.uptimeMillis()
+			val turn = tileView.rotate
+			// The compass turns with the map, at each frame
+			if (now - buttonsAt < VIEWS_MILLIS && turn == buttonsTurn) {
+				return true
+			}
+			buttonsAt = now
+			buttonsTurn = turn
+		}
+		return false
+	}
+
 	private fun source(id: String): GeoJsonSource? =
 		if (destroyed) null else map?.style?.getSourceAs<GeoJsonSource>(id)
 
@@ -1271,9 +1318,10 @@ internal class EngineHost private constructor(
 	 * engines. During a search the places of the map itself stay away, but for stations.
 	 */
 	private fun showDetails(always: Boolean) {
-		// While the app starts OsmAnd has not read its map style, which says what there is to show: the
+		// While the app starts OsmAnd may not have read its map styles, which say what there is to show: the
 		// details come with the first frame after that
-		if (destroyed || map?.style == null || app.isApplicationInitializing) {
+		if (destroyed || map?.style == null
+			|| (app.isApplicationInitializing && !app.appInitializer.isRenderersInitialized)) {
 			return
 		}
 		val transit = transport.isShowAnyTransport
@@ -1488,6 +1536,9 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** While fingers move the map, OsmAnd's layers that only set views are asked this often. */
+		private const val VIEWS_MILLIS = 100L
 
 		// The parts of a frame of the window that the main thread works on, and their names in the log
 		private val PARTS = intArrayOf(FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION,

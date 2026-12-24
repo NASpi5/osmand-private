@@ -138,6 +138,8 @@ public class AppInitializer implements IProgress {
 	private long startTime;
 	private long startBgTime;
 	private boolean appInitializing = true;
+	// Mapsand: OsmAnd's map styles are read. The new map engine's map takes OsmAnd's layers from then on
+	private volatile boolean renderersInitialized;
 	private boolean routingConfigInitialized;
 	private String taskName;
 	private SharedPreferences startPrefs;
@@ -165,6 +167,11 @@ public class AppInitializer implements IProgress {
 
 	public boolean isRoutingConfigInitialized() {
 		return routingConfigInitialized;
+	}
+
+	// Mapsand
+	public boolean isRenderersInitialized() {
+		return renderersInitialized;
 	}
 
 	@SuppressLint({"CommitPrefEdits", "ApplySharedPref"})
@@ -537,9 +544,15 @@ public class AppInitializer implements IProgress {
 			// Asynchronous: started first, so that the first motd request finds the campaign stored
 			InstallReferrerReader.readOnce(app);
 			app.getRendererRegistry().initRenderers(warnings);
+			renderersInitialized = true;
 			notifyEvent(INIT_RENDERERS);
 			// native depends on renderers
-			initOpenGl();
+			// Mapsand: the new map engine draws the map without OsmAnd's OpenGL core. While it does, the core is
+			// loaded last: it took the first seconds of a start, when the engine draws its first frames
+			boolean foreignEngine = net.osmand.plus.mine.engine.MapEngine.isOn(app);
+			if (!foreignEngine) {
+				initOpenGl();
+			}
 			// init poi types before indexes and before POI
 			initPoiTypes();
 			app.resourceManager.reloadIndexesOnStart(this, warnings);
@@ -568,6 +581,9 @@ public class AppInitializer implements IProgress {
 			connectToBRouter();
 			app.helpArticlesHelper.loadArticles();
 			notifyEvent(HELP_ARTICLES_INITIALIZED);
+			if (foreignEngine) {
+				initOpenGl();
+			}
 		} catch (RuntimeException e) {
 			LOG.error(e);
 			warnings.add(e.getMessage());
