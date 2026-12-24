@@ -40,6 +40,9 @@ env:
   VARIANT_DIR: androidFullOpenglArm64/release
   # Map engine built by mine-core.yml (prerelease engine-<run>). Empty: OsmAnd's prebuilt engine.
   ENGINE_TAG: "engine-8"
+  PROTOBUF_SHA256: 13bfc5ae543cf3aa180ac2485c0bc89495e3ae711fc6fab4f8ffe90dfb4bb677
+  # Part of the name of the legacy core's cache
+  LEGACY_CACHE: "1"
 
 jobs:
   # The styles of the new map engine (MapLibre). A style it cannot read builds all the same, and the map then
@@ -131,14 +134,33 @@ jobs:
       - name: Protobuf source
         env:
           URL: https://github.com/protocolbuffers/protobuf/releases/download/v2.5.0/protobuf-2.5.0.tar.bz2
-          SHA256: 13bfc5ae543cf3aa180ac2485c0bc89495e3ae711fc6fab4f8ffe90dfb4bb677
         run: |
           FILE="$RUNNER_TEMP/protobuf-2.5.0.tar.bz2"
           curl -fsSL --retry 5 "$URL" -o "$FILE"
-          echo "$SHA256  $FILE" | sha256sum -c
+          echo "$PROTOBUF_SHA256  $FILE" | sha256sum -c
           SCRIPT=core-legacy/externals/protobuf/configure.sh
           sed -i "s#https://builder.osmand.net/dependencies-mirror/protobuf-2.5.0.tar.bz2#file://$FILE#" "$SCRIPT"
           grep -qF "file://$FILE" "$SCRIPT" || { echo "::error::protobuf URL changed upstream"; exit 1; }
+
+      # The legacy core is ten minutes of ndk-build, and changes only with upstream's release branch, our jni
+      # folder, the protobuf source or the runner's NDK. Those name its cache: a build that finds the library
+      # there leaves ndk-build out. Raise LEGACY_CACHE to build it anew.
+      - name: What the legacy core is built from
+        id: legacy
+        if: ${{ !inputs.compile }}
+        run: |
+          KEY="$( { git -C core-legacy rev-parse HEAD
+                    git -C android rev-parse HEAD:OsmAnd/jni HEAD:OsmAnd/old-ndk-build.sh
+                    grep -h 'Pkg.Revision' "$ANDROID_NDK/source.properties"
+                    echo "$PROTOBUF_SHA256 arm64 $LEGACY_CACHE"; } | sha256sum | cut -c1-40 )"
+          echo "key=legacy-core-$KEY" >> "$GITHUB_OUTPUT"
+      - name: Legacy core of an earlier build
+        id: legacy-cache
+        if: ${{ !inputs.compile }}
+        uses: actions/cache@v5
+        with:
+          path: android/OsmAnd/libs/arm64-v8a/libosmand.so
+          key: ${{ steps.legacy.outputs.key }}
 
       # Our engine goes in a jniLibs folder of the app (OsmAnd/mine.gradle), which wins over the AAR's copy.
       # Not in OsmAnd/libs: ndk-build empties that folder when it builds the legacy core.
@@ -192,11 +214,17 @@ jobs:
           KS_PASS: ${{ secrets.MINE_KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.MINE_KEY_ALIAS }}
           TFL_APP_KEY: ${{ secrets.TFL_APP_KEY }}
+          LEGACY_HIT: ${{ steps.legacy-cache.outputs.cache-hit }}
         run: |
           chmod +x gradlew
           printf "\norg.gradle.jvmargs=-Xmx4096m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> gradle.properties
+          LEGACY=""
+          if [ "$LEGACY_HIT" = true ] && [ -s OsmAnd/libs/arm64-v8a/libosmand.so ]; then
+            echo "The legacy core comes from the cache: no ndk-build"
+            LEGACY="-x buildOsmAndCore"
+          fi
           # Injected signing replaces build.gradle's Jenkins signingConfig without editing it.
-          ./gradlew assembleAndroidFullOpenglArm64Release --no-daemon \
+          ./gradlew assembleAndroidFullOpenglArm64Release --no-daemon $LEGACY \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.p12" \
             -Pandroid.injected.signing.store.password="$KS_PASS" \
             -Pandroid.injected.signing.key.alias="$KS_ALIAS" \

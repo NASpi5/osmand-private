@@ -110,6 +110,8 @@ internal class EngineHost private constructor(
 			mapDensity = box.mapDensity
 		}
 
+		val isKnown get() = !latitude.isNaN()
+
 		/** Nothing is known of the camera: the next frame sets it. */
 		fun forget() {
 			latitude = Double.NaN
@@ -269,7 +271,6 @@ internal class EngineHost private constructor(
 			.foregroundLoadColor(groundOf(styleText, night))
 			// Our pins and the map's own names do not write over each other
 			.crossSourceCollisions(true)
-			.setPrefetchesTiles(true)
 		EngineCamera.firstPositionOf(tileView.rotatedTileBox, density)?.let { options.camera(it) }
 		return options
 	}
@@ -551,8 +552,9 @@ internal class EngineHost private constructor(
 			return
 		}
 		val box = tileView.rotatedTileBox
-		if (box.pixWidth != mapView.width || box.pixHeight != mapView.height || !shown.isFramedAs(box)) {
-			// The size of the map is changing. OsmAnd's picture gets the new one first, the engine follows it
+		if (!shown.isKnown || box.pixWidth != mapView.width || box.pixHeight != mapView.height || !shown.isFramedAs(box)) {
+			// The camera has not been set from OsmAnd's picture yet, or the size of the map is changing: OsmAnd's
+			// picture goes first, the engine follows it
 			onMapRefresh()
 			return
 		}
@@ -584,13 +586,16 @@ internal class EngineHost private constructor(
 				moved = true
 			}
 		}
-		if (liveLatitude != shown.latitude || liveLongitude != shown.longitude) {
+		if (placedByApp) {
 			shown.latitude = liveLatitude
 			shown.longitude = liveLongitude
-			if (!placedByApp) {
-				tileView.setPlaceFromEngine(liveLatitude, liveLongitude)
-				moved = true
-			}
+		} else if (abs(box.getPixXFromLatLon(liveLatitude, liveLongitude) - box.centerPixelX) > PLACE_NOISE
+			|| abs(box.getPixYFromLatLon(liveLatitude, liveLongitude) - box.centerPixelY) > PLACE_NOISE) {
+			// The box still has the place that was shown: how far the map has moved from it on the screen
+			shown.latitude = liveLatitude
+			shown.longitude = liveLongitude
+			tileView.setPlaceFromEngine(liveLatitude, liveLongitude)
+			moved = true
 		}
 		if (placedByApp || zoomedByApp || turnedByApp) {
 			onMapRefresh()
@@ -653,7 +658,7 @@ internal class EngineHost private constructor(
 
 	// ---- The style and what shows on the map ----
 
-	private fun isNight() = app.daynightHelper.isNightMode(ThemeUsageContext.MAP)
+	private fun isNight() = app.daynightHelper.isNightMode(app.settings.applicationMode, ThemeUsageContext.MAP)
 
 	private fun readStyle(night: Boolean): String =
 		context.resources.openRawResource(if (night) R.raw.mapsand_dark else R.raw.mapsand_light)
@@ -910,9 +915,10 @@ internal class EngineHost private constructor(
 		/** How far up from the centre the direction of the map is read, in pixels. */
 		private const val PROBE_PX = 200.0
 
-		/** Less than this is the arithmetic, not a finger. */
+		/** Less than this is the arithmetic, not a finger: of a zoom level, of a degree, of a pixel. */
 		private const val ZOOM_NOISE = 1e-6
 		private const val TURN_NOISE = 0.01
+		private const val PLACE_NOISE = 0.05f
 
 		/** Within this the engine has gone where it was sent: the engine counts its pixels in whole points. */
 		private const val HELD_PX = 3f
