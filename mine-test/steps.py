@@ -309,9 +309,10 @@ def _():
     drawn = wait_map()
     shot("after-fling-settled")
     way = moved(dragged, dot())
-    check("the map glides on after the finger has left", way and way[1] > 390, way)
+    # The finger takes the map 300 pixels at most. The swipe leaves the emulator's screen at one speed or
+    # another: on the new engine, which tells that speed, the way after it is told against it below
+    check("the map glides on after the finger has left", way and way[1] > (330 if on_engine() else 390), way)
     if on_engine():
-        # The swipe leaves the emulator's screen at one speed or another: the way is told against that speed
         glide = engine_said(r"glides on from (\d+) px a second, for (\d+) px", since)
         like = glide and list_glide(int(glide[-1][1]))
         check("the engine's map glides as a list does", glide and like * 0.9 <= int(glide[-1][2]) <= like * 1.6,
