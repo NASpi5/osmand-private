@@ -60,6 +60,22 @@
 	<string name="mine_engine_switch" translatable="false">New map engine</string>
 	<string name="mine_engine_note" translatable="false">Smoother map from online tiles. New areas need a connection.</string>
 	<string name="mine_engine_failed" translatable="false">The new map engine did not start, so it is off. You can turn it on again under Layers.</string>
+	<string name="mine_menu_areas" translatable="false">Save map area</string>
+	<string name="mine_areas_title" translatable="false">Map areas kept on the phone</string>
+	<string name="mine_areas_about" translatable="false">Keeps the part of the map now on the screen, down to its streets, for when there is no connection. Search and directions without a connection need the offline maps as well.</string>
+	<string name="mine_areas_save" translatable="false">Save the area on the screen</string>
+	<string name="mine_areas_too_large" translatable="false">Zoom in to save: this area is too large for one download.</string>
+	<string name="mine_areas_saving" translatable="false">Saving, %1$d%%</string>
+	<string name="mine_areas_waiting" translatable="false">No connection. Saving goes on when it is back.</string>
+	<string name="mine_areas_stop" translatable="false">Stop</string>
+	<string name="mine_areas_saved" translatable="false">Area saved.</string>
+	<string name="mine_areas_saved_in_part" translatable="false">Saved in part: this area holds more than one download may take. Zoom in and save the rest.</string>
+	<string name="mine_areas_failed" translatable="false">The area could not be saved.</string>
+	<string name="mine_areas_list" translatable="false">Saved areas</string>
+	<string name="mine_areas_none" translatable="false">None yet.</string>
+	<string name="mine_areas_unnamed" translatable="false">Map area</string>
+	<string name="mine_areas_in_part" translatable="false">in part</string>
+	<string name="mine_areas_delete" translatable="false">Delete %1$s</string>
 	<string name="mine_engine_attribution" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
 	<string name="mine_engine_about_title" translatable="false">About this map</string>
 	<string name="mine_engine_about" translatable="false">Map tiles: OpenFreeMap (openfreemap.org).\nLayout of the tiles: © OpenMapTiles (openmaptiles.org).\nMap data: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database License.\nNames on the map: Noto Sans, SIL Open Font License.\n\nThe map is drawn by MapLibre Native. Its licence follows.</string>

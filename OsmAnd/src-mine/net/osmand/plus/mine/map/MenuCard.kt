@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.measurementtool.StartPlanRouteBottomSheet
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.plugins.monitoring.OsmandMonitoringPlugin
 
@@ -22,13 +23,19 @@ class MenuState {
 	var night by mutableStateOf(false)
 	var recording by mutableStateOf(false)
 	var mapUpdates by mutableIntStateOf(0)
+	/** The new map engine draws the map: parts of its map can be saved. */
+	var engine by mutableStateOf(false)
 }
 
 /**
  * The account button's card, like Google Maps' account menu: the screens used most, with OsmAnd's whole
  * menu one row away.
  */
-class MenuCard(private val activity: MapActivity, private val openDrawer: () -> Unit) {
+class MenuCard(
+	private val activity: MapActivity,
+	private val openAreas: () -> Unit,
+	private val openDrawer: () -> Unit
+) {
 
 	val state = MenuState()
 
@@ -46,6 +53,7 @@ class MenuCard(private val activity: MapActivity, private val openDrawer: () -> 
 	fun open(night: Boolean) {
 		state.recording = monitoring() != null
 		state.mapUpdates = mapUpdates()
+		state.engine = MapEngine.isOn(activity)
 		state.night = night
 		state.open = true
 	}
@@ -73,6 +81,12 @@ class MenuCard(private val activity: MapActivity, private val openDrawer: () -> 
 		close()
 		activity.startActivity(Intent(activity, app.appCustomization.downloadActivity)
 			.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+	}
+
+	/** The parts of the new engine's map that are kept for use without a connection. */
+	fun saveArea() {
+		close()
+		openAreas()
 	}
 
 	fun openSettings() {

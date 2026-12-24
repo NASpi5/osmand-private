@@ -6,6 +6,8 @@ SEARCH_BAR = "Search here"
 PINS = 8000
 # A place's name, kind and buttons, the map's search bar: what shows that a screen has come
 SHEET = "Directions"
+# The new engine's houses by day, seen from above
+HOUSE = (0xE6, 0xE8, 0xEC)
 # OsmAnd's compass is named after what turns the map
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
@@ -445,6 +447,62 @@ def _():
     shot("tilted-level")
     way = screen().change(level_map)
     check("a tap on the compass sets it level", compass and said and way < 0.1, round(way, 3))
+
+@step("areas", 330, "areas areas-saved areas-offline", extra=True)
+def _():
+    """A part of the new engine's map is saved from the menu, and shows down to its streets with no connection
+    where the map had only been seen from further off. After a step that leaves the map close up on the
+    location (drag)."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    # From two levels further off: the part on the screen is then much more than the map has shown close up
+    finger.move((540, 800, 540, 1100), (540, 1600, 540, 1300), ms=500, hold=150)
+    time.sleep(3)
+    wait_map()
+    since = now()
+    tap_for("Menu", "All tools")
+    opened = tap_for("Save map area", "Save the area on the screen")
+    shot("areas")
+    check("the menu opens the saved areas", opened)
+    tap("Save the area on the screen", 2)
+    saved = until(lambda: engine_said(r"saved an area( in part)?, (\d+) tiles, ([\d.]+) MB", since), 300)
+    said = wait_for(r"Area saved\.", 20)
+    listed = find(r".* · [\d.,]+ ?(B|kB|MB|GB)")
+    shot("areas-saved")
+    dump("areas-saved")
+    check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
+          saved and saved[-1][0])
+    check("and is in the list", listed)
+    back()
+    at_map()
+    # The app is left in the ordinary way, so that it keeps where its map is, and starts with no connection
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    sh("svc wifi disable; svc data disable")
+    time.sleep(5)
+    try:
+        offline = "1 received" not in sh("ping -c 1 -W 3 1.1.1.1 2>&1")
+        fresh()
+        wait_map()
+        # To a part of the saved area some way from the location, then close up: the tiles of its streets
+        # and houses are the saved ones, the map never was that close there
+        finger.move((540, 700, 540, 1500), ms=600, hold=150)
+        time.sleep(2)
+        for _ in range(2):
+            finger.double_tap(540, 1100)
+            time.sleep(4)
+        drawn = wait_map(seconds=60, located=True)
+        houses = screen().count(HOUSE, MAP, near=3)
+        shot("areas-offline")
+        check("the phone has no connection", offline)
+        check("the saved area shows its houses without a connection", drawn and houses > 40000, houses)
+    finally:
+        sh("svc wifi enable; svc data enable")
+        time.sleep(8)
+    locate(True)
+    tap("My location", 4)
+    wait_map()
 
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")

@@ -46,7 +46,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val searchPage = SearchPage(activity, mapSearch)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
-	private val menuCard = MenuCard(activity) { click(R.id.map_menu_button) }
+	private val areasSheet = AreasSheet(activity)
+	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }) { click(R.id.map_menu_button) }
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -54,6 +55,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	// The scale on the new engine's map, see placeScale
 	private var scaleZoom = Double.NaN
 	private var scaleUntil = 0L
+	private var scaleShown = true
 	private val scaleOver = Runnable { placeScale() }
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
@@ -92,6 +94,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 1)
 		layersSheet.attach(parent)
+		areasSheet.attach(parent)
 		menuCard.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
@@ -110,6 +113,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun detach() {
 		transit.detach()
+		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
 		clearOnBack.remove()
@@ -171,19 +175,29 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/**
 	 * OsmAnd's scale, at the bottom of the map. On the new engine's map the line of credits lies there, and
-	 * the scale is as in Google Maps: there while the map is zoomed and a moment after, above that line.
+	 * the scale is as in Google Maps: above that line, and to be seen while the map is zoomed and a moment
+	 * after. It fades and stays where it is, so what reads the screen still finds it.
 	 */
 	private fun placeScale() {
 		val scale = activity.findViewById<View>(R.id.map_ruler_layout) ?: return
 		val engine = MapEngine.current
 		val shift = when {
 			isNavigating -> WIDGETS_AWAY_PX
-			engine == null -> 0f
-			SystemClock.uptimeMillis() < scaleUntil -> -engine.creditsHeight.toFloat()
-			else -> WIDGETS_AWAY_PX
+			engine != null -> -engine.creditsHeight.toFloat()
+			else -> 0f
 		}
 		if (scale.translationY != shift) {
 			scale.translationY = shift
+		}
+		val shown = engine == null || SystemClock.uptimeMillis() < scaleUntil
+		if (shown != scaleShown) {
+			scaleShown = shown
+			scale.animate().cancel()
+			if (shown) {
+				scale.alpha = 1f
+			} else {
+				scale.animate().alpha(0f).setDuration(SCALE_FADE_MILLIS).start()
+			}
 		}
 	}
 
@@ -282,6 +296,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		/** The scale shows on the new engine's map once it is zoomed by this much, and for so long after. */
 		const val SCALE_ZOOM_STEP = 0.01
 		const val SCALE_MILLIS = 1500L
+		const val SCALE_FADE_MILLIS = 300L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,

@@ -83,6 +83,9 @@ fun MenuCardUi(menu: MenuCard) {
 					MenuRow(R.drawable.ic_action_plan_route, R.string.mine_menu_plan, onClick = menu::planRoute)
 					MenuRow(R.drawable.ic_action_download, R.string.mine_menu_offline, state.mapUpdates,
 						onClick = menu::openOfflineMaps)
+					if (state.engine) {
+						MenuRow(R.drawable.ic_action_map_download, R.string.mine_menu_areas, onClick = menu::saveArea)
+					}
 					HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
 					MenuRow(R.drawable.ic_action_settings, R.string.mine_menu_settings, onClick = menu::openSettings)
 					MenuRow(R.drawable.ic_navigation_drawer, R.string.mine_menu_all, onClick = menu::openAllTools)
