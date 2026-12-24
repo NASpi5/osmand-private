@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.map
 
 import android.content.Context
+import android.graphics.PointF
 import android.view.View
 import net.osmand.data.QuadRect
 import net.osmand.plus.OsmandApplication
@@ -125,6 +126,19 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The directions sheet's "Show on map" in public transport mode; false when there is no TfL journey. */
 	fun showTransitOnMap(activity: MapActivity): Boolean =
 		screen?.takeIf { it.activity === activity }?.showTransitOnMap() ?: false
+
+	/**
+	 * A tap beside the cards of OsmAnd's directions sheet, at a place of the screen. The sheet lies over the whole
+	 * map and closes on such a tap, so the map never hears of it. True if a grey route was there: it is the route
+	 * now, and the sheet stays.
+	 */
+	fun takeRouteAt(screenX: Float, screenY: Float): Boolean {
+		val mapView = app.osmandMap.mapView
+		val corner = IntArray(2)
+		(mapView.view ?: return false).getLocationOnScreen(corner)
+		return otherRoutesLayer.onSingleTap(PointF(screenX - corner[0], screenY - corner[1]),
+			mapView.currentRotatedTileBox)
+	}
 
 	/** True if the map screen has its own version of this OsmAnd button right now. */
 	fun replaces(button: MapButton): Boolean = screen?.replaces(button) == true

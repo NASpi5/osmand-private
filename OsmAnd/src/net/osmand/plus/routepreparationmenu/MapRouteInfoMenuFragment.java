@@ -125,7 +125,21 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			modesLayoutListContainer = view.findViewById(R.id.modes_layout_list_container);
 			modesLayout = view.findViewById(R.id.modes_layout);
 
-			view.setOnClickListener(v -> dismiss());
+			// Mapsand: a tap on another route, drawn in grey, takes it (mine.directions.OtherRoutes): this view
+			// lies over the map, which never hears of a tap here. Any other tap closes the sheet, as before
+			float[] tapped = new float[2];
+			view.setOnTouchListener((v, event) -> {
+				tapped[0] = event.getRawX();
+				tapped[1] = event.getRawY();
+				return false;
+			});
+			view.setOnClickListener(v -> {
+				net.osmand.plus.mine.map.MapScreenPlugin mine =
+						net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				if (mine == null || !mine.takeRouteAt(tapped[0], tapped[1])) {
+					dismiss();
+				}
+			});
 
 			buildBottomView();
 
