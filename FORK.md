@@ -29,6 +29,7 @@ Upgrades: merge upstream/r5.6 and later release branches, never master.
 | OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml | Our map style on top of default.render.xml: colours, fewer icons, which icons stay while search results are on the map, and plain train lines on the transit layer |
 | OsmAnd/res/values/strings_mine.xml, colors_mine.xml | Our strings and colours |
 | OsmAnd/mine.gradle | Our build customisations (see table below) |
+| OsmAnd/proguard-mine.pro | Our rules for the release build's shrinker, on top of upstream's (added by mine.gradle): the classes of OsmAnd's map layers keep their names, for the engine's log |
 | .github/workflows/mine-release.yml | Signed arm64 OpenGL release build, GitHub Release for Obtainium (manual or v* tag); first checks the map style with mine-test/check_style.py |
 | .github/workflows/mine-shots.yml, mine-test/ | Screenshots of a release in an emulator (manual), with checks of what each step should show. The run fails if a check fails, a screenshot is missing, or the APK was built from other app code than the commit the run is on |
 | .github/workflows/mine-core.yml, mine-core/patches/ | Our build of the native map engine (libOsmAndCoreWithJNI.so, arm64) from OsmAnd-core with our patches, published as prerelease engine-<run> (manual) |
@@ -98,6 +99,7 @@ MapScreenPlugin also changes defaults from our side, with no upstream edit: the 
 - String resource mine_tfl_key from the TFL_APP_KEY environment variable (empty without it).
 - jniLibs folder libs-mine for androidFull, where the release workflow puts our map engine.
 - The new map engine's library, for androidFull only: org.maplibre.gl:android-sdk-opengl (MapLibre Native, OpenGL ES). It brings okhttp, timber, MapLibre's GeoJSON and gestures libraries, and a newer kotlin-stdlib than the compiler's (2.2 with 2.1.20, which reads it).
+- Adds proguard-mine.pro to the release build's rules.
 - Removes Play services, Play billing and Play in-app review from androidFull. Four upstream classes that need them are left out of compilation and replaced by src-mine (list `replacedByMine`). Other flavours are unaffected.
 
 OpenGL (Version 2) needs no change: upstream already defaults to it on Android 9+ with a 64-bit core (OsmandSettings.USE_OPENGL_RENDER).

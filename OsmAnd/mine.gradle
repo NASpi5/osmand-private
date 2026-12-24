@@ -41,6 +41,16 @@ dependencies {
 	androidFullImplementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
 }
 
+// The classes of OsmAnd's map layers keep their names in the release build: the new engine's log tells by
+// them which layers a movement of the map cost most.
+android {
+	buildTypes {
+		release {
+			proguardFile 'proguard-mine.pro'
+		}
+	}
+}
+
 // No Google libraries in our variant: Play services location, Play billing, Play in-app review.
 configurations.matching { it.name ==~ /androidFull\w*(Compile|Runtime)Classpath/ }.configureEach {
 	exclude group: 'com.google.android.gms'
