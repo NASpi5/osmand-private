@@ -240,8 +240,8 @@ object EngineTransit {
 
 	/**
 	 * TfL's name for a line, if it is one of London's that TfL gives a colour: those are drawn in TfL's own
-	 * colours. OsmAnd's maps have a dozen colours for all the lines there are, so the Bakerloo line and the
-	 * Overground came out in one orange. Null for any other line.
+	 * colours. OsmAnd's maps have a dozen colours for all the lines there are, so the Bakerloo line came out
+	 * orange and the Piccadilly line violet. Null for any other line.
 	 */
 	private fun londonLine(route: TransportRoute, kind: String): String? {
 		val first = route.forwardWays?.firstOrNull()?.nodes?.firstOrNull() ?: return null

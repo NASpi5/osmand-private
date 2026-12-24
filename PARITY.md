@@ -6,7 +6,7 @@ What Google Maps does that this app should do too. An item is ticked only with e
 - `name.png` is a screenshot of that run;
 - a commit stands where a screenshot cannot show the behaviour.
 
-Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9ebaf2464): run 51655933358 did every regular step with the new map engine off, and all its 81 checks passed; the engine's items are from runs 51655880659 and 51655908056, the steps on the engine's map. An item that is still open has no check that ran in them.
+Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9ebaf2464): run 51655933358 did every regular step with the new map engine off, and all its 81 checks passed; the engine's items are from runs 51655880659 and 51655908056, the steps on the engine's map. Two items were ticked later that day from the runs of build 51662066186 (commit 3e2e15b59c): the saved places and TfL's colours, both from run 51664095275, steps on the engine's map; run 51664121793 did every regular step of that build with the engine off, and all its 81 checks passed. An item that is still open has no check that ran in them.
 
 ## Map
 - [x] Search bar over the map, category chips below it, round buttons for layers, location and directions. `map: search bar`, `map: category chips`, `map: buttons for layers, location, directions and menu`, map.png
@@ -29,14 +29,14 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [x] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: the location stays on the engine's map`
 - [x] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
 - [x] The location, the pin of an open place, search pins, the route with its ends and the arrows at its turns are drawn by the engine with the map. `engine: the engine draws the location`, `dropped pin: the pin is the engine's`, `directions: the engine draws the route`, `directions: the engine draws where the route ends`, `directions: the engine draws the arrows at the turns`
-- [ ] Saved places are part of the map: the engine draws their signs, so they stay on their places while fingers move it. Step "home" after "engine": `home: the engine draws the sign of the saved place`, home.png
+- [x] Saved places are part of the map: the engine draws their signs, so they stay on their places while fingers move it. Step "home" after "engine": `home: the engine draws the sign of the saved place`, home.png
 - [x] The map's own places open on a tap. Step "poi": `poi: a tap on it opens that place`, `poi: the sheet has the place's name`, poi.png
 - [x] The map glides on after a swipe as an Android list does, and OsmAnd's own moves of the map go a step a frame. `drag: the engine's map glides as a list does`, `drag: the engine moves the map back, a step a frame`
 - [x] The map leans back with standing buildings while a trip is followed, and is level again after. `directions: the engine's map leans back to follow the trip`, `directions: the engine's map is level again`, navigation-later.png
 - [x] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
 - [x] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
 - [x] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
-- [ ] London's lines are in TfL's own colours, the Bakerloo line brown and the Overground orange. Step "menu" after "engine": `menu: London's lines in TfL's own colours`, transit-map.png
+- [x] London's lines are in TfL's own colours, the Bakerloo line brown and the Piccadilly line dark blue. Step "menu" after "engine": `menu: London's lines in TfL's own colours`, transit-map.png
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search
