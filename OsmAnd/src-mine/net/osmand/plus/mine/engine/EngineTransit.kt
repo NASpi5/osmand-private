@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import gnu.trove.set.hash.TLongHashSet
 import net.osmand.PlatformUtil
+import net.osmand.data.QuadRect
 import net.osmand.data.TransportRoute
 import net.osmand.data.TransportStop
 import net.osmand.osm.edit.Node
@@ -34,6 +35,9 @@ object EngineTransit {
 	/** More stretches of line than a few cities have: the map then starts again with the part on the screen. */
 	private const val MOST_STRETCHES = 400_000
 
+	/** So many parts of the map are known as read: a part looked at long ago is read again. */
+	private const val MOST_PARTS = 12
+
 	/** A point of a line is left out if it is this near the one before it, in degrees: some 10 m. */
 	private const val NEAR = 0.0001
 
@@ -51,15 +55,21 @@ object EngineTransit {
 	/** Day and night colour by the name OsmAnd's maps give a line's colour. Null: the map style has none. */
 	private val colours = HashMap<String, Array<String>?>()
 
+	/** The parts of the map whose stops were read, each with north as its top. */
+	@Volatile
+	private var known = emptyList<QuadRect>()
+
 	private val features = StringBuilder()
 	private var onRails = 0
 	private var coloured = 0
 	private var parts = 0
 
-	/** [stops] of a part of the map, with the lines that call at them. From any thread. */
-	@JvmStatic
-	fun take(app: OsmandApplication, stops: List<TransportStop>) {
-		val made = synchronized(this) { read(app, stops) }
+	/**
+	 * [stops] of a part of the map, with the lines that call at them. [part] is what was read for them, in
+	 * degrees, null if not all of it was. From any thread.
+	 */
+	fun take(app: OsmandApplication, stops: List<TransportStop>, part: QuadRect?) {
+		val made = synchronized(this) { read(app, stops, part) }
 		if (made != null) {
 			main.post {
 				EngineOverlays.setTransit(made.first)
@@ -68,10 +78,28 @@ object EngineTransit {
 		}
 	}
 
+	/**
+	 * Whether the lines of this part of the map have been read. OsmAnd's layer asks at every frame it draws,
+	 * and reads the stops of a part that has not: a wait for [take] would hold the screen up, so the list is
+	 * one that is replaced, never changed.
+	 */
+	fun has(part: QuadRect): Boolean = known.any {
+		it.left <= part.left && it.right >= part.right && it.top >= part.top && it.bottom <= part.bottom
+	}
+
+	private fun remember(part: QuadRect) {
+		if (!has(part)) {
+			known = (known.filterNot {
+				part.left <= it.left && part.right >= it.right && part.top >= it.top && part.bottom <= it.bottom
+			} + QuadRect(part)).takeLast(MOST_PARTS)
+		}
+	}
+
 	/** All the lines so far, as GeoJSON features, and what to log of them. Null if [stops] brought no new one. */
-	private fun read(app: OsmandApplication, stops: List<TransportStop>): Pair<String, String>? {
+	private fun read(app: OsmandApplication, stops: List<TransportStop>, part: QuadRect?): Pair<String, String>? {
 		val style: RenderingRulesStorage = app.rendererRegistry.currentSelectedRenderer ?: return null
 		if (stretches.size() > MOST_STRETCHES) {
+			known = emptyList()
 			seen.clear()
 			stretches.clear()
 			features.setLength(0)
@@ -99,6 +127,10 @@ object EngineTransit {
 						LOG.warn("Map engine: left out a line of public transport", e)
 					}
 				}
+			}
+			// A part without stops may be one whose map comes later
+			if (part != null && stops.isNotEmpty()) {
+				remember(part)
 			}
 		} catch (e: RuntimeException) {
 			// OsmAnd's own lists, changed while they were read. What is there so far is shown

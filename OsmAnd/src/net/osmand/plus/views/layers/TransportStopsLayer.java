@@ -139,7 +139,8 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 							? -1 : (lhs.getId().longValue() == rhs.getId().longValue() ? 0 : 1));
 					// Mapsand: the new map engine draws the lines of these stops, each in its colour
 					if (view.hasForeignEngine()) {
-						net.osmand.plus.mine.engine.MapEngine.showTransit(view.getApplication(), res);
+						net.osmand.plus.mine.engine.MapEngine.showTransit(view.getApplication(), res,
+								isInterrupted() ? null : latLonBounds);
 					}
 					return new Pair<>(res, res);
 				} catch (IOException e) {
@@ -300,9 +301,14 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 		}
 
 		if (isShowTransportStops() && tb.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && objects == null) {
-			data.queryNewData(tb);
-			// Mapsand: read from as far out as ever, for the lines; the stops themselves show from startZoomStops()
-			if (tb.getZoom() >= startZoomStops()) {
+			// Mapsand: on the new map engine's map the stops are read from as far out as ever, for their lines, but
+			// once for a part of the map and not anew at each zoom (MapEngine.hasTransit); they show from
+			// startZoomStops()
+			boolean shown = tb.getZoom() >= startZoomStops();
+			if (shown || !net.osmand.plus.mine.engine.MapEngine.hasTransit(tb.getLatLonBounds())) {
+				data.queryNewData(tb);
+			}
+			if (shown) {
 				objects = data.getResults();
 			}
 		}

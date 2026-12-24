@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import net.osmand.Location
 import net.osmand.PlatformUtil
+import net.osmand.data.QuadRect
 import net.osmand.data.TransportStop
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
@@ -27,7 +28,7 @@ import net.osmand.plus.views.layers.RouteActionPoint
  * the map is and the engine's camera are kept the same in both directions. OsmAnd's own renderer stays in
  * the app: with the engine off, or after a start it did not get through, the map is drawn as before.
  *
- * On the main thread, but for [isOn] and [showTransit].
+ * On the main thread, but for [isOn], [showTransit] and [hasTransit].
  */
 object MapEngine {
 
@@ -271,12 +272,17 @@ object MapEngine {
 		current?.showRouteEnds(start, stops, end, scale) ?: false
 
 	/**
-	 * OsmAnd's layer of public transport stops hands over the stops it has read for the part of the map on the
-	 * screen, with the lines that call at them: the engine draws those lines, each in its colour
-	 * ([EngineTransit]). From the layer's own thread.
+	 * OsmAnd's layer of public transport stops hands over the stops it has read for a part of the map, with
+	 * the lines that call at them: the engine draws those lines, each in its colour ([EngineTransit]). [read]
+	 * is that part, null if the reading was cut short. From the layer's own thread.
 	 */
 	@JvmStatic
-	fun showTransit(app: OsmandApplication, stops: List<TransportStop>) = EngineTransit.take(app, stops)
+	fun showTransit(app: OsmandApplication, stops: List<TransportStop>, read: QuadRect?) =
+		EngineTransit.take(app, stops, read)
+
+	/** Whether the lines of this part of the map are there already: its stops need not be read for them again. */
+	@JvmStatic
+	fun hasTransit(part: QuadRect): Boolean = EngineTransit.has(part)
 
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {
