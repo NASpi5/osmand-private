@@ -21,6 +21,8 @@ class LayersState {
 	var buildings by mutableStateOf(false)
 	/** The new map engine draws the map. */
 	var engine by mutableStateOf(false)
+	/** How its last movement by hand went: see [MapEngine.lastMove]. */
+	var engineMove by mutableStateOf<IntArray?>(null)
 }
 
 /** A few map details as tiles, like Google Maps, with OsmAnd's full Configure map one row away. */
@@ -46,6 +48,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.cycling = app.routeLayersHelper.isCycleRoutesEnabled
 		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
 		state.engine = MapEngine.isOn(activity)
+		state.engineMove = if (state.engine) MapEngine.lastMove else null
 		state.night = night
 		state.open = true
 	}
@@ -89,6 +92,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 	fun setEngine(on: Boolean) {
 		MapEngine.setOn(activity, on)
 		state.engine = MapEngine.isOn(activity)
+		state.engineMove = null
 	}
 
 	private companion object {

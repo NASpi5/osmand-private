@@ -90,6 +90,11 @@ fun LayersSheetUi(sheet: LayersSheet) {
 						Text(stringResource(R.string.mine_engine_switch), style = MaterialTheme.typography.bodyLarge)
 						Text(stringResource(R.string.mine_engine_note), style = MaterialTheme.typography.bodySmall,
 							color = colors.onSurfaceVariant)
+						// How smooth it is on this phone, in numbers
+						state.engineMove?.let { move ->
+							Text(stringResource(R.string.mine_engine_last_move, move[0], move[1], move[2]),
+								style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+						}
 					}
 					Spacer(Modifier.width(16.dp))
 					// The whole row is the switch

@@ -232,6 +232,13 @@ internal class EngineHost private constructor(
 	private var widgetsAsked = 0
 	private var buttonsAt = 0L
 	private var buttonsTurn = 0f
+	// What the layers sheet tells of a movement by hand: the engine's frames while the map moved (not while a
+	// finger held it still), and how long a move waited for the frame that shows it
+	private var moveFrames = 0
+	private var moveNanos = 0L
+	private var frameAt = 0L
+	private var pendingAt = 0L
+	private var waitWorst = 0L
 	private var watched: Window? = null
 	private var rangeLeast = -1
 	private var rangeMost = -1
@@ -292,6 +299,16 @@ internal class EngineHost private constructor(
 			val took = (encoding + rendering) * 1000
 			engineMillis += took
 			engineWorst = maxOf(engineWorst, took)
+			val now = System.nanoTime()
+			if (frameAt != 0L && now - frameAt < PAUSE_NANOS) {
+				moveFrames++
+				moveNanos += now - frameAt
+			}
+			frameAt = now
+			if (pendingAt != 0L) {
+				waitWorst = maxOf(waitWorst, now - pendingAt)
+				pendingAt = 0L
+			}
 		}
 		if (frames == 1) {
 			LOG.info("Map engine: first frame after ${sinceCreated()} ms")
@@ -1026,7 +1043,15 @@ internal class EngineHost private constructor(
 				layerNanos.values.forEach { it[0] = 0L }
 				layerRounds = 0
 				widgetsAsked = 0
+				moveFrames = 0
+				moveNanos = 0L
+				frameAt = 0L
+				pendingAt = 0L
+				waitWorst = 0L
 				framePeriod = (1e9 / (mapView.display?.refreshRate ?: 60f).coerceAtLeast(1f)).toLong()
+			}
+			if (pendingAt == 0L) {
+				pendingAt = System.nanoTime()
 			}
 			// What OsmAnd draws over the map moves with it
 			layersView?.invalidate()
@@ -1072,11 +1097,26 @@ internal class EngineHost private constructor(
 		}
 		movedByHand = false
 		val engineFrames = frames - movedAtFrame
+		val lasted = SystemClock.uptimeMillis() - movedAt - REST_MILLIS
+		// Frames closer than a pause to the one before tell how fast the engine draws. Where there are none
+		// (an emulator that takes half a second for a frame), all the frames of the movement do
+		val perSecond = when {
+			moveNanos > 0L -> (moveFrames * 1e9 / moveNanos).roundToInt()
+			lasted > 0L -> (engineFrames * 1000.0 / lasted).roundToInt()
+			else -> 0
+		}
+		val ofScreen = if (framePeriod > 0L) (1e9 / framePeriod).roundToInt() else 0
+		val waited = (waitWorst / 1e6).roundToInt()
+		if (engineFrames > 0) {
+			MapEngine.lastMove = intArrayOf(perSecond, ofScreen, waited)
+		}
 		LOG.info(String.format(Locale.US, "Map engine: moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
-				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late",
-			engineFrames, SystemClock.uptimeMillis() - movedAt - REST_MILLIS,
+				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late; "
+				+ "while it moved %d frames a second of %d, a move waited %d ms for its frame at most",
+			engineFrames, lasted,
 			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
-			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate))
+			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate,
+			perSecond, ofScreen, waited))
 		logCosts()
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
@@ -1539,6 +1579,9 @@ internal class EngineHost private constructor(
 
 		/** While fingers move the map, OsmAnd's layers that only set views are asked this often. */
 		private const val VIEWS_MILLIS = 100L
+
+		/** No frame for this long in a movement by hand: the finger held the map still, the engine was not slow. */
+		private const val PAUSE_NANOS = 100_000_000L
 
 		// The parts of a frame of the window that the main thread works on, and their names in the log
 		private val PARTS = intArrayOf(FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION,

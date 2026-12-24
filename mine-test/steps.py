@@ -267,7 +267,7 @@ def engine_said(pattern, since):
     """What the new map engine has logged from the moment since on."""
     return logged("Map engine: " + pattern, since)
 
-@step("engine", 240, "engine-switch engine-map", extra=True)
+@step("engine", 255, "engine-switch engine-map engine-move", extra=True)
 def _():
     """The new map engine (MapLibre) draws the map once its switch in the layers sheet is on. Asked for by name, and
     before the steps that are to run on its map: the switch stays on."""
@@ -322,6 +322,16 @@ def _():
     check("OsmAnd's widgets are asked ten times a second at most",
           by_hand and asked and int(asked[-1][2]) <= int(by_hand[-1][2]) / 100 + 3,
           asked and by_hand and f"{asked[-1][0]}, in {by_hand[-1][2]} ms")
+    # How smooth the map is on this phone, in numbers: the layers sheet tells of the last move in which the engine
+    # drew a frame (the emulator may take longer for one than a move lasts)
+    drew = engine_said(r"moved by hand, [1-9]\d* frames in \d+ ms.*; while it moved (\d+) frames a second of (\d+), "
+                       r"a move waited (\d+) ms", started)
+    opened = tap_for("Map layers", ENGINE)
+    shot("engine-move")
+    told = shown(dump("engine-move"), "Last move: .*")
+    check("the layers sheet tells how the last move went", opened and bool(told) == bool(drew),
+          told[0].get("text") if told else f"nothing, and {len(drew)} moves with a frame")
+    back()
     # The steps that follow find the map on the location, as after a start
     locate(True)
     tap("My location", 4)
