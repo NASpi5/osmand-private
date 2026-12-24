@@ -5,21 +5,26 @@ import android.os.Looper
 import gnu.trove.list.array.TLongArrayList
 import gnu.trove.set.hash.TLongHashSet
 import net.osmand.PlatformUtil
+import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.data.TransportRoute
 import net.osmand.data.TransportStop
 import net.osmand.osm.edit.Node
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.transit.Tfl
+import net.osmand.plus.mine.transit.TflColors
 import net.osmand.render.RenderingRuleSearchRequest
 import net.osmand.render.RenderingRulesStorage
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The lines of public transport each in its own colour on the new engine's map: every Tube, tram and rail
  * line to which OsmAnd's maps give a colour. The tiles of the engine's map know the rails, not whose they are.
+ * London's lines are in TfL's own colours ([londonLine]).
  *
  * While public transport is chosen in the layers sheet, OsmAnd's layer of stops reads the stops of the part
  * of the map on the screen, and their lines with them. It hands them here from its own thread ([take]). A
@@ -56,8 +61,20 @@ object EngineTransit {
 	/** The stretches of the line that is being written: if it cannot be written whole, they are not drawn. */
 	private val written = TLongArrayList()
 
-	/** Day and night colour by the name OsmAnd's maps give a line's colour. Null: the map style has none. */
+	/**
+	 * Day and night colour by the name OsmAnd's maps give a line's colour, or by TfL's name for a line of
+	 * London. Null: the map style has none.
+	 */
 	private val colours = HashMap<String, Array<String>?>()
+
+	/** The Tube's lines as OpenStreetMap names them, and as TfL does. */
+	private val TUBE = mapOf("bakerloo" to "bakerloo", "central" to "central", "circle" to "circle",
+		"district" to "district", "hammersmith & city" to "hammersmith-city", "jubilee" to "jubilee",
+		"metropolitan" to "metropolitan", "northern" to "northern", "piccadilly" to "piccadilly",
+		"victoria" to "victoria", "waterloo & city" to "waterloo-city")
+
+	/** London's railways that TfL runs under a name and a colour of their own. */
+	private val TFL_RAIL = arrayOf("elizabeth", "liberty", "lioness", "mildmay", "suffragette", "weaver", "windrush")
 
 	/** The parts of the map whose stops were read, each with north as its top. */
 	@Volatile
@@ -66,6 +83,7 @@ object EngineTransit {
 	private val features = StringBuilder()
 	private var onRails = 0
 	private var coloured = 0
+	private var ofLondon = 0
 	private var parts = 0
 
 	/**
@@ -109,6 +127,7 @@ object EngineTransit {
 			features.setLength(0)
 			onRails = 0
 			coloured = 0
+			ofLondon = 0
 			parts = 0
 		}
 		val before = parts
@@ -149,7 +168,7 @@ object EngineTransit {
 		val text = features.toString()
 		val unknown = colours.filterValues { it == null }.keys
 		return Pair(text, "Map engine: lines of public transport in their colours, $coloured of $onRails on rails, " +
-				"$parts parts, ${text.length / 1024} kB" +
+				"$ofLondon in TfL's colours, $parts parts, ${text.length / 1024} kB" +
 				(if (unknown.isEmpty()) "" else ", no colour in the map style for " + unknown.joinToString(" ")))
 	}
 
@@ -159,15 +178,24 @@ object EngineTransit {
 			return
 		}
 		onRails++
-		val name: String? = route.color
-		if (name.isNullOrEmpty()) {
+		val london = londonLine(route, kind)
+		val name: String = london ?: route.color.orEmpty()
+		if (name.isEmpty()) {
 			return
 		}
 		if (!colours.containsKey(name)) {
-			colours[name] = coloursOf(name, style)
+			colours[name] = if (london != null) {
+				val day = TflColors.of(london, "")
+				arrayOf(hex(day), hex(byNight(day)))
+			} else {
+				coloursOf(name, style)
+			}
 		}
 		val colour = colours[name] ?: return
 		coloured++
+		if (london != null) {
+			ofLondon++
+		}
 		// The same rails in another colour are another stretch
 		val tint = name.hashCode().toLong()
 		for (way in route.forwardWays) {
@@ -208,6 +236,41 @@ object EngineTransit {
 				finish(last, end, points)
 			}
 		}
+	}
+
+	/**
+	 * TfL's name for a line, if it is one of London's that TfL gives a colour: those are drawn in TfL's own
+	 * colours. OsmAnd's maps have a dozen colours for all the lines there are, so the Bakerloo line and the
+	 * Overground came out in one orange. Null for any other line.
+	 */
+	private fun londonLine(route: TransportRoute, kind: String): String? {
+		val first = route.forwardWays?.firstOrNull()?.nodes?.firstOrNull() ?: return null
+		if (!Tfl.covers(LatLon(first.latitude, first.longitude))) {
+			return null
+		}
+		val ref = route.ref.orEmpty().trim().lowercase(Locale.ROOT)
+		val title = route.name.orEmpty().trim().lowercase(Locale.ROOT)
+		fun named(words: String) =
+			ref == words || ref == "$words line" || title.startsWith("$words line") || title.startsWith("$words:")
+		return when (kind) {
+			"subway" -> TUBE.entries.firstOrNull { named(it.key) }?.value
+			// London's only light railway, and its only trams
+			"light_rail" -> "dlr"
+			"tram" -> "tram"
+			"train" -> TFL_RAIL.firstOrNull { named(it) }
+			else -> null
+		}
+	}
+
+	/** A line's colour on the dark map: the dark ones lighter, and black white. */
+	private fun byNight(colour: Int): Int {
+		val red = (colour shr 16) and 0xFF
+		val green = (colour shr 8) and 0xFF
+		val blue = colour and 0xFF
+		val light = (0.299 * red + 0.587 * green + 0.114 * blue) / 255
+		val share = if (light < 0.08) 1.0 else if (light < 0.35) 0.35 else 0.0
+		fun lighter(value: Int) = (value + (255 - value) * share).roundToInt()
+		return (lighter(red) shl 16) or (lighter(green) shl 8) or lighter(blue)
 	}
 
 	private fun begin(colour: Array<String>) {

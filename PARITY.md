@@ -36,6 +36,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [x] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
 - [x] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
 - [x] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
+- [ ] London's lines are in TfL's own colours, the Bakerloo line brown and the Overground orange. Step "menu" after "engine": `menu: London's lines in TfL's own colours`, transit-map.png
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search

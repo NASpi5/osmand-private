@@ -984,7 +984,9 @@ def _():
     if engine:
         # The lines come with the stops that OsmAnd reads, from a map of a town on: close up for sure
         close_up()
-    before = coloured(LINES)
+    # On the engine's map London's lines are in TfL's own colours
+    palette = LINES + TFL if engine else LINES
+    before = coloured(palette)
     since = now()
     opened = tap_for("Map layers", "Map details")
     time.sleep(1)
@@ -998,10 +1000,12 @@ def _():
         r"lines of public transport in their colours, (\d+) of (\d+) on rails", since), 90)
     wait_map()
     shot("transit-map")
-    after = coloured(LINES)
+    after = coloured(palette)
     check("Tube and rail lines in their colours", after >= before + 4000, f"{before} to {after}")
     if engine:
         check("lines that OsmAnd's maps give a colour", told and int(told[-1][1]) >= 10, told and told[-1][0])
+        london = told and re.search(r"(\d+) in TfL's colours", told[-1].string)
+        check("London's lines in TfL's own colours", london and int(london[1]) >= 6, london and london[0])
         # A town has stops by the thousand: on the engine's map they show from close up only
         stops = coloured([STOP], near=14)
         check("no crowd of single stops from this far", stops < 3000, stops)
