@@ -6,70 +6,72 @@ What Google Maps does that this app should do too. An item is ticked only with e
 - `name.png` is a screenshot of that run;
 - a commit stands where a screenshot cannot show the behaviour.
 
+Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9ebaf2464): run 51655933358 did every regular step with the new map engine off, and all its 81 checks passed; the engine's items are from runs 51655880659 and 51655908056, the steps on the engine's map. An item that is still open has no check that ran in them.
+
 ## Map
-- [ ] Search bar over the map, category chips below it, round buttons for layers, location and directions. `map: search bar`, `map: category chips`, `map: buttons for layers, location, directions and menu`, map.png
-- [ ] The map stays under the finger. `drag: the map stays under the finger`
-- [ ] The map glides on after a swipe and slows down like an Android list. `drag: the map glides on after the finger has left`, after-fling-settled.png, ce621e6a23, 4c00e34a27
-- [ ] Two fingers zoom in and out, a double tap zooms in. `zoom: two fingers apart zoom in`, `zoom: two fingers together zoom out`, `zoom: a double tap zooms in`, zoomed-in.png, zoomed-out.png, double-tap.png
-- [ ] No empty map where a swipe or a zoom ends: tiles stay in memory and the ring around the screen loads ahead. `drag: map drawn where it came to rest`, `zoom: map drawn close up`, `zoom: map drawn from further off`, 1daa378f9c, cb60f6abfb
-- [ ] Names and icons appear as their tiles arrive, not once the last tile is there. `map: labels placed while tiles still load`, 78b4b6b80d
+- [x] Search bar over the map, category chips below it, round buttons for layers, location and directions. `map: search bar`, `map: category chips`, `map: buttons for layers, location, directions and menu`, map.png
+- [x] The map stays under the finger. `drag: the map stays under the finger`
+- [x] The map glides on after a swipe and slows down like an Android list. `drag: the map glides on after the finger has left`, after-fling-settled.png, ce621e6a23, 4c00e34a27
+- [x] Two fingers zoom in and out, a double tap zooms in. `zoom: two fingers apart zoom in`, `zoom: two fingers together zoom out`, `zoom: a double tap zooms in`, zoomed-in.png, zoomed-out.png, double-tap.png
+- [x] No empty map where a swipe or a zoom ends: tiles stay in memory and the ring around the screen loads ahead. `drag: map drawn where it came to rest`, `zoom: map drawn close up`, `zoom: map drawn from further off`, 1daa378f9c, cb60f6abfb
+- [x] Names and icons appear as their tiles arrive, not once the last tile is there. `map: labels placed while tiles still load`, 78b4b6b80d
 - [ ] Moving the map does not wait for the app's other work: frames are requested on a thread of their own. 7a84e02910
-- [ ] The location button brings the map back to where I am. `drag: the location button brings the map back`, back-to-location.png
-- [ ] A long press drops a pin and opens its sheet. `dropped pin: a long press opens the sheet of that spot`, `dropped pin: a red pin where the finger was`, dropped-pin.png
-- [ ] Dark map and panels with the phone's dark theme. `map: dark with the phone`, `map: light again`, map-night.png
-- [ ] Layers sheet with public transport, cycling and 3D buildings; Tube and rail lines in their own colours. `menu: layers sheet`, `menu: Tube and rail lines in their colours`, layers.png, transit-map.png
-- [ ] The round button in the search bar opens a card: saved places, offline maps, settings. `menu: menu card`, menu.png
-- [ ] Distances in miles and yards, speed in miles an hour. `place: distance in yards or miles`, `directions: distances in yards and miles`, `directions: speed in miles an hour`, df1d259c2c
+- [x] The location button brings the map back to where I am. `drag: the location button brings the map back`, back-to-location.png
+- [x] A long press drops a pin and opens its sheet. `dropped pin: a long press opens the sheet of that spot`, `dropped pin: a red pin where the finger was`, dropped-pin.png
+- [x] Dark map and panels with the phone's dark theme. `map: dark with the phone`, `map: light again`, map-night.png
+- [x] Layers sheet with public transport, cycling and 3D buildings; Tube and rail lines in their own colours. `menu: layers sheet`, `menu: Tube and rail lines in their colours`, layers.png, transit-map.png
+- [x] The round button in the search bar opens a card: saved places, offline maps, settings. `menu: menu card`, menu.png
+- [x] Distances in miles and yards, speed in miles an hour. `place: distance in yards or miles`, `directions: distances in yards and miles`, `directions: speed in miles an hour`, df1d259c2c
 
 ## New map engine
 Off unless its switch in the layers sheet is on. Its checks are those of a Screenshots run with steps "engine" and then the steps to run on its map (engine,map,drag,zoom,...): such a run is marked failed, as every run of chosen steps, and its checks.txt has the evidence.
-- [ ] MapLibre draws the map from vector tiles once the switch is on, and from the first frame of the next start. `engine: the switch in the layers sheet turns it on`, `engine: the map changes hands at once`, `engine: the engine starts with the app`, `engine: its map is drawn`, engine-switch.png, engine-map.png
-- [ ] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: the location stays on the engine's map`
-- [ ] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
-- [ ] The location, the pin of an open place, search pins, the route with its ends and the arrows at its turns are drawn by the engine with the map. `engine: the engine draws the location`, `dropped pin: the pin is the engine's`, `directions: the engine draws the route`, `directions: the engine draws where the route ends`, `directions: the engine draws the arrows at the turns`
+- [x] MapLibre draws the map from vector tiles once the switch is on, and from the first frame of the next start. `engine: the switch in the layers sheet turns it on`, `engine: the map changes hands at once`, `engine: the engine starts with the app`, `engine: its map is drawn`, engine-switch.png, engine-map.png
+- [x] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: the location stays on the engine's map`
+- [x] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
+- [x] The location, the pin of an open place, search pins, the route with its ends and the arrows at its turns are drawn by the engine with the map. `engine: the engine draws the location`, `dropped pin: the pin is the engine's`, `directions: the engine draws the route`, `directions: the engine draws where the route ends`, `directions: the engine draws the arrows at the turns`
 - [ ] Saved places are part of the map: the engine draws their signs, so they stay on their places while fingers move it. Step "home" after "engine": `home: the engine draws the sign of the saved place`, home.png
-- [ ] The map's own places open on a tap. Step "poi": `poi: a tap on it opens that place`, `poi: the sheet has the place's name`, poi.png
-- [ ] The map glides on after a swipe as an Android list does, and OsmAnd's own moves of the map go a step a frame. `drag: the engine's map glides as a list does`, `drag: the engine moves the map back, a step a frame`
-- [ ] The map leans back with standing buildings while a trip is followed, and is level again after. `directions: the engine's map leans back to follow the trip`, `directions: the engine's map is level again`, navigation-later.png
-- [ ] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
-- [ ] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
-- [ ] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
-- [ ] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
+- [x] The map's own places open on a tap. Step "poi": `poi: a tap on it opens that place`, `poi: the sheet has the place's name`, poi.png
+- [x] The map glides on after a swipe as an Android list does, and OsmAnd's own moves of the map go a step a frame. `drag: the engine's map glides as a list does`, `drag: the engine moves the map back, a step a frame`
+- [x] The map leans back with standing buildings while a trip is followed, and is level again after. `directions: the engine's map leans back to follow the trip`, `directions: the engine's map is level again`, navigation-later.png
+- [x] Two fingers lean the map back and set it level, the compass sets it level too, and a long press on a leaning map drops its pin under the finger. Step "tilt": `tilt: two fingers lean the map back`, `tilt: its pin is where the finger was`, `tilt: and set it level again`, `tilt: a tap on the compass sets it level`, tilted.png, tilted-pin.png
+- [x] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
+- [x] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
+- [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 
 ## Search
-- [ ] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
-- [ ] Home and Work are set by choosing a place, then one tap opens them. `home: the place chosen is home`, `home: Home opens its place`, home.png
-- [ ] Results while typing, also for a misspelt name. `search: a misspelt name finds the places`, search-typo.png
-- [ ] The search key puts the places on the map as pins with names; the map's own labels make room for them. `search: pins with names on the map`, `search: pins still there with the map's labels`, search-pins-later.png, fbba2f8e31
-- [ ] "Search this area" once the map has moved. `search: offer to search this area`, `search: pins of this area`, search-area.png
-- [ ] Back from the map finds the list as it was; the cross clears the pins. `search: back to the list of results as it was`, `search: pins cleared`, search-again.png, search-cleared.png
-- [ ] An address, or a place's full name, opens the place itself at once. `address: its place opens at once`, address-place.png
-- [ ] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png
-- [ ] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
+- [x] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
+- [x] Home and Work are set by choosing a place, then one tap opens them. `home: the place chosen is home`, `home: Home opens its place`, home.png
+- [x] Results while typing, also for a misspelt name. `search: a misspelt name finds the places`, search-typo.png
+- [x] The search key puts the places on the map as pins with names; the map's own labels make room for them. `search: pins with names on the map`, `search: pins still there with the map's labels`, search-pins-later.png, fbba2f8e31
+- [x] "Search this area" once the map has moved. `search: offer to search this area`, `search: pins of this area`, search-area.png
+- [x] Back from the map finds the list as it was; the cross clears the pins. `search: back to the list of results as it was`, `search: pins cleared`, search-again.png, search-cleared.png
+- [x] An address, or a place's full name, opens the place itself at once. `address: its place opens at once`, address-place.png
+- [x] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png
+- [x] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
 
 ## Place sheet
-- [ ] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
-- [ ] The sheet comes up with the finger and shows more. `place: the sheet comes up with the finger`, `place: more about the place`, place-full.png
-- [ ] A red pin marks the open place. `address: a red pin on it`, address-place.png
-- [ ] A station's sheet has its lines, live departures and Directions. `station: the station's lines`, `station: live departures`, `station: Directions on the station's sheet`, station-sheet.png, departures.png
+- [x] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
+- [x] The sheet comes up with the finger and shows more. `place: the sheet comes up with the finger`, `place: more about the place`, place-full.png
+- [x] A red pin marks the open place. `address: a red pin on it`, address-place.png
+- [x] A station's sheet has its lines, live departures and Directions. `station: the station's lines`, `station: live departures`, `station: Directions on the station's sheet`, station-sheet.png, departures.png
 
 ## Directions and navigation
-- [ ] Tabs for driving, cycling, walking and public transport; a card with the route's time, distance and arrival. `directions: modes: driving, cycling, walking, public transport`, `directions: the route's time and distance`, directions.png
-- [ ] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
-- [ ] Other routes in grey beside the best one, by car and bicycle; a tap on one takes it. `other routes: grey routes beside the best one`, `other routes: a tap on a grey route takes it`, other-routes.png, other-route-taken.png
-- [ ] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
-- [ ] Directions to another place while a route is planned open the directions to that place, and ask nothing. `transit early: Directions asks nothing about a route planned before` (a chosen-steps run, after `transit`)
-- [ ] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
+- [x] Tabs for driving, cycling, walking and public transport; a card with the route's time, distance and arrival. `directions: modes: driving, cycling, walking, public transport`, `directions: the route's time and distance`, directions.png
+- [x] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
+- [x] Other routes in grey beside the best one, by car and bicycle; a tap on one takes it. `other routes: grey routes beside the best one`, `other routes: a tap on a grey route takes it`, other-routes.png, other-route-taken.png
+- [x] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
+- [x] Directions to another place while a route is planned open the directions to that place, and ask nothing. `transit early: Directions asks nothing about a route planned before` (a chosen-steps run, after `transit`)
+- [x] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
 
 ## Public transport
-- [ ] Journeys with their times, walks and lines, from TfL. `transit: TfL's journeys with their times`, `transit: the lines to take`, transit.png
-- [ ] Leave now, depart at or arrive by a time. `transit: leave now, depart at or arrive by`, `transit: journeys that arrive by the chosen time`, transit-time.png, transit-arrive.png
-- [ ] A journey opens into its legs: walk, line, direction, stops. `transit: a journey opens into its legs`, transit-legs.png
-- [ ] The journey is drawn on the map in its lines' colours. `transit: its lines show on the map`, transit-on-map.png
+- [x] Journeys with their times, walks and lines, from TfL. `transit: TfL's journeys with their times`, `transit: the lines to take`, transit.png
+- [x] Leave now, depart at or arrive by a time. `transit: leave now, depart at or arrive by`, `transit: journeys that arrive by the chosen time`, transit-time.png, transit-arrive.png
+- [x] A journey opens into its legs: walk, line, direction, stops. `transit: a journey opens into its legs`, transit-legs.png
+- [x] The journey is drawn on the map in its lines' colours. `transit: its lines show on the map`, transit-on-map.png
 
 ## Shared links
-- [ ] geo: links open on their spot, or as the place they name. `geo link: the map of the link`, `place: a shared place opens as the map's own place`, geo.png, place.png
-- [ ] Google Maps links open as the place, long ones and short ones (goo.gl/maps, maps.app.goo.gl). `google link: a Google Maps link opens the museum`, `google link: a short Google Maps link opens its place`, google-link.png, google-short-link.png, f4d71c9f05
+- [x] geo: links open on their spot, or as the place they name. `geo link: the map of the link`, `place: a shared place opens as the map's own place`, geo.png, place.png
+- [x] Google Maps links open as the place, long ones and short ones (goo.gl/maps, maps.app.goo.gl). `google link: a Google Maps link opens the museum`, `google link: a short Google Maps link opens its place`, google-link.png, google-short-link.png, f4d71c9f05
 
 ## Deferred
 - Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
