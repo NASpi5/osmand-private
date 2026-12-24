@@ -21,7 +21,12 @@ import json
 import os
 import sys
 
-TILES = "https://tiles.openfreemap.org/planet"
+# The tiles by the address that stays. The service's own list of tiles (https://tiles.openfreemap.org/planet)
+# names an address with the day they were built in it, new each week: what the phone has kept of the map would
+# then be of no use a week on. By this address a tile that was kept is shown at once, also without a
+# connection, and asked for again behind it once it is a day old
+TILES = "https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf"
+TILES_ZOOMS = (0, 14)
 GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
 REGULAR = ["Noto Sans Regular"]
 BOLD = ["Noto Sans Bold"]
@@ -515,7 +520,8 @@ def make(night):
         "version": 8,
         "name": "Mapsand dark" if night else "Mapsand light",
         "sources": {
-            "openmaptiles": {"type": "vector", "url": TILES},
+            "openmaptiles": {"type": "vector", "tiles": [TILES], "minzoom": TILES_ZOOMS[0],
+                             "maxzoom": TILES_ZOOMS[1]},
             "mapsand-lines": empty,
             "mapsand-route": empty,
             "mapsand-route-near": empty,
