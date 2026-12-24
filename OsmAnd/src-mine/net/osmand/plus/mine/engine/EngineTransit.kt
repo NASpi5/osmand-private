@@ -2,6 +2,7 @@ package net.osmand.plus.mine.engine
 
 import android.os.Handler
 import android.os.Looper
+import gnu.trove.list.array.TLongArrayList
 import gnu.trove.set.hash.TLongHashSet
 import net.osmand.PlatformUtil
 import net.osmand.data.QuadRect
@@ -51,6 +52,9 @@ object EngineTransit {
 	 * run over the same rails: a stretch is drawn once.
 	 */
 	private val stretches = TLongHashSet()
+
+	/** The stretches of the line that is being written: if it cannot be written whole, they are not drawn. */
+	private val written = TLongArrayList()
 
 	/** Day and night colour by the name OsmAnd's maps give a line's colour. Null: the map style has none. */
 	private val colours = HashMap<String, Array<String>?>()
@@ -118,12 +122,15 @@ object EngineTransit {
 					}
 					val length = features.length
 					val had = parts
+					written.resetQuick()
 					try {
 						add(route, style)
 					} catch (e: RuntimeException) {
-						// Not half a line: what is written has to stay whole
+						// Not half a line: what is written has to stay whole, and another service of the
+						// line may still draw these rails
 						features.setLength(length)
 						parts = had
+						stretches.removeAll(written)
 						LOG.warn("Map engine: left out a line of public transport", e)
 					}
 				}
@@ -176,7 +183,8 @@ object EngineTransit {
 				if (from == null || to == null) {
 					continue
 				}
-				if (!stretches.add(stretch(from, to, tint))) {
+				val stretch = stretch(from, to, tint)
+				if (!stretches.add(stretch)) {
 					// Drawn already, for another service of the line
 					if (points > 0) {
 						finish(last, end, points)
@@ -184,6 +192,7 @@ object EngineTransit {
 					}
 					continue
 				}
+				written.add(stretch)
 				if (points == 0) {
 					begin(colour)
 					point(from, points++)
