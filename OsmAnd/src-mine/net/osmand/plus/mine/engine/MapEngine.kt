@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
+import androidx.compose.runtime.mutableStateOf
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.QuadRect
@@ -311,6 +312,12 @@ object MapEngine {
 	 */
 	@Volatile
 	internal var lastMove: IntArray? = null
+
+	/**
+	 * A part of the map on the screen cannot be drawn: the phone has no connection, and that part was neither
+	 * looked at before nor saved. The map screen says so under its search bar (MapTopBar), where it reads this.
+	 */
+	val missing = mutableStateOf(false)
 
 	private fun preferences(context: Context): SharedPreferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)

@@ -336,6 +336,39 @@ internal class EngineHost private constructor(
 			drawnInFull = true
 			LOG.info("Map engine: drawn in full after ${sinceCreated()} ms, $frames frames")
 		}
+		if (fully) {
+			if (holesSince != 0L) {
+				holesSince = 0L
+				handler.removeCallbacks(lookForHoles)
+				tellMissing(false)
+			}
+		} else if (holesSince == 0L) {
+			// Tiles are on their way, as a rule. If they are still not there in a while, see why
+			holesSince = SystemClock.uptimeMillis()
+			handler.postDelayed(lookForHoles, HOLES_MILLIS)
+		}
+	}
+
+	/**
+	 * A part of the map on the screen has not been drawn for a while. Without a connection it will not be:
+	 * the map screen says so, until the map is whole again or the connection is back.
+	 */
+	private fun tellHoles() {
+		if (destroyed || holesSince == 0L) {
+			return
+		}
+		tellMissing(!app.settings.isInternetConnectionAvailable(true))
+		if (started) {
+			handler.postDelayed(lookForHoles, HOLES_MILLIS)
+		}
+	}
+
+	private fun tellMissing(missing: Boolean) {
+		if (MapEngine.missing.value != missing) {
+			MapEngine.missing.value = missing
+			LOG.info(if (missing) "Map engine: a part of the map is missing, and the phone has no connection"
+				else "Map engine: no part of the map is missing for want of a connection any more")
+		}
 	}
 
 	private val loadFailed = MapView.OnDidFailLoadingMapListener { message ->
@@ -378,6 +411,10 @@ internal class EngineHost private constructor(
 	private val survived = Runnable { MapEngine.started(app) }
 
 	private val rested = Runnable { onEngineRest() }
+
+	// Since when a part of the map on the screen has not been drawn, 0 while the map is whole
+	private var holesSince = 0L
+	private val lookForHoles = Runnable { tellHoles() }
 
 	// A round of OsmAnd's layers after one in which some were left out: see skipsLayer()
 	private val askAgain = Runnable {
@@ -1483,6 +1520,10 @@ internal class EngineHost private constructor(
 		}
 		started = true
 		mapView.onStart()
+		if (holesSince != 0L) {
+			handler.removeCallbacks(lookForHoles)
+			handler.postDelayed(lookForHoles, HOLES_MILLIS)
+		}
 	}
 
 	private fun resume() {
@@ -1516,6 +1557,8 @@ internal class EngineHost private constructor(
 		pause()
 		started = false
 		mapView.onStop()
+		// Nothing asks about the connection while the map is off the screen
+		handler.removeCallbacks(lookForHoles)
 		// Off the screen in good order: this start is not held against the engine
 		handler.removeCallbacks(survived)
 		MapEngine.started(app)
@@ -1543,6 +1586,8 @@ internal class EngineHost private constructor(
 		layersView?.removeOnLayoutChangeListener(sized)
 		choreographer.removeFrameCallback(pump)
 		handler.removeCallbacksAndMessages(null)
+		holesSince = 0L
+		tellMissing(false)
 		MapEngine.released(this, container, tileView)
 		map = null
 		placeLayers = emptyArray()
@@ -1622,6 +1667,9 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** A part of the map that is not drawn after so long is looked into: tiles come sooner than this. */
+		private const val HOLES_MILLIS = 3000L
 
 		/** While the map moves, OsmAnd's layers that only set views are asked this often. */
 		private const val VIEWS_MILLIS = 100L

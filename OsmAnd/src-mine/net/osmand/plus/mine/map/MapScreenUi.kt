@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.render.RenderingIcons
 
 @Composable
@@ -99,6 +100,15 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					exit = fadeOut()
 				) {
 					AreaPill(state, screen)
+				}
+				// The new engine's map has a part it cannot draw without a connection
+				AnimatedVisibility(
+					visible = MapEngine.missing.value,
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					enter = fadeIn(),
+					exit = fadeOut()
+				) {
+					MissingPill()
 				}
 			}
 		}
@@ -181,6 +191,22 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 			Text(stringResource(if (state.searchingArea) R.string.mine_searching else R.string.mine_search_area),
 				color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
+	}
+}
+
+/** Why a part of the new engine's map is blank, in a dark strip under the search bar. */
+@Composable
+private fun MissingPill() {
+	val colors = MaterialTheme.colorScheme
+	Surface(
+		modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+		shape = CircleShape,
+		color = colors.inverseSurface,
+		shadowElevation = 4.dp
+	) {
+		Text(stringResource(R.string.mine_engine_missing), Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+			color = colors.inverseOnSurface, style = MaterialTheme.typography.labelLarge, maxLines = 2,
+			overflow = TextOverflow.Ellipsis)
 	}
 }
 

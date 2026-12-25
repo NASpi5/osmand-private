@@ -60,6 +60,7 @@
 	<string name="mine_engine_switch" translatable="false">New map engine</string>
 	<string name="mine_engine_note" translatable="false">Smoother map from online tiles. New areas need a connection.</string>
 	<string name="mine_engine_last_move" translatable="false">Last move: %1$d of %2$d frames a second, longest wait for a frame %3$d ms.</string>
+	<string name="mine_engine_missing" translatable="false">No connection. This part of the map is not on the phone.</string>
 	<string name="mine_engine_failed" translatable="false">The new map engine did not start, so it is off. You can turn it on again under Layers.</string>
 	<string name="mine_menu_areas" translatable="false">Save map area</string>
 	<string name="mine_areas_title" translatable="false">Map areas kept on the phone</string>

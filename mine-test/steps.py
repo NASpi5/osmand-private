@@ -580,12 +580,13 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
 
-@step("areas", 400, "areas areas-saved areas-offline", extra=True)
+@step("areas", 400, "areas areas-saved areas-offline areas-missing", extra=True)
 def _():
     """A part of the new engine's map is saved from the menu, and shows down to its houses with no connection
     where the map had never been close up. The part lies some miles south of the location, and the map goes
     there from far off: at that zoom it asks for tiles that hold no houses yet, so those it shows later,
-    without a connection, can only be the saved ones."""
+    without a connection, can only be the saved ones. Past the saved part the map has nothing to show
+    close up, and says why."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
@@ -646,9 +647,24 @@ def _():
         check("the phone has no connection", offline)
         check("the saved area shows its houses without a connection", drawn and close and close <= 50
               and houses > 40000, f"{houses} at {close} m")
+        # Two levels further off, and then well past the saved part and the tiles at its edge: this close the
+        # map has never been there, and no connection brings its tiles
+        since = now()
+        for _ in range(2):
+            finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
+            time.sleep(2)
+        for _ in range(12):
+            finger.move((1000, 1500, 80, 1500), ms=500, hold=150)
+            time.sleep(1.5)
+        told = wait_for("No connection.*", 25, text_only=True)
+        shot("areas-missing")
+        said = engine_said("a part of the map is missing, and the phone has no connection", since)
+        check("the map says that a part of it is missing without a connection", told and said)
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
+    # With the connection the tiles come, and the map says no more of it
+    check("and no longer once the connection is back", wait_gone("No connection.*", 60))
     # The steps that follow find the map close up on the location, and so does a start of the app: it shows
     # the map as it was when the app was last left, which was over the saved part
     close_up()
