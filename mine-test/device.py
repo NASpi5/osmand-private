@@ -345,12 +345,15 @@ def tfl_lists(stop):
     except (OSError, ValueError):
         return None
 
-# When the app was last asked to come to the front: if that started it, its log from there on tells how
+# When the app was last asked to come to the front: if that started it, its log from there on tells how. And when
+# it was first asked at all
 asked = None
+first = None
 
 def launch(wait=8):
-    global asked
+    global asked, first
     asked = now()
+    first = first or asked
     sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(wait)
 
@@ -359,14 +362,20 @@ def stop():
     cut off there counts against the engine, and the app draws OsmAnd's own map from then on (MapEngine.read).
     The engine says when it has got through its start, five seconds after its first frame."""
     def through():
-        said = logged("Map engine: (attached|started well|off the screen in good order|turned off)", asked)
-        return not said or said[-1][1] != "attached"
+        said = logged(r"\(\s*(\d+)\): .*Map engine: (attached|started well|off the screen in good order|turned off)",
+                      asked)
+        if not said or said[-1][2] != "attached":
+            return True
+        # An engine that got through its start once is not on trial again while its app lives: a new screen of
+        # the same app attaches, and says no more
+        return bool(logged(rf"\(\s*{said[-1][1]}\): .*Map engine: started well", first))
     if asked and not until(through, 25):
         say("the new map engine has not said that it started well")
     sh(f"am force-stop {PKG}")
 
 def view(link):
     """Opens a link with the app, as a tap on it in another app does."""
-    global asked
+    global asked, first
     asked = now()
+    first = first or asked
     sh(f"am start -a android.intent.action.VIEW -d '{link}' {PKG}")
