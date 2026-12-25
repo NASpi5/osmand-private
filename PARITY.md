@@ -17,7 +17,7 @@ Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9e
 - [x] Names and icons appear as their tiles arrive, not once the last tile is there. `map: labels placed while tiles still load`, 78b4b6b80d
 - [ ] Moving the map does not wait for the app's other work: frames are requested on a thread of their own. 7a84e02910
 - [x] The location button brings the map back to where I am. `drag: the location button brings the map back`, back-to-location.png
-- [x] A long press drops a pin and opens its sheet. `dropped pin: a long press opens the sheet of that spot`, `dropped pin: a red pin where the finger was`, dropped-pin.png
+- [x] A long press drops a pin and opens its sheet, and the phone answers it with a tick. `dropped pin: a long press opens the sheet of that spot`, `dropped pin: a red pin where the finger was`, dropped-pin.png, 72f36bec8f
 - [x] Dark map and panels with the phone's dark theme. `map: dark with the phone`, `map: light again`, map-night.png
 - [x] Layers sheet with public transport, cycling and 3D buildings; Tube and rail lines in their own colours. `menu: layers sheet`, `menu: Tube and rail lines in their colours`, layers.png, transit-map.png
 - [x] The round button in the search bar opens a card: saved places, offline maps, settings. `menu: menu card`, menu.png
