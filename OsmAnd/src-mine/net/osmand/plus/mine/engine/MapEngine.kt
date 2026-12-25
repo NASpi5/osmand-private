@@ -295,6 +295,16 @@ object MapEngine {
 		return MotionEvent.obtain(event).apply { setLocation(flat.x, flat.y) }
 	}
 
+	/** A spot of the screen moved as [onFlatMap] moves a tap. Null on a level map and on OsmAnd's own. */
+	fun onFlatMap(x: Float, y: Float): PointF? = current?.toFlat(x, y)
+
+	/**
+	 * The other way: where the screen shows what OsmAnd's flat picture of the map has at a spot, on a map of
+	 * the engine's that leans back. Null on a level map and on OsmAnd's own, where the spot is the same. What
+	 * the engine draws upright on the screen (a pin) is told from a tap by this.
+	 */
+	fun onScreen(x: Float, y: Float): PointF? = current?.onScreen(x, y)
+
 	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]
 	 * pixels, and the engine draws it with its map ([EngineMarks]). False if it does not: the layer paints it.
@@ -364,6 +374,13 @@ object MapEngine {
 	fun report(done: (String) -> Unit) {
 		current?.report(done)
 	}
+
+	/**
+	 * Called when a movement of the engine's map by hand has come to rest, whatever it was. OsmAnd's listeners
+	 * of the map's place hear of a drag only: not of a pinch on a map that follows the location (it would stop
+	 * following), a double tap or a tap with two fingers. The search on the map offers the new area by this.
+	 */
+	var onMovedByHand: (() -> Unit)? = null
 
 	/**
 	 * A part of the map on the screen cannot be drawn: the phone has no connection, and that part was neither

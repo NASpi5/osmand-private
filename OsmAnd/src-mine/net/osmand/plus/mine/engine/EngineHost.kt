@@ -1441,6 +1441,7 @@ internal class EngineHost private constructor(
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
+		MapEngine.onMovedByHand?.invoke()
 		pace()
 	}
 
@@ -1607,16 +1608,19 @@ internal class EngineHost private constructor(
 	}
 
 	/** The other way: where the map shows what OsmAnd's flat picture has at a spot. The spot itself on a level map. */
-	private fun toScreen(x: Float, y: Float): PointF {
+	private fun toScreen(x: Float, y: Float): PointF = onScreen(x, y) ?: PointF(x, y)
+
+	/** As [toScreen], and null on a level map, where the two are one. */
+	fun onScreen(x: Float, y: Float): PointF? {
 		val map = map
 		if (destroyed || map == null || leanShown == 0.0) {
-			return PointF(x, y)
+			return null
 		}
 		return try {
 			val place = tileView.rotatedTileBox.getLatLonFromPixel(x, y)
 			map.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
 		} catch (e: RuntimeException) {
-			PointF(x, y)
+			null
 		}
 	}
 

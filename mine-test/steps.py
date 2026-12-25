@@ -1069,7 +1069,7 @@ def _():
         sign = screen().count(HOME_SIGN, (0, 330, 1080, 1800), near=12)
         check("the engine draws the sign of the saved place", told and sign >= 40, f"{told and told[-1][0]}; {sign}")
 
-@step("chip", 130, "chip chip-place")
+@step("chip", 150, "chip chip-place")
 def _():
     fresh()
     wait_map()
@@ -1087,6 +1087,18 @@ def _():
     shot("chip")
     dump("chip")
     check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= PINS, count)
+    if on_engine():
+        # The map follows the location here. A tap with two fingers shows a level more of the town: a move by
+        # hand that is no drag, of which OsmAnd's listeners of the map's place hear nothing. The new area is
+        # offered all the same. A tap that the emulator tears apart is none: three goes
+        before = find("Search this area")
+        for _ in range(3):
+            finger.tap_together((390, 1300), (690, 1300))
+            time.sleep(3)
+            if find("Search this area"):
+                break
+        check("a zoom by hand offers to search the new area", not before and find("Search this area"))
+        wait_map(seconds=40)
     # The topmost pin below the chips, away from the buttons
     seen = screen()
     box = (100, 500, 850, 1900)

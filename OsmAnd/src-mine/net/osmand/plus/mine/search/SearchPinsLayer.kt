@@ -16,6 +16,7 @@ import net.osmand.data.PointDescription
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.engine.EngineOverlays
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
@@ -366,9 +367,19 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		if (spot.shown == PinLook.HIDDEN) {
 			return null
 		}
-		val tip = NativeUtilities.getElevatedPixelFromLatLon(mapRenderer, result.tileBox, spot.location)
-		val x = result.point.x - tip.x
-		val y = result.point.y - tip.y
+		var tip = NativeUtilities.getElevatedPixelFromLatLon(mapRenderer, result.tileBox, spot.location)
+		var tap = result.point
+		// The new engine draws a pin upright on the screen, also on a map that leans back, where the tap comes
+		// as OsmAnd's flat picture of the map has it: both are taken back to the screen, where the pin is
+		// as large as it is drawn
+		val tipOnScreen = MapEngine.onScreen(tip.x, tip.y)
+		val tapOnScreen = if (tipOnScreen != null) MapEngine.onScreen(tap.x, tap.y) else null
+		if (tipOnScreen != null && tapOnScreen != null) {
+			tip = tipOnScreen
+			tap = tapOnScreen
+		}
+		val x = tap.x - tip.x
+		val y = tap.y - tip.y
 		val density = result.tileBox.density
 		if (spot.shown == PinLook.DOT) {
 			return hypot(x, y).takeIf { it <= DOT_TOUCH_DP * density }

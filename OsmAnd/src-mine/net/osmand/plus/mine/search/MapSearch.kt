@@ -11,6 +11,7 @@ import net.osmand.map.IMapLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.EngineOverlays
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.MapCategory
 import net.osmand.plus.mine.map.MapScreenState
 import net.osmand.plus.poi.PoiUIFilter
@@ -50,7 +51,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private var settledAt = 0L
 
 	// Not always on the UI thread, and many times a second while the map is dragged
-	private val offerArea = IMapLocationListener { _, _, _ ->
+	private val offerArea = IMapLocationListener { _, _, _ -> offer() }
+
+	// The new map engine tells of a movement by hand that OsmAnd's listeners do not hear of: a pinch on a map
+	// that follows the location, a double tap, a tap with two fingers
+	private val movedByHand: () -> Unit = { offer() }
+
+	private fun offer() {
 		if (isOnMap && !state.areaOffered && !state.searchingArea && SystemClock.uptimeMillis() > settledAt) {
 			app.runInUIThread { state.areaOffered = isOnMap && !state.searchingArea }
 		}
@@ -59,10 +66,16 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	// A chip's places are there in no time, as a rule: no word about searching then
 	private val showSearching = Runnable { state.searchingArea = true }
 
-	fun attach() = mapView.addMapLocationListener(offerArea)
+	fun attach() {
+		mapView.addMapLocationListener(offerArea)
+		MapEngine.onMovedByHand = movedByHand
+	}
 
 	fun detach() {
 		mapView.removeMapLocationListener(offerArea)
+		if (MapEngine.onMovedByHand === movedByHand) {
+			MapEngine.onMovedByHand = null
+		}
 		clear()
 	}
 

@@ -58,7 +58,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] Home and Work are set by choosing a place, then one tap opens them. `home: the place chosen is home`, `home: Home opens its place`, home.png
 - [x] Results while typing, also for a misspelt name. `search: a misspelt name finds the places`, search-typo.png
 - [x] The search key puts the places on the map as pins with names; the map's own labels make room for them. `search: pins with names on the map`, `search: pins still there with the map's labels`, search-pins-later.png, fbba2f8e31
-- [x] "Search this area" once the map has moved. `search: offer to search this area`, `search: pins of this area`, search-area.png
+- [ ] "Search this area" once the map has moved, by a drag or by a zoom. `search: offer to search this area`, `search: pins of this area`, `chip: a zoom by hand offers to search the new area`, search-area.png
 - [x] Back from the map finds the list as it was; the cross clears the pins. `search: back to the list of results as it was`, `search: pins cleared`, search-again.png, search-cleared.png
 - [x] An address, or a place's full name, opens the place itself at once. `address: its place opens at once`, address-place.png
 - [x] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png

@@ -10,6 +10,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
@@ -136,8 +137,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		val mapView = app.osmandMap.mapView
 		val corner = IntArray(2)
 		(mapView.view ?: return false).getLocationOnScreen(corner)
-		return otherRoutesLayer.onSingleTap(PointF(screenX - corner[0], screenY - corner[1]),
-			mapView.currentRotatedTileBox)
+		val x = screenX - corner[0]
+		val y = screenY - corner[1]
+		// On a map of the new engine's that leans back, the layer hears of the spot of OsmAnd's flat picture
+		// of the map that shows the place under the finger, as it does of a tap on the map itself
+		return otherRoutesLayer.onSingleTap(MapEngine.onFlatMap(x, y) ?: PointF(x, y), mapView.currentRotatedTileBox)
 	}
 
 	/** True if the map screen has its own version of this OsmAnd button right now. */
