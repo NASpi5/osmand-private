@@ -243,6 +243,18 @@ internal class EngineHost private constructor(
 	// How long those frames waited for the main thread, which had other work between them
 	private var windowHeld = 0L
 	private var windowHeldWorst = 0L
+	// The signs of the map that were drawn at the moment a tile asked for them, on the main thread, while the
+	// map moved: how many, how long in all, and the longest the main thread did nothing else
+	private var signs = 0
+	private var signsNanos = 0L
+	private var signsRun = 0L
+	private var signsWorst = 0L
+	private var signsRunOpen = false
+	private val signsRunEnd = Runnable {
+		signsRunOpen = false
+		signsWorst = maxOf(signsWorst, signsRun)
+		signsRun = 0L
+	}
 	// The parts of those frames: touches, the glide, laying out, the layers' drawing, handing over to the screen
 	private val windowParts = LongArray(PARTS.size)
 	// And which of OsmAnd's layers the drawing goes to, each time they have all drawn
@@ -420,9 +432,23 @@ internal class EngineHost private constructor(
 		val style = map?.style
 		if (style != null && !destroyed) {
 			try {
+				val began = System.nanoTime()
 				images.draw(name)?.let {
 					style.addImage(name, it)
+					// The next style that is loaded has it before a tile asks
+					EngineSigns.onAsked(app, name)
 					EngineImages.told(name)?.let { what -> LOG.info("Map engine: draws $what") }
+					if (movedByHand) {
+						val took = System.nanoTime() - began
+						signs++
+						signsNanos += took
+						signsRun += took
+						if (!signsRunOpen) {
+							// The engine asks for all the signs of a tile before the main thread gets to anything else
+							signsRunOpen = true
+							handler.post(signsRunEnd)
+						}
+					}
 				}
 			} catch (e: RuntimeException) {
 				LOG.warn("Map engine: could not draw an image of the map", e)
@@ -1368,6 +1394,10 @@ internal class EngineHost private constructor(
 				windowLate = 0
 				windowHeld = 0L
 				windowHeldWorst = 0L
+				signs = 0
+				signsNanos = 0L
+				signsRun = 0L
+				signsWorst = 0L
 				windowParts.fill(0L)
 				layerNanos.values.forEach { it[0] = 0L }
 				layerRounds = 0
@@ -1479,10 +1509,13 @@ internal class EngineHost private constructor(
 		val most = layerNanos.entries.sortedByDescending { it.value[0] }.take(MOST_LAYERS).joinToString(", ") {
 			String.format(Locale.US, "%s %.2f", it.key.simpleName, it.value[0] / 1e6 / layerRounds)
 		}
+		val drawn = if (signs == 0) "" else String.format(Locale.US, "; %d signs of the map drawn when a tile "
+				+ "asked, %.1f ms in all, %.1f ms without a break at most", signs, signsNanos / 1e6,
+			maxOf(signsWorst, signsRun) / 1e6)
 		return String.format(Locale.US, "a frame of that took ms: %s; it waited %.1f for the main thread, %.1f at "
-				+ "most; OsmAnd's layers %.2f ms in each of %d rounds, its widgets asked in %d of them, most: %s",
+				+ "most; OsmAnd's layers %.2f ms in each of %d rounds, its widgets asked in %d of them, most: %s%s",
 			parts, windowHeld / 1e6 / windowFrames, windowHeldWorst / 1e6, all / 1e6 / layerRounds, layerRounds,
-			widgetsAsked, most)
+			widgetsAsked, most, drawn)
 	}
 
 	/** The engine's numbers on this phone as text, for [done] on the main thread: [EngineReport]. */
@@ -1560,6 +1593,8 @@ internal class EngineHost private constructor(
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
 		marks.addTo(style)
+		// The signs this style asked for in earlier days are drawn for it before its tiles ask
+		EngineSigns.onStyle(app, style, forNight)
 		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forNight) "dark" else "light"}, ${layers.size} layers, "
 				+ "${places.size} of places, after ${sinceCreated()} ms")
@@ -1889,6 +1924,7 @@ internal class EngineHost private constructor(
 		holesSince = 0L
 		tellMissing(false)
 		MapEngine.released(this, container, tileView)
+		EngineSigns.onGone(map?.style)
 		map = null
 		placeLayers = emptyArray()
 		detailLayers = emptyList()

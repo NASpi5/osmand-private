@@ -524,6 +524,12 @@ def _():
     shot("kept-place")
     way = screen().change(before)
     check("a start shows the map where it was left", drawn and way < 0.1, round(way, 3))
+    if on_engine():
+        # The signs of places and roads that the map asked for in its earlier life are drawn for it on a thread of
+        # their own, before its tiles ask: asked for one by one, they hold the main thread up in a zoom
+        ahead = until(lambda: engine_said(r"(\d+) signs of the map drawn ahead of need.*", started), 30)
+        check("a start draws the map's signs ahead of need", ahead and int(ahead[-1][1]) > 0,
+              ahead and ahead[-1][0])
 
 @step("dropped pin", 25, "dropped-pin")
 def _():
