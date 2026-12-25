@@ -240,6 +240,9 @@ internal class EngineHost private constructor(
 	private var windowWorst = 0L
 	private var windowLate = 0
 	private var framePeriod = 0L
+	// How long those frames waited for the main thread, which had other work between them
+	private var windowHeld = 0L
+	private var windowHeldWorst = 0L
 	// The parts of those frames: touches, the glide, laying out, the layers' drawing, handing over to the screen
 	private val windowParts = LongArray(PARTS.size)
 	// And which of OsmAnd's layers the drawing goes to, each time they have all drawn
@@ -440,7 +443,17 @@ internal class EngineHost private constructor(
 			for (i in PARTS.indices) {
 				windowParts[i] += metrics.getMetric(PARTS[i])
 			}
-			if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > framePeriod) {
+			val held = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
+			windowHeld += held
+			windowHeldWorst = maxOf(windowHeldWorst, held)
+			// Late is a frame that missed the time Android gave it, which is more than one turn of a fast screen.
+			// Before Android 12 that time is not told: one turn of the screen stands in
+			val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+				metrics.getMetric(FrameMetrics.DEADLINE).takeIf { it > 0L } ?: framePeriod
+			} else {
+				framePeriod
+			}
+			if (metrics.getMetric(FrameMetrics.TOTAL_DURATION) > allowed) {
 				windowLate++
 			}
 		}
@@ -1353,6 +1366,8 @@ internal class EngineHost private constructor(
 				windowNanos = 0L
 				windowWorst = 0L
 				windowLate = 0
+				windowHeld = 0L
+				windowHeldWorst = 0L
 				windowParts.fill(0L)
 				layerNanos.values.forEach { it[0] = 0L }
 				layerRounds = 0
@@ -1464,9 +1479,10 @@ internal class EngineHost private constructor(
 		val most = layerNanos.entries.sortedByDescending { it.value[0] }.take(MOST_LAYERS).joinToString(", ") {
 			String.format(Locale.US, "%s %.2f", it.key.simpleName, it.value[0] / 1e6 / layerRounds)
 		}
-		return String.format(Locale.US, "a frame of that took ms: %s; OsmAnd's layers %.2f ms in each "
-				+ "of %d rounds, its widgets asked in %d of them, most: %s",
-			parts, all / 1e6 / layerRounds, layerRounds, widgetsAsked, most)
+		return String.format(Locale.US, "a frame of that took ms: %s; it waited %.1f for the main thread, %.1f at "
+				+ "most; OsmAnd's layers %.2f ms in each of %d rounds, its widgets asked in %d of them, most: %s",
+			parts, windowHeld / 1e6 / windowFrames, windowHeldWorst / 1e6, all / 1e6 / layerRounds, layerRounds,
+			widgetsAsked, most)
 	}
 
 	/** The engine's numbers on this phone as text, for [done] on the main thread: [EngineReport]. */
