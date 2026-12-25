@@ -69,7 +69,13 @@ internal class EnginePuck(context: Context) {
 	private var beamColour = 0
 	private var iconImage = ""
 	private var beamImage = ""
-	private var images = 0
+
+	// The images this style has of the icon and the beam, by their names, and what the last of them were
+	// drawn from: see imageOf
+	private val images = HashSet<String>()
+	private val drawn = ArrayList<Drawn>()
+
+	private class Drawn(val from: Any, val scale: Float, val underWay: Boolean, val colour: Int, val image: String)
 
 	/** A style has loaded: the layers go into it, under the pins. They show at OsmAnd's next drawing. */
 	fun addTo(style: Style) {
@@ -123,6 +129,8 @@ internal class EnginePuck(context: Context) {
 		beam = null
 		iconImage = ""
 		beamImage = ""
+		images.clear()
+		drawn.clear()
 	}
 
 	/**
@@ -144,20 +152,20 @@ internal class EnginePuck(context: Context) {
 				icon = wanted
 				iconScale = scale
 				iconUnderWay = underWay
-				val old = iconImage
 				// OsmAnd turns the icon of a phone under way by its bearing less a quarter turn
-				iconImage = if (wanted == null) "" else add(style, draw(wanted, scale, if (underWay) -90f else 0f))
+				iconImage = if (wanted == null) "" else imageOf(style, wanted, scale, underWay, 0) {
+					draw(wanted, scale, if (underWay) -90f else 0f)
+				}
 				iconLayer.setProperties(LocationPropertyFactory.topImage(iconImage))
-				remove(style, old)
 			}
 			val beamWanted = if (heading != null) beam else null
 			if (beamWanted !== this.beam || beamWanted != null && colour != beamColour) {
 				this.beam = beamWanted
 				beamColour = colour
-				val old = beamImage
-				beamImage = if (beamWanted == null) "" else add(style, drawBeam(beamWanted, colour))
+				beamImage = if (beamWanted == null) "" else imageOf(style, beamWanted, 1f, false, colour) {
+					drawBeam(beamWanted, colour)
+				}
 				beamLayer.setProperties(LocationPropertyFactory.bearingImage(beamImage))
-				remove(style, old)
 			}
 			if (colour != this.colour) {
 				this.colour = colour
@@ -203,7 +211,9 @@ internal class EnginePuck(context: Context) {
 	/**
 	 * The location has moved. It glides there in the time since it last moved, as fixes come one a second, but
 	 * not while the map carries it along, not over less than a pixel (a phone at rest would keep the map drawing
-	 * without end), and not after a long silence.
+	 * without end), and not after a long silence. Each step of the glide makes the engine draw the whole map
+	 * again, so it takes only steps that show: a walk seen from far off moves the location a few pixels a
+	 * second, and is a few frames a second and not all the screen can show.
 	 */
 	private fun place(beamLayer: LocationIndicatorLayer, iconLayer: LocationIndicatorLayer, latitude: Double,
 		longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean) {
@@ -228,11 +238,15 @@ internal class EnginePuck(context: Context) {
 		animator.addUpdateListener {
 			val done = it.animatedFraction
 			if (glide === it && this.beamLayer === beamLayer) {
-				try {
-					put(beamLayer, iconLayer, fromLatitude + (latitude - fromLatitude) * done,
-						fromLongitude + (longitude - fromLongitude) * done)
-				} catch (e: RuntimeException) {
-					it.cancel()
+				val toLatitude = fromLatitude + (latitude - fromLatitude) * done
+				val toLongitude = fromLongitude + (longitude - fromLongitude) * done
+				if (done >= 1f || MapUtils.getDistance(shownLatitude, shownLongitude, toLatitude, toLongitude) *
+						pixelsPerMetre >= STEP_PX) {
+					try {
+						put(beamLayer, iconLayer, toLatitude, toLongitude)
+					} catch (e: RuntimeException) {
+						it.cancel()
+					}
 				}
 			}
 		}
@@ -271,18 +285,37 @@ internal class EnginePuck(context: Context) {
 		}
 	}
 
-	private fun add(style: Style, bitmap: Bitmap): String {
-		val name = IMAGES + images++
-		// The engine takes the size of an image on the screen from its density
-		bitmap.density = densityDpi
-		style.addImage(name, bitmap)
-		return name
-	}
-
-	private fun remove(style: Style, name: String) {
-		if (name.isNotEmpty()) {
-			style.removeImage(name)
+	/**
+	 * The name of the image of [from] in the style, which gets it from [draw] unless it has it.
+	 *
+	 * No image is taken out of the style while it lives. To the engine an image that goes, whoever used it,
+	 * means that every tile of the map is laid out anew: that happened each time the beam went (the location
+	 * left the screen, or the phone set off) and each time the icon changed (it set off, it stopped), in the
+	 * middle of a drag. The icon and the beam change by the layers taking another name; an image is named by
+	 * what it shows, so a picture that OsmAnd makes anew is the image that is there, and there are as many
+	 * images as there are looks: a handful.
+	 */
+	private fun imageOf(style: Style, from: Any, scale: Float, underWay: Boolean, colour: Int,
+		draw: () -> Bitmap): String {
+		for (known in drawn) {
+			if (known.from === from && known.scale == scale && known.underWay == underWay && known.colour == colour) {
+				return known.image
+			}
 		}
+		val bitmap = draw()
+		val pixels = IntArray(bitmap.width * bitmap.height)
+		bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+		val image = IMAGES + bitmap.width + "/" + Integer.toHexString(pixels.contentHashCode())
+		if (images.add(image)) {
+			// The engine takes the size of an image on the screen from its density
+			bitmap.density = densityDpi
+			style.addImage(image, bitmap)
+		}
+		if (drawn.size >= REMEMBERED) {
+			drawn.removeAt(0)
+		}
+		drawn.add(Drawn(from, scale, underWay, colour, image))
+		return image
 	}
 
 	/** A drawable as OsmAnd draws it over the map, turned, in a square: the engine draws its images as squares. */
@@ -327,8 +360,17 @@ internal class EnginePuck(context: Context) {
 		/** A turn of the icon or the beam takes this long, so the compass does not jump. */
 		const val TURN_MILLIS = 150L
 
-		/** Less of a turn of the compass is not shown: every turn makes the engine draw the map anew. */
-		const val TURN_NOISE = 1.0
+		/**
+		 * Less of a turn of the compass is not shown: every turn makes the engine draw the map anew, for as
+		 * long as the turn takes and until its names have been placed again after it.
+		 */
+		const val TURN_NOISE = 2.0
+
+		/** A step of the glide is taken once the location is this far on, in pixels. */
+		const val STEP_PX = 1.0
+
+		/** Of so many icons and beams it is known which image they are, without drawing them to see. */
+		const val REMEMBERED = 8
 
 		val EVEN = LinearInterpolator()
 		const val SHORTEST_GLIDE = 100L
