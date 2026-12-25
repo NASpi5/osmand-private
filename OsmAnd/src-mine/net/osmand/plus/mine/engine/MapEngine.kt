@@ -316,6 +316,8 @@ object MapEngine {
 		val host = current ?: return null
 		val foot = host.onScreen(footX, footY) ?: return null
 		val tap = host.onScreen(tapX, tapY) ?: return null
+		LOG.debug("Map engine: a touch at ${tap.x.toInt()}, ${tap.y.toInt()} of the screen, the foot of a pin at "
+				+ "${foot.x.toInt()}, ${foot.y.toInt()}")
 		return floatArrayOf(tap.x, tap.y, foot.x, foot.y)
 	}
 
