@@ -616,8 +616,8 @@ def _():
     check("its pin is where the finger was", pin or place,
           f"{screen().middle_of(PIN_RED, beside)}{', on a place of the map' if place else ''}")
     # The engine draws the pin upright on a map that leans, and its head is far from its foot in OsmAnd's flat
-    # picture of that map. A tap on the head is still a tap on the pin, and the sheet stays as it is: taken for
-    # a tap on the map beside the pin, the sheet would close or show what lies there
+    # picture of that map. A tap on the head is still a tap on the pin, which changes nothing. Taken for a tap
+    # on the map beside the pin, the sheet would close or show what lies there
     def says():
         return sorted({n.get("text") for n in nodes() if n.get("text")})
     head, before = screen().middle_of(PIN_RED, beside), says()
@@ -1466,11 +1466,12 @@ def _():
     sh("cmd location set-location-enabled true")
     check("at rest", True)
 
-@step("junction", 110, "junction peak", extra=True)
+@step("junction", 200, "junction peak", extra=True)
 def _():
     """Motorway junctions carry their numbers on the new engine's map, as on the signs along the road and in Google
-    Maps: where the M25 meets the M4, west of London. And the summits of mountains carry a sign and their name:
-    Scafell Pike, the highest of England. The last step, the map stays there."""
+    Maps: where the M25 meets the M4, west of London. And the summits of mountains carry a sign and their name,
+    and open at a tap like any place: Scafell Pike, the highest of England, and those around it. The last
+    step, the map stays there."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
@@ -1479,8 +1480,35 @@ def _():
     time.sleep(5)
     shot("junction")
     check("motorway junctions carry their numbers", drawn)
+    # A link's pin stands in this part of the screen while its sheet is open. The junction's goes with its
+    # sheet, so the next pin that shows is the mountain's: the engine draws it with its first picture of the
+    # map there, which may come some seconds after the sheet in an emulator
+    pin_at = (340, 900, 740, 1250)
+    def pinned():
+        return screen().middle_of(PIN_RED, pin_at)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    until(lambda: not pinned(), 15)
     follow("geo:54.4542,-3.2116?z=14")
-    drawn = until(lambda: engine_said("draws the summits of mountains", started), 60)
-    time.sleep(5)
+    wait_for(SHEET, 60, text_only=True)
+    until(pinned, 60)
+    wait_map(seconds=40, located=True)
+    # The link's pin stands on the summit, over the summit's own sign: its sheet is closed first. A summit's
+    # sign is a disc in the green of the outdoors. (The map asks for its picture once, with the first summit
+    # it shows, which may have been a hill of London: that it was drawn is told since the app's start.)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    until(lambda: not pinned(), 15)
+    sign = until(lambda: screen().dot_of((SIGNS[2],), (40, 620, 900, 1700), radius=24), 60)
+    time.sleep(3)
     shot("peak")
-    check("mountain summits carry their sign", drawn)
+    since = now()
+    if sign:
+        sh(f"input tap {sign[0]} {sign[1]}")
+    opened = sign and wait_for(SHEET, 30, text_only=True)
+    said = until(lambda: engine_said(r"tap on a place of the map, known (to OsmAnd|from the map alone)", since), 15)
+    found = dump("peak")
+    check("mountain summits carry their sign", sign and engine_said("draws the summits of mountains", started),
+          sign)
+    check("a tap on a summit opens it", opened and said and not shown(found, "No address determined"),
+          said and said[-1][0])
