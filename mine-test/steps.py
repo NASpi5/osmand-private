@@ -580,7 +580,7 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
 
-@step("areas", 400, "areas areas-saved areas-offline areas-missing", extra=True)
+@step("areas", 430, "areas areas-saved areas-offline areas-missing", extra=True)
 def _():
     """A part of the new engine's map is saved from the menu, and shows down to its houses with no connection
     where the map had never been close up. The part lies some miles south of the location, and the map goes
@@ -647,15 +647,20 @@ def _():
         check("the phone has no connection", offline)
         check("the saved area shows its houses without a connection", drawn and close and close <= 50
               and houses > 40000, f"{houses} at {close} m")
-        # Two levels further off, and then well past the saved part and the tiles at its edge: this close the
-        # map has never been there, and no connection brings its tiles
+        # Up to two levels further off, and then well past the saved part and the tiles at its edge, some three
+        # miles: this close the map has never been there, and no connection brings its tiles. A busy emulator
+        # does not take in every move of two fingers, so the scale says how far a swipe goes: about six times
+        # what it shows
         since = now()
         for _ in range(2):
             finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
-            time.sleep(2)
-        for _ in range(12):
+            time.sleep(3)
+        wide = scale() or close or 45
+        swipes = min(24, max(6, round(1000 / wide)))
+        for _ in range(swipes):
             finger.move((1000, 1500, 80, 1500), ms=500, hold=150)
             time.sleep(1.5)
+        say(f"the scale at {wide} m, {swipes} swipes")
         told = wait_for("No connection.*", 25, text_only=True)
         shot("areas-missing")
         said = engine_said("a part of the map is missing, and the phone has no connection", since)
