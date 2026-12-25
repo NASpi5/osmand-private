@@ -237,6 +237,15 @@ internal class EngineHost private constructor(
 	// OsmAnd's layers over the map, which are drawn anew as the map moves
 	private var engineMillis = 0.0
 	private var engineWorst = 0.0
+	// What the engine says each frame of a move by hand took of the graphics chip: how many drawings, and
+	// how many bytes of buffers were sent to it anew. The engine counts the bytes on and on, or, should a
+	// version of it start from nought at each frame, by the frame: sentCounts tells which it has been
+	private var draws = 0L
+	private var drawsWorst = 0
+	private var sentFirst = -1L
+	private var sentLast = 0L
+	private var sentSum = 0L
+	private var sentCounts = true
 	private var windowFrames = 0
 	private var windowNanos = 0L
 	private var windowWorst = 0L
@@ -360,13 +369,23 @@ internal class EngineHost private constructor(
 
 	private val cameraChanging = MapView.OnCameraIsChangingListener { onEngineCamera() }
 
-	private val frameDrawn = MapView.OnDidFinishRenderingFrameListener { fully, encoding, rendering ->
+	private val frameDrawn = MapView.OnDidFinishRenderingFrameWithStatsListener { fully, stats ->
 		frames++
 		if (movedByHand) {
 			// The engine tells both in seconds
-			val took = (encoding + rendering) * 1000
+			val took = (stats.encodingTime + stats.renderingTime) * 1000
 			engineMillis += took
 			engineWorst = maxOf(engineWorst, took)
+			draws += stats.numDrawCalls
+			drawsWorst = maxOf(drawsWorst, stats.numDrawCalls)
+			val sent = stats.bufferUpdateBytes
+			if (sentFirst < 0L) {
+				sentFirst = sent
+			} else if (sent < sentLast) {
+				sentCounts = false
+			}
+			sentLast = sent
+			sentSum += sent
 			val now = System.nanoTime()
 			if (frameAt != 0L && now - frameAt < PAUSE_NANOS) {
 				moveFrames++
@@ -1402,6 +1421,12 @@ internal class EngineHost private constructor(
 				movedAtFrame = frames
 				engineMillis = 0.0
 				engineWorst = 0.0
+				draws = 0L
+				drawsWorst = 0
+				sentFirst = -1L
+				sentLast = 0L
+				sentSum = 0L
+				sentCounts = true
 				windowFrames = 0
 				windowNanos = 0L
 				windowWorst = 0L
@@ -1485,12 +1510,17 @@ internal class EngineHost private constructor(
 		if (engineFrames > 0) {
 			MapEngine.lastMove = intArrayOf(perSecond, ofScreen, waited)
 		}
-		val told = String.format(Locale.US, "moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
+		// Of the first frame only what came after it is known where the engine counts on and on
+		val sent = if (sentCounts) maxOf(sentLast - sentFirst, 0L) else sentSum
+		val told = String.format(Locale.US, "moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most, "
+				+ "%d drawings a frame, %d at most, %d kB a frame sent to the graphics chip; "
 				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late; "
 				+ "while it moved %d frames a second of %d, a move waited %d ms for its frame at most; "
 				+ "the map is turned by %.1f",
 			engineFrames, lasted,
 			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
+			if (engineFrames > 0) draws / engineFrames else 0L, drawsWorst,
+			if (engineFrames > 0) sent / 1024 / engineFrames else 0L,
 			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate,
 			perSecond, ofScreen, waited, MapUtils.unifyRotationTo360(tileView.rotatedTileBox.rotate))
 		LOG.info("Map engine: $told")

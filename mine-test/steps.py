@@ -478,6 +478,16 @@ def _():
         check("the map asks the display for its most frames a second while it moves",
               pace and int(pace[-1][1]) >= 60 and not engine_said("could not ask the display.*", started),
               pace and pace[-1][0])
+        # What a frame takes of the graphics chip: the engine counts its drawings. The middle of a town was two
+        # thousand and more of them a frame from here, and far more closer up, while the places of each rank of
+        # each tile were drawn by themselves; it is some dozens a tile. A slow drag, so that the emulator draws
+        # some frames of it
+        since = now()
+        finger.move((540, 1300, 540, 1100), ms=2000, hold=150)
+        drawings = until(lambda: engine_said(
+            r"moved by hand, [1-9]\d* frames in \d+ ms.*?, (\d+) drawings a frame, (\d+) at most", since), 15)
+        check("a frame of a town's map is some hundred drawings",
+              drawings and 0 < int(drawings[-1][2]) <= 1000, drawings and drawings[-1][0])
     check("map drawn where it came to rest", drawn)
     locate(True)
     since = now()
