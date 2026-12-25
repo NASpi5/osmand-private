@@ -1760,6 +1760,7 @@ internal class EngineHost private constructor(
 			return
 		}
 		started = true
+		EngineFetch.onDrawing(true)
 		// From here on the engine draws: if the app dies now, it is not tried again (MapEngine.read)
 		proving = MapEngine.starting(app)
 		// A new surface, which has asked for nothing yet
@@ -1802,6 +1803,7 @@ internal class EngineHost private constructor(
 		}
 		pause()
 		started = false
+		EngineFetch.onDrawing(false)
 		mapView.onStop()
 		// Nothing asks about the connection while the map is off the screen
 		handler.removeCallbacks(lookForHoles)
@@ -1820,6 +1822,7 @@ internal class EngineHost private constructor(
 		speeds?.recycle()
 		speeds = null
 		destroyed = true
+		EngineFetch.onMap(false)
 		// Gone in good order: this start is not held against the engine
 		MapEngine.started(app, false)
 		lifecycle?.removeObserver(lifecycleObserver)
@@ -1988,6 +1991,7 @@ internal class EngineHost private constructor(
 			EngineFetch.install()
 			keepTiles(tileView.application)
 			val host = EngineHost(container, tileView)
+			EngineFetch.onMap(true)
 			try {
 				host.show()
 			} catch (e: Throwable) {

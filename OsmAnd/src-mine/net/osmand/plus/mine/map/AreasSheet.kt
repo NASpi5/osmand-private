@@ -99,6 +99,7 @@ internal class AreasSheet(private val activity: MapActivity) : EngineAreas.Watch
 		state.note = when (outcome) {
 			EngineAreas.Outcome.SAVED -> R.string.mine_areas_saved
 			EngineAreas.Outcome.SAVED_IN_PART -> R.string.mine_areas_saved_in_part
+			EngineAreas.Outcome.HALTED -> R.string.mine_areas_halted
 			EngineAreas.Outcome.FAILED -> R.string.mine_areas_failed
 			EngineAreas.Outcome.STOPPED -> 0
 		}

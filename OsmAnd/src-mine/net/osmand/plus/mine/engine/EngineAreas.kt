@@ -1,6 +1,9 @@
 package net.osmand.plus.mine.engine
 
 import android.content.res.Resources
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.data.RotatedTileBox
@@ -18,6 +21,7 @@ import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.asinh
 import kotlin.math.floor
@@ -45,7 +49,8 @@ internal object EngineAreas {
 		val region: OfflineRegion
 	)
 
-	enum class Outcome { SAVED, SAVED_IN_PART, FAILED, STOPPED }
+	/** [SAVED_IN_PART]: stopped at the limit of one download. [HALTED]: no more of it came, the rest is kept. */
+	enum class Outcome { SAVED, SAVED_IN_PART, HALTED, FAILED, STOPPED }
 
 	/** Told on the main thread. */
 	interface Watcher {
@@ -87,15 +92,52 @@ internal object EngineAreas {
 	/** Where the files of letters are said to lie as pictures: nowhere that matters, the style is never drawn. */
 	private const val NOWHERE = "[[0,1],[1,1],[1,0],[0,0]]"
 
+	/** MapLibre writes what it has fetched, and tells how far the download is, once in so many tiles. */
+	private const val LOT = 64
+	/** At least so many tiles tell what a tile of the area weighs. */
+	private const val WEIGHED = 32
+	/** The download is looked at this often, in milliseconds. */
+	private const val LOOK_MILLIS = 1000L
+	/** After so many looks in a row at a download that neither gets anything nor waits to ask again, it is over. */
+	private const val QUIET_LOOKS = 60
+	/** A reason MapLibre gives for a failure, which its class for them does not name: the server asks for a pause. */
+	private const val REASON_RATE_LIMIT = "REASON_RATE_LIMIT"
+
+	// Read by the threads that fetch (isSaving)
+	@Volatile
 	private var saving: OfflineRegion? = null
 	/** Asked for, and the region not there yet; given up meanwhile. */
+	@Volatile
 	private var preparing = false
 	private var givenUp = false
 	private var share = 0f
 	private var waiting = false
 	private var started = false
 
+	private val handler = Handler(Looper.getMainLooper())
+	/** What has come through the network since MapLibre last told how far the download is. From any thread. */
+	private val fetched = AtomicInteger()
+	private var fetchedThen = 0
+	/** By MapLibre's last count: what is there of the area, and what it needs. */
+	private var there = 0L
+	private var needed = 0L
+	/** What a file of the area weighs, by the last lot of them, and the count and size that lot began at. */
+	private var weight = 0L
+	private var countThen = 0L
+	private var sizeThen = 0L
+	/** MapLibre's last word was a failure after which it asks again by itself. */
+	private var retrying = false
+	private var quiet = 0
+	private var lookedAt = 0L
+
 	val isSaving: Boolean get() = saving != null || preparing
+
+	/** Something the engine asked for has come through the network. From the thread that fetched it. */
+	fun onFetched() {
+		if (saving != null) {
+			fetched.incrementAndGet()
+		}
+	}
 
 	/** Whether the part of the map that [box] shows is small enough for one download. */
 	fun fits(box: RotatedTileBox): Boolean {
@@ -231,6 +273,17 @@ internal object EngineAreas {
 		}
 		saving = region
 		started = false
+		fetched.set(0)
+		fetchedThen = 0
+		there = 0L
+		needed = 0L
+		weight = 0L
+		countThen = 0L
+		sizeThen = 0L
+		retrying = false
+		quiet = 0
+		lookedAt = SystemClock.uptimeMillis()
+		handler.postDelayed({ look(app, region) }, LOOK_MILLIS)
 		region.setObserver(object : OfflineRegion.OfflineRegionObserver {
 			override fun onStatusChanged(status: OfflineRegionStatus) = onStatus(app, region, status)
 
@@ -250,7 +303,17 @@ internal object EngineAreas {
 			started = true
 		}
 		val whole = started && status.isComplete
-		if (whole || status.completedResourceSize > MOST_BYTES) {
+		// MapLibre tells its count once in 64 tiles that it fetches, which may weigh 20 MB: the download ends
+		// before the lot that would take it over the limit, reckoned from what the tiles before weighed
+		val count = status.completedResourceCount
+		val size = status.completedResourceSize
+		if (count - countThen >= WEIGHED) {
+			weight = (size - sizeThen) / (count - countThen)
+			countThen = count
+			sizeThen = size
+		}
+		val next = if (started) (status.requiredResourceCount - count).coerceIn(0L, LOT.toLong()) else 0L
+		if (whole || size > MOST_BYTES || size + next * weight > MOST_BYTES) {
 			saving = null
 			region.setObserver(null)
 			region.setDownloadState(OfflineRegion.STATE_INACTIVE)
@@ -262,13 +325,64 @@ internal object EngineAreas {
 			end(app, if (whole) Outcome.SAVED else Outcome.SAVED_IN_PART)
 			return
 		}
-		waiting = false
-		share = if (status.requiredResourceCount > 0) {
-			(status.completedResourceCount.toFloat() / status.requiredResourceCount).coerceIn(0f, 1f)
+		there = count
+		needed = status.requiredResourceCount
+		fetched.set(0)
+		fetchedThen = 0
+		retrying = false
+		quiet = 0
+		show(false)
+	}
+
+	/**
+	 * A look at the download, once a second. MapLibre says how far it is once in 64 tiles, says nothing while
+	 * the phone has no connection, and nothing when it has given a tile up for good or cannot write: without
+	 * this the sheet stood still, said that it saved where it waited, and a download that could not end never did.
+	 */
+	private fun look(app: OsmandApplication, region: OfflineRegion) {
+		if (saving !== region) {
+			return
+		}
+		val now = SystemClock.uptimeMillis()
+		val offline = !app.settings.isInternetConnectionAvailable(true)
+		val came = fetched.get()
+		if (came != fetchedThen) {
+			// Something came through: the connection is there
+			fetchedThen = came
+			retrying = false
+			quiet = 0
+		} else if (offline || retrying || !started || EngineFetch.isAsking || now - lookedAt > 3 * LOOK_MILLIS) {
+			// Nothing is due: there is no connection, MapLibre waits before it asks again, an answer is on its
+			// way (slowly), or the app has slept
+			quiet = 0
+		} else if (++quiet >= QUIET_LOOKS) {
+			// Nothing comes and nothing is asked for again: the server refuses a tile for good, or the phone is full
+			saving = null
+			region.setObserver(null)
+			region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+			LOG.warn("Map engine: saving an area came to a halt, $there of $needed files are kept")
+			end(app, Outcome.HALTED)
+			return
+		}
+		lookedAt = now
+		show(offline || retrying)
+		handler.postDelayed({ look(app, region) }, LOOK_MILLIS)
+	}
+
+	/** Tells the watcher how far the download is, and whether it [waits] for a connection. */
+	private fun show(waits: Boolean) {
+		// What has come since MapLibre's last count is on its way into the store. Never back: the count of what
+		// came holds the map's own tiles too
+		val far = if (started && needed > 0) {
+			((there + minOf(fetched.get(), LOT)).toFloat() / needed).coerceIn(0f, 1f)
 		} else {
 			0f
 		}
-		watcher?.onSaving(share, false)
+		if (far > share || waits != waiting) {
+			share = maxOf(share, far)
+			waiting = waits
+			watcher?.onSaving(share, waiting)
+		}
 	}
 
 	private fun onTrouble(app: OsmandApplication, region: OfflineRegion, error: OfflineRegionError) {
@@ -284,15 +398,18 @@ internal object EngineAreas {
 			region.setDownloadState(OfflineRegion.STATE_INACTIVE)
 			delete(app, region)
 			end(app, Outcome.FAILED)
-		} else if (error.reason == OfflineRegionError.REASON_CONNECTION || error.reason == OfflineRegionError.REASON_SERVER) {
+		} else if (error.reason == OfflineRegionError.REASON_CONNECTION || error.reason == OfflineRegionError.REASON_SERVER
+			|| error.reason == REASON_RATE_LIMIT) {
 			// The engine tries again by itself
-			waiting = true
-			watcher?.onSaving(share, true)
+			retrying = true
+			quiet = 0
+			show(true)
 		}
 	}
 
 	private fun end(app: OsmandApplication, outcome: Outcome) {
 		preparing = false
+		waiting = false
 		watcher?.onSaving(null, false)
 		watcher?.onOutcome(outcome)
 		tell(app)

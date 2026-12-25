@@ -10,9 +10,14 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.maplibre.android.module.http.HttpRequestUtil
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLException
 
 /**
  * What the engine fetches is asked for again when the connection fails under it.
@@ -26,8 +31,14 @@ import java.util.concurrent.atomic.AtomicLong
  * fills in by itself. A server that answers with a failure of its own (500 and up) is asked four times more.
  *
  * Not while an area is being saved: that download tries again by itself, and its sheet says that it waits.
+ * It does so after a failure that MapLibre takes for one of the connection, and never after any other, so
+ * every failure is given to it as that kind ([asConnection]).
  * And nothing of this happens with no connection at all: MapLibre does not ask then, and asks when there is
  * one again.
+ *
+ * A request is asked for again only while a map is on the screen. MapLibre cannot call its requests off once
+ * its map has left the screen (its thread for them rests then), so those of a map that is off the screen wait
+ * here, and those of the last map that is gone end.
  */
 internal object EngineFetch {
 
@@ -45,7 +56,13 @@ internal object EngineFetch {
 	/** The log gets a line of a kind this often at most, in milliseconds: every tile on the screen fails at once. */
 	private const val TELL_MILLIS = 5000L
 
+	/** A request whose map is off the screen looks this often whether it is back, in milliseconds. */
+	private const val OFF_SCREEN_STEP_MILLIS = 1000L
+
 	private val installed = AtomicBoolean()
+	private val asking = AtomicInteger()
+	private val maps = AtomicInteger()
+	private val drawing = AtomicInteger()
 	private val failing = AtomicInteger()
 	private val failureToldAt = AtomicLong()
 	private val successToldAt = AtomicLong()
@@ -55,6 +72,19 @@ internal object EngineFetch {
 	 * nothing comes through it. The map says so where a part of it is missing (EngineHost.tellHoles).
 	 */
 	val isFailing: Boolean get() = failing.get() > 0
+
+	/** A request is under way: made, and neither answered nor given up. */
+	val isAsking: Boolean get() = asking.get() > 0
+
+	/** A map of the engine is there ([alive]) or gone. From EngineHost. */
+	fun onMap(alive: Boolean) {
+		if (alive) maps.incrementAndGet() else maps.decrementAndGet()
+	}
+
+	/** A map of the engine has come to the screen ([draws]) or left it. From EngineHost. */
+	fun onDrawing(draws: Boolean) {
+		if (draws) drawing.incrementAndGet() else drawing.decrementAndGet()
+	}
 
 	// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time
 	private val client by lazy {
@@ -81,9 +111,11 @@ internal object EngineFetch {
 		override fun intercept(chain: Interceptor.Chain): Response {
 			// Whether this request is among those that fail and fail
 			val counted = BooleanArray(1)
+			asking.incrementAndGet()
 			try {
 				return fetch(chain, counted)
 			} finally {
+				asking.decrementAndGet()
 				if (counted[0]) {
 					failing.decrementAndGet()
 				}
@@ -111,10 +143,16 @@ internal object EngineFetch {
 						val millis = (System.nanoTime() - began) / 1_000_000
 						tell(successToldAt, "a request went through at go $go, after $millis ms")
 					}
+					if (whole.isSuccessful) {
+						EngineAreas.onFetched()
+					}
 					return whole
 				} catch (e: IOException) {
-					if (chain.call().isCanceled() || EngineAreas.isSaving) {
+					if (chain.call().isCanceled()) {
 						throw e
+					}
+					if (EngineAreas.isSaving) {
+						throw asConnection(e)
 					}
 					// Without the address: it names the tile, and so the place
 					tell(failureToldAt, "a request failed (${e.javaClass.simpleName}), and is made again")
@@ -130,15 +168,29 @@ internal object EngineFetch {
 			}
 		}
 
-		/** Waits, in steps: false once MapLibre has given the request up. */
+		/**
+		 * A failure as MapLibre takes for one of the connection, after which the download of an area asks
+		 * again. Any other it takes for final (HttpRequestImpl.getFailureType): a stream that the server
+		 * resets or an answer cut short on a train, and the download waited for that one tile for ever.
+		 */
+		private fun asConnection(e: IOException): IOException = when (e) {
+			is SocketException, is UnknownHostException, is ProtocolException, is SSLException,
+			is InterruptedIOException -> e
+			else -> SocketException(e.message).apply { initCause(e) }
+		}
+
+		/**
+		 * Waits, in steps, and for as long as no map is on the screen: false once MapLibre has given the
+		 * request up, or no map is left that could want it.
+		 */
 		private fun pause(chain: Interceptor.Chain, millis: Long): Boolean {
 			val until = System.nanoTime() + millis * 1_000_000
-			while (System.nanoTime() < until) {
-				if (chain.call().isCanceled()) {
+			while (System.nanoTime() < until || drawing.get() <= 0) {
+				if (chain.call().isCanceled() || maps.get() <= 0) {
 					return false
 				}
 				try {
-					Thread.sleep(100)
+					Thread.sleep(if (drawing.get() <= 0) OFF_SCREEN_STEP_MILLIS else 100)
 				} catch (e: InterruptedException) {
 					Thread.currentThread().interrupt()
 					return false

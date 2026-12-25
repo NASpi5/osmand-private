@@ -72,6 +72,7 @@
 	<string name="mine_areas_stop" translatable="false">Stop</string>
 	<string name="mine_areas_saved" translatable="false">Area saved.</string>
 	<string name="mine_areas_saved_in_part" translatable="false">Saved in part: this area holds more than one download may take. Zoom in and save the rest.</string>
+	<string name="mine_areas_halted" translatable="false">Saved in part: no more of the area came. Save it again later for the rest.</string>
 	<string name="mine_areas_failed" translatable="false">The area could not be saved.</string>
 	<string name="mine_areas_list" translatable="false">Saved areas</string>
 	<string name="mine_areas_none" translatable="false">None yet.</string>
