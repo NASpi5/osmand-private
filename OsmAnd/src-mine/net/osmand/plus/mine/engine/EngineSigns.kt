@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 /**
  * The signs of the map, drawn ahead of need.
  *
- * The style asks for the sign of a place, of a road's number or of a one-way street by its name
+ * The style asks for the sign of a place or of a road's number by its name
  * ([EngineImages] draws them), and the engine asks at the moment a tile first needs one: on the main thread,
  * a tile's worth of names in one go, in the middle of the pinch that brought the tile, and the tile waits for
  * the answer. A town has a hundred kinds of places, so the first zoom into one after each start of the app
@@ -149,14 +149,16 @@ internal object EngineSigns {
 	}
 
 	/**
-	 * Names that are drawn from nothing but the name, on any thread: the signs of places, of road numbers, of
-	 * junctions and of one-way streets. The pins of a search and the signs of saved places are few, and are
-	 * drawn with OsmAnd's own helpers on the main thread. The tiles write part of a name: one that would not
-	 * fit a line of the file is left out.
+	 * Names that are many, and drawn from nothing but the name on any thread: the signs of places and of road
+	 * numbers. The pins of a search and the signs of saved places are few, and are drawn with OsmAnd's own
+	 * helpers on the main thread. Few as well are those the log tells of when the map asks for them (the arrow
+	 * of one-way streets, the numbers of junctions, the sign of a summit): they stay drawn at that moment, so
+	 * that the line in the log goes on meaning that the map has them on the screen. The tiles write part of a
+	 * name: one that would not fit a line of the file is left out.
 	 */
 	private fun keeps(name: String): Boolean =
-		(name.startsWith(EngineImages.POI) || name.startsWith(EngineImages.SHIELD)
-				|| name.startsWith(EngineImages.JUNCTION) || name.startsWith(EngineImages.ONE_WAY))
+		(name.startsWith(EngineImages.POI) || name.startsWith(EngineImages.SHIELD))
+				&& EngineImages.told(name) == null
 				&& name.length <= LONGEST && name.all { it.isLetterOrDigit() || it in "/_:.-" }
 
 	private fun saveLater(app: Context) {
