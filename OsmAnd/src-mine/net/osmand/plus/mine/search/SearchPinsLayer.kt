@@ -3,6 +3,7 @@ package net.osmand.plus.mine.search
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.PointF
 import android.os.SystemClock
 import net.osmand.PlatformUtil
 import net.osmand.core.android.MapRendererView
@@ -355,7 +356,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	override fun collectObjectsFromPoint(result: MapSelectionResult, rules: MapSelectionRules) {
 		SearchPins.touched = null
 		val art = art ?: return
-		val place = spots.mapNotNull { spot -> distance(spot, result, art)?.let { spot to it } }
+		// The new engine draws a pin upright on the screen, also on a map that leans back, where the tap comes
+		// as OsmAnd's flat picture of the map has it: the tap is taken back to the screen, and each pin's
+		// place with it, where the pin is as large as it is drawn
+		val tapOnScreen = MapEngine.onScreen(result.point.x, result.point.y)
+		val place = spots.mapNotNull { spot -> distance(spot, result, art, tapOnScreen)?.let { spot to it } }
 			.minByOrNull { it.second }?.first?.place ?: return
 		SearchPins.touched = place
 		// OsmAnd's layer knows how to open a place
@@ -363,18 +368,14 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	}
 
 	/** How far a tap is from the middle of what shows at a place, or null when it missed it. */
-	private fun distance(spot: Spot, result: MapSelectionResult, art: PinArt): Float? {
+	private fun distance(spot: Spot, result: MapSelectionResult, art: PinArt, tapOnScreen: PointF?): Float? {
 		if (spot.shown == PinLook.HIDDEN) {
 			return null
 		}
 		var tip = NativeUtilities.getElevatedPixelFromLatLon(mapRenderer, result.tileBox, spot.location)
 		var tap = result.point
-		// The new engine draws a pin upright on the screen, also on a map that leans back, where the tap comes
-		// as OsmAnd's flat picture of the map has it: both are taken back to the screen, where the pin is
-		// as large as it is drawn
-		val tipOnScreen = MapEngine.onScreen(tip.x, tip.y)
-		val tapOnScreen = if (tipOnScreen != null) MapEngine.onScreen(tap.x, tap.y) else null
-		if (tipOnScreen != null && tapOnScreen != null) {
+		val tipOnScreen = if (tapOnScreen != null) MapEngine.onScreen(tip.x, tip.y) else null
+		if (tapOnScreen != null && tipOnScreen != null) {
 			tip = tipOnScreen
 			tap = tapOnScreen
 		}

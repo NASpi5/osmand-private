@@ -927,6 +927,15 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		} else {
 			return false;
 		}
+		// Mapsand: the new map engine draws this pin upright on the screen, also on a map that leans back,
+		// where the tap comes as OsmAnd's flat picture of the map has it: both are taken to the screen
+		float[] upright = net.osmand.plus.mine.engine.MapEngine.upright(px, py, markerX, markerY);
+		if (upright != null) {
+			px = upright[0];
+			py = upright[1];
+			markerX = upright[2];
+			markerY = upright[3];
+		}
 		Rect bs = contextMarker.getDrawable().getBounds();
 		int dx = (int) (px - markerX);
 		int dy = (int) (py - markerY);

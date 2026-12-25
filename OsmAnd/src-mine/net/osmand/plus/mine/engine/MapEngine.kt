@@ -301,10 +301,23 @@ object MapEngine {
 
 	/**
 	 * The other way: where the screen shows what OsmAnd's flat picture of the map has at a spot, on a map of
-	 * the engine's that leans back. Null on a level map and on OsmAnd's own, where the spot is the same. What
-	 * the engine draws upright on the screen (a pin) is told from a tap by this.
+	 * the engine's that leans back. Null on a level map and on OsmAnd's own, where the spot is the same.
 	 */
 	fun onScreen(x: Float, y: Float): PointF? = current?.onScreen(x, y)
+
+	/**
+	 * For telling a tap on what the engine draws upright on the screen (a pin) while its map leans back: the
+	 * tap and the foot of the pin, both as OsmAnd's flat picture of the map has them, taken to the screen,
+	 * where the pin is as large as it is drawn. As tap x, tap y, foot x, foot y. Null on a level map and on
+	 * OsmAnd's own: there the spots are right as they come.
+	 */
+	@JvmStatic
+	fun upright(tapX: Float, tapY: Float, footX: Float, footY: Float): FloatArray? {
+		val host = current ?: return null
+		val foot = host.onScreen(footX, footY) ?: return null
+		val tap = host.onScreen(tapX, tapY) ?: return null
+		return floatArrayOf(tap.x, tap.y, foot.x, foot.y)
+	}
 
 	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]
@@ -378,8 +391,9 @@ object MapEngine {
 
 	/**
 	 * Called when a movement of the engine's map by hand has come to rest, whatever it was. OsmAnd's listeners
-	 * of the map's place hear of a drag only: not of a pinch on a map that follows the location (it would stop
-	 * following), a double tap or a tap with two fingers. The search on the map offers the new area by this.
+	 * of the map's place hear of a drag, and of a pinch on a map that does not follow the location: not of a
+	 * pinch on a map that follows it (it would stop following), a double tap, a tap with two fingers or two
+	 * fingers that lean the map. The search on the map offers the new area by this.
 	 */
 	var onMovedByHand: (() -> Unit)? = null
 

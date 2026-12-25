@@ -295,6 +295,14 @@ public class PointNavigationLayer extends OsmandMapLayer implements
 					int ex = (int) point.x;
 					int ey = (int) point.y;
 					PointF pixel = NativeUtilities.getElevatedPixelFromLatLon(getMapRenderer(), tileBox, latLon);
+					// Mapsand: the new map engine draws these pins upright on the screen, also on a map that
+					// leans back, where the tap comes as OsmAnd's flat picture has it: both go to the screen
+					float[] upright = net.osmand.plus.mine.engine.MapEngine.upright(point.x, point.y, pixel.x, pixel.y);
+					if (upright != null) {
+						ex = (int) upright[0];
+						ey = (int) upright[1];
+						pixel.set(upright[2], upright[3]);
+					}
 					if (calculateBelongs(ex, ey, (int) pixel.x, (int) pixel.y, r)) {
 						result.collect(tp, this);
 					}

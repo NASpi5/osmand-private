@@ -270,6 +270,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	private boolean foreignSecondTap;
 	private double foreignPinchZoom;
 	private float foreignPinchRotate;
+	private float foreignFlatX;
+	private float foreignFlatY;
 
 	public OsmandMapTileView(@NonNull Context ctx, int width, int height) {
 		this.ctx = ctx;
@@ -2349,6 +2351,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (action == MotionEvent.ACTION_DOWN) {
 			touchActive = true;
 			foreignSecondTap = false;
+			// On a map that leans back: how far the spot of OsmAnd's flat picture of the map that shows the
+			// place under the finger is from the finger. The layers hear of the whole touch moved by so much
+			PointF flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(event.getX(), event.getY());
+			foreignFlatX = flat != null ? flat.x - event.getX() : 0;
+			foreignFlatY = flat != null ? flat.y - event.getY() : 0;
 		}
 		for (TouchListener listener : touchListeners) {
 			listener.onTouchEvent(event);
@@ -2381,10 +2388,16 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			refreshMap();
 		}
 		// As without the engine: the layers are left out of a pinch, but they do learn that the touch is over.
-		// On a map that leans back they hear of the spot of OsmAnd's flat picture of the map that shows the
-		// place under the finger, as they do of a tap: by that picture they tell what place a touch is at
+		// On a map that leans back they hear of a touch that began at the spot of OsmAnd's flat picture of
+		// the map that shows the place under the finger, as they do of a tap: by that picture they tell
+		// what place a touch is at. Its way from there is the finger's on the screen: each spot moved for
+		// itself would make a long way of a finger's small slide far up such a map, and no tap of a tap
 		if (!zooming || ended) {
-			MotionEvent flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(event);
+			MotionEvent flat = null;
+			if (foreignFlatX != 0 || foreignFlatY != 0) {
+				flat = MotionEvent.obtain(event);
+				flat.offsetLocation(foreignFlatX, foreignFlatY);
+			}
 			try {
 				List<OsmandMapLayer> layers = getLayers();
 				for (int i = layers.size() - 1; i >= 0; i--) {

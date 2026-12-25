@@ -720,6 +720,9 @@ internal class EngineHost private constructor(
 				leanShown = Double.NaN
 				LOG.info(String.format(Locale.US, "Map engine: leant by hand to %.0f degrees", leanTo))
 				onMapRefresh()
+				// More of the country far off shows on a map that leans further: a movement by hand as well,
+				// of which the camera's rest does not tell
+				MapEngine.onMovedByHand?.invoke()
 			}
 		})
 
