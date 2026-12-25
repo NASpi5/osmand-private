@@ -232,8 +232,12 @@ internal class EngineHost private constructor(
 	private var widgetsAsked = 0
 	private var buttonsAt = 0L
 	private var buttonsTurn = 0f
-	// When OsmAnd last moved the map a step itself (a flight to a place, the trip that is followed)
+	// When OsmAnd last moved the map a step itself (a flight to a place, the trip that is followed), since when
+	// it has done so without a pause, and what its layers were asked meanwhile, for the log
 	private var steppedAt = 0L
+	private var steppingSince = 0L
+	private var stepRounds = 0
+	private var stepAsked = 0
 	private var askingLater = false
 	// What the layers sheet tells of a movement by hand: the engine's frames while the map moved (not while a
 	// finger held it still), and how long a move waited for the frame that shows it
@@ -281,7 +285,17 @@ internal class EngineHost private constructor(
 			val moves = MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true
 			if (moves) {
 				stopGlide()
-				steppedAt = SystemClock.uptimeMillis()
+				val now = SystemClock.uptimeMillis()
+				if (steppingSince == 0L) {
+					steppingSince = now
+					stepRounds = 0
+					stepAsked = 0
+				}
+				steppedAt = now
+			} else if (steppingSince != 0L) {
+				LOG.info("Map engine: OsmAnd moved the map for ${steppedAt - steppingSince} ms, $stepRounds rounds of "
+						+ "its layers, its widgets asked in $stepAsked of them")
+				steppingSince = 0L
 			}
 			if (glideStep() || moves) {
 				onMapRefresh()
@@ -1324,6 +1338,9 @@ internal class EngineHost private constructor(
 		if (movedByHand) {
 			layerRounds++
 		}
+		if (steppingSince != 0L) {
+			stepRounds++
+		}
 	}
 
 	override fun onLayerDrawn(layer: Any, nanos: Long) {
@@ -1354,6 +1371,9 @@ internal class EngineHost private constructor(
 			widgetsAt = now
 			if (movedByHand) {
 				widgetsAsked++
+			}
+			if (steppingSince != 0L) {
+				stepAsked++
 			}
 		} else {
 			val turn = tileView.rotate

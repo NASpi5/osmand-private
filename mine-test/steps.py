@@ -410,6 +410,11 @@ def _():
         # With the new map engine on (the step "engine"), OsmAnd's own moves of the map go a step for each frame
         back = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
         check("the engine moves the map back, a step a frame", back, back and back[-1][0])
+        # OsmAnd's widgets are views: while OsmAnd moves the map they are set ten times a second at most
+        asked = engine_said(r"OsmAnd moved the map for (\d+) ms, (\d+) rounds of its layers, "
+                            r"its widgets asked in (\d+) of them", since)
+        check("OsmAnd's widgets are asked ten times a second at most on the way back",
+              asked and all(int(m[3]) <= int(m[1]) / 100 + 3 for m in asked), asked and asked[-1][0])
 
 @step("leave", 170, "left-and-back kept-place", extra=True)
 def _():
