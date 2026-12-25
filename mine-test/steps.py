@@ -318,7 +318,8 @@ def _():
     check("the engine tells what the move cost", costs, costs and costs[-1][0])
     # OsmAnd's widgets are views: while the finger moves the map they are set ten times a second at most (and
     # some more for the pause after which the map counts as at rest)
-    asked = engine_said(r"in each of (\d+) rounds, its widgets asked in (\d+) of them", since)
+    asked = engine_said(r"a frame of that took ms: .* in each of (\d+) rounds, "
+                        r"its widgets asked in (\d+) of them", since)
     check("OsmAnd's widgets are asked ten times a second at most",
           by_hand and asked and int(asked[-1][2]) <= int(by_hand[-1][2]) / 100 + 3,
           asked and by_hand and f"{asked[-1][0]}, in {by_hand[-1][2]} ms")

@@ -111,6 +111,16 @@ public class DownloadedRegionsLayer extends OsmandMapLayer implements IContextMe
 	List<WorldRegion> backupedRegions;
 	private MapSuggestionController mapSuggestionController;
 
+	// Mapsand: on the canvas (over the new map engine's map) every region in sight was sorted and its outline
+	// worked out again at each frame, up to 10 ms of each frame of a moving map at zoom 4 to 7. Now once for
+	// each answer about what is in sight
+	private List<BinaryMapDataObject> canvasSortedResults;
+	private WorldRegion canvasSortedSelected;
+	private volatile boolean canvasMapsChanged;
+	private List<float[]> canvasDownloaded = Collections.emptyList();
+	private List<float[]> canvasOutdated = Collections.emptyList();
+	private List<float[]> canvasBackuped = Collections.emptyList();
+
 	public static class DownloadMapObject {
 		private final BinaryMapDataObject dataObject;
 		private final WorldRegion worldRegion;
@@ -259,50 +269,64 @@ public class DownloadedRegionsLayer extends OsmandMapLayer implements IContextMe
 				return;
 			}
 
-			List<BinaryMapDataObject> currentObjects = new LinkedList<>();
-			if (data.getResults() != null) {
-				currentObjects.addAll(data.getResults());
-			}
-
+			List<BinaryMapDataObject> results = data.getResults();
 			WorldRegion selectedRegion = this.selectedRegion;
 			if (selectedRegion != null) {
-				removeRegionObjectsFromList(currentObjects, selectedRegion);
 				drawPolygons(canvas, tileBox, selectedRegion.getPolygons(), pathSelected, paintSelected);
 			}
 
 			boolean isZoomToShowBorders = zoom >= ZOOM_TO_SHOW_BORDERS_ST && zoom < ZOOM_TO_SHOW_BORDERS;
 			if (isShowDownloadedMaps() && isZoomToShowBorders) {
-				if (!currentObjects.isEmpty()) {
-					List<BinaryMapDataObject> downloadedObjects = new ArrayList<>();
-					List<BinaryMapDataObject> outdatedObjects = new ArrayList<>();
-					List<BinaryMapDataObject> backupedObjects = new ArrayList<>();
-					for (BinaryMapDataObject o : currentObjects) {
-						String downloadName = osmandRegions.getDownloadName(o);
-						boolean downloaded = rm.checkIfObjectDownloaded(downloadName);
-						boolean outdated = downloaded && rm.checkIfObjectOutdated(downloadName);
-						boolean backuped = rm.checkIfObjectBackuped(downloadName);
-						if (outdated) {
-							outdatedObjects.add(o);
-						} else if (downloaded) {
-							downloadedObjects.add(o);
-						} else if (backuped) {
-							backupedObjects.add(o);
-						}
-					}
-					if (!backupedObjects.isEmpty()) {
-						drawMapObjectsPolygons(canvas, tileBox, backupedObjects, pathBackuped, paintBackuped);
-					}
-					if (!outdatedObjects.isEmpty()) {
-						drawMapObjectsPolygons(canvas, tileBox, outdatedObjects, pathOutdated, paintOutdated);
-					}
-					if (!downloadedObjects.isEmpty()) {
-						drawMapObjectsPolygons(canvas, tileBox, downloadedObjects, pathDownloaded, paintDownloaded);
-					}
+				// Mapsand: sorted once for each answer, see the fields
+				if (results != canvasSortedResults || selectedRegion != canvasSortedSelected || canvasMapsChanged) {
+					canvasSortedResults = results;
+					canvasSortedSelected = selectedRegion;
+					canvasMapsChanged = false;
+					sortForCanvas(results, selectedRegion);
+				}
+				if (!canvasBackuped.isEmpty()) {
+					drawPolygons(canvas, tileBox, canvasBackuped, pathBackuped, paintBackuped);
+				}
+				if (!canvasOutdated.isEmpty()) {
+					drawPolygons(canvas, tileBox, canvasOutdated, pathOutdated, paintOutdated);
+				}
+				if (!canvasDownloaded.isEmpty()) {
+					drawPolygons(canvas, tileBox, canvasDownloaded, pathDownloaded, paintDownloaded);
 				}
 			}
 		} else {
 			clearPolygonsCollections();
 		}
+	}
+
+	// Mapsand: which of the regions in sight are downloaded, outdated or put away, and their outlines
+	private void sortForCanvas(@Nullable List<BinaryMapDataObject> results, @Nullable WorldRegion selectedRegion) {
+		List<BinaryMapDataObject> currentObjects = new LinkedList<>();
+		if (results != null) {
+			currentObjects.addAll(results);
+		}
+		if (selectedRegion != null) {
+			removeRegionObjectsFromList(currentObjects, selectedRegion);
+		}
+		List<BinaryMapDataObject> downloadedObjects = new ArrayList<>();
+		List<BinaryMapDataObject> outdatedObjects = new ArrayList<>();
+		List<BinaryMapDataObject> backupedObjects = new ArrayList<>();
+		for (BinaryMapDataObject o : currentObjects) {
+			String downloadName = osmandRegions.getDownloadName(o);
+			boolean downloaded = rm.checkIfObjectDownloaded(downloadName);
+			boolean outdated = downloaded && rm.checkIfObjectOutdated(downloadName);
+			boolean backuped = rm.checkIfObjectBackuped(downloadName);
+			if (outdated) {
+				outdatedObjects.add(o);
+			} else if (downloaded) {
+				downloadedObjects.add(o);
+			} else if (backuped) {
+				backupedObjects.add(o);
+			}
+		}
+		canvasBackuped = polygonsOf(backupedObjects);
+		canvasOutdated = polygonsOf(outdatedObjects);
+		canvasDownloaded = polygonsOf(downloadedObjects);
 	}
 
 	private void removeRegionObjectsFromList(@NonNull List<BinaryMapDataObject> list, @NonNull WorldRegion region) {
@@ -317,11 +341,9 @@ public class DownloadedRegionsLayer extends OsmandMapLayer implements IContextMe
 		}
 	}
 
-	private void drawMapObjectsPolygons(@NonNull Canvas canvas,
-	                                    @NonNull RotatedTileBox tileBox,
-	                                    @NonNull List<BinaryMapDataObject> mapObjects,
-	                                    @NonNull Path path,
-	                                    @NonNull Paint paint) {
+	// Mapsand: was drawMapObjectsPolygons, which worked the outlines out and drew them in one go
+	@NonNull
+	private List<float[]> polygonsOf(@NonNull List<BinaryMapDataObject> mapObjects) {
 		List<float[]> polygons = new ArrayList<>();
 		for (BinaryMapDataObject mapObject : mapObjects) {
 			int pointsLength = mapObject.getPointsLength();
@@ -332,7 +354,7 @@ public class DownloadedRegionsLayer extends OsmandMapLayer implements IContextMe
 			}
 			polygons.add(polygon);
 		}
-		drawPolygons(canvas, tileBox, polygons, path, paint);
+		return polygons;
 	}
 
 	private void drawPolygons(@NonNull Canvas canvas,
@@ -766,10 +788,12 @@ public class DownloadedRegionsLayer extends OsmandMapLayer implements IContextMe
 	@Override
 	public void onMapsIndexed() {
 		onMapsChanged = true;
+		canvasMapsChanged = true;
 	}
 
 	@Override
 	public void onMapClosed(String fileName) {
 		onMapsChanged = true;
+		canvasMapsChanged = true;
 	}
 }
