@@ -220,6 +220,9 @@ internal class EngineHost private constructor(
 	private var oneFinger = false
 	private var downX = 0f
 	private var downY = 0f
+	// The way the map still owes the finger that drags it ([owe])
+	private var owedX = 0f
+	private var owedY = 0f
 	private var quickFrom = Double.NaN
 	private var dragged = false
 	private var fingersAt = 0L
@@ -622,10 +625,10 @@ internal class EngineHost private constructor(
 				tileView.animatedDraggingThread.stopAnimating()
 				tileView.notifyMapMovedByUser()
 				dragged = true
-				catchUp(ready, detector)
+				owe(ready, detector)
 			}
 
-			override fun onMove(detector: MoveGestureDetector) = Unit
+			override fun onMove(detector: MoveGestureDetector) = payOwed(ready, detector)
 
 			// Again, so that navigation counts its seconds back to the location from here
 			override fun onMoveEnd(detector: MoveGestureDetector) = tileView.notifyMapMovedByUser()
@@ -976,6 +979,8 @@ internal class EngineHost private constructor(
 			oneFinger = true
 			downX = event.x
 			downY = event.y
+			owedX = 0f
+			owedY = 0f
 			speeds?.recycle()
 			speeds = VelocityTracker.obtain()
 			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
@@ -1021,21 +1026,45 @@ internal class EngineHost private constructor(
 
 	/**
 	 * The engine begins to drag the map from where the finger is when it first hears that it moves, and the
-	 * way the finger went before that is lost: what it goes in a frame, and more when the app was busy as
-	 * the finger came down (a tenth of a second and 100 px in run 51743044669). The map would lie that far
-	 * behind the finger for all of the drag. It is taken there at once: the place that was touched stays
-	 * under the finger.
+	 * way the finger went before that is lost: the few dp that tell a drag from a tap, and more when the app
+	 * was busy as the finger came down (a tenth of a second and 100 px in run 51743044669). The map would lie
+	 * that far behind the finger for all of the drag. That way is owed to the finger and paid as it goes on
+	 * ([payOwed]): at once it would be a jump at the start of every slow drag. Only what a busy app has lost
+	 * is paid at once: there the map is behind for all to see.
 	 */
-	private fun catchUp(map: MapLibreMap, detector: MoveGestureDetector) {
+	private fun owe(map: MapLibreMap, detector: MoveGestureDetector) {
+		owedX = 0f
+		owedY = 0f
 		if (!oneFinger || detector.pointersCount != 1) {
 			return
 		}
 		val now = detector.focalPoint
 		val x = now.x - downX
 		val y = now.y - downY
-		if (hypot(x, y) >= 1f) {
+		if (hypot(x, y) > OWED_AT_ONCE_DP * density) {
 			map.scrollBy(x, y)
+		} else {
+			owedX = x
+			owedY = y
 		}
+	}
+
+	/**
+	 * With each step of the finger the map goes half a step more, towards where the finger is: the place
+	 * that was touched is under the finger again after twice the way that was owed, a finger's width.
+	 */
+	private fun payOwed(map: MapLibreMap, detector: MoveGestureDetector) {
+		val owed = hypot(owedX, owedY)
+		if (owed < 0.5f || !oneFinger || detector.pointersCount != 1) {
+			return
+		}
+		val step = hypot(detector.lastDistanceX, detector.lastDistanceY)
+		val share = minOf(1f, OWED_A_STEP * step / owed)
+		val x = owedX * share
+		val y = owedY * share
+		map.scrollBy(x, y)
+		owedX -= x
+		owedY -= y
 	}
 
 	/**
@@ -1872,6 +1901,14 @@ internal class EngineHost private constructor(
 
 		/** One finger that zooms takes the map a level closer or further off for each so many dp of its way. */
 		private const val ONE_FINGER_DP_A_LEVEL = 75f
+
+		/**
+		 * The way a drag has lost before it began is paid back by so much of each step of the finger. More
+		 * than so many dp of it is paid at once: a drag is told from a tap after 4 dp, and a fast finger
+		 * goes some dp more in the frame in which that is found.
+		 */
+		private const val OWED_A_STEP = 0.5f
+		private const val OWED_AT_ONCE_DP = 16f
 
 		/** No glide when a second finger was on the map this short a time before the last one left. */
 		private const val AFTER_FINGERS_MILLIS = 300L
