@@ -1374,12 +1374,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 				canvas.restoreToCount(saveCount);
 			}
 		}
-		if (showMapPosition || PluginsHelper.isMapPositionIconNeeded()) {
+		// Mapsand: OsmAnd's two rings are left away where Google Maps has none: in the middle of the map for some
+		// seconds after the app comes to the front or a key zooms the map, and between the fingers that zoom it.
+		// Those of the weather plugin stay: they show the place its numbers are for
+		if (PluginsHelper.isMapPositionIconNeeded()) {
 			drawMapPosition(canvas, c.x, c.y);
-		} else if (multiTouchSupport != null && multiTouchSupport.isInZoomAndRotationMode()) {
-			drawMapPosition(canvas, multiTouchSupport.getCenterPoint().x, multiTouchSupport.getCenterPoint().y);
-		} else if (doubleTapScaleDetector != null && doubleTapScaleDetector.isInZoomMode()) {
-			drawMapPosition(canvas, doubleTapScaleDetector.getCenterX(), doubleTapScaleDetector.getCenterY());
 		}
 		// Mapsand: the layers have told the new map engine what it draws for them (the location, the route)
 		EngineLink engine = foreignEngine;
