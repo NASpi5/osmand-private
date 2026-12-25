@@ -488,18 +488,29 @@ def _():
     at_map()
     wait_map()
     start = scale()
-    finger.move((540, 1100, 540, 800), (540, 1300, 540, 1600), ms=500, hold=150)
-    time.sleep(3)
-    drawn = wait_map()
+    # Three goes each: a busy emulator hands the screen the whole way of two fingers in one bunch now and then,
+    # which the app gets as a single move with nothing to zoom by (both goes of run 51757871864, where the
+    # swipes of the step before came in bunches as well)
+    for _ in range(3):
+        finger.move((540, 1100, 540, 800), (540, 1300, 540, 1600), ms=500, hold=150)
+        time.sleep(3)
+        drawn = wait_map()
+        close = scale()
+        if not (start and close) or close < start:
+            break
+        say("two fingers apart in a bunch, once more")
     shot("zoomed-in")
-    close = scale()
     check("two fingers apart zoom in", start and close and close <= start / 2, f"{start} to {close} m")
     check("map drawn close up", drawn)
-    finger.move((540, 800, 540, 1150), (540, 1600, 540, 1250), ms=500, hold=150)
-    time.sleep(3)
-    drawn = wait_map()
+    for _ in range(3):
+        finger.move((540, 800, 540, 1150), (540, 1600, 540, 1250), ms=500, hold=150)
+        time.sleep(3)
+        drawn = wait_map()
+        far = scale()
+        if not (close and far) or far > close:
+            break
+        say("two fingers together in a bunch, once more")
     shot("zoomed-out")
-    far = scale()
     check("two fingers together zoom out", close and far and far >= close * 2, f"{close} to {far} m")
     check("map drawn from further off", drawn)
     # From a whole zoom level: the scale bar tells round distances, and between two of them (500 and 200
