@@ -1,5 +1,5 @@
 """The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
-import re, struct, subprocess, time
+import json, re, struct, subprocess, time, urllib.request
 import xml.etree.ElementTree as ET
 
 PKG = "net.osmand.mapsand"
@@ -283,6 +283,17 @@ def logged(pattern, since):
     return [m for m in (re.search(pattern, line) for line in text.splitlines()) if m]
 
 # The app
+
+def tfl_lists(stop):
+    """How many arrivals TfL itself lists for a stop right now, or None when it cannot be asked from here. In the
+    last minutes of a night and on Christmas Day there are a few or none, whatever the app does."""
+    request = urllib.request.Request(f"https://api.tfl.gov.uk/StopPoint/{stop}/Arrivals",
+                                     headers={"User-Agent": "curl/8.5.0", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return len(json.load(answer))
+    except (OSError, ValueError):
+        return None
 
 def launch(wait=8):
     sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
