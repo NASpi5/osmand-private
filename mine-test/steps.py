@@ -586,7 +586,7 @@ def _():
     tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
-@step("tilt", 150, "tilted tilted-pin tilted-level", extra=True)
+@step("tilt", 170, "tilted tilted-pin tilted-level", extra=True)
 def _():
     """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
     down, as does a tap on the compass, which shows while the map leans. A long press on the map that leans
@@ -615,7 +615,20 @@ def _():
     place = engine_said("tap on a place of the map", since)
     check("its pin is where the finger was", pin or place,
           f"{screen().middle_of(PIN_RED, beside)}{', on a place of the map' if place else ''}")
-    back()
+    # The engine draws the pin upright on a map that leans, and its head is far from its foot in OsmAnd's flat
+    # picture of that map. A tap on the head is still a tap on the pin, and the sheet stays as it is: taken for
+    # a tap on the map beside the pin, the sheet would close or show what lies there
+    def says():
+        return sorted({n.get("text") for n in nodes() if n.get("text")})
+    head, before = screen().middle_of(PIN_RED, beside), says()
+    if head:
+        sh(f"input tap {head[0]} {head[1]}")
+        time.sleep(4)
+    after = says()
+    check("a tap on the head of its pin is a tap on the pin", head and before and after == before,
+          f"{head}; gone {sorted(set(before) - set(after))}, new {sorted(set(after) - set(before))}")
+    if shown(nodes(), SHEET, text_only=True):
+        back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
     since = now()
     finger.move((400, 1100, 400, 1900), (700, 1100, 700, 1900), ms=700, hold=150)
