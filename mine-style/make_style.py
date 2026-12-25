@@ -167,6 +167,14 @@ def one_of(key, values):
     return ["match", ["get", key], values, True, False]
 
 
+def along(to_17, at_18, at_19, at_20):
+    """How far apart, in dp, the repeats of a name or a sign along a line stand: [to_17] up to zoom 17, more
+    from there. The tiles end at zoom 14: closer up the engine lays the same tile out larger, the whole of it and
+    not what the screen shows, and with one distance it made twice as many repeats at each level, thousands in a
+    town, each of them moved at each frame."""
+    return ["interpolate", ["linear"], ["zoom"], 17, to_17, 18, at_18, 19, at_19, 20, at_20]
+
+
 def widths(*stops, ramps=False, extra=0.0):
     """A line width in dp that grows with the zoom: zoom, width, zoom, width... [extra] is added to each."""
     out = ["interpolate", ["exponential", 1.5], ["zoom"]]
@@ -326,7 +334,7 @@ def make(night):
     for layer_id, way, turn in (("road-oneway", 1, 0), ("road-oneway-back", -1, 180)):
         add(layer_id, "symbol", "transportation", minzoom=16,
             filter=["all", LINE, ["==", ["get", "oneway"], way], one_way, ["!", IN_TUNNEL]],
-            layout={"symbol-placement": "line", "symbol-spacing": 130,
+            layout={"symbol-placement": "line", "symbol-spacing": along(130, 170, 230, 300),
                     "icon-image": "oneway/" + colour("oneway")[1:], "icon-rotate": turn,
                     "icon-rotation-alignment": "map", "icon-padding": 6,
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.8, 18, 1, 20, 1.4]},
@@ -426,7 +434,8 @@ def make(night):
     def road_names(layer_id, which, minzoom, size, colour_name):
         layout, paint = text(size, colour_name)
         add(layer_id, "symbol", "transportation_name", minzoom=minzoom, filter=["all", LINE, which],
-            layout={**layout, "text-field": NAME, "symbol-placement": "line", "symbol-spacing": 350,
+            layout={**layout, "text-field": NAME, "symbol-placement": "line",
+                    "symbol-spacing": along(350, 450, 600, 800),
                     "text-rotation-alignment": "map", "text-letter-spacing": 0.02, "text-max-angle": 30},
             paint=paint)
 
@@ -488,13 +497,20 @@ def make(night):
         name_colour += [classes, KINDS[kind][2 if night else 1]]
     badge.append("o/" + KINDS["other"][0])
     name_colour.append(KINDS["other"][2 if night else 1])
+    # No symbol-sort-key on these layers: with one the engine draws the signs of each rank of each tile by
+    # themselves, and a tile of a city centre has hundreds of ranks. That made some 2600 drawings of each frame
+    # where 24 do. Without it the signs of a layer take their room in the order of the tile, which is the tiles'
+    # own order of importance (the kind of place first, then its rank); the layers are the bands of rank.
+    # And the lines of a name are set one way, to the left: with "auto" the engine sets every name of more than
+    # one line three times over, for the sides it may stand on, and it writes the letters of all the names of a
+    # tile anew at each frame. The few landmarks and stations keep "auto"
     poi_layout = {
         "icon-image": ["concat", "poi/", badge, "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
         "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
         "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
-        "text-justify": "auto", "text-optional": True, "icon-padding": 3, "text-padding": 2,
-        "symbol-sort-key": ["get", "rank"],
+        "text-justify": "left", "text-optional": True, "icon-padding": 3, "text-padding": 2,
     }
+    by_side = {"text-justify": "auto"}
     poi_paint = {"text-color": name_colour, "text-halo-color": colour("halo"), "text-halo-width": 1.3}
     shown = ["!", one_of("subclass", NOT_SHOWN)]
     named = ["has", "name"]
@@ -521,10 +537,10 @@ def make(night):
     poi("poi-rest", 17.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 20])
     poi("poi-low", 16.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 8], ["<=", ["get", "rank"], 20])
     poi("poi-mid", 15.3, classes_of(EVERYDAY), named, ["<=", ["get", "rank"], 8])
-    poi("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3])
-    poi("poi-landmark-top", 12.5, classes_of(LANDMARKS), named, ["<=", ["get", "rank"], 3])
+    poi("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3], **by_side)
+    poi("poi-landmark-top", 12.5, classes_of(LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
     poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11})
-    stations = {"text-size": 12.5, "text-font": BOLD}
+    stations = {"text-size": 12.5, "text-font": BOLD, **by_side}
     poi("poi-stations", 13.5, one_of("class", STATIONS), named, **stations)
     # From further out only the main ones, and no tram stops
     poi("poi-stations-far", 11, one_of("class", STATIONS), named, ["<=", ["get", "rank"], 2],
@@ -572,15 +588,17 @@ def make(night):
         paint=paint)
 
     # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
-    # They overlap one another as the app arranged them, and the map's own names make room for them
+    # They overlap one another as the app arranged them, and the map's own names make room for them. The app
+    # writes the best match last, and "source" draws them in the order written, the last on top: a
+    # symbol-sort-key would make the engine draw each of up to a thousand dots by itself
     pins = {"source": "mapsand-pins"}
     add("mapsand-pin-dot", "symbol", filter=["==", ["get", "look"], "dot"], **pins,
-        layout={"icon-image": "mapsand-dot", "icon-allow-overlap": True, "symbol-sort-key": ["get", "order"]})
+        layout={"icon-image": "mapsand-dot", "icon-allow-overlap": True, "symbol-z-order": "source"})
     layout, paint = text(13, "pin_name", halo=1.6)
     add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "named"]), **pins,
         layout={**layout, "icon-image": ["concat", "pin/", ["get", "icon"]], "icon-anchor": "bottom",
                 "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": "top",
-                "text-max-width": 40, "text-allow-overlap": True, "symbol-sort-key": ["get", "order"]},
+                "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 
     empty = {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}

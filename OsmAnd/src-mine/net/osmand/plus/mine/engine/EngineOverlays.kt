@@ -179,17 +179,16 @@ object EngineOverlays {
 		override fun toString(): String = out.toString()
 	}
 
-	/** Pins as GeoJSON features. [look] is dot, pin or named; a higher [order] lies on top. */
+	/** Pins as GeoJSON features. [look] is dot, pin or named; a pin written later lies over an earlier one. */
 	class Pins {
 		private val out = StringBuilder()
 
-		fun pin(latitude: Double, longitude: Double, look: String, icon: String, name: String?, order: Int) {
+		fun pin(latitude: Double, longitude: Double, look: String, icon: String, name: String?) {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
 			out.append("{\"type\":\"Feature\",\"properties\":{\"look\":\"").append(look)
 				.append("\",\"icon\":").append(JSONObject.quote(icon))
-				.append(",\"order\":").append(order)
 			if (name != null) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}

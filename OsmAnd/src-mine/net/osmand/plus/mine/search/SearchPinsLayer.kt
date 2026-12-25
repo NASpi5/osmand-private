@@ -214,16 +214,15 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	private fun pinsForEngine(): String {
 		val pins = EngineOverlays.Pins()
-		for ((rank, spot) in spots.withIndex()) {
+		// The best match last: the engine draws them in the order written, a later one over an earlier one
+		for (spot in spots.asReversed()) {
 			val place = spot.location
-			// The best match on top, as the engine draws a higher order over a lower one
-			val order = MAX_PLACES - rank
 			when (spot.shown) {
 				PinLook.HIDDEN -> Unit
-				PinLook.DOT -> pins.pin(place.latitude, place.longitude, "dot", "", null, order)
-				PinLook.PIN -> pins.pin(place.latitude, place.longitude, "pin", iconOf(spot.place), null, order)
+				PinLook.DOT -> pins.pin(place.latitude, place.longitude, "dot", "", null)
+				PinLook.PIN -> pins.pin(place.latitude, place.longitude, "pin", iconOf(spot.place), null)
 				PinLook.NAMED_PIN ->
-					pins.pin(place.latitude, place.longitude, "named", iconOf(spot.place), spot.nameLines, order)
+					pins.pin(place.latitude, place.longitude, "named", iconOf(spot.place), spot.nameLines)
 			}
 		}
 		return pins.toString()
