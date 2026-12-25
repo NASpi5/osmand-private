@@ -576,12 +576,21 @@ public class RouteLayer extends BaseRouteLayer implements IContextMenuProvider {
 			boolean drawTurnArrows = !directTo && tileBox.getZoom() >= 14 && shouldShowTurnArrows;
 			if (byEngine) {
 				// Mapsand: nothing of the route is painted over the engine's, which draws the arrows at its
-				// turns too
+				// turns too: those on the screen and as far again around it, so that the map can move
+				// between two tellings. They are worked out a few times a second and not at every frame,
+				// as it takes a walk along all that is left of the route
 				draw = false;
-				net.osmand.plus.mine.engine.MapEngine.showTurns(drawTurnArrows ? routeGeometry.getActionArrows(
-						calculateActionPoints(topLatitude, leftLongitude, bottomLatitude, rightLongitude,
-								helper.getLastProjection(), route.getRouteLocations(), route.getCurrentRoute(),
-								tileBox.getZoom())) : null);
+				if (!drawTurnArrows) {
+					net.osmand.plus.mine.engine.MapEngine.showTurns(null);
+				} else if (net.osmand.plus.mine.engine.MapEngine.turnsDue(route, route.getCurrentRoute(),
+						tileBox.getZoom())) {
+					double high = topLatitude - bottomLatitude;
+					double wide = rightLongitude - leftLongitude;
+					net.osmand.plus.mine.engine.MapEngine.showTurns(routeGeometry.getActionArrows(
+							calculateActionPoints(topLatitude + high, leftLongitude - wide, bottomLatitude - high,
+									rightLongitude + wide, helper.getLastProjection(), route.getRouteLocations(),
+									route.getCurrentRoute(), tileBox.getZoom())));
+				}
 				drawTurnArrows = false;
 			}
 			if (drawTurnArrows) {

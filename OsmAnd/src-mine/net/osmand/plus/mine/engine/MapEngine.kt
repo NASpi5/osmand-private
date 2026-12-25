@@ -268,6 +268,14 @@ object MapEngine {
 		current?.showTurns(arrows)
 	}
 
+	/**
+	 * Whether OsmAnd's route layer is to work out the arrows at the turns again and hand them over
+	 * ([showTurns]): [EngineRoute.turnsDue]. It asks at each of its drawings.
+	 */
+	@JvmStatic
+	fun turnsDue(route: RouteCalculationResult, current: Int, zoom: Int): Boolean =
+		this.current?.turnsDue(route, current, zoom) ?: false
+
 	/** Two fingers have leant the engine's map back: OsmAnd's compass shows then, as for a map that is turned. */
 	@JvmStatic
 	fun leansByHand(): Boolean = current?.leansByHand ?: false

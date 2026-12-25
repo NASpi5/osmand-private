@@ -24,9 +24,11 @@ import kotlin.math.min
  * OsmAnd's route layer tells at each of its drawings which route shows and where on it the phone is
  * (RouteLayer.drawLocations). The route goes to the engine in two parts. What lies far ahead is told once: a
  * long trip has tens of thousands of points. The stretch the phone is on is told anew when the phone has moved
- * on. While a trip is under way that is a few times a second at most (OsmAnd tells a new place with every frame
- * of a map that follows the location), and the line begins where the phone was the time before: the location
- * glides on, and the line reaches under it all the way.
+ * on: a few times a second at most, on a trip and off it (OsmAnd tells a new place with every frame of a map
+ * that follows the location, also along a route that is only planned or whose trip is paused), and the line
+ * begins where the phone was the time before: the location glides on, and the line reaches under it all the
+ * way. The arrows at the turns are asked for a few times a
+ * second at most as well ([turnsDue]).
  */
 internal class EngineRoute(
 	private val app: OsmandApplication,
@@ -57,6 +59,12 @@ internal class EngineRoute(
 	private var turns = ""
 	private var turnsSaid = false
 
+	// What the arrows were last worked out for, and when: [turnsDue]
+	private var turnsRoute: RouteCalculationResult? = null
+	private var turnsPoint = -1
+	private var turnsZoom = -1
+	private var turnsAt = 0L
+
 	// A new place on the route that was not told, the last telling being a moment ago: OsmAnd is asked to draw
 	// again when the time is up, as it may not do so by itself (a map at rest between two fixes)
 	private var owed = false
@@ -81,13 +89,12 @@ internal class EngineRoute(
 		val placeLatitude = projection?.latitude ?: Double.NaN
 		val placeLongitude = projection?.longitude ?: Double.NaN
 		val another = route !== this.route || opaque != this.colour
-		val underWay = app.routingHelper.isFollowingMode
 		val now = SystemClock.uptimeMillis()
 		if (!another && shown) {
 			if (first == from && same(placeLatitude, latitude) && same(placeLongitude, longitude)) {
 				return true
 			}
-			if (underWay && now - toldAt < NEAR_MILLIS) {
+			if (now - toldAt < NEAR_MILLIS) {
 				if (!owed) {
 					owed = true
 					handler.postDelayed(catchUp, NEAR_MILLIS - (now - toldAt))
@@ -99,7 +106,7 @@ internal class EngineRoute(
 		var headFrom = first
 		var headLatitude = placeLatitude
 		var headLongitude = placeLongitude
-		if (!another && underWay && from in 0..first && !latitude.isNaN() && !placeLatitude.isNaN()
+		if (!another && from in 0..first && !latitude.isNaN() && !placeLatitude.isNaN()
 			&& MapUtils.getDistance(latitude, longitude, placeLatitude, placeLongitude) < BEHIND_METRES) {
 			headFrom = from
 			headLatitude = latitude
@@ -134,6 +141,31 @@ internal class EngineRoute(
 			LOG.info("Map engine: the route from point $first of $last now, from $before before"
 					+ (if (projection == null) ", no place on it" else "") + (if (told.isEmpty()) ", nothing left" else ""))
 		}
+		return true
+	}
+
+	/**
+	 * Whether the arrows at the turns are to be worked out again. OsmAnd walks all that is left of the route
+	 * for them, on the main thread, and its layer draws at every frame of a map that moves: on a long trip
+	 * that was a walk along tens of thousands of points at every frame. Now at once for another route, another
+	 * point of it or another zoom level, and otherwise a few times a second, for the part of the map that
+	 * has come to the screen since (the layer asks for the arrows of the screen and of as far again around
+	 * it, so the map can move on meanwhile).
+	 */
+	fun turnsDue(route: RouteCalculationResult, point: Int, zoom: Int): Boolean {
+		val now = SystemClock.uptimeMillis()
+		if (route === turnsRoute && point == turnsPoint && zoom == turnsZoom && now - turnsAt < TURNS_MILLIS) {
+			if (!owed) {
+				// The map may come to rest before the time is up: OsmAnd draws once more then
+				owed = true
+				handler.postDelayed(catchUp, TURNS_MILLIS - (now - turnsAt))
+			}
+			return false
+		}
+		turnsRoute = route
+		turnsPoint = point
+		turnsZoom = zoom
+		turnsAt = now
 		return true
 	}
 
@@ -225,6 +257,7 @@ internal class EngineRoute(
 		shown = false
 		turns = ""
 		turnsSaid = false
+		turnsRoute = null
 		route = null
 		from = -1
 		latitude = Double.NaN
@@ -334,8 +367,11 @@ internal class EngineRoute(
 		/** Further than this from the last place, the phone has not travelled there along the route. */
 		const val BEHIND_METRES = 150.0
 
-		/** The near part is told no more often than this during a trip. */
+		/** The near part is told no more often than this. */
 		const val NEAR_MILLIS = 300L
+
+		/** The arrows at the turns are worked out no more often than this for a route, a place on it and a zoom. */
+		const val TURNS_MILLIS = 250L
 
 		/** A route that ends this near to where OsmAnd is heading leads to the same place. */
 		const val SAME_GOAL_METRES = 300.0

@@ -1576,12 +1576,16 @@ internal class EngineHost private constructor(
 	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
 		!destroyed && route.show(planned, projection, start, colour)
 
-	/** OsmAnd's route layer, whenever it draws a route that the engine has: see [EngineRoute.showTurns]. */
+	/** OsmAnd's route layer, when it has worked out the arrows of a route that the engine has: [EngineRoute.showTurns]. */
 	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
 		if (!destroyed) {
 			route.showTurns(arrows)
 		}
 	}
+
+	/** OsmAnd's route layer, whenever it draws a route that the engine has: see [EngineRoute.turnsDue]. */
+	fun turnsDue(planned: RouteCalculationResult, current: Int, zoom: Int): Boolean =
+		!destroyed && route.turnsDue(planned, current, zoom)
 
 	/**
 	 * While the map leans back: the spot of OsmAnd's flat picture of the map that shows what is under a spot
