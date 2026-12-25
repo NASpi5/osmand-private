@@ -1388,6 +1388,14 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	}
 
 	private void updateAACanvasOffset() {
+		// Mapsand: this is asked before each layer of each frame. A phone's screen has no offset: the map's box
+		// is not copied for it, and the offset that says so is made once
+		if (!app.getOsmandMap().getMapView().isCarView()) {
+			if (cachedAACanvasOffset.x != 0 || cachedAACanvasOffset.y != 0) {
+				cachedAACanvasOffset = new QuadPoint();
+			}
+			return;
+		}
 		cachedAACanvasOffset = new QuadPoint();
 		QuadPoint center = getRotatedTileBox().getCenterPixelPoint();
 		if (app.getOsmandMap().getMapView().isCarView()) {
