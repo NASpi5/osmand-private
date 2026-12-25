@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -194,19 +195,22 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 	}
 }
 
-/** Why a part of the new engine's map is blank, in a dark strip under the search bar. */
+/**
+ * Why a part of the new engine's map is blank, in a dark strip under the search bar. It is in the middle and
+ * no wider than leaves the layers button beside it free.
+ */
 @Composable
 private fun MissingPill() {
 	val colors = MaterialTheme.colorScheme
 	Surface(
-		modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+		modifier = Modifier.padding(horizontal = 68.dp, vertical = 6.dp),
 		shape = CircleShape,
 		color = colors.inverseSurface,
 		shadowElevation = 4.dp
 	) {
 		Text(stringResource(R.string.mine_engine_missing), Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-			color = colors.inverseOnSurface, style = MaterialTheme.typography.labelLarge, maxLines = 2,
-			overflow = TextOverflow.Ellipsis)
+			color = colors.inverseOnSurface, style = MaterialTheme.typography.labelLarge, maxLines = 3,
+			overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
 	}
 }
 

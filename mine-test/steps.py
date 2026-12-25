@@ -660,6 +660,12 @@ def _():
         shot("areas-missing")
         said = engine_said("a part of the map is missing, and the phone has no connection", since)
         check("the map says that a part of it is missing without a connection", told and said)
+        # The words have 16 dp of their dark strip around them, and the button for the layers is beside it
+        found = nodes()
+        words, layers = shown(found, "No connection.*", True), shown(found, "Map layers")
+        check("and leaves the button for the layers free", words and layers
+              and bounds(words[0])[2] + 42 <= bounds(layers[0])[0],
+              f"{words and bounds(words[0])} beside {layers and bounds(layers[0])}")
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(8)
