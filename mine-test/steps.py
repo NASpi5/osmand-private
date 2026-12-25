@@ -630,7 +630,7 @@ def _():
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
-@step("gestures", 190, "one-finger turned turned-north", extra=True)
+@step("gestures", 260, "one-finger turned turned-north", extra=True)
 def _():
     """What else fingers do in Google Maps, on the new engine's map: a tap and a drag with one finger zoom in
     (down) and out (up), by a level for each 75 dp of the way (197 px here), a tap with two fingers zooms out
@@ -697,6 +697,32 @@ def _():
     back_north = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
     check("a tap on the compass sets north up again", gone and way < off,
           f"{way:.3f} from the map before, {off:.3f} from the turned one; {back_north and back_north[-1][0]}")
+    # A real finger does not lift on the pixel it came down on. One that slides by less than Android allows a
+    # tap (8 dp, 21 px here) has tapped: the map is not dragged, where the engine's own measure was half that
+    close_up()
+    since = now()
+    finger.move((540, 900, 540, 915), ms=60)
+    time.sleep(4)
+    dragged = engine_said("moved by hand.*", since)
+    check("a tap that slides a little does not drag the map", not dragged, dragged and dragged[-1][0])
+    found = nodes()
+    # The sheet of a place that the tap has opened
+    if found and shown(found, SEARCH_BAR) and not shown(found, "Restaurants"):
+        back()
+        time.sleep(3)
+    # And a second tap that slides by 12 px (under 5 dp) is still a double tap: three goes, as for all taps in
+    # a row on this emulator
+    close_up()
+    far = closer = scale()
+    for _ in range(3):
+        finger.double_tap(540, 900, slide=12)
+        time.sleep(3)
+        wait_map(located=True)
+        closer = scale()
+        if closer != far:
+            break
+    check("a double tap whose second tap slides a little zooms in all the same",
+          far and closer and closer <= far / 1.5, f"{far} to {closer} m")
 
 @step("poi", 70, "poi", extra=True)
 def _():

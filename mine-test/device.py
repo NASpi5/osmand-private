@@ -223,14 +223,15 @@ class Finger:
         self._stroke(finger, paths, ms, hold)
         self._leave(finger)
 
-    def double_tap(self, x, y):
+    def double_tap(self, x, y, slide=0):
+        """slide: the second tap lifts so many pixels below where it came down, as a real finger's does."""
         if self.path is None:
             sh(f"input tap {x} {y}; input tap {x} {y}")
             return
         finger = self._reach()
         self._stroke(finger, [(x, y, x, y)], 40, 0)
         time.sleep(self.AGAIN)
-        self._stroke(finger, [(x, y, x, y)], 40, 0)
+        self._stroke(finger, [(x, y, x, y + slide)], 60 if slide else 40, 0)
         self._leave(finger)
 
     def tap_drag(self, x, y, x2, y2, ms=700, hold=150):
