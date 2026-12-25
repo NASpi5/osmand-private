@@ -313,7 +313,10 @@ internal class EngineHost private constructor(
 			// is set for this frame
 			val moves = MapEngine.current === this && MapEngine.moves?.step(frameNanos) == true
 			if (moves) {
-				stopGlide()
+				if (MapEngine.moves?.isUnderWay == true) {
+					// Not for a turn alone (the compass turns the map): that leaves the map's place to the glide
+					stopGlide()
+				}
 				val now = SystemClock.uptimeMillis()
 				if (steppingSince == 0L) {
 					steppingSince = now
@@ -958,7 +961,7 @@ internal class EngineHost private constructor(
 		shown.zoom = base
 		shown.zoomAnimation = 0.0
 		shown.zoomFloatPart = liveZoom - base
-		shown.rotate = rotate
+		shown.rotate = EngineCamera.keptOf(rotate)
 		if (constrained++ % CONSTRAINED_LOGGED == 0) {
 			LOG.info("Map engine: the map does not go that far, OsmAnd follows it back")
 		}
@@ -1309,7 +1312,7 @@ internal class EngineHost private constructor(
 		}
 		if (EngineCamera.apart(liveBearing, EngineCamera.bearingOf(shown.rotate)) > TURN_NOISE) {
 			val rotate = EngineCamera.rotateOf(liveBearing)
-			shown.rotate = rotate
+			shown.rotate = EngineCamera.keptOf(rotate)
 			if (!turnedByApp) {
 				tileView.setRotateFromEngine(rotate)
 				moved = true
@@ -1415,11 +1418,12 @@ internal class EngineHost private constructor(
 		}
 		LOG.info(String.format(Locale.US, "Map engine: moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
 				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late; "
-				+ "while it moved %d frames a second of %d, a move waited %d ms for its frame at most",
+				+ "while it moved %d frames a second of %d, a move waited %d ms for its frame at most; "
+				+ "the map is turned by %.1f",
 			engineFrames, lasted,
 			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
 			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate,
-			perSecond, ofScreen, waited))
+			perSecond, ofScreen, waited, MapUtils.unifyRotationTo360(tileView.rotatedTileBox.rotate)))
 		logCosts()
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()

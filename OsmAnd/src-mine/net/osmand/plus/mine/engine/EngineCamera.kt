@@ -36,10 +36,27 @@ internal object EngineCamera {
 
 	fun bearingOf(rotate: Float): Double = unify(-rotate.toDouble())
 
-	/** Within -180 to 180, as OsmAnd keeps it. */
+	/** Within -180 to 180, as OsmAnd's map view keeps it. */
 	fun rotateOf(bearing: Double): Float {
 		val rotate = unify(-bearing)
 		return (if (rotate > 180.0) rotate - 360.0 else rotate).toFloat()
+	}
+
+	/**
+	 * A turn as OsmAnd's picture of the map holds it once it is written there: 0 to 360, by the very steps of
+	 * RotatedTileBox.calculateDerivedFields. What the engine remembers of a turn it wrote is compared with
+	 * that picture: kept as -2 against the picture's 358, every turn to that side looked like one that OsmAnd
+	 * had made since, and was undone.
+	 */
+	fun keptOf(rotate: Float): Float {
+		var kept = rotate
+		while (kept < 0) {
+			kept += 360
+		}
+		while (kept > 360) {
+			kept -= 360
+		}
+		return kept
 	}
 
 	/**

@@ -630,7 +630,7 @@ def _():
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
-@step("gestures", 260, "one-finger turned turned-north", extra=True)
+@step("gestures", 330, "one-finger turned turned-north", extra=True)
 def _():
     """What else fingers do in Google Maps, on the new engine's map: a tap and a drag with one finger zoom in
     (down) and out (up), by a level for each 75 dp of the way (197 px here), a tap with two fingers zooms out
@@ -687,6 +687,11 @@ def _():
     compass = until(lambda: shown(nodes(), COMPASS), 10)
     off = turned.change(north)
     check("two fingers that go round each other turn the map", off > 0.1, f"{off:.3f} of the map changed")
+    # By how much, as the engine tells at the end of a move by hand
+    def turned_by(since):
+        said = until(lambda: engine_said(r"the map is turned by (-?[\d.]+)", since), 10)
+        return float(said[-1][1]) if said else None
+    clockwise = turned_by(since)
     check("and the compass shows, which it does not while north is up", bare and compass)
     tap(COMPASS, 2)
     gone = wait_gone(COMPASS, 20)
@@ -697,6 +702,23 @@ def _():
     back_north = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
     check("a tap on the compass sets north up again", gone and way < off,
           f"{way:.3f} from the map before, {off:.3f} from the turned one; {back_north and back_north[-1][0]}")
+    # The other way round: OsmAnd's picture of the map holds that angle as 300 and not -60, and the engine undid
+    # every second step of such a turn. A turn that the emulator gives in one bunch shows nothing: three goes
+    other = None
+    for _ in range(3):
+        since = now()
+        finger.turn(540, 1100, 300, -60)
+        time.sleep(2)
+        wait_map(located=True)
+        other = turned_by(since)
+        if until(lambda: shown(nodes(), COMPASS), 10):
+            tap(COMPASS, 2)
+            wait_gone(COMPASS, 20)
+            wait_map(located=True)
+        if clockwise and other and other * clockwise < 0 and abs(other) >= 0.8 * abs(clockwise):
+            break
+    check("and turn it as far the other way round", bool(clockwise and other and other * clockwise < 0
+          and abs(other) >= 0.8 * abs(clockwise)), f"{clockwise} degrees one way, {other} the other")
     # A real finger does not lift on the pixel it came down on. One that slides by less than Android allows a
     # tap (8 dp, 21 px here) has tapped: the map is not dragged, where the engine's own measure was half that
     close_up()

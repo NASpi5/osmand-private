@@ -178,6 +178,15 @@ internal class EngineMoves(
 			rotate = null
 			endBase = NO_ZOOM
 		}
+
+		/** The time its zoom still has at [now], in milliseconds: 0 without a zoom on its way to an end of its own. */
+		fun zoomMillisLeft(now: Long): Double {
+			val zoom = zoom
+			if (zoom == null || endBase == NO_ZOOM) {
+				return 0.0
+			}
+			return if (began == NOT_BEGUN) zoom.millis else (zoom.millis - millisSince(now)).coerceAtLeast(0.0)
+		}
 	}
 
 	/**
@@ -319,6 +328,11 @@ internal class EngineMoves(
 	private var toldAt = 0L
 	private val frame = Frame()
 
+	// The zoom the map showed when a zoom on its way was put at its end (stopAnimatingSync), and the frame that
+	// was the last one then: until the next frame the engine still shows it
+	private var seenZoom = Double.NaN
+	private var seenFrame = 0L
+
 	fun isFor(tileView: OsmandMapTileView) = tileView === view
 
 	/**
@@ -326,7 +340,11 @@ internal class EngineMoves(
 	 * changing, which goes on for a whole trip.
 	 */
 	val isPassing: Boolean
-		get() = synchronized(lock) { move.let { it != null && it !is Chase } }
+		get() = synchronized(lock) { move.let { it != null && !it.following && it !is Chase } }
+
+	/** The map's place or zoom is being moved, not only its turn. */
+	val isUnderWay: Boolean
+		get() = synchronized(lock) { move != null }
 
 	/** An engine draws the map: [wake] asks it for a frame. */
 	fun attach(wake: () -> Unit) {
@@ -454,20 +472,35 @@ internal class EngineMoves(
 		}
 	}
 
-	/** What moves the map stops where it is. */
-	private fun end(turnToo: Boolean, followingToo: Boolean) {
+	/**
+	 * What moves the map stops where it is. With [zoomToEnd] a zoom that is on its way is put at its end, as
+	 * OsmAnd's thread leaves a zoom it is told to stop: what OsmAnd reckons from there (a second press of a
+	 * zoom button, a level on) starts at a whole level and not in the middle of one.
+	 */
+	private fun end(turnToo: Boolean, followingToo: Boolean, zoomToEnd: Boolean = false) {
 		var ended: Move? = null
+		var settled = false
 		synchronized(lock) {
 			val current = move
 			if (current != null && (followingToo || !current.following)) {
 				ended = current
 				move = null
+				if (zoomToEnd && current.zooms && !current.moves && current.endBase != NO_ZOOM) {
+					seenZoom = fullZoomOf(view.rotatedTileBox)
+					seenFrame = frameAt
+					place(current.endBase, current.endPart)
+					settled = true
+				}
 			}
 			if (turnToo) {
 				turn = null
 			}
 		}
 		ended?.let { over(it, false) }
+		if (settled) {
+			// The engine goes there at its next frame, unless a zoom that begins now takes it on from here
+			wake?.invoke()
+		}
 	}
 
 	private fun begin(next: Move) {
@@ -552,7 +585,7 @@ internal class EngineMoves(
 		if (wake == null) {
 			replaced.stopAnimatingSync()
 		} else {
-			end(turnToo = false, followingToo = true)
+			end(turnToo = false, followingToo = true, zoomToEnd = true)
 		}
 	}
 
@@ -654,6 +687,8 @@ internal class EngineMoves(
 		if (blocked) {
 			return
 		}
+		// A zoom that is on its way goes on with this step: see below
+		val before = synchronized(lock) { move as? Glide }
 		end(turnToo = false, followingToo = true)
 		val box = view.rotatedTileBox
 		val zoomTo = zoomParams?.first
@@ -678,6 +713,16 @@ internal class EngineMoves(
 			next.zoom = Span(fromZoom, toZoom, max(zoomParams?.second?.toDouble() ?: 0.0, 1.0), OUT)
 			next.endBase = zoomTo.base
 			next.endPart = zoomTo.floatPart.toDouble()
+		} else if (zoomTo == null && !hands && before != null) {
+			// A fix has no zoom of its own, and ended one that was on its way where it was: a press of a zoom
+			// button on a trip came to a part of its level. The zoom goes on to its end in the time it had left
+			val left = before.zoomMillisLeft(System.nanoTime())
+			val to = before.zoom?.to
+			if (left > 0.0 && to != null) {
+				next.zoom = Span(fromZoom, to, left, OUT)
+				next.endBase = before.endBase
+				next.endPart = before.endPart
+			}
 		}
 		var turned = false
 		if (turnTo != null && !hands) {
@@ -707,7 +752,13 @@ internal class EngineMoves(
 		}
 		end(turnToo = false, followingToo = true)
 		val box = view.rotatedTileBox
-		val fromZoom = fullZoomOf(box)
+		// From the zoom the map shows. After a zoom that was put at its end this moment (stopAnimatingSync, at
+		// a second press of a zoom button) that is not yet the zoom OsmAnd has: the map goes on from where it is
+		val fromZoom = synchronized(lock) {
+			val seen = seenZoom
+			seenZoom = Double.NaN
+			if (!seen.isNaN() && seenFrame == frameAt) seen else fullZoomOf(box)
+		}
 		val toZoom = within(zoomEnd + zoomPart)
 		if (still() || abs(toZoom - fromZoom) < SAME_ZOOM) {
 			synchronized(lock) { place(zoomEnd, zoomPart) }
