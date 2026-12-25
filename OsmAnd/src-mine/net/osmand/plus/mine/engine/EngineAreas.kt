@@ -404,6 +404,9 @@ internal object EngineAreas {
 			retrying = true
 			quiet = 0
 			show(true)
+		} else {
+			// It does not try this one again: whether anything else still comes is for look() to see
+			retrying = false
 		}
 	}
 

@@ -36,9 +36,9 @@ import javax.net.ssl.SSLException
  * And nothing of this happens with no connection at all: MapLibre does not ask then, and asks when there is
  * one again.
  *
- * A request is asked for again only while a map is on the screen. MapLibre cannot call its requests off once
- * its map has left the screen (its thread for them rests then), so those of a map that is off the screen wait
- * here, and those of the last map that is gone end.
+ * A request is asked for again only while a map is on the screen: a map that is off the screen still wants
+ * its tiles, and a trip with the screen off would ask every fifteen seconds for hours with nobody to see it.
+ * Such requests wait here until a map is back on the screen, and end once no map is left at all.
  */
 internal object EngineFetch {
 

@@ -405,7 +405,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 						}
 					}
 				}
-				if (mapGestureAllowed(MapGestureType.TWO_POINTERS_ZOOM_OUT)) {
+				// Mapsand: the new map engine zooms out itself
+				if (foreignEngine == null && mapGestureAllowed(MapGestureType.TWO_POINTERS_ZOOM_OUT)) {
 					Zoom zoom = getCurrentZoom();
                     MapRendererView mapRendererView = getMapRenderer();
 					if (zoom.isZoomOutAllowed(mapRendererView)) {
@@ -2372,6 +2373,12 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			if (!wasZoomInMultiTouch) {
 				multiTouchEndTime = System.currentTimeMillis();
 			}
+			// A pinch that zoomed or turned the map is no tap with two fingers
+			blockTwoFingersTap = wasZoomInMultiTouch;
+		}
+		// The layers still hear of a tap with two fingers (the ruler shows the distance between them)
+		if (twoFingersTapDetector != null && twoFingersTapDetector.onTouchEvent(event)) {
+			refreshMap();
 		}
 		// As without the engine: the layers are left out of a pinch, but they do learn that the touch is over
 		if (!zooming || ended) {

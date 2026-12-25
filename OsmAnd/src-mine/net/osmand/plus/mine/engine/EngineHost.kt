@@ -1017,6 +1017,10 @@ internal class EngineHost private constructor(
 			ui.isTiltGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_TILT)
 			ui.isDoubleTapGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_IN)
 			ui.isQuickZoomGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.DOUBLE_TAP_ZOOM_CHANGE)
+			// A tap with two fingers zooms out, unless a layer of OsmAnd's keeps it for itself (its ruler, which
+			// shows the distance between the two fingers then)
+			map.gesturesManager.multiFingerTapGestureDetector.isEnabled =
+				tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ZOOM_OUT)
 			ui.isScrollGesturesEnabled = true
 			// A map that follows the location is zoomed about it, by a double tap too
 			ui.focalPoint = if (isFollowingLocation()) centreOnScreen() else null
