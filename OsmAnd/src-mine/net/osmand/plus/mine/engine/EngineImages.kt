@@ -200,10 +200,14 @@ internal class EngineImages(private val context: Context) {
 		const val ONE_WAY = "oneway/"
 		const val JUNCTION = "junction/"
 
+		/** How the name of a summit's sign ends: the style names it by the class the tiles give a summit. */
+		private const val PEAK = "/peak"
+
 		/** What the log says when the map first asks for an image of this name; null for most. */
 		fun told(name: String): String? = when {
 			name.startsWith(ONE_WAY) -> "the arrows of one-way streets"
 			name.startsWith(JUNCTION) -> "the numbers of motorway junctions"
+			name.startsWith(POI) && name.endsWith(PEAK) -> "the summits of mountains"
 			else -> null
 		}
 

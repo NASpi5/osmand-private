@@ -14,7 +14,7 @@ What the app (mine/engine) expects of a style:
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
+  s a square; a summit has no subclass), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
   road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
   "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up) and the
   signs of saved places, which the app names itself in the "image" of each place of "mapsand-saved".
@@ -506,7 +506,17 @@ def make(night):
         add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
             layout={**poi_layout, **more}, paint=poi_paint)
 
-    # The least important first: a later layer takes its room on the map before an earlier one
+    # The least important first: a later layer takes its room on the map before an earlier one.
+    # Summits: those the tiles rank first in their stretch of country from further out, the rest close up.
+    # In the green of the outdoors, and places to tap like the others
+    peaks = ["all", POINT, one_of("class", ["peak", "volcano"]), named]
+    peak_layout = {**poi_layout,
+                   "icon-image": ["concat", "poi/o/" + KINDS["outdoors"][0] + "//", ["get", "class"]]}
+    peak_paint = {**poi_paint, "text-color": KINDS["outdoors"][2 if night else 1]}
+    add("poi-peak", "symbol", "mountain_peak", minzoom=13, filter=[*peaks, [">", ["get", "rank"], 1]],
+        layout=peak_layout, paint=peak_paint)
+    add("poi-peak-top", "symbol", "mountain_peak", minzoom=11.5, filter=[*peaks, ["==", ["get", "rank"], 1]],
+        layout=peak_layout, paint=peak_paint)
     poi("poi-late", 17, classes_of(LATE))
     poi("poi-rest", 17.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 20])
     poi("poi-low", 16.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 8], ["<=", ["get", "rank"], 20])
