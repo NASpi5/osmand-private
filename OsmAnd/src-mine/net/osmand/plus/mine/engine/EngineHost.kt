@@ -225,6 +225,7 @@ internal class EngineHost private constructor(
 	private var owedY = 0f
 	private var quickFrom = Double.NaN
 	private var dragged = false
+	private var dragToldAt = 0L
 	private var fingersAt = 0L
 	private var movedByHand = false
 	private var movedAt = 0L
@@ -626,6 +627,11 @@ internal class EngineHost private constructor(
 		mapView.isFocusableInTouchMode = false
 		// The glide after a finger is our own, see glideOn()
 		ready.uiSettings.isFlingVelocityAnimationEnabled = false
+		// A drag begins where Android stops taking the touch for a tap, as OsmAnd's own map has it. The engine
+		// begins it after half that way: a tap that slid a little was a drag as well, which ended the
+		// following of the location in the middle of a trip, and a tap all the same
+		ready.gesturesManager.moveGestureDetector.moveThreshold =
+			ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
 		ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
 			// What follows the location lets go of the map, and a search offers the new area
@@ -633,11 +639,21 @@ internal class EngineHost private constructor(
 				// A drag takes the map from whatever OsmAnd was moving it to
 				tileView.animatedDraggingThread.stopAnimating()
 				tileView.notifyMapMovedByUser()
+				dragToldAt = SystemClock.uptimeMillis()
 				dragged = true
 				owe(ready, detector)
 			}
 
-			override fun onMove(detector: MoveGestureDetector) = payOwed(ready, detector)
+			override fun onMove(detector: MoveGestureDetector) {
+				payOwed(ready, detector)
+				// Navigation counts its seconds back to the location from the finger's last move, not from its
+				// first: a drag that lasted longer had the map taken from under the finger
+				val now = SystemClock.uptimeMillis()
+				if (now - dragToldAt >= DRAG_TOLD_MILLIS) {
+					dragToldAt = now
+					tileView.notifyMapMovedByUser()
+				}
+			}
 
 			// Again, so that navigation counts its seconds back to the location from here
 			override fun onMoveEnd(detector: MoveGestureDetector) = tileView.notifyMapMovedByUser()
@@ -984,6 +1000,8 @@ internal class EngineHost private constructor(
 			map.cancelTransitions()
 			stopGlide()
 			dragged = false
+			// What a second finger of the touch before left behind is not this touch's
+			fingersAt = 0L
 			trailed = 0
 			oneFinger = true
 			downX = event.x
@@ -1003,6 +1021,10 @@ internal class EngineHost private constructor(
 			// Two fingers zoom and turn such a map about the location, and do not drag it away
 			ui.focalPoint = centreOnScreen()
 			ui.isScrollGesturesEnabled = false
+		} else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+			// And any other about the place between them: also one that followed the location when the first
+			// finger came down, and was dragged away by it since
+			ui.focalPoint = null
 		}
 		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
 			fingersAt = event.eventTime
@@ -1095,8 +1117,16 @@ internal class EngineHost private constructor(
 		if (rate <= 1.0) {
 			return event
 		}
+		// Not within the first dp of its way: by them the engine tells a second tap from a finger that zooms,
+		// and a tap that slides by a millimetre is a tap. A way three times as long was none to the engine, and
+		// the double tap zoomed nothing
+		val way = event.y - downY
+		val own = QUICK_OWN_DP * density
+		if (abs(way) <= own) {
+			return event
+		}
 		val given = MotionEvent.obtain(event)
-		given.setLocation(event.x, downY + (event.y - downY) * rate.toFloat())
+		given.setLocation(event.x, downY + (if (way > 0f) 1f else -1f) * (own + (abs(way) - own) * rate.toFloat()))
 		return given
 	}
 
@@ -1915,12 +1945,21 @@ internal class EngineHost private constructor(
 		private const val ONE_FINGER_DP_A_LEVEL = 75f
 
 		/**
+		 * The engine takes a second tap for a tap while it has not gone further than this from where it came
+		 * down, and for a finger that zooms from there on (mapbox_defaultScaleSpanSinceStartThreshold).
+		 */
+		private const val QUICK_OWN_DP = 7f
+
+		/**
 		 * The way a drag has lost before it began is paid back by so much of each step of the finger. More
-		 * than so many dp of it is paid at once: a drag is told from a tap after 4 dp, and a fast finger
+		 * than so many dp of it is paid at once: a drag is told from a tap after 8 dp, and a fast finger
 		 * goes some dp more in the frame in which that is found.
 		 */
 		private const val OWED_A_STEP = 0.5f
-		private const val OWED_AT_ONCE_DP = 16f
+		private const val OWED_AT_ONCE_DP = 24f
+
+		/** While a finger drags the map, OsmAnd is told so this often, in milliseconds. */
+		private const val DRAG_TOLD_MILLIS = 500L
 
 		/** No glide when a second finger was on the map this short a time before the last one left. */
 		private const val AFTER_FINGERS_MILLIS = 300L
