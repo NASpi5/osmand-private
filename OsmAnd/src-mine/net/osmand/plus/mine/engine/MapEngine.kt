@@ -345,6 +345,18 @@ object MapEngine {
 	@Volatile
 	internal var lastMove: IntArray? = null
 
+	/** Whether a map has been moved by hand, so that there is something to tell in full: [report]. */
+	val hasReport get() = EngineReport.hasMoves
+
+	/**
+	 * How the engine's map moves on this phone, as text for whoever tunes it: the phone, its graphics chip, its
+	 * screen, and the last movements by hand in numbers. Nothing of where the map was. For [done], on the main
+	 * thread, a moment later; not at all where no engine has a map on the screen.
+	 */
+	fun report(done: (String) -> Unit) {
+		current?.report(done)
+	}
+
 	/**
 	 * A part of the map on the screen cannot be drawn: the phone has no connection, and that part was neither
 	 * looked at before nor saved. The map screen says so under its search bar (MapTopBar), where it reads this.

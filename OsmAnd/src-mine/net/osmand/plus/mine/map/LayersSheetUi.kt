@@ -95,6 +95,16 @@ fun LayersSheetUi(sheet: LayersSheet) {
 							Text(stringResource(R.string.mine_engine_last_move, move[0], move[1], move[2]),
 								style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 						}
+						// And in full, to copy: the phone, its screen and the last moves
+						if (state.engineReport) {
+							Text(stringResource(R.string.mine_engine_copy), style = MaterialTheme.typography.labelLarge,
+								color = colors.primary,
+								modifier = Modifier
+									.padding(top = 2.dp)
+									.clip(RoundedCornerShape(8.dp))
+									.clickable(role = Role.Button) { sheet.copyEngineReport() }
+									.padding(vertical = 8.dp))
+						}
 					}
 					Spacer(Modifier.width(16.dp))
 					// The whole row is the switch

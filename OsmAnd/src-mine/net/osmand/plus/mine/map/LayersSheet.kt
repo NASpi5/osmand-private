@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.map
 
+import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -7,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.transport.TransportType
@@ -23,6 +26,8 @@ class LayersState {
 	var engine by mutableStateOf(false)
 	/** How its last movement by hand went: see [MapEngine.lastMove]. */
 	var engineMove by mutableStateOf<IntArray?>(null)
+	/** There is more to tell of its movements, to copy: see [MapEngine.report]. */
+	var engineReport by mutableStateOf(false)
 }
 
 /** A few map details as tiles, like Google Maps, with OsmAnd's full Configure map one row away. */
@@ -49,6 +54,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
 		state.engine = MapEngine.isOn(activity)
 		state.engineMove = if (state.engine) MapEngine.lastMove else null
+		state.engineReport = state.engine && MapEngine.hasReport
 		state.night = night
 		state.open = true
 	}
@@ -93,6 +99,20 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		MapEngine.setOn(activity, on)
 		state.engine = MapEngine.isOn(activity)
 		state.engineMove = null
+		state.engineReport = false
+	}
+
+	/**
+	 * How the engine's map moves on this phone goes to the clipboard, for whoever tunes it: the phone, its
+	 * screen and the last movements by hand in numbers, and nothing of where the map was.
+	 */
+	fun copyEngineReport() {
+		MapEngine.report { text ->
+			// Android 13 and later show what was copied themselves
+			if (ShareMenu.copyToClipboard(activity, text) && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+				app.showShortToastMessage(R.string.copied_to_clipboard)
+			}
+		}
 	}
 
 	private companion object {

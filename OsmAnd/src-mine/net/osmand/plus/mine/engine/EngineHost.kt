@@ -1420,15 +1420,21 @@ internal class EngineHost private constructor(
 		if (engineFrames > 0) {
 			MapEngine.lastMove = intArrayOf(perSecond, ofScreen, waited)
 		}
-		LOG.info(String.format(Locale.US, "Map engine: moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
+		val told = String.format(Locale.US, "moved by hand, %d frames in %d ms, %.1f ms each, %.1f ms at most; "
 				+ "with OsmAnd's layers %d frames, %.1f ms each, %.1f ms at most, %d late; "
 				+ "while it moved %d frames a second of %d, a move waited %d ms for its frame at most; "
 				+ "the map is turned by %.1f",
 			engineFrames, lasted,
 			if (engineFrames > 0) engineMillis / engineFrames else 0.0, engineWorst,
 			windowFrames, if (windowFrames > 0) windowNanos / 1e6 / windowFrames else 0.0, windowWorst / 1e6, windowLate,
-			perSecond, ofScreen, waited, MapUtils.unifyRotationTo360(tileView.rotatedTileBox.rotate)))
-		logCosts()
+			perSecond, ofScreen, waited, MapUtils.unifyRotationTo360(tileView.rotatedTileBox.rotate))
+		LOG.info("Map engine: $told")
+		val cost = costs()
+		if (cost != null) {
+			LOG.info("Map engine: $cost")
+		}
+		// For whoever tunes the engine on this phone: the layers sheet copies it
+		EngineReport.onMove(told, cost)
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
@@ -1438,10 +1444,11 @@ internal class EngineHost private constructor(
 	/**
 	 * Where the main thread's time went in the movement by hand that has ended: the parts of its frames, and
 	 * the layers of OsmAnd that took most of the drawing. What is slow here holds the finger's next move up.
+	 * Null where no frame of the window was timed.
 	 */
-	private fun logCosts() {
+	private fun costs(): String? {
 		if (windowFrames == 0 || layerRounds == 0) {
-			return
+			return null
 		}
 		val parts = PART_NAMES.indices.joinToString(", ") {
 			String.format(Locale.US, "%s %.1f", PART_NAMES[it], windowParts[it] / 1e6 / windowFrames)
@@ -1450,9 +1457,14 @@ internal class EngineHost private constructor(
 		val most = layerNanos.entries.sortedByDescending { it.value[0] }.take(MOST_LAYERS).joinToString(", ") {
 			String.format(Locale.US, "%s %.2f", it.key.simpleName, it.value[0] / 1e6 / layerRounds)
 		}
-		LOG.info(String.format(Locale.US, "Map engine: a frame of that took ms: %s; OsmAnd's layers %.2f ms in each "
+		return String.format(Locale.US, "a frame of that took ms: %s; OsmAnd's layers %.2f ms in each "
 				+ "of %d rounds, its widgets asked in %d of them, most: %s",
-			parts, all / 1e6 / layerRounds, layerRounds, widgetsAsked, most))
+			parts, all / 1e6 / layerRounds, layerRounds, widgetsAsked, most)
+	}
+
+	/** The engine's numbers on this phone as text, for [done] on the main thread: [EngineReport]. */
+	fun report(done: (String) -> Unit) {
+		EngineReport.make(app, mapView.display, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fastest() else 0f, done)
 	}
 
 	// ---- The style and what shows on the map ----
