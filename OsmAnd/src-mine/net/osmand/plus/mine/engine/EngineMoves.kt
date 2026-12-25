@@ -92,6 +92,9 @@ internal class EngineMoves(
 		/** One of the steps after the location, a fix long: fingers on the map do not end it, a drag does. */
 		var following = false
 
+		/** Its zoom is one that OsmAnd began alone, taken on by a step after the location. */
+		var carried = false
+
 		// Where it ends, to the last digit; and what OsmAnd is told it is heading for
 		var endLatitude = Double.NaN
 		var endLongitude = Double.NaN
@@ -473,9 +476,11 @@ internal class EngineMoves(
 	}
 
 	/**
-	 * What moves the map stops where it is. With [zoomToEnd] a zoom that is on its way is put at its end, as
-	 * OsmAnd's thread leaves a zoom it is told to stop: what OsmAnd reckons from there (a second press of a
-	 * zoom button, a level on) starts at a whole level and not in the middle of one.
+	 * What moves the map stops where it is. With [zoomToEnd] a zoom that OsmAnd began alone and that is on its
+	 * way is put at its end, as OsmAnd's thread leaves a zoom it is told to stop: what OsmAnd reckons from there
+	 * (a second press of a zoom button, a level on) starts at a whole level and not in the middle of one, and a
+	 * zoom by speed that OsmAnd begins and stops in one breath (with the following of the location not
+	 * animated) is made all the same. Not the zoom of a step that moves the map: a drag does not make it leap.
 	 */
 	private fun end(turnToo: Boolean, followingToo: Boolean, zoomToEnd: Boolean = false) {
 		var ended: Move? = null
@@ -485,7 +490,7 @@ internal class EngineMoves(
 			if (current != null && (followingToo || !current.following)) {
 				ended = current
 				move = null
-				if (zoomToEnd && current.zooms && !current.moves && current.endBase != NO_ZOOM) {
+				if (zoomToEnd && current.zooms && (!current.moves || current.carried) && current.endBase != NO_ZOOM) {
 					seenZoom = fullZoomOf(view.rotatedTileBox)
 					seenFrame = frameAt
 					place(current.endBase, current.endPart)
@@ -577,7 +582,7 @@ internal class EngineMoves(
 			replaced.stopAnimating()
 		} else {
 			// A turn goes on to its end, as with OsmAnd's thread
-			end(turnToo = false, followingToo = true)
+			end(turnToo = false, followingToo = true, zoomToEnd = true)
 		}
 	}
 
@@ -697,8 +702,12 @@ internal class EngineMoves(
 		val turnTo = finalRotation?.takeIf { !pendingRotation && app.mapViewTrackingUtilities.allowRotationAfterReset() }
 		if (movingTime == 0L || movingTime > AnimateDraggingMapThread.SKIP_ANIMATION_TIMEOUT || still()
 			|| !box.containsLatLon(finalLat, finalLon)) {
-			jump(finalLat, finalLon, zoomTo?.base ?: NO_ZOOM, zoomTo?.floatPart?.toDouble() ?: 0.0, turnTo, notifyListener,
-				finishAnimationCallback)
+			// A zoom that this fix cuts short is put at its end
+			val cut = before?.takeIf {
+				zoomTo == null && !view.isMultiTouch && it.zoomMillisLeft(System.nanoTime()) > 0.0
+			}
+			jump(finalLat, finalLon, zoomTo?.base ?: cut?.endBase ?: NO_ZOOM,
+				zoomTo?.floatPart?.toDouble() ?: cut?.endPart ?: 0.0, turnTo, notifyListener, finishAnimationCallback)
 			return
 		}
 		val millis = max(movingTime.toDouble(), AnimateDraggingMapThread.NAV_ANIMATION_TIME / 4.0) * FOLLOW_STRETCH
@@ -722,6 +731,7 @@ internal class EngineMoves(
 				next.zoom = Span(fromZoom, to, left, OUT)
 				next.endBase = before.endBase
 				next.endPart = before.endPart
+				next.carried = before.carried || !before.following
 			}
 		}
 		var turned = false
