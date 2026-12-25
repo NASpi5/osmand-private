@@ -689,7 +689,7 @@ def _():
     check("two fingers that go round each other turn the map", off > 0.1, f"{off:.3f} of the map changed")
     # By how much, as the engine tells at the end of a move by hand
     def turned_by(since):
-        said = until(lambda: engine_said(r"the map is turned by (-?[\d.]+)", since), 10)
+        said = until(lambda: engine_said(r"moved by hand.*the map is turned by (-?[\d.]+)", since), 10)
         return float(said[-1][1]) if said else None
     clockwise = turned_by(since)
     check("and the compass shows, which it does not while north is up", bare and compass)
