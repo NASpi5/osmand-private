@@ -68,6 +68,14 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	private var arrangedZoom = 0.0
 	private var arrangedRotation = 0f
 
+	// On the new engine's map: when they last got it, and the round that is owed them after one left out
+	private var arrangedAt = 0L
+	private var arrangeOwed = false
+	private val arrangeLater = Runnable {
+		arrangeOwed = false
+		application.osmandMap.refreshMap()
+	}
+
 	/** Best match first. */
 	fun show(found: List<Amenity>) {
 		places = found.filter { it.location != null }.take(MAX_PLACES)
@@ -165,9 +173,22 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			arrangedCenter = null
 			reported = places.isEmpty()
 			changed = true
+			// New places get their room at once
+			arrangedAt = 0L
 		}
 		if (hasMoved(tileBox)) {
-			arrange(tileBox, art)
+			// A pinch passes the step of the zoom ten times a second, and each time every place is weighed
+			// against the others and the engine is told of them all anew, on the main thread, between the
+			// frames of the pinch. Some times a second is as good to the eye
+			val now = SystemClock.uptimeMillis()
+			if (now - arrangedAt >= ARRANGE_MILLIS) {
+				arrangedAt = now
+				arrange(tileBox, art)
+			} else if (!arrangeOwed) {
+				// And once more when the time is up, should the map have stopped by then
+				arrangeOwed = true
+				application.runInUIThread(arrangeLater, ARRANGE_MILLIS - (now - arrangedAt))
+			}
 		}
 		for (spot in spots) {
 			if (spot.shown != spot.look) {
@@ -411,6 +432,8 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val ZOOM_STEP = 0.2
 		const val ROTATION_STEP = 10.0
 		const val MOVE_STEP = 0.25f
+		/** On the new engine's map: not sooner than this after the last time. */
+		const val ARRANGE_MILLIS = 250L
 		/** How far off the screen (in screens) the pins are arranged too. */
 		const val EDGE = 0.5f
 		/** The pins of one screen, and how many screens lie around it within [EDGE]. */
