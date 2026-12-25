@@ -1,9 +1,11 @@
 package net.osmand.plus.mine.engine
 
 import net.osmand.PlatformUtil
+import okhttp3.Call
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.maplibre.android.module.http.HttpRequestUtil
@@ -21,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong
  * between Wi-Fi and the mobile network. So a request that fails is made again here, underneath MapLibre:
  * after half a second, then one, two, four and eight, then every fifteen, until it goes through or MapLibre
  * no longer wants it (the tile has left the screen). MapLibre sees a request that took long, and the map
- * fills in by itself.
+ * fills in by itself. A server that answers with a failure of its own (500 and up) is asked four times more.
  *
  * Not while an area is being saved: that download tries again by itself, and its sheet says that it waits.
  * And nothing of this happens with no connection at all: MapLibre does not ask then, and asks when there is
@@ -37,6 +39,9 @@ internal object EngineFetch {
 	/** A request that has failed so often is not a slip of the network any more. */
 	private const val MANY_GOES = 3
 
+	/** A server that answers with a failure of its own is asked so many times over, and no more. */
+	private const val SERVER_GOES = 4
+
 	/** The log gets a line of a kind this often at most, in milliseconds: every tile on the screen fails at once. */
 	private const val TELL_MILLIS = 5000L
 
@@ -51,14 +56,23 @@ internal object EngineFetch {
 	 */
 	val isFailing: Boolean get() = failing.get() > 0
 
-	/** Once, before the engine fetches anything. */
+	// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time
+	private val client by lazy {
+		val dispatcher = Dispatcher()
+		dispatcher.maxRequestsPerHost = 20
+		OkHttpClient.Builder().dispatcher(dispatcher).addInterceptor(Again()).build()
+	}
+
+	/**
+	 * Once, before the engine fetches anything. The client itself is made at the first request, on the thread
+	 * that asks, as MapLibre makes its own: making it reads the phone's certificates, and the main thread has
+	 * no time for that while the app starts.
+	 */
 	fun install() {
 		if (installed.compareAndSet(false, true)) {
-			// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time
-			val dispatcher = Dispatcher()
-			dispatcher.maxRequestsPerHost = 20
-			HttpRequestUtil.setOkHttpClient(
-				OkHttpClient.Builder().dispatcher(dispatcher).addInterceptor(Again()).build())
+			HttpRequestUtil.setOkHttpClient(object : Call.Factory {
+				override fun newCall(request: Request): Call = client.newCall(request)
+			})
 		}
 	}
 
@@ -82,6 +96,12 @@ internal object EngineFetch {
 			while (true) {
 				try {
 					val response = chain.proceed(chain.request())
+					if (response.code >= 500 && go <= SERVER_GOES && !EngineAreas.isSaving) {
+						// The server is unwell, or something between it and the phone: a few goes more, then
+						// MapLibre gets the answer as it is
+						response.close()
+						throw IOException("answer ${response.code}")
+					}
 					// All of the answer is read here: a connection that breaks in the middle of it has failed
 					// as well
 					val body = response.body
