@@ -679,19 +679,29 @@ def _():
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
-    close_up()
-    # Two zoom levels further off, half a mile on the scale, a level for each time two fingers halve their
-    # way apart. Then some four miles south: past all the tiles with houses in them that the map has shown
-    far = scale()
-    for _ in range(5):
-        if far and far >= 800:
-            break
-        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
-        time.sleep(3)
+    far = None
+    for _ in range(3):
+        close_up()
+        # Two zoom levels further off, half a mile on the scale, a level for each time two fingers halve their
+        # way apart. Then some four miles south: past all the tiles with houses in them that the map has shown
         far = scale()
-    for _ in range(2):
-        finger.move((540, 1650, 540, 750), ms=700, hold=150)
-        time.sleep(2)
+        for _ in range(5):
+            if far and far >= 800:
+                break
+            finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
+            time.sleep(3)
+            far = scale()
+        swiped = now()
+        for _ in range(2):
+            finger.move((540, 1650, 540, 750), ms=700, hold=150)
+            time.sleep(2)
+        glided = engine_said(r"glides on from \d+ px a second, for (\d+) px", swiped)
+        if not glided:
+            break
+        # A busy emulator gives the screen a finger's whole way in one bunch with its lifting. That is a fling:
+        # the map glided on twice as far as a fling can take it, and the area that was saved lay in the sea
+        # (run 51749858995)
+        say(f"a swipe in a bunch, the map glided on for {glided[-1][1]} px: once more from the location")
     wait_map(located=True)
     since = now()
     tap_for("Menu", "All tools")
