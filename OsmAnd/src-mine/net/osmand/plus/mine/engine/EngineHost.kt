@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -18,6 +19,8 @@ import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceView
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
@@ -247,6 +250,11 @@ internal class EngineHost private constructor(
 	private var pendingAt = 0L
 	private var waitWorst = 0L
 	private var watched: Window? = null
+	// The frames a second the map's surface has asked the display for (0: left to the phone), the most the
+	// display has (below 0: not looked up yet), and whether the log has it for this surface
+	private var askedPace = 0f
+	private var fastestPace = -1f
+	private var toldPace = false
 	private var rangeLeast = -1
 	private var rangeMost = -1
 	private var rangeDensity = 0.0
@@ -300,6 +308,7 @@ internal class EngineHost private constructor(
 			if (glideStep() || moves) {
 				onMapRefresh()
 			}
+			pace()
 			sync()
 		} catch (e: RuntimeException) {
 			LOG.error("Map engine: could not follow OsmAnd's map", e)
@@ -936,6 +945,7 @@ internal class EngineHost private constructor(
 		val action = event.actionMasked
 		if (action == MotionEvent.ACTION_DOWN) {
 			touching = true
+			pace()
 			shoving = false
 			// A finger stops a map that glides
 			map.cancelTransitions()
@@ -968,6 +978,7 @@ internal class EngineHost private constructor(
 			}
 			speeds?.recycle()
 			speeds = null
+			pace()
 		}
 		return event.pointerCount > 1 || map.gesturesManager.standardScaleGestureDetector.isInProgress
 	}
@@ -1023,6 +1034,61 @@ internal class EngineHost private constructor(
 			gliding = false
 			glide.forceFinished(true)
 		}
+	}
+
+	/**
+	 * While the map moves by hand, glides on or flies to a place, its surface asks the display for the most
+	 * frames a second it has (120 on a Pixel). Left to itself, Android goes by how fast a surface has drawn
+	 * so far, and a display that rests at 60 stays there for a move that no finger began. At rest the surface
+	 * asks for nothing, and neither while the map only follows a trip: the phone saves its battery as it
+	 * sees fit.
+	 */
+	private fun pace() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || destroyed) {
+			return
+		}
+		val moving = touching || movedByHand || gliding
+				|| steppingSince != 0L && MapEngine.moves?.isPassing == true
+		val pace = if (moving) fastest() else 0f
+		if (pace == askedPace) {
+			return
+		}
+		val surface = surfaceView()?.holder?.surface
+		if (surface == null || !surface.isValid) {
+			return
+		}
+		try {
+			surface.setFrameRate(pace, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+			askedPace = pace
+			if (!toldPace) {
+				toldPace = true
+				LOG.info("Map engine: asks the display for ${pace.roundToInt()} frames a second while the map moves")
+			}
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: could not ask the display for its pace", e)
+			// And is not asked again
+			fastestPace = 0f
+		}
+	}
+
+	/** The most frames a second the display has for a picture as large as it shows now, 0 if it cannot be told. */
+	private fun fastest(): Float {
+		if (fastestPace < 0f) {
+			val display = mapView.display ?: return 0f
+			val mode = display.mode
+			fastestPace = display.supportedModes
+				.filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+				.maxOfOrNull { it.refreshRate } ?: 0f
+		}
+		return fastestPace
+	}
+
+	/** The view MapLibre draws the map in: its first child, unless the map is drawn in a texture. */
+	private fun surfaceView(): SurfaceView? {
+		for (i in 0 until mapView.childCount) {
+			(mapView.getChildAt(i) as? SurfaceView)?.let { return it }
+		}
+		return null
 	}
 
 	private fun isFollowingLocation() = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -1168,7 +1234,9 @@ internal class EngineHost private constructor(
 			lasted > 0L -> (engineFrames * 1000.0 / lasted).roundToInt()
 			else -> 0
 		}
-		val ofScreen = if (framePeriod > 0L) (1e9 / framePeriod).roundToInt() else 0
+		// The display may have gone faster for the move (pace()): the most it came to counts
+		val ofScreen = maxOf(if (framePeriod > 0L) (1e9 / framePeriod).roundToInt() else 0,
+			(mapView.display?.refreshRate ?: 0f).roundToInt())
 		val waited = (waitWorst / 1e6).roundToInt()
 		if (engineFrames > 0) {
 			MapEngine.lastMove = intArrayOf(perSecond, ofScreen, waited)
@@ -1184,6 +1252,7 @@ internal class EngineHost private constructor(
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
+		pace()
 	}
 
 	/**
@@ -1519,6 +1588,9 @@ internal class EngineHost private constructor(
 			return
 		}
 		started = true
+		// A new surface, which has asked for nothing yet
+		askedPace = 0f
+		toldPace = false
 		mapView.onStart()
 		if (holesSince != 0L) {
 			handler.removeCallbacks(lookForHoles)

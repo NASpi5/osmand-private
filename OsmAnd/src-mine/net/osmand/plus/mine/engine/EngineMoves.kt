@@ -321,6 +321,13 @@ internal class EngineMoves(
 
 	fun isFor(tileView: OsmandMapTileView) = tileView === view
 
+	/**
+	 * A move with an end is under way, a flight to a place or a glide: not the following of a place that keeps
+	 * changing, which goes on for a whole trip.
+	 */
+	val isPassing: Boolean
+		get() = synchronized(lock) { move.let { it != null && it !is Chase } }
+
 	/** An engine draws the map: [wake] asks it for a frame. */
 	fun attach(wake: () -> Unit) {
 		this.wake = wake

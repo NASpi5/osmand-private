@@ -403,6 +403,11 @@ def _():
         like = glide and list_glide(int(glide[-1][1]))
         check("the engine's map glides as a list does", glide and like * 0.9 <= int(glide[-1][2]) <= like * 1.6,
               glide and f"{glide[-1][0]}; a list {like:.0f} px")
+        # An emulator's display has 60 frames a second and no more: the asking is what shows here
+        pace = engine_said(r"asks the display for (\d+) frames a second while the map moves", started)
+        check("the map asks the display for its most frames a second while it moves",
+              pace and int(pace[-1][1]) >= 60 and not engine_said("could not ask the display.*", started),
+              pace and pace[-1][0])
     check("map drawn where it came to rest", drawn)
     locate(True)
     since = now()
