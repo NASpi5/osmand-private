@@ -955,8 +955,13 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		}
 
 		if (pressedContextMarker(tileBox, point.x, point.y)) {
-			hideVisibleMenues();
-			menu.show();
+			// Mapsand: a tap on the pin of the place whose sheet is open changes nothing, as in Google Maps.
+			// OsmAnd closes the sheet there (hideVisibleMenues), and its show() would take the map back to the
+			// zoom the place was opened at
+			if (!menu.isVisible()) {
+				hideVisibleMenues();
+				menu.show();
+			}
 			return true;
 		}
 
