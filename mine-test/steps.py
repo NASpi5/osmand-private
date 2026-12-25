@@ -620,13 +620,14 @@ def _():
     # on the map beside the pin, the sheet would close or show what lies there
     def says():
         return sorted({n.get("text") for n in nodes() if n.get("text")})
-    head, before = screen().middle_of(PIN_RED, beside), says()
+    head, before, since = screen().middle_of(PIN_RED, beside), says(), now()
     if head:
         sh(f"input tap {head[0]} {head[1]}")
         time.sleep(4)
-    after = says()
+    after, told = says(), engine_said("a touch at .* the foot of a pin at [-0-9, ]*", since)
     check("a tap on the head of its pin is a tap on the pin", head and before and after == before,
-          f"{head}; gone {sorted(set(before) - set(after))}, new {sorted(set(after) - set(before))}")
+          f"{head}; gone {sorted(set(before) - set(after))}, new {sorted(set(after) - set(before))}; "
+          f"{told[-1][0] if told else 'no word of the touch'}")
     if shown(nodes(), SHEET, text_only=True):
         back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
