@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
@@ -54,6 +55,7 @@ import net.osmand.util.MapUtils
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.constants.MapLibreConstants
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.gestures.RotateGestureDetector
@@ -214,6 +216,10 @@ internal class EngineHost private constructor(
 	private val trailY = FloatArray(TRAIL)
 	private val trailAt = LongArray(TRAIL)
 	private var trailed = 0
+	// One finger that zooms (a tap, then a drag): where it came down, and the zoom it began at
+	private var oneFinger = false
+	private var downY = 0f
+	private var quickFrom = Double.NaN
 	private var dragged = false
 	private var fingersAt = 0L
 	private var movedByHand = false
@@ -625,6 +631,7 @@ internal class EngineHost private constructor(
 		ready.addOnScaleListener(object : MapLibreMap.OnScaleListener {
 			override fun onScaleBegin(detector: StandardScaleGestureDetector) {
 				MapEngine.moves?.onHands()
+				quickFrom = if (detector.pointersCount == 1) ready.zoom else Double.NaN
 				// A map that follows the location is zoomed about it and goes on following
 				if (!isFollowingLocation()) {
 					tileView.notifyMapMovedByUser()
@@ -633,7 +640,13 @@ internal class EngineHost private constructor(
 
 			override fun onScale(detector: StandardScaleGestureDetector) = Unit
 
-			override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
+			override fun onScaleEnd(detector: StandardScaleGestureDetector) {
+				if (!quickFrom.isNaN()) {
+					LOG.info(String.format(Locale.US, "Map engine: one finger zoomed by %+.2f levels",
+						ready.zoom - quickFrom))
+					quickFrom = Double.NaN
+				}
+			}
 		})
 
 		ready.addOnRotateListener(object : MapLibreMap.OnRotateListener {
@@ -958,6 +971,8 @@ internal class EngineHost private constructor(
 			stopGlide()
 			dragged = false
 			trailed = 0
+			oneFinger = true
+			downY = event.y
 			speeds?.recycle()
 			speeds = VelocityTracker.obtain()
 			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
@@ -974,6 +989,7 @@ internal class EngineHost private constructor(
 		}
 		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
 			fingersAt = event.eventTime
+			oneFinger = false
 		}
 		speeds?.addMovement(event)
 		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -982,7 +998,11 @@ internal class EngineHost private constructor(
 			trailY[at] = event.y
 			trailAt[at] = event.eventTime
 		}
-		mapView.onTouchEvent(event)
+		val given = quickened(event, map)
+		mapView.onTouchEvent(given)
+		if (given !== event) {
+			given.recycle()
+		}
 		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
 			touching = false
 			ui.isScrollGesturesEnabled = true
@@ -994,6 +1014,28 @@ internal class EngineHost private constructor(
 			pace()
 		}
 		return event.pointerCount > 1 || map.gesturesManager.standardScaleGestureDetector.isInProgress
+	}
+
+	/**
+	 * The event as the engine gets it. One finger zooms the map after a tap, down to come closer and up to go
+	 * further off, and the engine gives it four levels for a way as long as the screen is high: slow under a
+	 * thumb, and a third of what MapLibre's own map for iOS gives (a level for each 75 points). While such a
+	 * finger zooms it is given to the engine as if it had gone further from where it came down, so that the
+	 * map zooms by a level for each [ONE_FINGER_DP_A_LEVEL].
+	 */
+	private fun quickened(event: MotionEvent, map: MapLibreMap): MotionEvent {
+		if (!oneFinger || event.pointerCount != 1
+			|| !map.gesturesManager.standardScaleGestureDetector.isInProgress) {
+			return event
+		}
+		val rate = Resources.getSystem().displayMetrics.heightPixels /
+				(MapLibreConstants.QUICK_ZOOM_MAX_ZOOM_CHANGE * ONE_FINGER_DP_A_LEVEL * density)
+		if (rate <= 1.0) {
+			return event
+		}
+		val given = MotionEvent.obtain(event)
+		given.setLocation(event.x, downY + (event.y - downY) * rate.toFloat())
+		return given
 	}
 
 	/**
@@ -1803,6 +1845,9 @@ internal class EngineHost private constructor(
 		/** The glide after a finger: a little further than a list goes, from this speed on (dp a second). */
 		private const val GLIDE_FRICTION = 0.85f
 		private const val LEAST_FLING_DP = 80f
+
+		/** One finger that zooms takes the map a level closer or further off for each so many dp of its way. */
+		private const val ONE_FINGER_DP_A_LEVEL = 75f
 
 		/** No glide when a second finger was on the map this short a time before the last one left. */
 		private const val AFTER_FINGERS_MILLIS = 300L
