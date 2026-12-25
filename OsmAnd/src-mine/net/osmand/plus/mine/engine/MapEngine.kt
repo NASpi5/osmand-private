@@ -54,6 +54,14 @@ object MapEngine {
 	/** The engine was turned off because the app did not live through its last start: to be said once. */
 	private var failedToStart = false
 
+	/**
+	 * The engine has drawn its map for some seconds in this run of the app. A map screen that is made anew
+	 * later in the same run (the phone was turned, the language changed) does not put its start in doubt
+	 * again: OsmAnd ends the app itself to start it afresh after such changes, which is no failure.
+	 */
+	@Volatile
+	private var proven = false
+
 	/** One for each map screen that has the engine's map, until its activity is gone. */
 	private val hosts = HashMap<MapViewWithLayers, EngineHost>()
 
@@ -115,7 +123,7 @@ object MapEngine {
 		}
 		hosts.remove(container)
 		// Kept until the map has been on the screen for a while: a start that kills the app is not tried twice
-		preferences(app).edit().putBoolean(KEY_STARTING, true).commit()
+		starting(app)
 		val host = try {
 			EngineHost.create(container, tileView)
 		} catch (e: Throwable) {
@@ -126,6 +134,10 @@ object MapEngine {
 		}
 		hosts[container] = host
 		take(host, tileView)
+		if (!host.isStarted) {
+			// Made while its screen is off: it draws nothing yet, and says so itself when it does
+			started(app, false)
+		}
 		return true
 	}
 
@@ -173,12 +185,30 @@ object MapEngine {
 		}
 	}
 
-	/** The engine's map has been on the screen for a while, or is off it again in good order: it starts. */
-	internal fun started(context: Context) {
+	/**
+	 * A map of the engine's is about to be made, or to draw: until [started], a death of the app is taken for
+	 * the engine's doing. True if that is so, false once the engine has shown in this run that it works.
+	 */
+	internal fun starting(context: Context): Boolean {
+		if (proven) {
+			return false
+		}
+		preferences(context).edit().putBoolean(KEY_STARTING, true).commit()
+		return true
+	}
+
+	/**
+	 * The engine's map has been on the screen for a while ([well]), or is off it again in good order: a death
+	 * of the app is not the engine's doing any more.
+	 */
+	internal fun started(context: Context, well: Boolean) {
+		if (well) {
+			proven = true
+		}
 		val preferences = preferences(context)
 		if (preferences.getBoolean(KEY_STARTING, false)) {
 			preferences.edit().remove(KEY_STARTING).apply()
-			LOG.info("Map engine: started well")
+			LOG.info("Map engine: " + if (well) "started well" else "off the screen in good order")
 		}
 	}
 

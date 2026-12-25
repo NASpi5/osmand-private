@@ -290,6 +290,8 @@ internal class EngineHost private constructor(
 
 	private var started = false
 	private var resumed = false
+	// A death of the app counts against the engine until a frame has been drawn and some seconds have gone by
+	private var proving = false
 	@Volatile
 	private var destroyed = false
 	private var frames = 0
@@ -299,6 +301,9 @@ internal class EngineHost private constructor(
 	private var constrained = 0
 
 	val isAlive get() = !destroyed
+
+	/** Its screen shows, so it draws. One made while its screen is off draws nothing until then. */
+	internal val isStarted get() = started
 
 	private val pump = Choreographer.FrameCallback { frameNanos ->
 		scheduled.set(false)
@@ -354,6 +359,10 @@ internal class EngineHost private constructor(
 		}
 		if (frames == 1) {
 			LOG.info("Map engine: first frame after ${sinceCreated()} ms")
+		}
+		if (proving) {
+			// The first frame since the map came to the screen: some seconds on, this start has worked
+			proving = false
 			handler.postDelayed(survived, SURVIVED_MILLIS)
 		}
 		if (fully && !drawnInFull && map?.style != null) {
@@ -433,7 +442,7 @@ internal class EngineHost private constructor(
 	// Drawn once, kept: the same signs come back as the map moves
 	private val keepImages = MapView.OnCanRemoveUnusedStyleImageListener { false }
 
-	private val survived = Runnable { MapEngine.started(app) }
+	private val survived = Runnable { MapEngine.started(app, true) }
 
 	private val rested = Runnable { onEngineRest() }
 
@@ -1721,6 +1730,8 @@ internal class EngineHost private constructor(
 			return
 		}
 		started = true
+		// From here on the engine draws: if the app dies now, it is not tried again (MapEngine.read)
+		proving = MapEngine.starting(app)
 		// A new surface, which has asked for nothing yet
 		askedPace = 0f
 		toldPace = false
@@ -1766,7 +1777,8 @@ internal class EngineHost private constructor(
 		handler.removeCallbacks(lookForHoles)
 		// Off the screen in good order: this start is not held against the engine
 		handler.removeCallbacks(survived)
-		MapEngine.started(app)
+		proving = false
+		MapEngine.started(app, false)
 	}
 
 	fun destroy() {
@@ -1779,7 +1791,7 @@ internal class EngineHost private constructor(
 		speeds = null
 		destroyed = true
 		// Gone in good order: this start is not held against the engine
-		MapEngine.started(app)
+		MapEngine.started(app, false)
 		lifecycle?.removeObserver(lifecycleObserver)
 		app.unregisterComponentCallbacks(memory)
 		try {

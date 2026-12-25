@@ -358,7 +358,7 @@ def stop():
     cut off there counts against the engine, and the app draws OsmAnd's own map from then on (MapEngine.read).
     The engine says when it has got through its start, five seconds after its first frame."""
     def through():
-        said = logged("Map engine: (attached|started well|turned off)", asked)
+        said = logged("Map engine: (attached|started well|off the screen in good order|turned off)", asked)
         return not said or said[-1][1] != "attached"
     if asked and not until(through, 25):
         say("the new map engine has not said that it started well")
