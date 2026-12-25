@@ -389,8 +389,18 @@ def _():
     dragged = dot()
     check("the map stays under the finger", near(moved(start, dragged), (0, -400), 60), moved(start, dragged))
     # 300 pixels in 0.15 s: an Android list would go on for about 300 more
-    since = now()
-    finger.move((540, 1000, 540, 1300), ms=150)
+    for _ in range(3):
+        since = now()
+        finger.move((540, 1000, 540, 1300), ms=150)
+        if not on_engine() or not engine_said("does not glide on against the finger's way", since):
+            break
+        # The emulator handed the swipe over in a bunch, from which the engine got a speed against the finger's
+        # way, and stayed: the finger takes the map back and swipes once more
+        say("a swipe in a bunch, once more")
+        time.sleep(2)
+        finger.move((540, 1300, 540, 1000), ms=400, hold=150)
+        time.sleep(3)
+        dragged = dot()
     shot("after-fling")
     drawn = wait_map()
     shot("after-fling-settled")
@@ -492,7 +502,13 @@ def _():
     far = scale()
     check("two fingers together zoom out", close and far and far >= close * 2, f"{close} to {far} m")
     check("map drawn from further off", drawn)
-    finger.double_tap(540, 1100)
+    # From a whole zoom level: the scale bar tells round distances, and between two of them (500 and 200
+    # yards) there is more than the one level of a double tap. Where two fingers leave the map is up to the
+    # emulator, and a double tap from there left the scale bar as it was in one run of four
+    close_up()
+    far = scale()
+    # Above the location's dot, which a tap opens
+    finger.double_tap(540, 900)
     time.sleep(3)
     wait_map()
     shot("double-tap")
@@ -554,35 +570,50 @@ def _():
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
-@step("gestures", 150, "one-finger turned turned-north", extra=True)
+@step("gestures", 190, "one-finger turned turned-north", extra=True)
 def _():
     """What else fingers do in Google Maps, on the new engine's map: a tap and a drag with one finger zoom in
-    (down) and out (up), a tap with two fingers zooms out by a level, and two fingers that go round each
-    other turn the map. The compass shows then, and a tap on it sets north up again."""
+    (down) and out (up), by a level for each 75 dp of the way (197 px here), a tap with two fingers zooms out
+    by a level, and two fingers that go round each other turn the map. The compass shows then, and a tap on
+    it sets north up again."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
     # A map that an earlier step left turned or leaning
     if shown(nodes(), COMPASS):
         tap(COMPASS, 3)
-    close_up()
-    start = scale()
-    finger.tap_drag(540, 1000, 540, 1500)
-    time.sleep(3)
-    wait_map(located=True)
+    said = r"one finger zoomed by ([+-][\d.]+) levels"
+    def one_finger(y1, y2):
+        """A tap and a drag from y1 to y2, and what the engine tells of it. Once more if a busy emulator took
+        them for two things, and the map went along with the finger."""
+        for _ in range(2):
+            close_up()
+            before = scale()
+            since = now()
+            finger.tap_drag(540, y1, 540, y2)
+            zoomed = until(lambda: engine_said(said, since), 8)
+            if zoomed:
+                break
+        time.sleep(2)
+        wait_map(located=True)
+        return before, scale(), zoomed and float(zoomed[-1][1]), zoomed and zoomed[-1][0]
+    start, close, levels, told = one_finger(1000, 1500)
     shot("one-finger")
-    close = scale()
-    check("a tap and a drag down with one finger zoom in", start and close and close <= start / 1.3,
-          f"{start} to {close} m")
-    finger.tap_drag(540, 1500, 540, 1000)
-    time.sleep(3)
-    wait_map(located=True)
-    far = scale()
-    check("and a drag up zooms out", close and far and far >= close * 1.3, f"{close} to {far} m")
-    finger.tap_together((390, 1100), (690, 1100))
-    time.sleep(3)
-    wait_map(located=True)
-    further = scale()
+    check("a tap and a drag down with one finger zoom in, a level for each 75 dp", levels and 2.0 <= levels <= 3.1
+          and start and close and close < start, f"{told}; {start} to {close} m")
+    start, far, levels, told = one_finger(1500, 1000)
+    check("and a drag up zooms out as far", levels and -3.1 <= levels <= -2.0 and start and far and far > start,
+          f"{told}; {start} to {far} m")
+    close_up()
+    far = further = scale()
+    # A tap of two fingers that the emulator stretches or tears apart is none: three goes
+    for _ in range(3):
+        finger.tap_together((390, 1100), (690, 1100))
+        time.sleep(3)
+        wait_map(located=True)
+        further = scale()
+        if further != far:
+            break
     check("a tap with two fingers zooms out by a level", far and further and 1.6 <= further / far <= 2.5,
           f"{far} to {further} m")
     north = screen()
@@ -693,11 +724,21 @@ def _():
         wait_map(located=True)
         # Close up on the middle of the saved part, to where the houses show at their full colour
         close = scale()
-        for _ in range(6):
+        for _ in range(10):
             if close and close <= 50:
                 break
-            finger.double_tap(540, 1170)
-            time.sleep(4)
+            # Beside the location's dot: a busy emulator takes a double tap for two taps now and then (three
+            # of six in run 51733706960), and a tap on the dot opens its sheet
+            finger.double_tap(540, 900)
+            time.sleep(2)
+            # The emulator draws the closer map for seconds, and takes fingers badly meanwhile
+            wait_map(seconds=30, located=True)
+            found = nodes()
+            # The sheet of a place that a stray tap opened. Only where the screen can be read and shows one:
+            # Back on the bare map would leave the app
+            if found and shown(found, SEARCH_BAR) and not shown(found, "Restaurants"):
+                back()
+                time.sleep(3)
             close = scale()
         drawn = wait_map(seconds=60, located=True)
         houses = screen().count(HOUSE, MAP, near=3)

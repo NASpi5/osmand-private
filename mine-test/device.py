@@ -175,6 +175,9 @@ class Finger:
     leaves out the moves it is late for: with a busy app, a swipe arrived as a tap (v5.5.0-23)."""
 
     HZ = 60
+    # Between the taps of a double tap, in seconds: Android takes a second touch 40 to 300 ms after the first has
+    # left, and what a busy emulator does to the time between them goes both ways
+    AGAIN = 0.16
     SYN, KEY, ABS = 0, 1, 3
     SLOT, MAJOR, X, Y, ID, PRESSURE, TOUCH = 0x2f, 0x30, 0x35, 0x36, 0x39, 0x3a, 0x14a
 
@@ -197,6 +200,13 @@ class Finger:
         if sh(f"head -c 4800 /dev/zero | {self.feed} | wc -c").strip() != "4800":
             say("no dd for the touch screen")
             self.feed = "cat"
+        # Ahead of the app's own work: while the app draws and reads tiles on all of the emulator's processors,
+        # what the screen was sent waited, and a finger's lifting and its next touch came in the same
+        # millisecond, which is no double tap (run 51733706960, three of six)
+        if sh("nice -n -20 true && echo fine").strip() == "fine":
+            self.feed = "nice -n -20 " + self.feed
+        else:
+            say("no nice for the touch screen")
 
     @staticmethod
     def event(kind, code, value):
@@ -219,7 +229,7 @@ class Finger:
             return
         finger = self._reach()
         self._stroke(finger, [(x, y, x, y)], 40, 0)
-        time.sleep(0.1)
+        time.sleep(self.AGAIN)
         self._stroke(finger, [(x, y, x, y)], 40, 0)
         self._leave(finger)
 
@@ -230,7 +240,7 @@ class Finger:
             return
         finger = self._reach()
         self._stroke(finger, [(x, y, x, y)], 40, 0)
-        time.sleep(0.1)
+        time.sleep(self.AGAIN)
         self._stroke(finger, [(x, y, x2, y2)], ms, hold)
         self._leave(finger)
 
