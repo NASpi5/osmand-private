@@ -190,6 +190,8 @@ internal class EngineHost private constructor(
 	private var leanSince = 0L
 	private var leanShown = 0.0
 	private var housesStand = false
+	// Whether the tiles of this style have been laid out with their houses: see standHouses
+	private var housesLaid = false
 	// What two fingers last set, and whether they are at it; a trip has its own lean while it is followed
 	private var handLean = 0.0
 	private var shoving = false
@@ -954,14 +956,26 @@ internal class EngineHost private constructor(
 		return if (flatOnScreen.setPolyToPoly(flatSpots, 0, screenSpots, 0, 4)) flatOnScreen else null
 	}
 
-	/** The buildings stand up on a map that leans back, and lie flat on one seen from above. */
+	/**
+	 * The buildings stand up on a map that leans back, and lie flat on one seen from above.
+	 *
+	 * The style has their layer hidden, so that a map which never leans makes nothing for it. To the engine a
+	 * layer that is shown or hidden means every tile of the map is laid out anew, all its layers, while the map
+	 * leans back: that is paid once, the first time. From then on the layer stays, and the houses come and go
+	 * by how much of them shows through, which costs no more than the fade: a trip that is left to look around
+	 * and taken up again no longer lays the map out twice. A layer that shows nothing draws nothing.
+	 */
 	private fun standHouses() {
 		val stand = lean > 0.0 || leanTo > 0.0
 		if (stand == housesStand) {
 			return
 		}
 		val houses = map?.style?.getLayer(HOUSES_LAYER) ?: return
-		houses.setProperties(PropertyFactory.visibility(if (stand) Property.VISIBLE else Property.NONE))
+		if (stand && !housesLaid) {
+			houses.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+			housesLaid = true
+		}
+		houses.setProperties(PropertyFactory.fillExtrusionOpacity(if (stand) HOUSES_SHOW else 0f))
 		housesStand = stand
 	}
 
@@ -1589,6 +1603,7 @@ internal class EngineHost private constructor(
 		showDetails(true)
 		// As the style has them, lying flat
 		housesStand = false
+		housesLaid = false
 		standHouses()
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
@@ -1948,6 +1963,8 @@ internal class EngineHost private constructor(
 
 		/** The sources and layers of the style, as mine-style/make_style.py names them. */
 		private const val HOUSES_LAYER = "building-3d"
+		/** How much of a standing house shows, as the style has it: a little of what is behind shows through. */
+		private const val HOUSES_SHOW = 0.8f
 		private const val LINES_SOURCE = "mapsand-lines"
 		private const val TRANSIT_SOURCE = "mapsand-transit"
 		private const val SAVED_SOURCE = "mapsand-saved"
