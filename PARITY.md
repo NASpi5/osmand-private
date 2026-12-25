@@ -47,6 +47,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [x] On the dark map the lines are where they were, the dark ones in a lighter colour. Step "menu" after "engine": `menu: the lines keep their colours on the dark map`, transit-night.png
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 - [x] Where the map has a part that it cannot draw without a connection, the map screen says so under the search bar, and no longer once the connection is back. Step "areas": `areas: the map says that a part of it is missing without a connection`, `areas: and leaves the button for the layers free`, `areas: and no longer once the connection is back`, areas-missing.png
+- [ ] A part of the map whose tiles could not be fetched comes by itself once the connection works again, with no move of the map, and the map says so meanwhile. Step "retry" after "engine": `retry: a request that fails is made again`, `retry: the map says that a part of it is missing meanwhile`, `retry: which has no houses`, `retry: and gets them by itself once requests go through`, retry-through.png
 
 ## Search
 - [x] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png

@@ -689,6 +689,50 @@ def _():
     launch(4)
     wait_for(SEARCH_BAR, 30)
 
+@step("retry", 170, "retry-shut retry-through", extra=True)
+def _():
+    """What the new engine fetches is asked for again when the connection fails under it. MapLibre gives a tile
+    up at its first failure, and the tile's place on the map stays blank until the map has moved away and come
+    back; on a phone requests fail now and then. Here the way to the tiles is shut for a while, with the phone
+    still on its network, and the map opens on a part that it has never shown: that has no houses, the map says
+    why, and the houses come by themselves once the way is open again, with no move of the map."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    shut = "-p tcp --dport 443 -j REJECT --reject-with tcp-reset"
+    since = now()
+    sh(f"iptables -I OUTPUT {shut}; ip6tables -I OUTPUT {shut}")
+    try:
+        closed = "REJECT" in sh("iptables -S OUTPUT")
+        # Greenwich Market, miles east of all that the steps before have shown close up
+        follow("geo:51.4816,-0.0090?z=19")
+        again = until(lambda: engine_said(r"a request failed \(\w+\), and is made again", since), 40)
+        said = until(lambda: engine_said("a part of the map is missing, and the phone has no connection",
+                                         since), 30)
+        time.sleep(5)
+        blank = screen().count(HOUSE, MAP, near=3)
+        shot("retry-shut")
+    finally:
+        sh(f"iptables -D OUTPUT {shut}; ip6tables -D OUTPUT {shut}")
+    through = until(lambda: engine_said(r"a request went through at go (\d+), after (\d+) ms", since), 60)
+    drawn = wait_map(seconds=60, located=True)
+    houses = screen().count(HOUSE, MAP, near=3)
+    shot("retry-through")
+    check("the way to the tiles is shut, with the phone on its network", closed)
+    check("a request that fails is made again", again, again and again[-1][0])
+    check("the map says that a part of it is missing meanwhile", said)
+    check("which has no houses", blank < 3000, blank)
+    check("and gets them by itself once requests go through", through and drawn and houses > 20000,
+          f"{houses} of the houses' colour; {through and through[-1][0]}")
+    # As after the step before: the steps that follow find the map close up on the location, and so does a
+    # start of the app
+    at_map()
+    close_up()
+    sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    launch(4)
+    wait_for(SEARCH_BAR, 30)
+
 @step("search", 240, "search-empty search-typo search-pins search-pins-later search-moved "
       "search-area-busy search-area search-again search-cleared")
 def _():

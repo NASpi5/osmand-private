@@ -359,14 +359,15 @@ internal class EngineHost private constructor(
 	}
 
 	/**
-	 * A part of the map on the screen has not been drawn for a while. Without a connection it will not be:
-	 * the map screen says so, until the map is whole again or the connection is back.
+	 * A part of the map on the screen has not been drawn for a while. Without a connection it will not be,
+	 * nor with one that nothing comes through (EngineFetch tries on): the map screen says so, until the map
+	 * is whole again or the connection is back.
 	 */
 	private fun tellHoles() {
 		if (destroyed || holesSince == 0L) {
 			return
 		}
-		tellMissing(!app.settings.isInternetConnectionAvailable(true))
+		tellMissing(!app.settings.isInternetConnectionAvailable(true) || EngineFetch.isFailing)
 		if (started) {
 			handler.postDelayed(lookForHoles, HOLES_MILLIS)
 		}
@@ -1786,6 +1787,7 @@ internal class EngineHost private constructor(
 		/** Makes the engine's map in [container]. Throws when the engine cannot start on this phone. */
 		fun create(container: MapViewWithLayers, tileView: OsmandMapTileView): EngineHost {
 			MapLibre.getInstance(tileView.application)
+			EngineFetch.install()
 			keepTiles(tileView.application)
 			val host = EngineHost(container, tileView)
 			try {
