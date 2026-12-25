@@ -1019,13 +1019,15 @@ internal class EngineHost private constructor(
 	/**
 	 * The event as the engine gets it. One finger zooms the map after a tap, down to come closer and up to go
 	 * further off, and the engine gives it four levels for a way as long as the screen is high: slow under a
-	 * thumb, and a third of what MapLibre's own map for iOS gives (a level for each 75 points). While such a
-	 * finger zooms it is given to the engine as if it had gone further from where it came down, so that the
-	 * map zooms by a level for each [ONE_FINGER_DP_A_LEVEL].
+	 * thumb, and a third of what MapLibre's own map for iOS gives (a level for each 75 points). Such a finger
+	 * is given to the engine as if it had gone further from where it came down, so that the map zooms by a
+	 * level for each [ONE_FINGER_DP_A_LEVEL]. From its first move on, not only once the engine zooms: the
+	 * engine counts the finger's way from where it came down, and a quick finger would make the map jump.
 	 */
 	private fun quickened(event: MotionEvent, map: MapLibreMap): MotionEvent {
-		if (!oneFinger || event.pointerCount != 1
-			|| !map.gesturesManager.standardScaleGestureDetector.isInProgress) {
+		// The engine drags the map with one finger unless that finger has come down again right after a tap
+		// (or two fingers lean the map): by this it tells the finger that zooms
+		if (!oneFinger || event.pointerCount != 1 || map.gesturesManager.moveGestureDetector.isEnabled) {
 			return event
 		}
 		val rate = Resources.getSystem().displayMetrics.heightPixels /
