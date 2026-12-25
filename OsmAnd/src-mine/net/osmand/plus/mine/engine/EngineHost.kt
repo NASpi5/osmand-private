@@ -209,6 +209,11 @@ internal class EngineHost private constructor(
 	private var glideY = 0f
 	private var glided = 0
 	private var speeds: VelocityTracker? = null
+	// Where the finger was at its last moves, and when: a glide does not go against the way it went
+	private val trailX = FloatArray(TRAIL)
+	private val trailY = FloatArray(TRAIL)
+	private val trailAt = LongArray(TRAIL)
+	private var trailed = 0
 	private var dragged = false
 	private var fingersAt = 0L
 	private var movedByHand = false
@@ -952,6 +957,7 @@ internal class EngineHost private constructor(
 			map.cancelTransitions()
 			stopGlide()
 			dragged = false
+			trailed = 0
 			speeds?.recycle()
 			speeds = VelocityTracker.obtain()
 			ui.isRotateGesturesEnabled = tileView.mapGestureAllowed(MapGestureType.TWO_POINTERS_ROTATION)
@@ -970,6 +976,12 @@ internal class EngineHost private constructor(
 			fingersAt = event.eventTime
 		}
 		speeds?.addMovement(event)
+		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+			val at = trailed++ % TRAIL
+			trailX[at] = event.x
+			trailY[at] = event.y
+			trailAt[at] = event.eventTime
+		}
 		mapView.onTouchEvent(event)
 		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
 			touching = false
@@ -1000,6 +1012,10 @@ internal class EngineHost private constructor(
 		if (hypot(x, y) < leastFling) {
 			return
 		}
+		if (isAgainstFinger(event, x, y)) {
+			LOG.info("Map engine: does not glide on against the finger's way")
+			return
+		}
 		// One way along the finger's line, as two would each stop in their own time and bend it
 		val speed = hypot(x, y)
 		glide.fling(0, 0, speed.roundToInt(), 0, 0, Int.MAX_VALUE, 0, 0)
@@ -1009,6 +1025,27 @@ internal class EngineHost private constructor(
 		gliding = true
 		LOG.info("Map engine: glides on from ${speed.roundToInt()} px a second, for ${glide.finalX} px")
 		onMapRefresh()
+	}
+
+	/**
+	 * Whether a speed points back along the way the finger went in its last tenth of a second. Android's
+	 * tracker fits a curve through the finger's last moves, and for a finger that brakes hard before it lifts
+	 * (or whose moves reach a busy phone in a bunch) the curve can point back where it came from: the map
+	 * would jump back as the finger lets go.
+	 */
+	private fun isAgainstFinger(event: MotionEvent, speedX: Float, speedY: Float): Boolean {
+		var first = -1
+		for (i in 0 until minOf(trailed, TRAIL)) {
+			if (event.eventTime - trailAt[i] <= TRAIL_MILLIS && (first < 0 || trailAt[i] < trailAt[first])) {
+				first = i
+			}
+		}
+		if (first < 0) {
+			return false
+		}
+		val wayX = event.x - trailX[first]
+		val wayY = event.y - trailY[first]
+		return hypot(wayX, wayY) >= 1f && wayX * speedX + wayY * speedY < 0f
 	}
 
 	/** A frame of the glide: the engine's map goes on, and OsmAnd hears of it as of a finger's move. True while it lasts. */
@@ -1740,6 +1777,10 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** The finger's last moves that are kept, and how far back they tell the way it went. */
+		private const val TRAIL = 16
+		private const val TRAIL_MILLIS = 100L
 
 		/** A part of the map that is not drawn after so long is looked into: tiles come sooner than this. */
 		private const val HOLES_MILLIS = 3000L
