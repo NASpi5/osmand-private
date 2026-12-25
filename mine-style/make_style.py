@@ -558,17 +558,23 @@ def make(night):
         add(layer_id, "symbol", "place", minzoom=minzoom, maxzoom=maxzoom, filter=which,
             layout={**layout, "text-field": PLACE_NAME, "text-max-width": 8, **more}, paint=paint)
 
+    # The names of countries, states and cities take their room by rank, the same in every tile, so that no
+    # lesser town of one tile stands where a capital of the next should: those are a few ranks a tile. The
+    # parts of a town have a rank each, some forty in the tile of a city centre, and with a symbol-sort-key the
+    # engine draws each rank of each tile by itself, twice (see poi_layout). They, the villages and the towns
+    # go by the order of the tile, which is the tiles' own order of importance, as the styles of OpenMapTiles
+    # have it
     by_rank = {"symbol-sort-key": ["get", "rank"]}
     places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter", "hamlet", "isolated_dwelling"]),
            13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb",
-           **{"text-letter-spacing": 0.06}, **by_rank)
+           **{"text-letter-spacing": 0.06})
     places("place-suburb", ["==", ["get", "class"], "suburb"], 10.5, 16,
            ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD,
-           **{"text-letter-spacing": 0.06}, **by_rank)
+           **{"text-letter-spacing": 0.06})
     places("place-village", ["==", ["get", "class"], "village"], 10, 16,
-           ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town", **by_rank)
+           ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town")
     places("place-town", ["==", ["get", "class"], "town"], 7, 15,
-           ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town", **by_rank)
+           ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town")
     places("place-state", one_of("class", ["state", "province"]), 4, 8, 11.5, "text_country",
            **{"text-transform": "uppercase", "text-letter-spacing": 0.12}, **by_rank)
     places("place-city", ["==", ["get", "class"], "city"], 3, 14,
@@ -629,6 +635,9 @@ def check(style):
     assert len(ids) == len(set(ids)), "a layer id is there twice"
     for layer in style["layers"]:
         assert layer["type"] == "background" or layer["source"] in style["sources"], layer["id"]
+        # See poi_layout: the engine draws each value of such a key in each tile by itself
+        assert "symbol-sort-key" not in layer.get("layout", {}) \
+            or layer["id"] in ("place-city", "place-state", "place-country"), layer["id"]
     assert "null" not in json.dumps(style), "a value is missing"
 
 
