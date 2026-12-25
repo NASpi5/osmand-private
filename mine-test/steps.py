@@ -292,7 +292,7 @@ def engine_switch(found):
                 return n.get("checked") == "true"
     return None
 
-@step("engine", 200, "engine-map engine-switch engine-move")
+@step("engine", 215, "engine-map engine-switch engine-move")
 def _():
     """The new map engine (MapLibre) draws the map from the first start on, with no switch turned: the one in the
     layers sheet shows it on. The steps after this one run on its map."""
@@ -353,6 +353,17 @@ def _():
     told = shown(dump("engine-move"), "Last move: .*")
     check("the layers sheet tells how the last move went", opened and bool(told) == bool(drew),
           told[0].get("text") if told else f"nothing, and {len(drew)} moves with a frame")
+    # And in full, for whoever tunes the engine: a line below copies what the phone, its graphics chip, its screen
+    # and the last moves were
+    asked_at = now()
+    copied = opened and tap("Copy details", 3)
+    report = copied and until(
+        lambda: engine_said(r"report made, (\d+) moves, (\d+) characters; graphics: (.+)", asked_at), 15)
+    check("the layers sheet copies the engine's numbers",
+          report and int(report[-1][1]) >= 1 and report[-1][3].strip() != "not told", report and report[-1][0])
+    if copied:
+        # Android shows what was copied for some seconds, in a corner of its own over the sheet
+        time.sleep(7)
     back()
     # The steps that follow find the map on the location, as after a start
     locate(True)
