@@ -14,6 +14,7 @@ import android.os.Vibrator;
 import android.util.Pair;
 import android.view.GestureDetector;
 import android.view.GestureDetector.SimpleOnGestureListener;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout.LayoutParams;
@@ -479,6 +480,11 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			return false;
 		}
 		hideVisibleMenues();
+		// Mapsand: the phone answers a long press that drops a pin with a tick, as Google Maps does
+		View felt = view.getView();
+		if (felt != null) {
+			felt.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+		}
 		MapRendererView mapRenderer = getMapRenderer();
 		LatLon latLon = NativeUtilities.getLatLonFromElevatedPixel(mapRenderer, tileBox, point);
 		menu.show(latLon, null, null);
