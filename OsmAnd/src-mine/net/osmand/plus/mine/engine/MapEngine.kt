@@ -36,11 +36,13 @@ object MapEngine {
 	private val LOG = PlatformUtil.getLog(MapEngine::class.java)
 
 	private const val PREFERENCES = "mapsand_engine"
-	private const val KEY_ON = "on"
+	// Not "on": under that name a phone has kept its switch from the time when the engine was off until the
+	// switch was turned, and the engine would stay off where it was tried then and turned off again
+	private const val KEY_ON = "draws"
 	private const val KEY_STARTING = "starting"
 
-	/** Off until it has shown that it works on the phone. */
-	private const val ON_AT_FIRST = false
+	/** On from the first start. Its switch in the layers sheet goes back to OsmAnd's own renderer. */
+	private const val ON_AT_FIRST = true
 
 	private const val UNKNOWN = 0
 	private const val OFF = 1
