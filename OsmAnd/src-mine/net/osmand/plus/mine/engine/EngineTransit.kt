@@ -2,6 +2,7 @@ package net.osmand.plus.mine.engine
 
 import android.os.Handler
 import android.os.Looper
+import gnu.trove.list.array.TIntArrayList
 import gnu.trove.list.array.TLongArrayList
 import gnu.trove.set.hash.TLongHashSet
 import net.osmand.PlatformUtil
@@ -17,6 +18,7 @@ import net.osmand.render.RenderingRuleSearchRequest
 import net.osmand.render.RenderingRulesStorage
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -28,8 +30,15 @@ import kotlin.math.roundToInt
  *
  * While public transport is chosen in the layers sheet, OsmAnd's layer of stops reads the stops of the part
  * of the map on the screen, and their lines with them. It hands them here from its own thread ([take]). A
- * line is made once and then stays for as long as the app runs: after one look at a city its lines are there
+ * line is read once and then stays for as long as the app runs: after one look at a city its lines are there
  * from any distance.
+ *
+ * Lines that share rails lie side by side, as on a map of the Tube: the Circle line beside the District line,
+ * which hid it. So the rails are kept stretch by stretch, from one point to the next, each with the lines
+ * that run over it. Stretches with the same lines are joined end to end into chains, and a chain is written
+ * once for each of its lines, with the line's place beside the middle of the rails ("side"); the map style
+ * moves it there (mine-style/make_style.py, "transit-lines"). Railways other than London's own have routes
+ * by the dozen on a main line, in a handful of colours: of those a stretch shows one.
  */
 object EngineTransit {
 
@@ -39,33 +48,57 @@ object EngineTransit {
 	private val ON_RAILS = setOf("subway", "light_rail", "tram", "train", "monorail", "funicular")
 
 	/** More stretches of line than a few cities have: the map then starts again with the part on the screen. */
-	private const val MOST_STRETCHES = 400_000
+	private const val MOST_STRETCHES = 250_000
 
 	/** So many parts of the map are known as read: a part looked at long ago is read again. */
 	private const val MOST_PARTS = 12
 
-	/** A point of a line is left out if it is this near the one before it, in degrees: some 10 m. */
-	private const val NEAR = 0.0001
+	/** A point of a line is left out if it is this near the one before it, in 0.00001 degrees: some 10 m. */
+	private const val NEAR = 10
+
+	/** A stretch tells its lines by a bit each. */
+	private const val MOST_LINES = 64
+
+	/** What the name of a line that is no line of London's and no metro begins with: see [plain]. */
+	private const val RAILWAY = "train:"
 
 	private val main = Handler(Looper.getMainLooper())
 
 	/** The lines looked at so far, by OsmAnd's number for each, also those not drawn. */
 	private val seen = TLongHashSet()
 
-	/**
-	 * The stretches from one point to the next that are drawn, each with its colour. The services of a line
-	 * run over the same rails: a stretch is drawn once.
-	 */
-	private val stretches = TLongHashSet()
+	// The points where stretches begin and end, each once: where it is by its number, and its number by where
+	// it is
+	private val points = TLongArrayList()
+	private val pointNumbers = Places()
 
-	/** The stretches of the line that is being written: if it cannot be written whole, they are not drawn. */
-	private val written = TLongArrayList()
+	// The stretches from one point to the next: the numbers of their two ends, the smaller first, and the lines
+	// that run over each, a bit for each line. The services of a line run over the same rails, and so do other
+	// lines
+	private val begins = TIntArrayList()
+	private val ends = TIntArrayList()
+	private val lines = TLongArrayList()
+	private val stretchNumbers = Places()
+
+	/** The stretches that the line being read has come to: if it cannot be read whole, it is taken off them. */
+	private val written = TIntArrayList()
+	private var writing = 0L
+	private var changed = false
 
 	/**
 	 * Day and night colour by the name OsmAnd's maps give a line's colour, or by TfL's name for a line of
 	 * London. Null: the map style has none.
 	 */
 	private val colours = HashMap<String, Array<String>?>()
+
+	/** The lines that are drawn, by name, and the name and colours of each by its number: its bit in [lines]. */
+	private val numbers = HashMap<String, Int>()
+	private val names = ArrayList<String>()
+	private val drawn = ArrayList<Array<String>>()
+
+	/** The bits of the railways that are no lines of London's and no metros: a stretch shows one of them. */
+	private var plain = 0L
+	private var tooMany = false
 
 	/** The Tube's lines as OpenStreetMap names them, and as TfL does. */
 	private val TUBE = mapOf("bakerloo" to "bakerloo", "central" to "central", "circle" to "circle",
@@ -85,6 +118,7 @@ object EngineTransit {
 	private var coloured = 0
 	private var ofLondon = 0
 	private var parts = 0
+	private var beside = 0
 
 	/**
 	 * [stops] of a part of the map, with the lines that call at them. [part] is what was read for them, in
@@ -120,17 +154,27 @@ object EngineTransit {
 	/** All the lines so far, as GeoJSON features, and what to log of them. Null if [stops] brought no new one. */
 	private fun read(app: OsmandApplication, stops: List<TransportStop>, part: QuadRect?): Pair<String, String>? {
 		val style: RenderingRulesStorage = app.rendererRegistry.currentSelectedRenderer ?: return null
-		if (stretches.size() > MOST_STRETCHES) {
+		if (begins.size() > MOST_STRETCHES) {
 			known = emptyList()
 			seen.clear()
-			stretches.clear()
+			points.clear()
+			pointNumbers.clear()
+			begins.clear()
+			ends.clear()
+			lines.clear()
+			stretchNumbers.clear()
+			numbers.clear()
+			names.clear()
+			drawn.clear()
+			plain = 0L
 			features.setLength(0)
 			onRails = 0
 			coloured = 0
 			ofLondon = 0
 			parts = 0
+			beside = 0
 		}
-		val before = parts
+		changed = false
 		try {
 			for (stop in stops) {
 				val routes = stop.routes ?: continue
@@ -139,17 +183,17 @@ object EngineTransit {
 					if (!seen.add(id)) {
 						continue
 					}
-					val length = features.length
-					val had = parts
 					written.resetQuick()
+					writing = 0L
 					try {
 						add(route, style)
 					} catch (e: RuntimeException) {
-						// Not half a line: what is written has to stay whole, and another service of the
-						// line may still draw these rails
-						features.setLength(length)
-						parts = had
-						stretches.removeAll(written)
+						// Not half a line: what is drawn has to be whole, and another service of the line may
+						// still draw these rails
+						for (i in 0 until written.size()) {
+							val stretch = written.getQuick(i)
+							lines.setQuick(stretch, lines.getQuick(stretch) and writing.inv())
+						}
 						LOG.warn("Map engine: left out a line of public transport", e)
 					}
 				}
@@ -162,14 +206,21 @@ object EngineTransit {
 			// OsmAnd's own lists, changed while they were read. What is there so far is shown
 			LOG.warn("Map engine: could not read all lines of public transport", e)
 		}
-		if (parts == before) {
+		if (!changed) {
 			return null
 		}
-		val text = features.toString()
+		val text = try {
+			write()
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: could not lay out the lines of public transport", e)
+			return null
+		}
 		val unknown = colours.filterValues { it == null }.keys
 		return Pair(text, "Map engine: lines of public transport in their colours, $coloured of $onRails on rails, " +
-				"$ofLondon in TfL's colours, $parts parts, ${text.length / 1024} kB" +
-				(if (unknown.isEmpty()) "" else ", no colour in the map style for " + unknown.joinToString(" ")))
+				"$ofLondon in TfL's colours, $parts parts, $beside of them beside other lines, " +
+				"${text.length / 1024} kB" +
+				(if (unknown.isEmpty()) "" else ", no colour in the map style for " + unknown.joinToString(" ")) +
+				(if (tooMany) ", more lines than can be told apart" else ""))
 	}
 
 	private fun add(route: TransportRoute, style: RenderingRulesStorage) {
@@ -192,49 +243,219 @@ object EngineTransit {
 			}
 		}
 		val colour = colours[name] ?: return
+		// A railway that is no line of London's and no metro is told from a metro of the same colour
+		val railway = london == null && kind == "train"
+		val line = if (railway) RAILWAY + name else name
+		var number = numbers[line] ?: -1
+		if (number < 0) {
+			if (names.size >= MOST_LINES) {
+				tooMany = true
+				return
+			}
+			number = names.size
+			numbers[line] = number
+			names.add(line)
+			drawn.add(colour)
+			if (railway) {
+				plain = plain or (1L shl number)
+			}
+		}
 		coloured++
 		if (london != null) {
 			ofLondon++
 		}
-		// The same rails in another colour are another stretch
-		val tint = name.hashCode().toLong()
+		val bit = 1L shl number
+		writing = bit
 		for (way in route.forwardWays) {
 			val nodes: List<Node?> = way?.nodes ?: continue
-			// A part of the way that no line has drawn yet is being written, with so many points
-			var points = 0
-			// The last point written, and where the last stretch written ends
-			var last: Node? = null
-			var end: Node? = null
-			for (i in 1 until nodes.size) {
-				val from = nodes[i - 1]
-				val to = nodes[i]
-				if (from == null || to == null) {
-					continue
-				}
-				val stretch = stretch(from, to, tint)
-				if (!stretches.add(stretch)) {
-					// Drawn already, for another service of the line
-					if (points > 0) {
-						finish(last, end, points)
-						points = 0
+			// The number of the point before, none at the beginning and after a point that is missing
+			var from = -1
+			for (node in nodes) {
+				val to = if (node == null) -1 else point(node)
+				if (from >= 0 && to >= 0 && from != to) {
+					val stretch = stretch(min(from, to), max(from, to))
+					val had = lines.getQuick(stretch)
+					if (had and bit == 0L) {
+						lines.setQuick(stretch, had or bit)
+						written.add(stretch)
+						changed = true
 					}
+				}
+				from = to
+			}
+		}
+	}
+
+	/** The number of the point where [node] is, to the metre or so. */
+	private fun point(node: Node): Int {
+		val spot = (Math.round(node.latitude * 1e5) + 9_000_000L) * ACROSS +
+				(Math.round(node.longitude * 1e5) + 18_000_000L)
+		var number = pointNumbers[spot]
+		if (number < 0) {
+			number = points.size()
+			points.add(spot)
+			pointNumbers[spot] = number
+		}
+		return number
+	}
+
+	/** The number of the stretch between two points, [from] the one with the smaller number. */
+	private fun stretch(from: Int, to: Int): Int {
+		val key = (from.toLong() shl 32) or to.toLong()
+		var number = stretchNumbers[key]
+		if (number < 0) {
+			number = begins.size()
+			begins.add(from)
+			ends.add(to)
+			lines.add(0L)
+			stretchNumbers[key] = number
+		}
+		return number
+	}
+
+	/**
+	 * All the lines as GeoJSON features. Stretches with the same lines on them are joined end to end, for as
+	 * long as there is one way on only, and such a chain is written once for each of its lines.
+	 */
+	private fun write(): String {
+		features.setLength(0)
+		parts = 0
+		beside = 0
+		// The lines in the order of their names: side by side they lie the same way round every time
+		val order = names.indices.sortedBy { names[it] }
+		val count = begins.size()
+		// What shows of each stretch: of the railways that are no lines of London's, the first in that order
+		val shown = LongArray(count)
+		for (stretch in 0 until count) {
+			val all = lines.getQuick(stretch)
+			val railways = all and plain
+			shown[stretch] = if (railways == 0L || railways and (railways - 1) == 0L) {
+				all
+			} else {
+				(all and plain.inv()) or (1L shl order.first { railways and (1L shl it) != 0L })
+			}
+		}
+		// The stretches that meet at each point: all in one list, in which those of a point follow each other
+		val pointCount = points.size()
+		val firstAt = IntArray(pointCount + 1)
+		for (stretch in 0 until count) {
+			if (shown[stretch] != 0L) {
+				firstAt[begins.getQuick(stretch) + 1]++
+				firstAt[ends.getQuick(stretch) + 1]++
+			}
+		}
+		for (point in 0 until pointCount) {
+			firstAt[point + 1] += firstAt[point]
+		}
+		val meeting = IntArray(firstAt[pointCount])
+		val filled = IntArray(pointCount)
+		for (stretch in 0 until count) {
+			if (shown[stretch] != 0L) {
+				val begin = begins.getQuick(stretch)
+				meeting[firstAt[begin] + filled[begin]++] = stretch
+				val end = ends.getQuick(stretch)
+				meeting[firstAt[end] + filled[end]++] = stretch
+			}
+		}
+		val done = BooleanArray(count)
+
+		// The points that follow [point], where [stretch] ends, for as long as one stretch with the same lines,
+		// and one only, goes on from there
+		fun follow(stretch: Int, point: Int, into: TIntArrayList) {
+			val same = shown[stretch]
+			var last = stretch
+			var at = point
+			while (true) {
+				var next = -1
+				var ways = 0
+				for (i in firstAt[at] until firstAt[at + 1]) {
+					val other = meeting[i]
+					if (other != last && shown[other] == same) {
+						next = other
+						ways++
+					}
+				}
+				if (ways != 1 || done[next]) {
+					return
+				}
+				done[next] = true
+				at = if (begins.getQuick(next) == at) ends.getQuick(next) else begins.getQuick(next)
+				into.add(at)
+				last = next
+			}
+		}
+
+		val chain = TIntArrayList()
+		val before = TIntArrayList()
+		for (stretch in 0 until count) {
+			if (shown[stretch] == 0L || done[stretch]) {
+				continue
+			}
+			done[stretch] = true
+			before.resetQuick()
+			follow(stretch, begins.getQuick(stretch), before)
+			chain.resetQuick()
+			for (i in before.size() - 1 downTo 0) {
+				chain.add(before.getQuick(i))
+			}
+			chain.add(begins.getQuick(stretch))
+			chain.add(ends.getQuick(stretch))
+			follow(stretch, ends.getQuick(stretch), chain)
+			write(chain, shown[stretch], order)
+		}
+		return features.toString()
+	}
+
+	/**
+	 * A chain of points, once for each line of its [set]. Every chain runs to the east, or to the north where
+	 * it runs more north than east: the lines of a chain and of the next lie the same way round then, mostly.
+	 */
+	private fun write(chain: TIntArrayList, set: Long, order: List<Int>) {
+		val size = chain.size()
+		val first = points.getQuick(chain.getQuick(0))
+		val last = points.getQuick(chain.getQuick(size - 1))
+		val north = (last / ACROSS - first / ACROSS).toDouble()
+		val east = (last % ACROSS - first % ACROSS) * cos(Math.toRadians((first / ACROSS - 9_000_000L) / 1e5))
+		val turned = if (abs(east) >= abs(north)) east < 0 else north < 0
+		val among = java.lang.Long.bitCount(set)
+		var place = 0
+		for (number in order) {
+			if (set and (1L shl number) == 0L) {
+				continue
+			}
+			val colour = drawn[number]
+			if (features.isNotEmpty()) {
+				features.append(',')
+			}
+			features.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"").append(colour[0])
+				.append("\",\"night\":\"").append(colour[1])
+				.append("\",\"side\":").append(place - (among - 1) / 2.0)
+				.append("},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
+			// Where the last point written is
+			var north0 = 0L
+			var east0 = 0L
+			for (i in 0 until size) {
+				val spot = points.getQuick(chain.getQuick(if (turned) size - 1 - i else i))
+				val northing = spot / ACROSS
+				val easting = spot % ACROSS
+				// Not the points that are near the one before, but for the last, where the next chain begins
+				if (i > 0 && i < size - 1 && abs(northing - north0) < NEAR && abs(easting - east0) < NEAR) {
 					continue
 				}
-				written.add(stretch)
-				if (points == 0) {
-					begin(colour)
-					point(from, points++)
-					last = from
+				if (i > 0) {
+					features.append(',')
 				}
-				end = to
-				if (last == null || abs(to.latitude - last.latitude) >= NEAR || abs(to.longitude - last.longitude) >= NEAR) {
-					point(to, points++)
-					last = to
-				}
+				features.append('[').append((easting - 18_000_000L) / 1e5).append(',')
+					.append((northing - 9_000_000L) / 1e5).append(']')
+				north0 = northing
+				east0 = easting
 			}
-			if (points > 0) {
-				finish(last, end, points)
+			features.append("]}}")
+			parts++
+			if (among > 1) {
+				beside++
 			}
+			place++
 		}
 	}
 
@@ -273,50 +494,6 @@ object EngineTransit {
 		return (lighter(red) shl 16) or (lighter(green) shl 8) or lighter(blue)
 	}
 
-	private fun begin(colour: Array<String>) {
-		if (features.isNotEmpty()) {
-			features.append(',')
-		}
-		features.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"").append(colour[0])
-			.append("\",\"night\":\"").append(colour[1])
-			.append("\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[")
-	}
-
-	private fun point(node: Node, index: Int) {
-		if (index > 0) {
-			features.append(',')
-		}
-		features.append('[').append(rounded(node.longitude)).append(',').append(rounded(node.latitude)).append(']')
-	}
-
-	/** The line ends where its last stretch does, also if that point was too near the one before to be written. */
-	private fun finish(last: Node?, end: Node?, points: Int) {
-		if (end != null && (end !== last || points < 2)) {
-			point(end, points)
-		}
-		features.append("]}}")
-		parts++
-	}
-
-	/** One number for the stretch between two points in a colour, the same in both directions. */
-	private fun stretch(from: Node, to: Node, tint: Long): Long {
-		val a = spot(from)
-		val b = spot(to)
-		return mixed(min(a, b)) * 31 + mixed(max(a, b)) + tint
-	}
-
-	/** A point to the metre or so, as one number. */
-	private fun spot(node: Node): Long =
-		(Math.round(node.latitude * 1e5) + 9_000_000L) * 40_000_000L + (Math.round(node.longitude * 1e5) + 18_000_000L)
-
-	/** Spreads a number over all of a Long, so that sums of two seldom meet. */
-	private fun mixed(value: Long): Long {
-		var z = value * -0x61c8864680b583ebL
-		z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
-		z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
-		return z xor (z ushr 31)
-	}
-
 	/**
 	 * The colours of a line by day and by night. OsmAnd's maps name the colour that the style has for the
 	 * letters of a line (subwayTextRedColor); the style's colour for the line itself is the one without Text.
@@ -342,5 +519,78 @@ object EngineTransit {
 
 	private fun hex(colour: Int): String = String.format(Locale.US, "#%06x", colour and 0xFFFFFF)
 
-	private fun rounded(degrees: Double): Double = Math.round(degrees * 1e5) / 1e5
+	/** A point is one number: its latitude in 0.00001 degrees from the south pole, times this, plus its longitude. */
+	private const val ACROSS = 40_000_000L
+
+	/**
+	 * The place in a list by a number, as a map from one to the other without an object for each: there are
+	 * points and stretches by the hundred thousand.
+	 */
+	private class Places {
+		private var keys = LongArray(FIRST_SIZE)
+		// The place and one more: nothing is at 0
+		private var values = IntArray(FIRST_SIZE)
+		private var count = 0
+
+		/** The place of [key], or -1. */
+		operator fun get(key: Long): Int {
+			val mask = keys.size - 1
+			var slot = spread(key) and mask
+			while (true) {
+				val value = values[slot]
+				if (value == 0) {
+					return -1
+				}
+				if (keys[slot] == key) {
+					return value - 1
+				}
+				slot = (slot + 1) and mask
+			}
+		}
+
+		/** For a [key] that is not in yet. */
+		operator fun set(key: Long, place: Int) {
+			if ((count + 1) * 2 > keys.size) {
+				val oldKeys = keys
+				val oldValues = values
+				keys = LongArray(oldKeys.size * 2)
+				values = IntArray(oldValues.size * 2)
+				for (i in oldKeys.indices) {
+					if (oldValues[i] != 0) {
+						put(oldKeys[i], oldValues[i])
+					}
+				}
+			}
+			put(key, place + 1)
+			count++
+		}
+
+		fun clear() {
+			keys = LongArray(FIRST_SIZE)
+			values = IntArray(FIRST_SIZE)
+			count = 0
+		}
+
+		private fun put(key: Long, value: Int) {
+			val mask = keys.size - 1
+			var slot = spread(key) and mask
+			while (values[slot] != 0) {
+				slot = (slot + 1) and mask
+			}
+			keys[slot] = key
+			values[slot] = value
+		}
+
+		/** Spreads a number over all of an Int, so that numbers that are near each other fall far apart. */
+		private fun spread(key: Long): Int {
+			var z = key * -0x61c8864680b583ebL
+			z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+			z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+			return (z xor (z ushr 31)).toInt() and Int.MAX_VALUE
+		}
+
+		private companion object {
+			const val FIRST_SIZE = 1 shl 12
+		}
+	}
 }

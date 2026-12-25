@@ -176,6 +176,15 @@ def widths(*stops, ramps=False, extra=0.0):
     return out
 
 
+def beside(*stops):
+    """How far a line lies from the middle of its rails, in dp to the right of the way it runs: the feature's
+    "side" times the width the line has at each zoom ([stops] as for [widths])."""
+    out = ["interpolate", ["exponential", 1.5], ["zoom"]]
+    for index, value in enumerate(stops):
+        out.append(value if index % 2 == 0 else ["*", ["get", "side"], value])
+    return out
+
+
 # name, its classes, name of the colour, widths of the road, zoom from which it shows, and its edge shows
 ROADS = [
     ("service", ["service", "track"], "service", (15, 1.5, 16, 3, 18, 9, 20, 20), 15, 16),
@@ -335,9 +344,13 @@ def make(night):
     # ---- Public transport lines each in its own colour, when chosen in the layers sheet. The tiles know the
     # rails (the grey lines further up), not whose they are: the app tells these from OsmAnd's maps, each with
     # a colour for the day and one for the night ----
+    # Lines that share rails lie side by side: the app gives each its place beside the middle of the rails
+    # ("side": -0.5 and 0.5 for two lines, -1, 0 and 1 for three), in widths of the line, to the right of the way
+    # the feature runs (EngineTransit)
+    transit = (9, 1.5, 12, 3, 15, 4.5, 18, 7)
     add("transit-lines", "line", source="mapsand-transit", layout={**round_line, "visibility": "none"},
         paint={"line-color": ["to-color", ["get", "night" if night else "colour"]],
-               "line-width": widths(9, 1.5, 12, 3, 15, 4.5, 18, 7)})
+               "line-width": widths(*transit), "line-offset": beside(*transit)})
 
     # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes

@@ -42,6 +42,7 @@ Off unless its switch in the layers sheet is on. Its checks are those of a Scree
 - [x] The map comes back as it was left, from the home screen and from a new start. Step "leave": `leave: the map is as it was left`, `leave: a start shows the map where it was left`
 - [x] Public transport lines each in its own colour, from OsmAnd's maps, and single stops from close up only. Step "menu" after "engine": `menu: Tube and rail lines in their colours`, `menu: lines that OsmAnd's maps give a colour`, `menu: no crowd of single stops from this far`, transit-map.png
 - [x] London's lines are in TfL's own colours, the Bakerloo line brown and the Piccadilly line dark blue. Step "menu" after "engine": `menu: London's lines in TfL's own colours`, transit-map.png
+- [ ] Lines that share rails lie side by side, as on a map of the Tube: the Circle line beside the District line, which hid it. Step "menu" after "engine": `menu: lines that share rails lie side by side`, transit-map.png
 - [x] On the dark map the lines are where they were, the dark ones in a lighter colour. Step "menu" after "engine": `menu: the lines keep their colours on the dark map`, transit-night.png
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 

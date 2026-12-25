@@ -31,6 +31,8 @@ STOP = (0x72, 0x86, 0xfc)
 TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 0x2A), (0xF3, 0xA9, 0xBB),
        (0x9B, 0x00, 0x56), (0x00, 0x00, 0x00), (0x00, 0x36, 0x88), (0x00, 0x98, 0xD4), (0x69, 0x50, 0xA1),
        (0xDC, 0x24, 0x1F), (0x00, 0x19, 0xA8)]
+# The Circle line, which has no rails of its own: other lines run over all of them
+CIRCLE = (0xFF, 0xD3, 0x00)
 # OtherRoutesLayer's lines
 OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
@@ -1069,6 +1071,11 @@ def _():
         check("lines that OsmAnd's maps give a colour", told and int(told[-1][1]) >= 10, told and told[-1][0])
         london = told and re.search(r"(\d+) in TfL's colours", told[-1].string)
         check("London's lines in TfL's own colours", london and int(london[1]) >= 6, london and london[0])
+        # Lines that share rails lie side by side: the District line hid the Circle line
+        beside = told and re.search(r"(\d+) of them beside other lines", told[-1].string)
+        circle = coloured([CIRCLE])
+        check("lines that share rails lie side by side", beside and int(beside[1]) >= 4 and circle >= 1500,
+              f"{beside and beside[0]}, {circle} of the Circle line's yellow")
         # A town has stops by the thousand: on the engine's map they show from close up only
         stops = coloured([STOP], near=14)
         check("no crowd of single stops from this far", stops < 3000, stops)
