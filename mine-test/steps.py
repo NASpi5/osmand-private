@@ -986,7 +986,9 @@ def journeys(car_route_first):
     found = dump("transit-arrive")
     by = [minutes(m[1]) for m in (re.fullmatch(r"Arrive by (\d.*)", n.get("text", "")) for n in found) if m]
     ends = [minutes(n.get("text").split(" – ")[1]) for n in shown(found, JOURNEY, text_only=True)]
-    check("journeys that arrive by the chosen time", by and ends and max(ends) <= by[0], f"{ends} by {by}")
+    # Minutes of the day: just after midnight a journey that ends at 23:54 is in time for 00:06
+    check("journeys that arrive by the chosen time",
+          by and ends and all((by[0] - end) % 1440 < 720 for end in ends), f"{ends} by {by}")
     tap_for("Arrive by .*", "Leave now")
     tap_for("Leave now", JOURNEY, 60)
     tap_for(JOURNEY, LEG, 20)
