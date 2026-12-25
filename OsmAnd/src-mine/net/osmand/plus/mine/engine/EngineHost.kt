@@ -216,8 +216,9 @@ internal class EngineHost private constructor(
 	private val trailY = FloatArray(TRAIL)
 	private val trailAt = LongArray(TRAIL)
 	private var trailed = 0
-	// One finger that zooms (a tap, then a drag): where it came down, and the zoom it began at
+	// One finger on the map: where it came down. And for one that zooms (a tap, then a drag), the zoom it began at
 	private var oneFinger = false
+	private var downX = 0f
 	private var downY = 0f
 	private var quickFrom = Double.NaN
 	private var dragged = false
@@ -621,6 +622,7 @@ internal class EngineHost private constructor(
 				tileView.animatedDraggingThread.stopAnimating()
 				tileView.notifyMapMovedByUser()
 				dragged = true
+				catchUp(ready, detector)
 			}
 
 			override fun onMove(detector: MoveGestureDetector) = Unit
@@ -972,6 +974,7 @@ internal class EngineHost private constructor(
 			dragged = false
 			trailed = 0
 			oneFinger = true
+			downX = event.x
 			downY = event.y
 			speeds?.recycle()
 			speeds = VelocityTracker.obtain()
@@ -1014,6 +1017,25 @@ internal class EngineHost private constructor(
 			pace()
 		}
 		return event.pointerCount > 1 || map.gesturesManager.standardScaleGestureDetector.isInProgress
+	}
+
+	/**
+	 * The engine begins to drag the map from where the finger is when it first hears that it moves, and the
+	 * way the finger went before that is lost: what it goes in a frame, and more when the app was busy as
+	 * the finger came down (a tenth of a second and 100 px in run 51743044669). The map would lie that far
+	 * behind the finger for all of the drag. It is taken there at once: the place that was touched stays
+	 * under the finger.
+	 */
+	private fun catchUp(map: MapLibreMap, detector: MoveGestureDetector) {
+		if (!oneFinger || detector.pointersCount != 1) {
+			return
+		}
+		val now = detector.focalPoint
+		val x = now.x - downX
+		val y = now.y - downY
+		if (hypot(x, y) >= 1f) {
+			map.scrollBy(x, y)
+		}
 	}
 
 	/**
