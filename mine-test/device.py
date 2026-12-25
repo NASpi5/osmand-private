@@ -1,5 +1,5 @@
 """The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
-import json, re, struct, subprocess, time, urllib.request
+import json, math, re, struct, subprocess, time, urllib.request
 import xml.etree.ElementTree as ET
 
 PKG = "net.osmand.mapsand"
@@ -223,6 +223,40 @@ class Finger:
         self._stroke(finger, [(x, y, x, y)], 40, 0)
         self._leave(finger)
 
+    def tap_drag(self, x, y, x2, y2, ms=700, hold=150):
+        """A tap, then at once a touch that stays down and goes on to (x2, y2): the zoom with one finger."""
+        if self.path is None:
+            say("no touch screen: no tap and drag")
+            return
+        finger = self._reach()
+        self._stroke(finger, [(x, y, x, y)], 40, 0)
+        time.sleep(0.1)
+        self._stroke(finger, [(x, y, x2, y2)], ms, hold)
+        self._leave(finger)
+
+    def tap_together(self, *points):
+        """All the fingers come down and leave together."""
+        if self.path is None:
+            say("no touch screen: no tap with more fingers than one")
+            return
+        finger = self._reach()
+        self._stroke(finger, [(x, y, x, y) for x, y in points], 40, 0)
+        self._leave(finger)
+
+    def turn(self, x, y, radius, degrees, ms=600, hold=150):
+        """Two fingers, left and right of (x, y), go round it by so many degrees, the way a clock's hands go."""
+        if self.path is None:
+            say("no touch screen: no turn")
+            return
+        def arc(start):
+            def at(share):
+                angle = math.radians(start + degrees * share)
+                return x + radius * math.cos(angle), y + radius * math.sin(angle)
+            return at
+        finger = self._reach()
+        self._stroke(finger, [arc(180), arc(0)], ms, hold)
+        self._leave(finger)
+
     def _reach(self):
         finger = subprocess.Popen(["adb", "shell", "-T", f"echo ready; exec {self.feed} > {self.path}"],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -252,7 +286,7 @@ class Finger:
     def _send(self, finger, paths, share, down=False):
         width, height = self.size
         data = b""
-        for i, (x1, y1, x2, y2) in enumerate(paths):
+        for i, path in enumerate(paths):
             data += self.event(self.ABS, self.SLOT, i)
             if down:
                 self.contacts = self.contacts % 1000 + 1
@@ -260,7 +294,12 @@ class Finger:
                 # Without pressure Android takes the finger to hover
                 data += self.event(self.ABS, self.PRESSURE, max(1, self.axes.get("ABS_MT_PRESSURE", 2) // 2))
                 data += self.event(self.ABS, self.MAJOR, max(1, min(50, self.axes.get("ABS_MT_TOUCH_MAJOR", 50))))
-            x, y = x1 + (x2 - x1) * share, y1 + (y2 - y1) * share
+            if callable(path):
+                # A way that is not straight: where the finger is at that share of it
+                x, y = path(share)
+            else:
+                x1, y1, x2, y2 = path
+                x, y = x1 + (x2 - x1) * share, y1 + (y2 - y1) * share
             data += self.event(self.ABS, self.X, round(x * (self.axes["ABS_MT_POSITION_X"] + 1) / width))
             data += self.event(self.ABS, self.Y, round(y * (self.axes["ABS_MT_POSITION_Y"] + 1) / height))
         if down:

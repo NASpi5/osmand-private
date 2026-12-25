@@ -554,6 +554,59 @@ def _():
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
+@step("gestures", 150, "one-finger turned turned-north", extra=True)
+def _():
+    """What else fingers do in Google Maps, on the new engine's map: a tap and a drag with one finger zoom in
+    (down) and out (up), a tap with two fingers zooms out by a level, and two fingers that go round each
+    other turn the map. The compass shows then, and a tap on it sets north up again."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    # A map that an earlier step left turned or leaning
+    if shown(nodes(), COMPASS):
+        tap(COMPASS, 3)
+    close_up()
+    start = scale()
+    finger.tap_drag(540, 1000, 540, 1500)
+    time.sleep(3)
+    wait_map(located=True)
+    shot("one-finger")
+    close = scale()
+    check("a tap and a drag down with one finger zoom in", start and close and close <= start / 1.3,
+          f"{start} to {close} m")
+    finger.tap_drag(540, 1500, 540, 1000)
+    time.sleep(3)
+    wait_map(located=True)
+    far = scale()
+    check("and a drag up zooms out", close and far and far >= close * 1.3, f"{close} to {far} m")
+    finger.tap_together((390, 1100), (690, 1100))
+    time.sleep(3)
+    wait_map(located=True)
+    further = scale()
+    check("a tap with two fingers zooms out by a level", far and further and 1.6 <= further / far <= 2.5,
+          f"{far} to {further} m")
+    north = screen()
+    bare = not shown(nodes(), COMPASS)
+    since = now()
+    finger.turn(540, 1100, 300, 60)
+    time.sleep(2)
+    wait_map(located=True)
+    turned = screen()
+    shot("turned")
+    compass = until(lambda: shown(nodes(), COMPASS), 10)
+    off = turned.change(north)
+    check("two fingers that go round each other turn the map", off > 0.1, f"{off:.3f} of the map changed")
+    check("and the compass shows, which it does not while north is up", bare and compass)
+    tap(COMPASS, 2)
+    gone = wait_gone(COMPASS, 20)
+    wait_map(located=True)
+    shot("turned-north")
+    seen = screen()
+    way, off = seen.change(north), seen.change(turned)
+    back_north = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
+    check("a tap on the compass sets north up again", gone and way < off,
+          f"{way:.3f} from the map before, {off:.3f} from the turned one; {back_north and back_north[-1][0]}")
+
 @step("poi", 70, "poi", extra=True)
 def _():
     """A tap on a place that the new engine's map shows opens that place. OsmAnd finds what is under a tap in
