@@ -15,8 +15,8 @@ import kotlin.math.roundToInt
 
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
- * icons on them, the signs behind road numbers, the arrows of one-way streets, the pins and dots of a search,
- * the signs of saved places. The
+ * icons on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
+ * and dots of a search, the signs of saved places. The
  * names say what to draw, colours included; mine-style/make_style.py writes them, and [EngineOverlays.Saved]
  * those of saved places.
  */
@@ -34,7 +34,7 @@ internal class EngineImages(private val context: Context) {
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
 			name.startsWith(SAVED) -> saved(name.split('/'))
 			name.startsWith(POI) -> place(name.split('/'))
-			name.startsWith(SHIELD) -> shield(name.split('/'))
+			name.startsWith(SHIELD) || name.startsWith(JUNCTION) -> shield(name.split('/'))
 			name.startsWith(ONE_WAY) -> oneWay(name.split('/'))
 			else -> null
 		// The engine reads from this how many pixels of the image make a point of the screen
@@ -123,7 +123,7 @@ internal class EngineImages(private val context: Context) {
 		return PointImageUtils.getOrCreate(context, colour, true, false, icon, shape).getBigMergedBitmap(1f, false)
 	}
 
-	/** shield/fill/edge/letters: the sign behind a road number, as wide as that is long. */
+	/** shield/fill/edge/letters, or junction/...: the sign behind a number, as wide as that is long. */
 	private fun shield(parts: List<String>): Bitmap? {
 		if (parts.size != 4) {
 			return null
@@ -198,6 +198,14 @@ internal class EngineImages(private val context: Context) {
 		const val POI = "poi/"
 		const val SHIELD = "shield/"
 		const val ONE_WAY = "oneway/"
+		const val JUNCTION = "junction/"
+
+		/** What the log says when the map first asks for an image of this name; null for most. */
+		fun told(name: String): String? = when {
+			name.startsWith(ONE_WAY) -> "the arrows of one-way streets"
+			name.startsWith(JUNCTION) -> "the numbers of motorway junctions"
+			else -> null
+		}
 
 		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
 		private const val TURN_HEAD_WIDTH_DP = 11f

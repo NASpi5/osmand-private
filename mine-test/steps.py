@@ -1440,3 +1440,16 @@ def _():
     shot("rest")
     sh("cmd location set-location-enabled true")
     check("at rest", True)
+
+@step("junction", 60, "junction", extra=True)
+def _():
+    """Motorway junctions carry their numbers on the new engine's map, as on the signs along the road and in Google
+    Maps. Where the M25 meets the M4, west of London: the last step, the map stays there."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    follow("geo:51.4925,-0.4920?z=13")
+    drawn = until(lambda: engine_said("draws the numbers of motorway junctions", started), 60)
+    time.sleep(5)
+    shot("junction")
+    check("motorway junctions carry their numbers", drawn)

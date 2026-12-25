@@ -419,9 +419,7 @@ internal class EngineHost private constructor(
 			try {
 				images.draw(name)?.let {
 					style.addImage(name, it)
-					if (name.startsWith(EngineImages.ONE_WAY)) {
-						LOG.info("Map engine: draws the arrows of one-way streets")
-					}
+					EngineImages.told(name)?.let { what -> LOG.info("Map engine: draws $what") }
 				}
 			} catch (e: RuntimeException) {
 				LOG.warn("Map engine: could not draw an image of the map", e)

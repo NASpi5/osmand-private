@@ -14,9 +14,10 @@ What the app (mine/engine) expects of a style:
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square), "shield/<fill>/<edge>/<letters>", "oneway/<colour>" (the arrow of a one-way street, pointing
-  right), "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up)
-  and the signs of saved places, which the app names itself in the "image" of each place of "mapsand-saved".
+  s a square), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
+  road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
+  "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up) and the
+  signs of saved places, which the app names itself in the "image" of each place of "mapsand-saved".
 """
 
 import json
@@ -96,6 +97,8 @@ COLOURS = {
     "shield": ("#ffffff", "#3a454d"),
     "shield_edge": ("#9aa3ad", "#5b6771"),
     "shield_text": ("#2c353d", "#e3e8ec"),
+    "junction": ("#4a545e", "#6b7781"),
+    "junction_edge": ("#3d4751", "#8b99a7"),
 }
 
 # Road numbers. Motorways have white on blue, the A roads that are trunk roads yellow on green, as on the
@@ -454,6 +457,16 @@ def make(night):
                 "symbol-placement": "line", "icon-padding": 8,
                 "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 8, 250, 14, 500]},
         paint={"text-color": by_road(2)})
+
+    # The junctions of motorways and trunk roads by their numbers, white on a dark sign: a driver is told to
+    # leave at junction 15. Each carriageway has its own, so from further off one of the two makes room
+    add("road-junction", "symbol", "transportation_name", minzoom=11,
+        filter=["all", POINT, ["==", ["get", "subclass"], "junction"], ["has", "ref"],
+                ["<=", ["get", "ref_length"], 4], one_of("class", ["motorway", "trunk"])],
+        layout={"icon-image": ["concat", "junction/" + colour("junction")[1:] + "/" + colour("junction_edge")[1:]
+                               + "/", ["to-string", ["get", "ref_length"]]],
+                "text-field": ["get", "ref"], "text-font": BOLD, "text-size": 10.5, "icon-padding": 10},
+        paint={"text-color": "#ffffff"})
 
     # ---- Places ----
     kind_of_class = {}
