@@ -226,7 +226,9 @@ def close_up():
     short of that zoom counts as there already."""
     finger.move((540, 1500, 540, 1350), ms=300, hold=150)
     time.sleep(2)
-    for _ in range(6):
+    # More goes than the levels there are to cross: on a slow runner the moves of the fingers come in one
+    # bunch, and such a go takes the map no further off. Six of them once left it half a level short
+    for _ in range(10):
         far = scale()
         if far and far >= 800:
             break
