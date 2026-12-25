@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
 
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
- * icons on them, the signs behind road numbers, the pins and dots of a search, the signs of saved places. The
+ * icons on them, the signs behind road numbers, the arrows of one-way streets, the pins and dots of a search,
+ * the signs of saved places. The
  * names say what to draw, colours included; mine-style/make_style.py writes them, and [EngineOverlays.Saved]
  * those of saved places.
  */
@@ -34,6 +35,7 @@ internal class EngineImages(private val context: Context) {
 			name.startsWith(SAVED) -> saved(name.split('/'))
 			name.startsWith(POI) -> place(name.split('/'))
 			name.startsWith(SHIELD) -> shield(name.split('/'))
+			name.startsWith(ONE_WAY) -> oneWay(name.split('/'))
 			else -> null
 		// The engine reads from this how many pixels of the image make a point of the screen
 		}?.also { it.density = densityDpi }
@@ -144,6 +146,34 @@ internal class EngineImages(private val context: Context) {
 		return bitmap
 	}
 
+	/** oneway/colour: the arrow of a one-way street. It points right: the style lays it along the street. */
+	private fun oneWay(parts: List<String>): Bitmap? {
+		if (parts.size != 2) {
+			return null
+		}
+		val width = (ONE_WAY_LENGTH_DP * density).roundToInt()
+		val height = (ONE_WAY_HEIGHT_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		paint.color = Color.parseColor("#" + parts[1])
+		paint.style = Paint.Style.STROKE
+		paint.strokeWidth = ONE_WAY_LINE_DP * density
+		paint.strokeCap = Paint.Cap.ROUND
+		paint.strokeJoin = Paint.Join.ROUND
+		val edge = paint.strokeWidth
+		val middle = height / 2f
+		val tip = width - edge
+		val head = middle - edge
+		val shape = Path()
+		shape.moveTo(edge, middle)
+		shape.lineTo(tip, middle)
+		shape.moveTo(tip - head, middle - head)
+		shape.lineTo(tip, middle)
+		shape.lineTo(tip - head, middle + head)
+		Canvas(bitmap).drawPath(shape, paint)
+		return bitmap
+	}
+
 	/** The head of the arrow at a turn of the route: white, pointing up, its foot where the arrow's line ends. */
 	private fun turnHead(): Bitmap {
 		val width = (TURN_HEAD_WIDTH_DP * density).roundToInt()
@@ -167,6 +197,7 @@ internal class EngineImages(private val context: Context) {
 		const val SAVED = "saved/"
 		const val POI = "poi/"
 		const val SHIELD = "shield/"
+		const val ONE_WAY = "oneway/"
 
 		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
 		private const val TURN_HEAD_WIDTH_DP = 11f
@@ -178,6 +209,11 @@ internal class EngineImages(private val context: Context) {
 		private const val PLACE_ICON = 0.66f
 		private const val PLACE_NO_ICON = 0.3f
 		private const val SQUARE_CORNER = 0.22f
+
+		/** At zoom 18 of the engine; the style makes the arrow smaller further off and larger closer up. */
+		private const val ONE_WAY_LENGTH_DP = 11f
+		private const val ONE_WAY_HEIGHT_DP = 6f
+		private const val ONE_WAY_LINE_DP = 1.3f
 
 		private const val SHIELD_HEIGHT_DP = 16f
 		private const val SHIELD_SIDES_DP = 8f

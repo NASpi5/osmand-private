@@ -670,6 +670,9 @@ def _():
         return before, scale(), zoomed and float(zoomed[-1][1]), zoomed and zoomed[-1][0]
     start, close, levels, told = one_finger(1000, 1500)
     shot("one-finger")
+    # This close the one-way streets round the square carry their arrows, as in Google Maps
+    check("one-way streets carry their arrows close up",
+          until(lambda: engine_said("draws the arrows of one-way streets", started), 10))
     check("a tap and a drag down with one finger zoom in, a level for each 75 dp", levels and 2.0 <= levels <= 3.1
           and start and close and close < start, f"{told}; {start} to {close} m")
     start, far, levels, told = one_finger(1500, 1000)

@@ -14,9 +14,9 @@ What the app (mine/engine) expects of a style:
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square), "shield/<fill>/<edge>/<letters>", "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the
-  head of the arrow at a turn, pointing up) and the signs of saved places, which the app names itself in the
-  "image" of each place of "mapsand-saved".
+  s a square), "shield/<fill>/<edge>/<letters>", "oneway/<colour>" (the arrow of a one-way street, pointing
+  right), "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up)
+  and the signs of saved places, which the app names itself in the "image" of each place of "mapsand-saved".
 """
 
 import json
@@ -80,6 +80,7 @@ COLOURS = {
     "transit": ("#6f7d8b", "#8796a5"),
     "cycleway": ("#2e9d5b", "#4bbf7b"),
     "ferry": ("#6fb4cc", "#2f6c88"),
+    "oneway": ("#7b8896", "#8b99a7"),
     "boundary": ("#a9b2bc", "#55616b"),
     "halo": ("#ffffff", "#1f262b"),
     "text_minor": ("#4a545e", "#aab6c0"),
@@ -313,6 +314,20 @@ def make(night):
                 paint={"line-color": colour("rail"), "line-width": widths(13, 0.5, 16, 1.2, 19, 2.5)})
     add("ferry", "line", "transportation", minzoom=8, filter=["all", LINE, ["==", ["get", "class"], "ferry"]],
         paint={"line-color": colour("ferry"), "line-dasharray": [3, 3], "line-width": 1})
+
+    # ---- One-way streets: small arrows along them from close up, as Google Maps has them. Not on motorways,
+    # where every carriageway is one, nor in tunnels, nor on the lanes of yards and car parks. The app draws
+    # the arrow, which points the way the line of the tiles runs; "oneway" is -1 where the street runs against
+    # that. Down here every name on the map is placed before them, and our lines cover them ----
+    one_way = one_of("class", ["minor", "tertiary", "secondary", "primary", "trunk"])
+    for layer_id, way, turn in (("road-oneway", 1, 0), ("road-oneway-back", -1, 180)):
+        add(layer_id, "symbol", "transportation", minzoom=16,
+            filter=["all", LINE, ["==", ["get", "oneway"], way], one_way, ["!", IN_TUNNEL]],
+            layout={"symbol-placement": "line", "symbol-spacing": 130,
+                    "icon-image": "oneway/" + colour("oneway")[1:], "icon-rotate": turn,
+                    "icon-rotation-alignment": "map", "icon-padding": 6,
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.8, 18, 1, 20, 1.4]},
+            paint={"icon-opacity": ["interpolate", ["linear"], ["zoom"], 16, 0, 16.4, 1]})
 
     # ---- Public transport lines, when chosen in the layers sheet: also those under the ground ----
     for layer_id, of_class, width in (("transit-rail", "rail", widths(8, 0.8, 13, 2, 17, 4)),

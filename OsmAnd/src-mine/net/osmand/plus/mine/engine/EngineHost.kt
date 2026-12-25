@@ -417,7 +417,12 @@ internal class EngineHost private constructor(
 		val style = map?.style
 		if (style != null && !destroyed) {
 			try {
-				images.draw(name)?.let { style.addImage(name, it) }
+				images.draw(name)?.let {
+					style.addImage(name, it)
+					if (name.startsWith(EngineImages.ONE_WAY)) {
+						LOG.info("Map engine: draws the arrows of one-way streets")
+					}
+				}
 			} catch (e: RuntimeException) {
 				LOG.warn("Map engine: could not draw an image of the map", e)
 			}
