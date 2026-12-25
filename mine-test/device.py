@@ -344,13 +344,28 @@ def tfl_lists(stop):
     except (OSError, ValueError):
         return None
 
+# When the app was last asked to come to the front: if that started it, its log from there on tells how
+asked = None
+
 def launch(wait=8):
+    global asked
+    asked = now()
     sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
     time.sleep(wait)
 
 def stop():
+    """Ends the app at once. Not in the first seconds of a start with the new map engine, though: a start that is
+    cut off there counts against the engine, and the app draws OsmAnd's own map from then on (MapEngine.read).
+    The engine says when it has got through its start, five seconds after its first frame."""
+    def through():
+        said = logged("Map engine: (attached|started well|turned off)", asked)
+        return not said or said[-1][1] != "attached"
+    if asked and not until(through, 25):
+        say("the new map engine has not said that it started well")
     sh(f"am force-stop {PKG}")
 
 def view(link):
     """Opens a link with the app, as a tap on it in another app does."""
+    global asked
+    asked = now()
     sh(f"am start -a android.intent.action.VIEW -d '{link}' {PKG}")

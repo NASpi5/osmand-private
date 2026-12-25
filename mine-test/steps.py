@@ -92,8 +92,11 @@ def names_load():
 def on_engine():
     """Whether the new map engine draws the map of the app as it runs now."""
     global engine_at
-    if started and engine_at != started and logged("Map engine: attached", started):
-        engine_at = started
+    if started and engine_at != started:
+        # Its switch in the layers sheet takes the map from it while the app runs
+        said = logged("Map engine: (attached|turned off)", started)
+        if said and said[-1][1] == "attached":
+            engine_at = started
     return bool(started) and engine_at == started
 
 def wait_map(box=MAP, seconds=75, dark=None, located=False):
@@ -249,10 +252,15 @@ def scale():
 
 @step("first run", 35, "first-run", always=True)
 def _():
+    global started, launched
+    started, launched = now(), time.time()
     launch(15)
     shot("first-run")
     dump("first-run")
     check("the app is in front", PKG in sh("dumpsys window | grep mCurrentFocus"))
+    # No switch has been turned: the new engine's map lies under the app's welcome
+    check("the new map engine has the map from the first start",
+          until(lambda: logged("Map engine: attached", started), 30))
 
 @step("maps", 35, "second-run", always=True)
 def _():
@@ -271,22 +279,23 @@ def engine_said(pattern, since):
     """What the new map engine has logged from the moment since on."""
     return logged("Map engine: " + pattern, since)
 
-@step("engine", 255, "engine-switch engine-map engine-move", extra=True)
+def engine_switch(found):
+    """Whether the new engine's switch in the open layers sheet is on. None where the screen does not tell."""
+    label = shown(found, ENGINE)
+    if not label:
+        return None
+    x, y = middle(label[0])
+    for n in found:
+        if n.get("checkable") == "true":
+            left, top, right, bottom = bounds(n)
+            if left <= x <= right and top <= y <= bottom:
+                return n.get("checked") == "true"
+    return None
+
+@step("engine", 200, "engine-map engine-switch engine-move")
 def _():
-    """The new map engine (MapLibre) draws the map once its switch in the layers sheet is on. Asked for by name, and
-    before the steps that are to run on its map: the switch stays on."""
-    fresh()
-    wait_map()
-    opened = tap_for("Map layers", ENGINE)
-    shot("engine-switch")
-    dump("engine-switch")
-    # Not a second time when the step is done again: that would turn it off
-    if not engine_said("attached", started):
-        tap(ENGINE, 2)
-    check("the switch in the layers sheet turns it on", opened and until(lambda: engine_said("attached", started), 30))
-    # The app has lived through its start for some seconds: only then does it stay on at the next start
-    check("the map changes hands at once", until(lambda: engine_said("started well", started), 120))
-    back()
+    """The new map engine (MapLibre) draws the map from the first start on, with no switch turned: the one in the
+    layers sheet shows it on. The steps after this one run on its map."""
     fresh()
     since = started
     drawn = wait_map()
@@ -298,6 +307,14 @@ def _():
     early = engine_said(r"OsmAnd's layers are over the map after (\d+) ms, the app still starts", since)
     check("the engine's map does not wait for the app's start",
           engine_said("attached, the app still starts", since) and early, early and early[-1][0])
+    # The app has lived through its start for some seconds: only then does the engine stay on at the next start
+    check("the engine gets through its start", until(lambda: engine_said("started well", since), 120))
+    opened = tap_for("Map layers", ENGINE)
+    shot("engine-switch")
+    on = engine_switch(dump("engine-switch"))
+    check("its switch in the layers sheet shows it on", opened and on, on)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
     full = until(lambda: engine_said(r"drawn in full after (\d+) ms, (\d+) frames", since), 60)
     check("its map is drawn", drawn and full, full and full[-1][0])
     camera = engine_said(r"camera check at zoom ([\d.]+) turned (-?\d+): centre off by ([\d.]+) px, "
@@ -341,6 +358,38 @@ def _():
     locate(True)
     tap("My location", 4)
     wait_map()
+
+@step("old engine", 150, "old-engine-switch old-engine-map", extra=True)
+def _():
+    """The switch in the layers sheet goes back to OsmAnd's own renderer: at once, and for the starts after. Asked
+    for by name, and before the steps that are to run on the old map: the switch stays off."""
+    global engine_at
+    fresh()
+    wait_map()
+    opened = tap_for("Map layers", ENGINE)
+    # Not a second time when the step is done again: that would turn it on
+    was_on = bool(engine_said("attached", started))
+    if was_on:
+        tap(ENGINE, 2)
+    off = not was_on or until(lambda: engine_said("turned off", started), 30)
+    # What was seen of the engine at this start no longer holds
+    engine_at = None
+    time.sleep(2)
+    shot("old-engine-switch")
+    shows = engine_switch(dump("old-engine-switch"))
+    check("the switch in the layers sheet turns the new engine off", opened and off and shows is False, shows)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    # OsmAnd's renderer has the map without a new start: it reads its maps first
+    drawn = wait_map(seconds=120)
+    check("the map changes hands at once", drawn and not on_engine())
+    fresh()
+    drawn = wait_map()
+    shot("old-engine-map")
+    dump("old-engine-map")
+    said = engine_said("(attached|off, the app did not).*", started)
+    check("OsmAnd's own map is drawn after a new start, and the new engine stays off", drawn and not said,
+          said and said[-1][0])
 
 @step("geo link", 70, "geo")
 def _():
@@ -426,7 +475,7 @@ def _():
     shot("back-to-location")
     check("the location button brings the map back", near(dot(), start, 60), f"{start}, now {dot()}")
     if engine_said("attached", started):
-        # With the new map engine on (the step "engine"), OsmAnd's own moves of the map go a step for each frame
+        # With the new map engine on, OsmAnd's own moves of the map go a step for each frame
         back = engine_said(r"moved by OsmAnd, (\w+), (\d+) frames in (\d+) ms", since)
         check("the engine moves the map back, a step a frame", back, back and back[-1][0])
         # OsmAnd's widgets are views: while OsmAnd moves the map they are set ten times a second at most
@@ -1032,7 +1081,7 @@ def _():
     check("the route on the map", coloured(ROUTE_LINE, (0, 330, 1080, 1000)) >= 1000,
           coloured(ROUTE_LINE, (0, 330, 1080, 1000)))
     if engine_said("attached", started):
-        # With the new map engine on (the step "engine"), the route is the engine's, not painted over its map
+        # With the new map engine on, the route is the engine's, not painted over its map
         route = engine_said(r"draws the route, (\d+) points", since)
         check("the engine draws the route", route, route and route[-1][0])
         marks = engine_said(r"marks on the map: (.*the end of a route.*?)(?: \{|$)", since)
