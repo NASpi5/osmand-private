@@ -2357,8 +2357,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		// What OsmAnd's own detector tells of two fingers: the ruler between them has its ends, and the
 		// compass does not turn the map under them
 		if (action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2) {
-			firstTouchPointLatLon = currentViewport.getLatLonFromPixel(event.getX(0), event.getY(0));
-			secondTouchPointLatLon = currentViewport.getLatLonFromPixel(event.getX(1), event.getY(1));
+			firstTouchPointLatLon = foreignPlaceAt(event.getX(0), event.getY(0));
+			secondTouchPointLatLon = foreignPlaceAt(event.getX(1), event.getY(1));
 			foreignPinchZoom = currentViewport.getFullZoom();
 			foreignPinchRotate = currentViewport.getRotate();
 			multiTouch = true;
@@ -2380,11 +2380,20 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (twoFingersTapDetector != null && twoFingersTapDetector.onTouchEvent(event)) {
 			refreshMap();
 		}
-		// As without the engine: the layers are left out of a pinch, but they do learn that the touch is over
+		// As without the engine: the layers are left out of a pinch, but they do learn that the touch is over.
+		// On a map that leans back they hear of the spot of OsmAnd's flat picture of the map that shows the
+		// place under the finger, as they do of a tap: by that picture they tell what place a touch is at
 		if (!zooming || ended) {
-			List<OsmandMapLayer> layers = getLayers();
-			for (int i = layers.size() - 1; i >= 0; i--) {
-				layers.get(i).onTouchEvent(event, getCurrentRotatedTileBox());
+			MotionEvent flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(event);
+			try {
+				List<OsmandMapLayer> layers = getLayers();
+				for (int i = layers.size() - 1; i >= 0; i--) {
+					layers.get(i).onTouchEvent(flat != null ? flat : event, getCurrentRotatedTileBox());
+				}
+			} finally {
+				if (flat != null) {
+					flat.recycle();
+				}
 			}
 		}
 		if (foreignGestureDetector == null) {
@@ -2397,6 +2406,14 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			touchActive = false;
 		}
 		return true;
+	}
+
+	// Mapsand: the place that the new engine's map shows at a spot of the screen, also while it leans back
+	@NonNull
+	private LatLon foreignPlaceAt(float x, float y) {
+		PointF flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(x, y);
+		return flat != null ? currentViewport.getLatLonFromPixel(flat.x, flat.y)
+				: currentViewport.getLatLonFromPixel(x, y);
 	}
 
 	// Mapsand

@@ -1091,13 +1091,13 @@ def _():
         # The map follows the location here. A tap with two fingers shows a level more of the town: a move by
         # hand that is no drag, of which OsmAnd's listeners of the map's place hear nothing. The new area is
         # offered all the same. A tap that the emulator tears apart is none: three goes
-        before = find("Search this area")
+        before, offered = find("Search this area"), None
         for _ in range(3):
             finger.tap_together((390, 1300), (690, 1300))
-            time.sleep(3)
-            if find("Search this area"):
+            offered = wait_for("Search this area", 8)
+            if offered:
                 break
-        check("a zoom by hand offers to search the new area", not before and find("Search this area"))
+        check("a zoom by hand offers to search the new area", not before and offered)
         wait_map(seconds=40)
     # The topmost pin below the chips, away from the buttons
     seen = screen()

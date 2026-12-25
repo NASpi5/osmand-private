@@ -296,6 +296,7 @@ object MapEngine {
 	}
 
 	/** A spot of the screen moved as [onFlatMap] moves a tap. Null on a level map and on OsmAnd's own. */
+	@JvmStatic
 	fun onFlatMap(x: Float, y: Float): PointF? = current?.toFlat(x, y)
 
 	/**
