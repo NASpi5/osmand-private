@@ -257,6 +257,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun search(text: String, submitted: Boolean) {
 		state.searching = true
 		var first = true
+		var firstMillis = -1L
 		finder.find(text, origin(), typing = !submitted) { found ->
 			val results = found.results
 			val searched = found.searched.trim()
@@ -269,12 +270,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					first = false
 					state.listVersion++
 				}
+				if (firstMillis < 0 && results.isNotEmpty()) {
+					firstMillis = found.millis
+				}
 			}
 			if (found.finished) {
 				state.searching = false
 				// Never the text itself: the log may be handed on
 				val told = "${text.trim().length} letters searched in ${found.millis} ms, ${results.size} found" +
-					if (found.corrected) ", spelling corrected" else ""
+					(if (found.corrected) ", spelling corrected" else "") +
+					// What the wait felt like: when the list first had something in it
+					if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
 				LOG.info("Search page: $told")
 				EngineReport.onSearch(told)
 				if (submitted && !isChoosing) {
