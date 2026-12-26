@@ -922,13 +922,22 @@ public class QuickSearchHelper implements ResourceListener {
 			if (!indexes.isDownloadedFromInternet && app.getSettings().isInternetConnectionAvailable()) {
 				app.runInUIThread(thread::runReloadIndexFilesSilent);
 			} else {
-				processGroup(indexes, phrase, resultMatcher);
+				processGroup(indexes, phrase, plainName(phrase.getFullSearchPhrase()), resultMatcher);
 			}
 			return true;
 		}
 
+		// Mapsand: the name of every region of the world was matched with a collator, some 0.5 ms each, at every
+		// key: most of a second before the search of the maps began. A name that does not hold the text in plain
+		// letters is no match and is not asked
+		@NonNull
+		private static String plainName(@NonNull String name) {
+			String plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD);
+			return plain.replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim();
+		}
+
 		private void processGroup(DownloadResourceGroup group,
-		                          SearchPhrase phrase,
+		                          SearchPhrase phrase, String plainQuery,
 		                          SearchResultMatcher resultMatcher) {
 			IndexItem indexItem = null;
 			String name = null;
@@ -946,6 +955,7 @@ public class QuickSearchHelper implements ResourceListener {
 			if (group.getType().isScreen() && group.getParentGroup() != null
 					&& group.getParentGroup().getParentGroup() != null
 					&& group.getParentGroup().getParentGroup().getType() != DownloadResourceGroupType.WORLD
+					&& plainName(name).contains(plainQuery)
 					&& OsmandRegions.isRegionNameMatched(phrase.getFullSearchPhrase(), name)) {
 
 				for (DownloadResourceGroup g : group.getGroups()) {
@@ -977,7 +987,7 @@ public class QuickSearchHelper implements ResourceListener {
 			// process sub groups
 			if (group.getGroups() != null) {
 				for (DownloadResourceGroup g : group.getGroups()) {
-					processGroup(g, phrase, resultMatcher);
+					processGroup(g, phrase, plainQuery, resultMatcher);
 				}
 			}
 		}
