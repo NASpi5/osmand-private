@@ -642,17 +642,29 @@ public class PointLocationLayer extends OsmandMapLayer
 	private void drawMarkers(@NonNull Canvas canvas, @NonNull RotatedTileBox box, @NonNull Location lastKnownLocation) {
 		// Mapsand: the new map engine draws the location with its map, from what this layer has decided
 		if (view.hasForeignEngine()) {
+			// A finger that rests on the engine's map does not take the location off the map's centre: only a
+			// drag lets go of it, and that ends the following at once. With OsmAnd's own rule the icon darted
+			// ahead to the newest fix, and back, at every touch of the map during a trip
 			boolean atCentre = isMapLinkedToLocation()
 					&& !MapViewTrackingUtilities.isSmallSpeedForAnimation(lastKnownLocation)
-					&& !isMovingToMyLocation() && !view.isUserMapInteractionActive() && !view.isMapTargetChanged();
+					&& !isMovingToMyLocation() && !view.isMapTargetChanged();
+			Float bearing = getBearingToShow(lastKnownLocation);
+			// The map turns to the way of travel after each fix, in about the time to the next. An icon that
+			// turned to the fix at once wagged against the map at every corner. While the map carries the
+			// location and is turning to its bearing, or has come to it, the icon points up the screen: it has
+			// the map's own turn, frame by frame
+			boolean withMap = atCentre && bearing != null && !view.isMultiTouch()
+					&& getApplication().getSettings().ROTATE_MAP.get() == OsmandSettings.ROTATE_MAP_BEARING
+					&& (view.getAnimatedDraggingThread().isAnimatingMapRotation()
+					|| Math.abs(MapUtils.degreesDiff(-box.getRotate(), bearing)) < 1);
 			if (net.osmand.plus.mine.engine.MapEngine.showLocation(
 					atCentre ? box.getLatitude() : lastKnownLocation.getLatitude(),
 					atCentre ? box.getLongitude() : lastKnownLocation.getLongitude(),
 					atCentre, box.getPixDensity(), isAnimateMyLocation(),
 					shouldShowLocationRadius(currentMarkerState) ? lastKnownLocation.getAccuracy() : 0,
 					shouldShowHeading(currentMarkerState) ? locationProvider.getHeading() : null,
-					getBearingToShow(lastKnownLocation), locationIcon, navigationIcon, headingIcon,
-					profileColor, textScale)) {
+					withMap ? Float.valueOf(-box.getRotate()) : bearing, withMap,
+					locationIcon, navigationIcon, headingIcon, profileColor, textScale)) {
 				return;
 			}
 		}

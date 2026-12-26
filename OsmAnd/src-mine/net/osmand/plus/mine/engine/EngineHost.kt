@@ -1701,10 +1701,10 @@ internal class EngineHost private constructor(
 
 	/** OsmAnd's location layer, whenever it draws: see [EnginePuck.show]. */
 	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
-		colour: Int, scale: Float): Boolean =
+		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
+		beam: Bitmap?, colour: Int, scale: Float): Boolean =
 		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
-			rest, moving, beam, colour, scale)
+			withMap, rest, moving, beam, colour, scale)
 
 	/** OsmAnd's route layer, whenever it draws: see [EngineRoute.show]. */
 	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =

@@ -62,6 +62,11 @@ internal class EnginePuck(context: Context) {
 	private var colour = 0
 	private var beamTurn = Float.NaN
 	private var iconTurn = Float.NaN
+
+	// The icon has the map's own turn (see show), and by how much it was off that when it took it up, and when
+	private var turnsWithMap = false
+	private var cameFrom = 0.0
+	private var cameSince = 0L
 	private var icon: Drawable? = null
 	private var iconScale = 0f
 	private var iconUnderWay = false
@@ -125,6 +130,8 @@ internal class EnginePuck(context: Context) {
 		colour = 0
 		beamTurn = Float.NaN
 		iconTurn = Float.NaN
+		turnsWithMap = false
+		cameFrom = 0.0
 		icon = null
 		beam = null
 		iconImage = ""
@@ -136,11 +143,13 @@ internal class EnginePuck(context: Context) {
 	/**
 	 * What OsmAnd would paint now. [atCentre]: the map follows the location, which stays where it is on the
 	 * screen while the map moves on. [heading] is where the phone points, [bearing] the way it travels: with
-	 * one, [moving] shows, turned that way, in place of [rest]. False if the engine cannot draw it.
+	 * one, [moving] shows, turned that way, in place of [rest]. [withMap]: that bearing is the map's own turn,
+	 * new at every frame while the map turns to the way of travel, and the icon is to point up the screen all
+	 * the while. False if the engine cannot draw it.
 	 */
 	fun show(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
-		colour: Int, scale: Float): Boolean {
+		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
+		beam: Bitmap?, colour: Int, scale: Float): Boolean {
 		val style = style ?: return false
 		val beamLayer = beamLayer ?: return false
 		val iconLayer = iconLayer ?: return false
@@ -181,7 +190,25 @@ internal class EnginePuck(context: Context) {
 				beamTurn = heading
 				beamLayer.setProperties(LocationPropertyFactory.bearing(heading.toDouble()))
 			}
-			val turn = bearing ?: 0f
+			var turn = bearing ?: 0f
+			if (withMap != turnsWithMap) {
+				turnsWithMap = withMap
+				// A bearing from a fix takes the icon a moment to come to, so it does not jump. The map's own
+				// turn is new at each frame, and the icon is there with the map, not a moment behind it
+				iconLayer.bearingTransition = TransitionOptions(if (withMap) 0L else TURN_MILLIS, 0)
+				// From where it points, the icon comes round to the map's turn in that moment, by steps of its own
+				cameFrom = if (withMap && !iconTurn.isNaN()) MapUtils.degreesDiff(iconTurn.toDouble(), turn.toDouble())
+					else 0.0
+				cameSince = SystemClock.uptimeMillis()
+			}
+			if (cameFrom != 0.0) {
+				val left = 1 - (SystemClock.uptimeMillis() - cameSince) / TURN_MILLIS.toDouble()
+				if (left > 0.0) {
+					turn += (cameFrom * left).toFloat()
+				} else {
+					cameFrom = 0.0
+				}
+			}
 			if (turn != iconTurn) {
 				iconTurn = turn
 				iconLayer.setProperties(LocationPropertyFactory.bearing(turn.toDouble()))

@@ -245,10 +245,10 @@ object MapEngine {
 	 */
 	@JvmStatic
 	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, rest: Drawable?, moving: Drawable?, beam: Bitmap?,
-		colour: Int, scale: Float): Boolean =
+		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
+		beam: Bitmap?, colour: Int, scale: Float): Boolean =
 		current?.showLocation(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
-			rest, moving, beam, colour, scale) ?: false
+			withMap, rest, moving, beam, colour, scale) ?: false
 
 	/**
 	 * OsmAnd's route layer tells which route it would paint over the map now, from [start] among its points
