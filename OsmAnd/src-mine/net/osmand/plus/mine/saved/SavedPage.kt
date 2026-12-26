@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.data.SpecialPointType
-import net.osmand.plus.OsmAndFormatter
+import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.search.LastFix
