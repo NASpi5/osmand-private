@@ -1393,8 +1393,11 @@ def _():
     shot("trip")
     speed = speed_shown(dump("trip"))
     check("the trip's panel shows the speed of the drive", speed, speed)
-    time.sleep(5)
-    change = screen().change(before, road)
+    # The emulator draws a frame of the leaning map in some seconds, and the first of a trip, for which the tiles
+    # of the far end of the view are read, in up to half a minute (runs 51897724970 and 51921762615: nothing
+    # had changed after five seconds, and the step passed when it was done again)
+    changes = until(lambda: [c for c in [screen().change(before, road)] if c >= 0.05], 45, every=5)
+    change = changes[0] if changes else screen().change(before, road)
     shot("trip-later")
     check("the map goes on with the drive", change >= 0.05, f"{change:.0%} of the map changed in some seconds")
     check("the engine's map leans back to follow the trip", engine_said("leans back to follow the trip", since))
