@@ -71,14 +71,18 @@ internal object EngineTrial {
 			LOG.info("Map engine: no trial drive, the route is too short for one")
 			return
 		}
-		val heard = LocationSimulationListener { simulating ->
-			if (!simulating) {
-				// From the thread that hands out the fixes, at its end, or from whoever stops the trip
-				main.post { over(app) }
+		// One listener, for good: OsmAnd goes through its list of them on the thread that ends a drive, and
+		// taking this one out from the main thread meanwhile could break that walk
+		if (listener == null) {
+			val heard = LocationSimulationListener { simulating ->
+				if (!simulating) {
+					// From the thread that hands out the fixes, at its end, or from whoever stops the trip
+					main.post { over(app) }
+				}
 			}
+			listener = heard
+			simulation.addSimulationListener(heard)
 		}
-		listener = heard
-		simulation.addSimulationListener(heard)
 		// What is told of the trial is of the trial alone
 		MapEngine.moves?.closeTrip()
 		driving = true
@@ -92,9 +96,13 @@ internal object EngineTrial {
 			return
 		}
 		driving = false
-		listener?.let { app.locationProvider.locationSimulation.removeSimulationListener(it) }
-		listener = null
 		MapEngine.moves?.closeTrip()
+		// The last made-up fix does not stay the phone's location: the last one the phone itself knows takes
+		// its place, or none, until the next real fix
+		val provider = app.locationProvider
+		if (!provider.locationSimulation.isRouteAnimating) {
+			provider.setLocationFromSimulation(provider.getFirstTimeRunDefaultLocation(null))
+		}
 		app.showToastMessage(R.string.mine_engine_trial_over)
 		LOG.info("Map engine: trial drive over")
 	}
