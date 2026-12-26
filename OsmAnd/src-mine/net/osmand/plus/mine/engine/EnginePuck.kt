@@ -58,6 +58,13 @@ internal class EnginePuck(context: Context) {
 	private var shownLatitude = Double.NaN
 	private var shownLongitude = Double.NaN
 	private var glide: ValueAnimator? = null
+
+	// The map carries the location at its centre; and how far from there the icon was when the map took it up,
+	// and when that was (0: it is there)
+	private var carried = false
+	private var offLatitude = 0.0
+	private var offLongitude = 0.0
+	private var offSince = 0L
 	private var accuracy = -1f
 	private var colour = 0
 	private var beamTurn = Float.NaN
@@ -126,6 +133,8 @@ internal class EnginePuck(context: Context) {
 		longitude = Double.NaN
 		shownLatitude = Double.NaN
 		shownLongitude = Double.NaN
+		carried = false
+		offSince = 0L
 		accuracy = -1f
 		colour = 0
 		beamTurn = Float.NaN
@@ -213,7 +222,7 @@ internal class EnginePuck(context: Context) {
 				iconTurn = turn
 				iconLayer.setProperties(LocationPropertyFactory.bearing(turn.toDouble()))
 			}
-			if (latitude != this.latitude || longitude != this.longitude) {
+			if (latitude != this.latitude || longitude != this.longitude || atCentre != carried || offSince != 0L) {
 				place(beamLayer, iconLayer, latitude, longitude, atCentre, pixelsPerMetre, animate)
 			}
 			if (!visible) {
@@ -241,6 +250,11 @@ internal class EnginePuck(context: Context) {
 	 * without end), and not after a long silence. Each step of the glide makes the engine draw the whole map
 	 * again, so it takes only steps that show: a walk seen from far off moves the location a few pixels a
 	 * second, and is a few frames a second and not all the screen can show.
+	 *
+	 * When the map takes the location up at its centre, the icon may be elsewhere: the map has come back to the
+	 * location during a trip, to where the phone was when it set off, and the icon is at the newest fix a fix or
+	 * two ahead. It does not jump back to the centre. What it is off by wears away over [CARRY_MILLIS], while
+	 * the map makes up the way.
 	 */
 	private fun place(beamLayer: LocationIndicatorLayer, iconLayer: LocationIndicatorLayer, latitude: Double,
 		longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean) {
@@ -250,13 +264,28 @@ internal class EnginePuck(context: Context) {
 		val fromLongitude = shownLongitude
 		val atOnce = !animate || atCentre || !visible || fromLatitude.isNaN() || since > LONGEST_WAIT
 				|| MapUtils.getDistance(fromLatitude, fromLongitude, latitude, longitude) * pixelsPerMetre < 1
+		if (atCentre && !carried && animate && visible && !fromLatitude.isNaN() && since <= LONGEST_WAIT
+			&& MapUtils.getDistance(fromLatitude, fromLongitude, latitude, longitude) * pixelsPerMetre >= CARRY_PX) {
+			offLatitude = fromLatitude - latitude
+			offLongitude = MapUtils.degreesDiff(fromLongitude, longitude)
+			offSince = now
+		} else if (!atCentre) {
+			offSince = 0L
+		}
+		carried = atCentre
 		this.latitude = latitude
 		this.longitude = longitude
 		placedAt = now
 		glide?.cancel()
 		glide = null
 		if (atOnce) {
-			put(beamLayer, iconLayer, latitude, longitude)
+			val left = if (offSince != 0L) 1 - (now - offSince) / CARRY_MILLIS.toDouble() else 0.0
+			if (left > 0.0) {
+				put(beamLayer, iconLayer, latitude + offLatitude * left, longitude + offLongitude * left)
+			} else {
+				offSince = 0L
+				put(beamLayer, iconLayer, latitude, longitude)
+			}
 			return
 		}
 		val animator = ValueAnimator.ofFloat(0f, 1f)
@@ -395,6 +424,10 @@ internal class EnginePuck(context: Context) {
 
 		/** A step of the glide is taken once the location is this far on, in pixels. */
 		const val STEP_PX = 1.0
+
+		/** An icon this far from the centre of a map that takes it up there, in pixels, comes to it in this time. */
+		const val CARRY_PX = 2.0
+		const val CARRY_MILLIS = 300L
 
 		/** Of so many icons and beams it is known which image they are, without drawing them to see. */
 		const val REMEMBERED = 8
