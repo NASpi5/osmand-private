@@ -6,4 +6,7 @@
 	     distance): a slow pinch zoomed nothing, and an easy one began half way. A pinch now begins by how far
 	     the fingers have gone, which EngineHost.onTouchEvent sets. -->
 	<dimen name="maplibre_minimum_scale_speed" tools:override="true">0dp</dimen>
+	<!-- Nor does a pinch wait for a turn: the engine held a pinch back while the line between the fingers
+	     turned and they parted at less than 450 dp a second, so a pinch a little off that line began as a turn. -->
+	<dimen name="maplibre_minimum_angled_scale_speed" tools:override="true">0dp</dimen>
 </resources>

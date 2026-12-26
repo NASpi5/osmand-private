@@ -32,6 +32,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.settings.fragments.SettingsScreenType
@@ -46,6 +50,12 @@ fun SettingsPageUi(page: SettingsPage) {
 	}
 	Dialog(onDismissRequest = page::close,
 		properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+		// The window is the page's own: dark icons in its status bar by day, light ones by night
+		val view = LocalView.current
+		val window = (view.parent as? DialogWindowProvider)?.window
+		SideEffect {
+			window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !state.night }
+		}
 		MineTheme(state.night) {
 			val colors = MaterialTheme.colorScheme
 			Surface(Modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {

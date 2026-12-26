@@ -1236,7 +1236,9 @@ internal class EngineHost private constructor(
 			// (16 dp up or down): a pinch that has begun keeps the lean out. The detector's measure is twice
 			// the distance between the fingers. A turn begins as the engine has it
 			map.gesturesManager.standardScaleGestureDetector.spanSinceStartThreshold = 2 * PINCH_BEGINS_DP * density
-			map.gesturesManager.rotateGestureDetector.angleThreshold = ownTurn
+			// Before a pinch has begun, a turn needs more than the engine's 3 degrees: fingers that part a little
+			// off the line between them, or lean the map with one ahead of the other, are no turn
+			map.gesturesManager.rotateGestureDetector.angleThreshold = maxOf(ownTurn, TURN_BEGINS)
 		}
 		speeds?.addMovement(event)
 		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -2239,6 +2241,7 @@ internal class EngineHost private constructor(
 		private const val PINCH_BEGINS_DP = 12f
 		private const val PINCH_IN_TURN_DP = 36f
 		private const val TURN_IN_PINCH = 15f
+		private const val TURN_BEGINS = 8f
 		private const val DETAILS_MILLIS = 1000L
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
