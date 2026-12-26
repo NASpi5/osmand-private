@@ -28,6 +28,8 @@ class LayersState {
 	var engineMove by mutableStateOf<IntArray?>(null)
 	/** There is more to tell of its movements, to copy: see [MapEngine.report]. */
 	var engineReport by mutableStateOf(false)
+	/** The next trip that starts is driven along its route by itself: see [MapEngine.trial]. */
+	var trial by mutableStateOf(false)
 }
 
 /** A few map details as tiles, like Google Maps, with OsmAnd's full Configure map one row away. */
@@ -55,6 +57,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.engine = MapEngine.isOn(activity)
 		state.engineMove = if (state.engine) MapEngine.lastMove else null
 		state.engineReport = state.engine && MapEngine.hasReport
+		state.trial = state.engine && MapEngine.trial
 		state.night = night
 		state.open = true
 	}
@@ -100,6 +103,16 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.engine = MapEngine.isOn(activity)
 		state.engineMove = null
 		state.engineReport = false
+		setTrial(false)
+	}
+
+	/**
+	 * A trip to watch without leaving the room, for whoever tunes how the map follows one: the next trip that
+	 * is started within some minutes drives along its route by itself, and says so.
+	 */
+	fun setTrial(on: Boolean) {
+		MapEngine.trial = on
+		state.trial = MapEngine.trial
 	}
 
 	/**

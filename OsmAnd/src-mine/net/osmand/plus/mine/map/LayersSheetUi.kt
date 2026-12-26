@@ -105,6 +105,15 @@ fun LayersSheetUi(sheet: LayersSheet) {
 									.clickable(role = Role.Button) { sheet.copyEngineReport() }
 									.padding(vertical = 8.dp))
 						}
+						// A trip to watch at a desk: the next one that starts drives along its route by itself
+						if (state.engine) {
+							Text(stringResource(if (state.trial) R.string.mine_engine_trial_on else R.string.mine_engine_trial),
+								style = MaterialTheme.typography.labelLarge, color = colors.primary,
+								modifier = Modifier
+									.clip(RoundedCornerShape(8.dp))
+									.clickable(role = Role.Button) { sheet.setTrial(!state.trial) }
+									.padding(vertical = 8.dp))
+						}
 					}
 					Spacer(Modifier.width(16.dp))
 					// The whole row is the switch

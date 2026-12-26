@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.binary.RouteDataObject
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.routing.CurrentStreetName
 import net.osmand.plus.routing.NextDirectionInfo
 import net.osmand.plus.routing.data.AnnounceTimeDistances
@@ -72,6 +73,8 @@ class NavigationPanels(private val activity: MapActivity) {
 
 	/** The panels call this twice a second while they are on screen. */
 	fun refresh() {
+		// A trial drive that was asked for goes with the trip that has begun
+		MapEngine.onTrip(app)
 		val routing = app.routingHelper
 		val next = if (routing.isRouteCalculated) routing.getNextRouteDirectionInfo(NextDirectionInfo(), true) else null
 		val direction = next?.directionInfo

@@ -392,6 +392,19 @@ object MapEngine {
 	}
 
 	/**
+	 * The next trip that starts soon is driven along its route by itself, for a look at how the map follows a
+	 * trip without leaving the room: [EngineTrial]. Good for one trip.
+	 */
+	var trial: Boolean
+		get() = EngineTrial.armed
+		set(on) {
+			EngineTrial.armed = on
+		}
+
+	/** A trip is followed, its panels are on the screen: called some times a second, on the main thread. */
+	fun onTrip(app: OsmandApplication) = EngineTrial.onTrip(app)
+
+	/**
 	 * Called when a movement of the engine's map by hand has come to rest, whatever it was. OsmAnd's listeners
 	 * of the map's place hear of a drag, and of a pinch on a map that does not follow the location: not of a
 	 * pinch on a map that follows it (it would stop following), a double tap, a tap with two fingers or two
