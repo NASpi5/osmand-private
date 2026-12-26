@@ -179,9 +179,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		if (hasMoved(tileBox)) {
 			// A pinch passes the step of the zoom ten times a second, and each time every place is weighed
 			// against the others and the engine is told of them all anew, on the main thread, between the
-			// frames of the pinch. Some times a second is as good to the eye
+			// frames of the pinch. Some times a second is as good to the eye. But not for a map that flies:
+			// the pins have their room for half a screen around the last arrangement and no further, and a
+			// strong fling ran into parts without pins
 			val now = SystemClock.uptimeMillis()
-			if (now - arrangedAt >= ARRANGE_MILLIS) {
+			if (now - arrangedAt >= ARRANGE_MILLIS || hasLeft(tileBox)) {
 				arrangedAt = now
 				arrange(tileBox, art)
 			} else if (!arrangeOwed) {
@@ -252,6 +254,15 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			before.values.forEach { spot -> spot.markers.values.forEach { collection.removeMarker(it) } }
 			mapRenderer?.requestRender()
 		}
+	}
+
+	/** Whether the map has nearly left what the last arrangement gave the pins their room in ([EDGE]). */
+	private fun hasLeft(box: RotatedTileBox): Boolean {
+		val center = arrangedCenter ?: return true
+		val x = box.getPixXFromLatLon(center.latitude, center.longitude)
+		val y = box.getPixYFromLatLon(center.latitude, center.longitude)
+		return abs(x - box.centerPixelX) > box.pixWidth * LEFT_STEP
+				|| abs(y - box.centerPixelY) > box.pixHeight * LEFT_STEP
 	}
 
 	/** Whether the map is far enough from where it was to give the pins their room again. */
@@ -431,8 +442,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val ZOOM_STEP = 0.2
 		const val ROTATION_STEP = 10.0
 		const val MOVE_STEP = 0.25f
-		/** On the new engine's map: not sooner than this after the last time. */
+		/** On the new engine's map: not sooner than this after the last time, unless it has moved by [LEFT_STEP]. */
 		const val ARRANGE_MILLIS = 250L
+		const val LEFT_STEP = 0.4f
 		/** How far off the screen (in screens) the pins are arranged too. */
 		const val EDGE = 0.5f
 		/** The pins of one screen, and how many screens lie around it within [EDGE]. */
