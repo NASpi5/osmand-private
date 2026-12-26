@@ -1218,6 +1218,81 @@ def _():
     if on_engine():
         check("the engine's map is level again", until(lambda: engine_said("level again", since), 20))
 
+def speed_shown(found):
+    """The speed in the trip's panel, as a number. None where it shows none."""
+    unit = shown(found, "mph|km/h")
+    if not unit:
+        return None
+    left, top, right, _ = bounds(unit[0])
+    for n in found:
+        if re.fullmatch(r"\d+", n.get("text", "")):
+            x1, _, x2, y2 = bounds(n)
+            # The number stands on its unit
+            if x1 < right and x2 > left and abs(y2 - top) <= 30:
+                return int(n.get("text"))
+    return None
+
+@step("trip", 400, "trip trip-later trip-over", extra=True)
+def _():
+    """A trip, driven along its route as a trial: nothing else moves the location in an emulator. The engine's map
+    goes after the location from fix to fix and turns with the way of travel, and tells in its log what it did
+    on the way."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    # A trial is asked for in the layers sheet, for the next trip that starts
+    opened = tap_for("Map layers", ENGINE)
+    armed = opened and tap_for("Trial drive at the next Start", "Trial drive at the next Start: on")
+    check("the layers sheet takes a trial drive for the next trip", armed)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    open_gallery()
+    locate(True)
+    tap_for(SHEET, "Driving.*", text_only=True)
+    found_route = wait_for(ROUTE, 90)
+    since = now()
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    check("navigation starts", found_route and going)
+    begun = until(lambda: engine_said(r"trial drive begins, (\d+) fixes", since), 30)
+    check("the trial drive begins with the trip", begun, begun and begun[-1][0])
+    # Under way: the panel tells the speed of the drive, and the map goes on under the location
+    road = (0, 420, 1080, 1900)
+    time.sleep(10)
+    before = screen()
+    shot("trip")
+    speed = speed_shown(dump("trip"))
+    check("the trip's panel shows the speed of the drive", speed, speed)
+    time.sleep(5)
+    change = screen().change(before, road)
+    shot("trip-later")
+    check("the map goes on with the drive", change >= 0.05, f"{change:.0%} of the map changed in some seconds")
+    check("the engine's map leans back to follow the trip", engine_said("leans back to follow the trip", since))
+    # The drive ends at the end of the route, and the map tells how it went after the location
+    over = until(lambda: engine_said("trial drive over", since), 300, every=5)
+    check("the trial drive ends by itself", over)
+    went = until(lambda: engine_said(
+        r"went after the location for (\d+) ms, (\d+) fixes, (\d+) of them at once; a step at ([\d.]+) to "
+        r"([\d.]+) times the speed of travel; at rest before the next fix (\d+) times, (\d+) ms in all; "
+        r"turned by (\d+) degrees, zoomed by ([\d.]+) levels; (\d+) frames, (\d+) of them moved the map.*",
+        since), 20)
+    shot("trip-over")
+    dump("trip-over")
+    fixes = sum(int(m[2]) for m in went)
+    check("the map went after the location fix by fix", fixes >= 20 and sum(int(m[3]) for m in went) <= 2,
+          " | ".join(m[0] for m in went))
+    # Making up for a way it is behind, the map goes at 1.6 times the speed of travel at most; where a step
+    # would take too long for that, somewhat faster
+    fastest = max((float(m[5]) for m in went), default=0.0)
+    check("no step of the map sprints", went and 0 < fastest <= 2.6, fastest)
+    turned = sum(int(m[8]) for m in went)
+    check("the map turns with the way of travel", turned >= 60, f"{turned} degrees")
+    check("frames move the map on the way", sum(int(m[11]) for m in went) > 0, sum(int(m[10]) for m in went))
+    # Whatever the end of the route has left on the screen
+    if find("Stop navigation"):
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+    else:
+        back()
+
 @step("other routes", 130, "other-routes other-route-taken")
 def _():
     # Trafalgar Square to King's Cross: far enough for more than one way to go
