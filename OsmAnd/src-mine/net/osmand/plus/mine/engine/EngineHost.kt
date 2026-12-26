@@ -196,6 +196,12 @@ internal class EngineHost private constructor(
 	private var handLean = 0.0
 	private var shoving = false
 	private var onTrip = false
+
+	/**
+	 * A finger took the map from following a trip, to look around: the map keeps the trip's lean under the
+	 * finger and after it, until it follows again, the trip ends, or OsmAnd itself puts the map somewhere else.
+	 */
+	private var lookingAround = false
 	private val flatOnScreen = Matrix()
 	private val flatSpots = FloatArray(8)
 	private val screenSpots = FloatArray(8)
@@ -359,7 +365,7 @@ internal class EngineHost private constructor(
 				onMapRefresh()
 			}
 			pace()
-			sync()
+			sync(frameNanos)
 		} catch (e: RuntimeException) {
 			LOG.error("Map engine: could not follow OsmAnd's map", e)
 		}
@@ -706,6 +712,10 @@ internal class EngineHost private constructor(
 		ready.addOnMoveListener(object : MapLibreMap.OnMoveListener {
 			// What follows the location lets go of the map, and a search offers the new area
 			override fun onMoveBegin(detector: MoveGestureDetector) {
+				if (onTrip) {
+					// The map of a trip is dragged as it leans: see leanOn()
+					lookingAround = true
+				}
 				// A drag takes the map from whatever OsmAnd was moving it to
 				tileView.animatedDraggingThread.stopAnimating()
 				tileView.notifyMapMovedByUser()
@@ -815,8 +825,11 @@ internal class EngineHost private constructor(
 		onMapRefresh()
 	}
 
-	/** Once a frame at most: takes the engine's camera to where OsmAnd has the map, if that has changed. */
-	private fun sync() {
+	/**
+	 * Once a frame at most, the one that begins at [frameNanos]: takes the engine's camera to where OsmAnd has
+	 * the map, if that has changed.
+	 */
+	private fun sync(frameNanos: Long) {
 		val map = map
 		if (destroyed || map == null) {
 			return
@@ -840,7 +853,13 @@ internal class EngineHost private constructor(
 			// The engine may have come back into the new limits, and OsmAnd's picture with it
 			box = tileView.rotatedTileBox
 		}
-		if (!shoving && leanOn(now)) {
+		if (lookingAround && shown.isKnown && !shown.isPlacedAs(box) && !isFollowingLocation()) {
+			// Not a finger: OsmAnd has put the map somewhere else (the whole route, a place that was looked for)
+			lookingAround = false
+		}
+		// The lean goes by the time of the frame, as all that moves the map does: by the time this happens to
+		// run, in whole milliseconds, its steps were uneven
+		if (!shoving && leanOn(frameNanos / 1e6)) {
 			// On its way: another step at the next frame
 			onMapRefresh()
 		}
@@ -874,18 +893,29 @@ internal class EngineHost private constructor(
 	}
 
 	/**
-	 * A step of the lean towards what it should be now: that of a trip while the map follows one, and what
-	 * two fingers last set when it does so no longer. True while it is on its way.
+	 * A step of the lean towards what it should be at [now], in milliseconds of the frames' clock: that of a
+	 * trip while the map follows one, and what two fingers last set when it does so no longer. True while it is
+	 * on its way.
+	 *
+	 * A finger that drags the map of a trip to look around does not end that lean. It did: the map tipped level
+	 * about the location's spot near the bottom of the screen while the finger was on it, and what was under
+	 * the finger ran up the screen by a third of its height; and it tipped back when the map went back to the
+	 * location. Now it leans until OsmAnd shows something else on it, or the trip ends.
 	 */
-	private fun leanOn(now: Long): Boolean {
-		val trip = app.routingHelper.isFollowingMode && isFollowingLocation()
+	private fun leanOn(now: Double): Boolean {
+		val underWay = app.routingHelper.isFollowingMode
+		val following = isFollowingLocation()
+		if (!underWay || following) {
+			lookingAround = false
+		}
+		val trip = underWay && (following || lookingAround)
 		if (trip != onTrip) {
 			onTrip = trip
 			val wanted = if (trip) TRIP_LEAN else handLean
 			if (wanted != leanTo) {
 				leanFrom = lean
 				leanTo = wanted
-				leanSince = now
+				leanSince = now.toLong()
 			}
 			LOG.info(when {
 				trip -> "Map engine: leans back to follow the trip"
@@ -896,7 +926,7 @@ internal class EngineHost private constructor(
 		if (lean == leanTo) {
 			return false
 		}
-		val done = ((now - leanSince) / LEAN_MILLIS.toDouble()).coerceIn(0.0, 1.0)
+		val done = ((now - leanSince) / LEAN_MILLIS).coerceIn(0.0, 1.0)
 		// Slow at both ends
 		lean = if (done >= 1.0) leanTo else leanFrom + (leanTo - leanFrom) * done * done * (3 - 2 * done)
 		standHouses()
