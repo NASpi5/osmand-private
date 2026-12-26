@@ -149,6 +149,14 @@ internal class EngineMoves(
 		/** Its turn is not where the map is put, but what the spring of the map's turn goes after. */
 		var sprung = false
 
+		/**
+		 * Its zoom was on its way for so many milliseconds before this movement took it on, and had been for so
+		 * many at the last frame: a step after the location goes on with the zoom of the step before, along
+		 * the same curve.
+		 */
+		var zoomAhead = 0.0
+		var zoomGone = 0.0
+
 		// The place that stays under its spot of the screen while the zoom changes
 		var anchorLatitude = Double.NaN
 		var anchorLongitude = Double.NaN
@@ -176,14 +184,16 @@ internal class EngineMoves(
 			}
 			val zoom = zoom
 			if (zoom != null) {
-				frame.zoom = zoom.at(elapsed)
+				val gone = elapsed + zoomAhead
+				zoomGone = gone
+				frame.zoom = zoom.at(gone)
 				if (!anchorLatitude.isNaN()) {
 					frame.anchorLatitude = anchorLatitude
 					frame.anchorLongitude = anchorLongitude
 					frame.anchorX = anchorX
 					frame.anchorY = anchorY
 				}
-				if (zoom.isOver(elapsed)) {
+				if (zoom.isOver(gone)) {
 					this.zoom = null
 				}
 			}
@@ -213,7 +223,8 @@ internal class EngineMoves(
 			if (zoom == null || endBase == NO_ZOOM) {
 				return 0.0
 			}
-			return if (began == NOT_BEGUN) zoom.millis else (zoom.millis - millisSince(now)).coerceAtLeast(0.0)
+			val gone = zoomAhead + if (began == NOT_BEGUN) 0.0 else millisSince(now)
+			return (zoom.millis - gone).coerceAtLeast(0.0)
 		}
 	}
 
@@ -790,16 +801,23 @@ internal class EngineMoves(
 		// Fingers that zoom and turn the map keep that to themselves
 		val hands = view.isMultiTouch
 		if (zoomTo != null && !hands && abs(toZoom - fromZoom) > SAME_ZOOM) {
-			next.zoom = Span(fromZoom, toZoom, max(zoomParams?.second?.toDouble() ?: 0.0, 1.0), OUT)
+			// The zoom of the speed. OsmAnd reckons it every 4.5 s at most and in steps of a third of a level
+			// and more, to be made in a second: leaving town, the map lurched to another scale at two levels a
+			// second, at a moment nothing on the road explained. It drifts there, slow at both ends, in three
+			// times that: over the steps after the fixes to come, which take it on from this one (below)
+			val millis = max(zoomParams?.second?.toDouble() ?: 0.0, 1.0) * SPEED_ZOOM_STRETCH
+			next.zoom = Span(fromZoom, toZoom, millis, BOTH)
 			next.endBase = zoomTo.base
 			next.endPart = zoomTo.floatPart.toDouble()
 		} else if (zoomTo == null && !hands && before != null) {
 			// A fix has no zoom of its own, and ended one that was on its way where it was: a press of a zoom
-			// button on a trip came to a part of its level. The zoom goes on to its end in the time it had left
-			val left = before.zoomMillisLeft(System.nanoTime())
-			val to = before.zoom?.to
-			if (left > 0.0 && to != null) {
-				next.zoom = Span(fromZoom, to, left, OUT)
+			// button on a trip came to a part of its level, and so would the zoom of the speed. The zoom goes
+			// on to its end along its own curve, from where it was at the last frame
+			val span = before.zoom
+			if (span != null && before.zoomMillisLeft(System.nanoTime()) > 0.0) {
+				next.zoom = span
+				next.zoomAhead = before.zoomGone
+				next.zoomGone = before.zoomGone
 				next.endBase = before.endBase
 				next.endPart = before.endPart
 				next.carried = before.carried || !before.following
@@ -1055,6 +1073,9 @@ internal class EngineMoves(
 		/** Material's standard curve: off quickly, a long way to slow down. */
 		const val STANDARD = 2
 
+		/** Slow at both ends. */
+		const val BOTH = 3
+
 		/** Straight to a place within this many screens, in this time; further is flown. */
 		const val NEAR_SCREENS = 1.5
 		const val GLIDE_MILLIS = 250.0
@@ -1076,6 +1097,9 @@ internal class EngineMoves(
 		const val ZOOM_MILLIS_A_LEVEL = 280.0
 		const val ZOOM_MILLIS_LEAST = 180.0
 		const val ZOOM_MILLIS_MOST = 600.0
+
+		/** The zoom of the speed takes this many times as long as OsmAnd gives it. */
+		const val SPEED_ZOOM_STRETCH = 3.0
 
 		/** A step after the location takes this much longer than the fixes are apart. */
 		const val FOLLOW_STRETCH = 1.1
@@ -1125,6 +1149,7 @@ internal class EngineMoves(
 		fun ease(curve: Int, part: Double): Double = when (curve) {
 			OUT -> 1 - (1 - part).pow(3)
 			STANDARD -> standard(part)
+			BOTH -> part * part * (3 - 2 * part)
 			else -> part
 		}.coerceIn(0.0, 1.0)
 
