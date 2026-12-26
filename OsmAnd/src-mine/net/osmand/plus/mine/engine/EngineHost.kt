@@ -800,6 +800,7 @@ internal class EngineHost private constructor(
 		ready.addOnRotateListener(object : MapLibreMap.OnRotateListener {
 			override fun onRotateBegin(detector: RotateGestureDetector) {
 				MapEngine.moves?.onHands()
+				MapEngine.onTurnedByHand?.invoke()
 				// A turn that began before any pinch: the map is zoomed under it only by fingers that go well
 				// apart or together, as the engine has it. A pinch that is under way goes on
 				val pinch = ready.gesturesManager.standardScaleGestureDetector
@@ -983,6 +984,23 @@ internal class EngineHost private constructor(
 	/** Two fingers have leant the map back and it stays so: not the lean of a trip, which ends with it. */
 	val leansByHand: Boolean
 		get() = !destroyed && !onTrip && handLean > 0.0
+
+	/**
+	 * Leans the map back as two fingers would, but slowly: for a map that turns with the phone. It holds as a
+	 * lean by hand does. False, and nothing done, on a trip and where the map leans as far already.
+	 */
+	fun leanBack(): Boolean {
+		if (destroyed || onTrip || handLean >= PHONE_LEAN) {
+			return false
+		}
+		handLean = PHONE_LEAN
+		leanFrom = lean
+		leanTo = handLean
+		leanSince = SystemClock.uptimeMillis()
+		LOG.info("Map engine: leans back to turn with the phone")
+		onMapRefresh()
+		return true
+	}
 
 	/** Sets a map level that two fingers leant back. False if there is none: nothing is done. */
 	fun setLevel(): Boolean {
@@ -2244,6 +2262,8 @@ internal class EngineHost private constructor(
 
 		/** How far the map leans back while it follows a trip, in degrees, and how long it takes to. */
 		private const val TRIP_LEAN = 48.0
+		/** And while it turns with the phone. */
+		private const val PHONE_LEAN = 45.0
 		private const val LEAN_MILLIS = 700L
 		/** As far as two fingers lean it (the engine's own limit), and from where down they mean level. */
 		private const val MOST_LEAN = 60.0

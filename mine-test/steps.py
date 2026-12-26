@@ -602,7 +602,7 @@ def _():
     tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
-@step("tilt", 170, "tilted tilted-pin tilted-level", extra=True)
+@step("tilt", 290, "tilted tilted-pin tilted-level with-phone", extra=True)
 def _():
     """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
     down, as does a tap on the compass, which shows while the map leans. A long press on the map that leans
@@ -670,6 +670,35 @@ def _():
     way, off = seen.change(level_map), seen.change(leaning)
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
+    # The location button, as in Google Maps: on a map that is at the location already, a tap turns the map
+    # with the phone and leans it back, and one more sets it north up and level again
+    close_up()
+    since = now()
+    tap("My location", 4)
+    turns = until(lambda: logged("Map screen: the map turns with the phone(?! no longer)", since), 15)
+    leans = until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
+    wait_map(located=True)
+    shot("with-phone")
+    check("a tap on the location button of a map at the location turns it with the phone",
+          turns and leans and int(leans[-1][1]) >= 40, leans and leans[-1][0])
+    since = now()
+    tap("My location", 4)
+    north = until(lambda: logged("Map screen: the map turns with the phone no longer, and is north up again", since), 15)
+    level = until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
+    check("one more tap sets it north up and level", north and level and int(level[-1][1]) == 0,
+          level and level[-1][0])
+    # A finger that takes the map away ends it and leaves the map as it is: the compass sets that right
+    since = now()
+    tap("My location", 4)
+    until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
+    since = now()
+    finger.move((540, 1500, 540, 1250), ms=400, hold=150)
+    stays = until(lambda: logged("Map screen: the map turns with the phone no longer, and stays as it is", since), 15)
+    time.sleep(2)
+    compass = tap(COMPASS, 2)
+    level = until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
+    check("a drag ends the turning with the phone and leaves the map as it is", stays and compass and level
+          and int(level[-1][1]) == 0, f"{stays and stays[-1][0]}; {level and level[-1][0]}")
 
 @step("gestures", 480, "one-finger turned turned-north zoomed-and-turned", extra=True)
 def _():

@@ -49,6 +49,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val areasSheet = AreasSheet(activity)
 	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }) { click(R.id.map_menu_button) }
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
+	private val phoneTurn = PhoneTurn(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -101,6 +102,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
 		mapSearch.attach()
 		searchPage.attach()
+		phoneTurn.attach()
 
 		layersButton.setShown(false)
 		hud.addMapButton(layersButton)
@@ -112,6 +114,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	fun detach() {
+		phoneTurn.detach()
 		transit.detach()
 		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
@@ -156,6 +159,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.directionsVisible = active && bottomShown && !following
 		state.locationKnown = app.locationProvider.lastKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
+		// The map turns with the phone only while it is at the location, and not on a route
+		if (routing.isFollowingMode || routing.isRoutePlanningMode) {
+			phoneTurn.onRoute()
+		} else if (!state.followingLocation) {
+			phoneTurn.onAway()
+		}
+		state.turnsWithPhone = state.followingLocation && !routing.isFollowingMode && phoneTurn.isOn
 
 		clearOnBack.isEnabled = state.layersVisible && state.searchTitle != null
 
@@ -249,7 +259,22 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun openMenu() = menuCard.open(state.night)
 
-	fun goToMyLocation() = click(R.id.map_my_location_button)
+	/**
+	 * The location button. On a map that is at the location already it turns the map with the phone, and at the
+	 * next tap north up again, as in Google Maps ([PhoneTurn]); OsmAnd's button does nothing there. Not on a
+	 * route, and not while the map is still on its way to the location.
+	 */
+	fun goToMyLocation() {
+		val tracking = app.mapViewTrackingUtilities
+		val routing = app.routingHelper
+		if (plugin.isActive && app.locationProvider.lastKnownLocation != null && tracking.isMapLinkedToLocation
+			&& !tracking.isMovingToMyLocation && !routing.isFollowingMode && !routing.isRoutePlanningMode) {
+			phoneTurn.toggle()
+			activity.refreshMap()
+		} else {
+			click(R.id.map_my_location_button)
+		}
+	}
 
 	fun openDirections() = click(R.id.map_route_info_button)
 

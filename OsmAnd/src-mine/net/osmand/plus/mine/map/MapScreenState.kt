@@ -14,6 +14,7 @@ class MapScreenState {
 	var directionsVisible by mutableStateOf(false)
 	var locationKnown by mutableStateOf(false)
 	var followingLocation by mutableStateOf(false)
+	var turnsWithPhone by mutableStateOf(false)
 
 	// The search on the map
 	var searchTitle by mutableStateOf<String?>(null)

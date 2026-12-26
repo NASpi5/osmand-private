@@ -285,6 +285,15 @@ object MapEngine {
 	fun setLevel(): Boolean = current?.setLevel() ?: false
 
 	/**
+	 * Leans the engine's map back as two fingers would, for a map that turns with the phone. False, and
+	 * nothing done, on OsmAnd's own map, on a trip and where the map leans as far already.
+	 */
+	fun leanBack(): Boolean = current?.leanBack() ?: false
+
+	/** Called when two fingers begin to turn the engine's map. On the main thread. */
+	var onTurnedByHand: (() -> Unit)? = null
+
+	/**
 	 * A tap on a map of the engine's that leans back, moved to the spot of OsmAnd's flat picture of the map
 	 * that shows the place under the finger: OsmAnd's layers tell by that picture what was tapped. To be
 	 * recycled by who asked. Null on a level map and on OsmAnd's own, where the tap is right as it is.

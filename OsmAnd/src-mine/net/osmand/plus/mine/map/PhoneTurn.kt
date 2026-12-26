@@ -1,0 +1,121 @@
+package net.osmand.plus.mine.map
+
+import net.osmand.PlatformUtil
+import net.osmand.map.IMapLocationListener
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.plus.settings.enums.CompassMode
+
+/**
+ * The map that turns with the phone, as in Google Maps: a tap on the location button of a map that is at the
+ * location turns the map so that the way the phone points is up, and leans it back; one more tap sets it north
+ * up and level again. A finger that takes the map away or turns it ends this and leaves the map as it is, and
+ * so does anything else that takes the map from the location.
+ *
+ * It is OsmAnd's own way of turning the map by the compass (CompassMode.COMPASS_DIRECTION), which OsmAnd keeps
+ * for each profile and through every drag: a map that turns under the finger that looks around. Here it is
+ * entered and left as above, whoever turned it on. All of it on the main thread.
+ */
+internal class PhoneTurn(private val activity: MapActivity) {
+
+	private val app = activity.getApp()
+	private val settings = app.settings
+	private val tracking = app.mapViewTrackingUtilities
+
+	/** The profile for which the button turned this on, and how its map turned before. Null: not the button. */
+	private var profile: ApplicationMode? = null
+	private var before = CompassMode.MANUALLY_ROTATED
+
+	// A drag takes the map from the location, or OsmAnd puts it somewhere else
+	private val taken = IMapLocationListener { _, _, _ -> end(keepTurn = true) }
+	private val turned: () -> Unit = { end(keepTurn = true) }
+
+	/** Whether the map turns with the phone now. */
+	val isOn: Boolean
+		get() = settings.isCompassMode(CompassMode.COMPASS_DIRECTION)
+
+	fun attach() {
+		activity.mapView.addMapLocationListener(taken)
+		MapEngine.onTurnedByHand = turned
+	}
+
+	fun detach() {
+		activity.mapView.removeMapLocationListener(taken)
+		if (MapEngine.onTurnedByHand === turned) {
+			MapEngine.onTurnedByHand = null
+		}
+	}
+
+	/** A tap on the location button of a map that is at the location. */
+	fun toggle() {
+		if (isOn) {
+			end(keepTurn = false)
+		} else {
+			begin()
+		}
+	}
+
+	private fun begin() {
+		val mode = settings.applicationMode
+		before = settings.getCompassMode(mode)
+		profile = mode
+		settings.setCompassMode(CompassMode.COMPASS_DIRECTION, mode)
+		// The compass is listened to from here on, and turns the map (MapViewTrackingUtilities.updateCompassValue)
+		tracking.updateSettings()
+		MapEngine.leanBack()
+		activity.mapView.refreshMap()
+		LOG.info("Map screen: the map turns with the phone")
+	}
+
+	/**
+	 * The map turns with the phone no longer. It stays as it is turned and leant ([keepTurn]: fingers took it,
+	 * and the compass button sets it right, as after any turn by hand), or goes north up and level.
+	 */
+	private fun end(keepTurn: Boolean) {
+		val mode = profile ?: settings.applicationMode
+		profile = null
+		if (settings.getCompassMode(mode) != CompassMode.COMPASS_DIRECTION) {
+			return
+		}
+		val view = activity.mapView
+		if (keepTurn) {
+			settings.setCompassMode(CompassMode.MANUALLY_ROTATED, mode)
+			settings.setManuallyMapRotation(mode, view.rotate)
+		} else {
+			val back = before.takeIf { it != CompassMode.COMPASS_DIRECTION } ?: CompassMode.MANUALLY_ROTATED
+			settings.setCompassMode(back, mode)
+			if (back == CompassMode.MANUALLY_ROTATED) {
+				settings.setManuallyMapRotation(mode, 0f)
+			}
+			MapEngine.setLevel()
+			view.resetRotation()
+			tracking.setLastResetRotationToNorth(System.currentTimeMillis())
+		}
+		before = CompassMode.MANUALLY_ROTATED
+		view.refreshMap()
+		LOG.info("Map screen: the map turns with the phone no longer, and "
+				+ if (keepTurn) "stays as it is" else "is north up again")
+	}
+
+	/**
+	 * A route is planned or followed: its map is OsmAnd's to turn, north up for the whole route and the way of
+	 * travel up on the trip. What the button turned on ends, so that it is not back after the trip.
+	 */
+	fun onRoute() {
+		if (profile != null) {
+			end(keepTurn = false)
+		}
+	}
+
+	/** The map is not at the location: something took it away of which no listener heard. */
+	fun onAway() {
+		if (isOn) {
+			end(keepTurn = true)
+		}
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(PhoneTurn::class.java)
+	}
+}

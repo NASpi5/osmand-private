@@ -2,6 +2,7 @@ package net.osmand.plus.views.controls.maphudbuttons;
 
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK;
 import static androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK;
+import static net.osmand.plus.settings.enums.CompassMode.COMPASS_DIRECTION;
 import static net.osmand.plus.settings.enums.CompassMode.MANUALLY_ROTATED;
 import static net.osmand.plus.settings.enums.CompassMode.NORTH_IS_UP;
 import static net.osmand.plus.settings.enums.CompassVisibility.ALWAYS_HIDDEN;
@@ -161,6 +162,11 @@ public class CompassButton extends MapButton {
 	private void rotateMapToNorth() {
 		// Mapsand: as in Google Maps, the compass also sets a map level that two fingers leant back
 		net.osmand.plus.mine.engine.MapEngine.setLevel();
+		// Mapsand: and a map that turned with the phone is north up from here on. OsmAnd turned it north and let
+		// the compass turn it back a second later. Not on a trip, whose profile may turn its map by the compass
+		if (settings.getCompassMode() == COMPASS_DIRECTION && !app.getRoutingHelper().isFollowingMode()) {
+			settings.setCompassMode(MANUALLY_ROTATED);
+		}
 		getMapView().resetRotation();
 		app.getMapViewTrackingUtilities().setLastResetRotationToNorth(System.currentTimeMillis());
 		if (settings.getCompassMode() == MANUALLY_ROTATED) {
