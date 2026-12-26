@@ -1352,6 +1352,9 @@ internal class EngineHost private constructor(
 		val x = speeds.getXVelocity(finger)
 		val y = speeds.getYVelocity(finger)
 		if (hypot(x, y) < leastFling) {
+			// A finger that rests before it lifts, as a rule. And a swipe whose last moves reached a busy
+			// phone late: Android takes a finger that sent nothing for 40 ms to have stopped
+			LOG.info("Map engine: does not glide on, the finger left at ${hypot(x, y).roundToInt()} px a second")
 			return
 		}
 		if (isAgainstFinger(event, x, y)) {
@@ -1588,6 +1591,8 @@ internal class EngineHost private constructor(
 			if (!gliding) {
 				handMovedAt = SystemClock.uptimeMillis()
 			}
+			// The movement has come this far: what the threads took is told up to its last move
+			handLoad.mark()
 			// What OsmAnd draws over the map moves with it
 			layersView?.invalidate()
 			handler.removeCallbacks(rested)
@@ -1668,7 +1673,7 @@ internal class EngineHost private constructor(
 		// For whoever tunes the engine on this phone: the layers sheet copies it. What the threads took of the
 		// processors meanwhile comes a moment later, and is counted over the movement, not over the rest
 		// after it by which its end is known
-		handLoad.end(lasted) { took ->
+		handLoad.end { took ->
 			if (took.isNotEmpty()) {
 				LOG.info("Map engine: in that movement" + took.removePrefix(";"))
 			}

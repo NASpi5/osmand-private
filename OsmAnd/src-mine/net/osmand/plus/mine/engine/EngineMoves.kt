@@ -1047,7 +1047,7 @@ internal class EngineMoves(
 		// In this order: what the threads took is read for the stretch that ends, then from there for the next
 		over?.let { tell(it) }
 		if (begins) {
-			load.begin()
+			load.begin(counted = true)
 		}
 	}
 
