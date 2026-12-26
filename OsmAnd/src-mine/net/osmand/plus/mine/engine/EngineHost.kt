@@ -693,6 +693,10 @@ internal class EngineHost private constructor(
 		mapView.isFocusableInTouchMode = false
 		// The glide after a finger is our own, see glideOn()
 		ready.uiSettings.isFlingVelocityAnimationEnabled = false
+		// A turn ends where two fingers leave it. The engine's own turn after them adds its step at each frame
+		// of the screen, so on a screen of 120 frames a second it went twice as far and twice as fast as on one
+		// of 60: tens of degrees on, faster than the fingers had turned, and the map did not stay as it was put
+		ready.uiSettings.isRotateVelocityAnimationEnabled = false
 		// A drag begins where Android stops taking the touch for a tap, as OsmAnd's own map has it. The engine
 		// begins it after half that way: a tap that slid a little was a drag as well, which ended the
 		// following of the location in the middle of a trip, and a tap all the same
