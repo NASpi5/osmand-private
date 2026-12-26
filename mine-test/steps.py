@@ -1597,7 +1597,7 @@ def _():
         type_text(typed)
         hit = bool(until(lambda: rows(nodes(), wanted) >= 1, 20))
         time.sleep(1)
-        took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found.*?(?:, the first after (\d+) ms)?", since)
+        took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found(?:.*?, the first after (\d+) ms)?", since)
         whole = int(took[-1][1]) if took else None
         first = int(took[-1][2]) if took and took[-1][2] else None
         hits += hit
