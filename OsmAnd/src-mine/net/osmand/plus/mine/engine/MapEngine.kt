@@ -295,6 +295,14 @@ object MapEngine {
 		return MotionEvent.obtain(event).apply { setLocation(flat.x, flat.y) }
 	}
 
+	/**
+	 * Whether the engine's map is under way by itself: it glides on after a finger, or OsmAnd flies it to a
+	 * place. Not while it goes after the location. A finger that comes down on such a map stops it, and is no
+	 * tap on what happens to be under it when it lifts.
+	 */
+	@JvmStatic
+	fun movesByItself(): Boolean = current?.movesByItself() == true || moves?.isPassing == true
+
 	/** A spot of the screen moved as [onFlatMap] moves a tap. Null on a level map and on OsmAnd's own. */
 	@JvmStatic
 	fun onFlatMap(x: Float, y: Float): PointF? = current?.toFlat(x, y)

@@ -268,6 +268,7 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 	private volatile EngineLink foreignEngine;
 	private GestureDetector foreignGestureDetector;
 	private boolean foreignSecondTap;
+	private boolean foreignStoppedMap;
 	private double foreignPinchZoom;
 	private float foreignPinchRotate;
 	private float foreignFlatX;
@@ -2361,6 +2362,8 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		if (action == MotionEvent.ACTION_DOWN) {
 			touchActive = true;
 			foreignSecondTap = false;
+			// A finger that comes down on a map under way stops it (below), and is no tap when it lifts
+			foreignStoppedMap = net.osmand.plus.mine.engine.MapEngine.movesByItself();
 			// On a map that leans back: how far the spot of OsmAnd's flat picture of the map that shows the
 			// place under the finger is from the finger. The layers hear of the whole touch moved by so much
 			PointF flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(event.getX(), event.getY());
@@ -3154,6 +3157,11 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		// that shows the place under the finger: by that picture they tell what was tapped
 		@Override
 		public boolean onSingleTapConfirmed(MotionEvent e) {
+			if (foreignStoppedMap) {
+				// The finger stopped a map that glided or flew: it closed the open place, or opened whatever
+				// sign lay under it
+				return true;
+			}
 			MotionEvent flat = net.osmand.plus.mine.engine.MapEngine.onFlatMap(e);
 			try {
 				return super.onSingleTapConfirmed(flat != null ? flat : e);

@@ -218,6 +218,8 @@ internal class EngineHost private constructor(
 	private var glideX = 0f
 	private var glideY = 0f
 	private var glided = 0
+	// When the engine last moved its map without the glide: under fingers, or as it ends a pinch or a double tap
+	private var handMovedAt = 0L
 	private var speeds: VelocityTracker? = null
 	// Where the finger was at its last moves, and when: a glide does not go against the way it went
 	private val trailX = FloatArray(TRAIL)
@@ -1339,6 +1341,16 @@ internal class EngineHost private constructor(
 	}
 
 	/**
+	 * Whether the map is under way by itself so that it shows, with no finger on it: it glides on after a
+	 * finger, or the engine still zooms it on after a pinch or a double tap. A finger that comes down then is
+	 * there to stop the map: see [MapEngine.movesByItself]. Not the last of a glide, which creeps for a moment
+	 * before it stands: a tap then is meant for what is under the finger.
+	 */
+	fun movesByItself(): Boolean =
+		!touching && (gliding && glide.currVelocity > GLIDE_SHOWS
+			|| SystemClock.uptimeMillis() - handMovedAt < MOVING_MILLIS)
+
+	/**
 	 * While the map moves by hand, glides on or flies to a place, its surface asks the display for the most
 	 * frames a second it has (120 on a Pixel). Left to itself, Android goes by how fast a surface has drawn
 	 * so far, and a display that rests at 60 stays there for a move that no finger began. At rest the surface
@@ -1495,6 +1507,9 @@ internal class EngineHost private constructor(
 			}
 			if (pendingAt == 0L) {
 				pendingAt = System.nanoTime()
+			}
+			if (!gliding) {
+				handMovedAt = SystemClock.uptimeMillis()
 			}
 			// What OsmAnd draws over the map moves with it
 			layersView?.invalidate()
@@ -2110,6 +2125,10 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** A glide this fast shows, in pixels a second; and the engine moved its map itself within this time. */
+		private const val GLIDE_SHOWS = 150f
+		private const val MOVING_MILLIS = 60L
 
 		/** The finger's last moves that are kept, and how far back they tell the way it went. */
 		private const val TRAIL = 16
