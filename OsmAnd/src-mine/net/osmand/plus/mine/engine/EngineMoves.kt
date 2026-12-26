@@ -328,6 +328,9 @@ internal class EngineMoves(
 	private var move: Move? = null
 	private var turn: Turn? = null
 	private var frameAt = 0L
+
+	/** The last frame at which a movement put the map somewhere: a frame in which nothing moved is not one. */
+	private var movedAt = 0L
 	private var toldAt = 0L
 	private val frame = Frame()
 
@@ -403,6 +406,7 @@ internal class EngineMoves(
 				this.turn = null
 			}
 			put(frame)
+			movedAt = frameNanos
 			finished?.let { settle(it) }
 			more = this.move != null || this.turn != null
 		}
@@ -539,8 +543,13 @@ internal class EngineMoves(
 		}
 	}
 
-	/** The frame the map was last set for, if that was just now: what begins, begins there. Under the lock. */
-	private fun lastFrame(): Long = if (System.nanoTime() - frameAt < RECENT_NANOS) frameAt else NOT_BEGUN
+	/**
+	 * The frame at which a movement last put the map somewhere, if that was just now: what begins then goes on
+	 * from there, as a step after the location takes over from the one before it. A frame in which nothing moved
+	 * (OsmAnd refreshes the map for other reasons too) is no such start: a movement that began within a few
+	 * frames of one opened with a jump, as far along as the time since. Under the lock.
+	 */
+	private fun lastFrame(): Long = if (System.nanoTime() - movedAt < RECENT_NANOS) movedAt else NOT_BEGUN
 
 	/** No movement at all is wanted, by OsmAnd's setting or the phone's. */
 	private fun still(): Boolean = view.settings.DO_NOT_USE_ANIMATIONS.get()
