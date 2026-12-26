@@ -1370,11 +1370,13 @@ def _():
     tap("Cancel", 3)
     at_map()
 
-@step("google link", 125, "google-link google-short-link")
+@step("google link", 215, "google-link google-short-link google-link-cold")
 def _():
+    global started, launched
     # What a link shared from Google Maps (maps.app.goo.gl) leads to: a name, an address and Google's ID
-    follow("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
-         "data=!4m2!3m1!1s0x48761b323093d307:0x2fb199016d5642a7?utm_source=mstt_1&entry=gps")
+    museum = ("https://www.google.com/maps/place/British+Museum,+Great+Russell+St,+London+WC1B+3DG/"
+              "data=!4m2!3m1!1s0x48761b323093d307:0x2fb199016d5642a7?utm_source=mstt_1&entry=gps")
+    follow(museum)
     opened = wait_for(".*British Museum.*", 60) and wait_for(SHEET, 20, text_only=True)
     wait_map(ABOVE_SHEET)
     shot("google-link")
@@ -1389,6 +1391,20 @@ def _():
     shot("google-short-link")
     found = dump("google-short-link")
     check("a short Google Maps link opens its place", opened and shown(found, "Museum.*"))
+    # The first link once more, with the app not running. The place of a link is read as soon as the maps are
+    # open, and the map comes while the rest of the app's start goes on behind it. The link waited for the
+    # whole start before, OsmAnd's own renderer included, which the new engine does not use
+    stop()
+    time.sleep(2)
+    started, launched = now(), time.time()
+    follow(museum)
+    opened = wait_for(".*British Museum.*", 90) and wait_for(SHEET, 20, text_only=True)
+    took = time.time() - launched
+    wait_map(ABOVE_SHEET)
+    shot("google-link-cold")
+    found = dump("google-link-cold")
+    check("a link opens its place with the app not running", opened and shown(found, "(The )?British Museum")
+          and shown(found, r"(Open|Closed|Opens|Closes|24/7).*"), f"its sheet after {took:.0f} s")
 
 @step("station", 95, "station-results station-sheet departures")
 def _():

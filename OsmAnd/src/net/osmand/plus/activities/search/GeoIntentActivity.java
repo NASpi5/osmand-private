@@ -88,8 +88,12 @@ public class GeoIntentActivity extends OsmandListActivity {
 		@Override
 		protected List<GeoParsedPoint> doInBackground(Void... nothing) {
 			try {
-				while (app.isApplicationInitializing()) {
-					Thread.sleep(200);
+				// Mapsand: until the maps are open, which is all that the place of a link is read from. A link
+				// opened while the app was not running waited behind this screen's dialog for the whole of the
+				// app's start: seconds, the last of them for OsmAnd's own renderer, which the new map engine
+				// does not use. The rest of the start goes on behind the map, as after a start from the launcher
+				while (app.isApplicationInitializing() && !app.getResourceManager().isIndexesLoadedOnStart()) {
+					Thread.sleep(50);
 				}
 				Uri uri = intent.getData();
 				if (uri != null) {
