@@ -19,7 +19,9 @@ class Found(
 	/** [searched] is the corrected spelling of the text asked for. */
 	val corrected: Boolean,
 	/** Since the search was asked for. */
-	val millis: Long
+	val millis: Long,
+	/** Where the time went: each part of the engine's searches and when it ended, a new search after "|". */
+	val parts: String = ""
 )
 
 /** The languages of names: the app's, the map's, and whether names of other scripts come in Latin letters. */
@@ -74,6 +76,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 		private val began = System.nanoTime()
 
+		// When each part of the engine's searches ended. Written by the search thread, read after its last word
+		private val parts = StringBuffer()
+
 		// Only the thread of [post] touches these
 		private val tried = hashSetOf(asked.trim())
 		private var uncorrected: List<SearchResult>? = null
@@ -105,14 +110,19 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			override fun publish(result: SearchResult): Boolean {
 				when (result.objectType) {
-					ObjectType.SEARCH_STARTED, ObjectType.FILTER_FINISHED, ObjectType.PARTIAL_LOCATION -> Unit
+					ObjectType.SEARCH_STARTED -> parts.append(if (parts.isEmpty()) "" else " | ")
+					ObjectType.FILTER_FINISHED, ObjectType.PARTIAL_LOCATION -> Unit
 					ObjectType.SEARCH_API_REGION_FINISHED -> if (fresh.isNotEmpty()) {
 						show(withFresh(result), false)
 					}
-					ObjectType.SEARCH_API_FINISHED -> if (fresh.isNotEmpty()) {
-						found = withFresh(result)
-						fresh = ArrayList()
-						show(found, false)
+					ObjectType.SEARCH_API_FINISHED -> {
+						parts.append(result.`object`?.javaClass?.simpleName ?: "part").append(' ')
+							.append(fresh.size).append(" at ").append(millis()).append(", ")
+						if (fresh.isNotEmpty()) {
+							found = withFresh(result)
+							fresh = ArrayList()
+							show(found, false)
+						}
 					}
 					ObjectType.SEARCH_FINISHED -> show(found, true)
 					else -> fresh.add(result)
@@ -161,7 +171,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					}
 					// A correction that finds no place gives way to what the text itself found
 					text != asked && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
-						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis()))
+						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis(), parts.toString()))
 					else -> tell(results, true)
 				}
 			}
@@ -172,7 +182,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					misspelt = asked.trim()
 					correct = text
 				}
-				onFound(Found(results, finished, text, isCorrection, millis()))
+				onFound(Found(results, finished, text, isCorrection, millis(), if (finished) parts.toString() else ""))
 			}
 
 			/**

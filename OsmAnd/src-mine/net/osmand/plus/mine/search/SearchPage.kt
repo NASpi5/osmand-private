@@ -282,6 +282,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					// What the wait felt like: when the list first had something in it
 					if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
 				LOG.info("Search page: $told")
+				LOG.info("Search page: parts ${found.parts}")
 				EngineReport.onSearch(told)
 				if (submitted && !isChoosing) {
 					showOnMap(searched, results)
