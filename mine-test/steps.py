@@ -671,7 +671,7 @@ def _():
     check("a tap on the compass sets it level", compass and said and came and int(came[-1][1]) == 0
           and way < off, f"{came and came[-1][0]}; {way:.3f} from the level map, {off:.3f} from the leaning one")
 
-@step("gestures", 330, "one-finger turned turned-north", extra=True)
+@step("gestures", 480, "one-finger turned turned-north zoomed-and-turned", extra=True)
 def _():
     """What else fingers do in Google Maps, on the new engine's map: a tap and a drag with one finger zoom in
     (down) and out (up), by a level for each 75 dp of the way (197 px here), a tap with two fingers zooms out
@@ -789,6 +789,49 @@ def _():
             break
     check("a double tap whose second tap slides a little zooms in all the same",
           far and closer and closer <= far / 1.5, f"{far} to {closer} m")
+    # Two fingers that go apart slowly, 57 dp a second here: the engine's own measure was some 300 dp a second
+    # in one frame at least, and a slower pinch zoomed nothing. From 200 to 800 px apart, less the 12 dp (32 px)
+    # after which a pinch begins: 1.8 levels. Three goes, as a bunch of moves is no slow pinch
+    pinched = r"two fingers zoomed by ([+-][\d.]+) levels"
+    slow = None
+    for _ in range(3):
+        close_up()
+        since = now()
+        finger.move((540, 1100, 540, 800), (540, 1300, 540, 1600), ms=4000, hold=150)
+        slow = until(lambda: engine_said(pinched, since), 10)
+        if slow and float(slow[-1][1]) >= 1.2:
+            break
+    check("two fingers that go apart slowly zoom the map", bool(slow) and 1.2 <= float(slow[-1][1]) <= 2.2,
+          slow and slow[-1][0])
+    # And two fingers that go apart and then round each other as they go on: the map is zoomed and turned in
+    # one go, as in Google Maps. The engine let a pinch that had begun keep the turn out until the fingers
+    # lifted. The pinch begins first here (the fingers only spread for the first third of their way), and the
+    # turn joins it once the fingers have gone 15 degrees round: 45 of their 60 degrees turn the map
+    def apart_and_round(start):
+        def at(share):
+            apart = 150 + 250 * share
+            angle = math.radians(start + 60 * max(0.0, share - 0.3) / 0.7)
+            return 540 + apart * math.cos(angle), 1100 + apart * math.sin(angle)
+        return at
+    both = turned = None
+    for _ in range(3):
+        close_up()
+        if shown(nodes(), COMPASS):
+            tap(COMPASS, 2)
+            wait_gone(COMPASS, 20)
+        since = now()
+        finger.move(apart_and_round(180), apart_and_round(0), ms=1200, hold=150)
+        both = until(lambda: engine_said(pinched, since), 10)
+        turned = turned_by(since)
+        if both and turned and float(both[-1][1]) >= 0.8 and abs(turned) >= 25:
+            break
+    wait_map(located=True)
+    shot("zoomed-and-turned")
+    check("two fingers zoom and turn the map in one go", bool(both and turned) and float(both[-1][1]) >= 0.8
+          and 25 <= abs(turned) <= 60, f"{both and both[-1][0]}; turned by {turned} degrees")
+    if until(lambda: shown(nodes(), COMPASS), 5):
+        tap(COMPASS, 2)
+        wait_gone(COMPASS, 20)
 
 @step("poi", 70, "poi", extra=True)
 def _():

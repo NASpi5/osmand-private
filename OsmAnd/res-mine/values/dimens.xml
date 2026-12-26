@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Of the new map engine (MapLibre), under its own names: the app's values win over the library's. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+	<!-- Two fingers zoom the map however slowly they go. The engine let a pinch begin only in a frame in which
+	     the fingers went apart or together at some 300 dp a second (0.6dp a millisecond of twice their
+	     distance): a slow pinch zoomed nothing, and an easy one began half way. A pinch now begins by how far
+	     the fingers have gone, which EngineHost.onTouchEvent sets. -->
+	<dimen name="maplibre_minimum_scale_speed" tools:override="true">0dp</dimen>
+</resources>

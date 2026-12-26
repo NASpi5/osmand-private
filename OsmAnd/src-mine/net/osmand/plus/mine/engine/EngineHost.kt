@@ -234,6 +234,11 @@ internal class EngineHost private constructor(
 	private var owedX = 0f
 	private var owedY = 0f
 	private var quickFrom = Double.NaN
+	// And for two fingers that zoom, the zoom they began at
+	private var pinchFrom = Double.NaN
+	// The engine's own measures of when one finger zooms and when two fingers turn the map ([onTouchEvent])
+	private var ownSlop = 0f
+	private var ownTurn = 0f
 	private var dragged = false
 	private var dragToldAt = 0L
 	private var fingersAt = 0L
@@ -716,6 +721,14 @@ internal class EngineHost private constructor(
 		// of the screen, so on a screen of 120 frames a second it went twice as far and twice as fast as on one
 		// of 60: tens of degrees on, faster than the fingers had turned, and the map did not stay as it was put
 		ready.uiSettings.isRotateVelocityAnimationEnabled = false
+		// Two fingers zoom and turn the map in one go, as in Google Maps. With the engine, whichever of the two
+		// began first shut the other out until the fingers lifted (a pinch could not also turn the map), or
+		// broke it off (a turn stopped the zoom). What each now asks of the other is set where the fingers
+		// come down (onTouchEvent) and where a pinch or a turn begins (below)
+		ready.uiSettings.isDisableRotateWhenScaling = false
+		ready.uiSettings.isIncreaseScaleThresholdWhenRotating = false
+		ownSlop = ready.gesturesManager.standardScaleGestureDetector.spanSinceStartThreshold
+		ownTurn = ready.gesturesManager.rotateGestureDetector.angleThreshold
 		// A drag begins where Android stops taking the touch for a tap, as OsmAnd's own map has it. The engine
 		// begins it after half that way: a tap that slid a little was a drag as well, which ended the
 		// following of the location in the middle of a trip, and a tap all the same
@@ -755,6 +768,13 @@ internal class EngineHost private constructor(
 			override fun onScaleBegin(detector: StandardScaleGestureDetector) {
 				MapEngine.moves?.onHands()
 				quickFrom = if (detector.pointersCount == 1) ready.zoom else Double.NaN
+				pinchFrom = if (detector.pointersCount > 1) ready.zoom else Double.NaN
+				// A pinch that began before any turn: the map turns under it only for fingers that go well
+				// round each other. No hand keeps its angle while it spreads
+				val turn = ready.gesturesManager.rotateGestureDetector
+				if (detector.pointersCount > 1 && !turn.isInProgress) {
+					turn.angleThreshold = TURN_IN_PINCH
+				}
 				// A map that follows the location is zoomed about it and goes on following
 				if (!isFollowingLocation()) {
 					tileView.notifyMapMovedByUser()
@@ -769,12 +789,23 @@ internal class EngineHost private constructor(
 						ready.zoom - quickFrom))
 					quickFrom = Double.NaN
 				}
+				if (!pinchFrom.isNaN()) {
+					LOG.info(String.format(Locale.US, "Map engine: two fingers zoomed by %+.2f levels",
+						ready.zoom - pinchFrom))
+					pinchFrom = Double.NaN
+				}
 			}
 		})
 
 		ready.addOnRotateListener(object : MapLibreMap.OnRotateListener {
 			override fun onRotateBegin(detector: RotateGestureDetector) {
 				MapEngine.moves?.onHands()
+				// A turn that began before any pinch: the map is zoomed under it only by fingers that go well
+				// apart or together, as the engine has it. A pinch that is under way goes on
+				val pinch = ready.gesturesManager.standardScaleGestureDetector
+				if (!pinch.isInProgress) {
+					pinch.spanSinceStartThreshold = 2 * PINCH_IN_TURN_DP * density
+				}
 			}
 
 			override fun onRotate(detector: RotateGestureDetector) = Unit
@@ -1128,6 +1159,10 @@ internal class EngineHost private constructor(
 			map.cancelTransitions()
 			stopGlide()
 			dragged = false
+			// One finger that zooms (a tap, then a drag) begins as the engine has it
+			if (ownSlop > 0f) {
+				map.gesturesManager.standardScaleGestureDetector.spanSinceStartThreshold = ownSlop
+			}
 			// What a second finger of the touch before left behind is not this touch's
 			fingersAt = 0L
 			trailed = 0
@@ -1161,6 +1196,15 @@ internal class EngineHost private constructor(
 		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
 			fingersAt = event.eventTime
 			oneFinger = false
+		}
+		if (action == MotionEvent.ACTION_POINTER_DOWN && ownSlop > 0f) {
+			// Two fingers: a pinch begins once they have gone this much apart or together, however slowly
+			// (dimens.xml of res-mine takes the engine's least speed away). Soon enough for a slow pinch to
+			// zoom from its start, and not before two fingers side by side have had the way to lean the map
+			// (16 dp up or down): a pinch that has begun keeps the lean out. The detector's measure is twice
+			// the distance between the fingers. A turn begins as the engine has it
+			map.gesturesManager.standardScaleGestureDetector.spanSinceStartThreshold = 2 * PINCH_BEGINS_DP * density
+			map.gesturesManager.rotateGestureDetector.angleThreshold = ownTurn
 		}
 		speeds?.addMovement(event)
 		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
@@ -2121,6 +2165,14 @@ internal class EngineHost private constructor(
 		private const val CHECK_TURNED = 10f
 
 		private const val TAP_REACH_DP = 14f
+
+		/**
+		 * Two fingers: a pinch begins when their distance has changed by so many dp, and under a turn that
+		 * began first by so many. A turn under a pinch that began first begins after so many degrees.
+		 */
+		private const val PINCH_BEGINS_DP = 12f
+		private const val PINCH_IN_TURN_DP = 36f
+		private const val TURN_IN_PINCH = 15f
 		private const val DETAILS_MILLIS = 1000L
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
