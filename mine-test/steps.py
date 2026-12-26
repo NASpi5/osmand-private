@@ -1316,6 +1316,8 @@ def _():
     # The drive ends at the end of the route, and the map tells how it went after the location
     over = until(lambda: engine_said("trial drive over", since), 300, every=5)
     check("the trial drive ends by itself", over)
+    # Its stretches: one every sixty fixes, and the last as the drive ends
+    time.sleep(4)
     went = until(lambda: engine_said(
         r"went after the location for (\d+) ms, (\d+) fixes, (\d+) of them at once; a step at ([\d.]+) to "
         r"([\d.]+) times the speed of travel; at rest before the next fix (\d+) times, (\d+) ms in all; "
