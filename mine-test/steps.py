@@ -1569,6 +1569,51 @@ def _():
     back(3)
     at_map()
 
+# Misspelt names of public landmarks and the row each should find
+LAB = [
+    ("towr bridge", "tower bridge.*"),
+    ("bukingham palace", "buckingham palace.*"),
+    ("westminster abey", "westminster abbey.*"),
+    ("picadilly circus", "piccadilly circus.*"),
+    ("trafalger square", "trafalgar square.*"),
+    ("natural histry museum", "natural history museum.*"),
+    ("covent gardn", "covent garden.*"),
+    ("tate modrn", "tate modern.*"),
+    ("st pauls cathedral", "st.? paul.s cathedral.*"),
+    ("kings cross", "king.s cross.*"),
+    ("lester square", "leicester square.*"),
+    ("hyde prk", "hyde park.*"),
+]
+
+@step("search lab", 600, "", extra=True)
+def _():
+    """How the search does with misspelt names, one after the other, and how long each takes: what the ranking
+    and the spelling help are tuned by. Asked for by name; no part of the regular run."""
+    hits, firsts, alls = 0, [], []
+    for typed, wanted in LAB:
+        at_map()
+        tap_for(SEARCH_BAR, "More search options")
+        since = now()
+        type_text(typed)
+        hit = bool(until(lambda: rows(nodes(), wanted) >= 1, 20))
+        time.sleep(1)
+        took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found.*?(?:, the first after (\d+) ms)?", since)
+        whole = int(took[-1][1]) if took else None
+        first = int(took[-1][2]) if took and took[-1][2] else None
+        hits += hit
+        if whole is not None:
+            alls.append(whole)
+        if first is not None:
+            firsts.append(first)
+        check(f"lab: \"{typed}\" finds its place", hit, f"first results after {first} ms, all after {whole} ms")
+        back(3)
+    at_map()
+    alls.sort()
+    firsts.sort()
+    check("lab: most misspelt names find their place", hits >= len(LAB) * 3 // 4, f"{hits} of {len(LAB)}; "
+          f"median {alls[len(alls) // 2] if alls else None} ms to the end, "
+          f"{firsts[len(firsts) // 2] if firsts else None} ms to the first results")
+
 @step("google link", 215, "google-link google-short-link google-link-cold")
 def _():
     global started, launched
