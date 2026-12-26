@@ -19,10 +19,11 @@ import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.search.AmenitySearcher
 
 /**
- * A tap on a place that the new engine's map shows opens that place. OsmAnd finds what is under a tap in
- * what its own renderer has drawn, and with the engine that is nothing. So the engine is asked what shows
- * at the tap, and the place is looked up in OsmAnd's maps by its OpenStreetMap number or its name, as OsmAnd
- * does for its own map. Where OsmAnd has no map of the area, the place opens with what the tiles tell of it.
+ * A tap on a place that the new engine's map shows opens that place: on its sign, named or not, or on the
+ * name of a town, a part of one, a country or a lake. OsmAnd finds what is under a tap in what its own
+ * renderer has drawn, and with the engine that is nothing. So the engine is asked what shows at the tap, and
+ * the place is looked up in OsmAnd's maps by its OpenStreetMap number or its name, as OsmAnd does for its own
+ * map. Where OsmAnd has no map of the area, the place opens with what the tiles tell of it.
  *
  * Draws nothing. It comes after the layers that know of things on the map, and speaks when none of them does.
  */
@@ -74,7 +75,8 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 	private fun describe(asked: Amenity, place: EnginePlace): Amenity {
 		val kinds = application.poiTypes
 		val kind = kinds.getPoiTypeByKey(place.subclass) ?: kinds.getPoiTypeByKey(place.kind)
-		asked.name = place.names.first()
+		// A sign without a name (a car park, a cash machine) is called what it is
+		asked.name = place.names.firstOrNull() ?: kind?.translation ?: place.subclass.ifEmpty { place.kind }
 		if (kind != null) {
 			asked.type = kind.category
 			asked.subType = kind.keyName

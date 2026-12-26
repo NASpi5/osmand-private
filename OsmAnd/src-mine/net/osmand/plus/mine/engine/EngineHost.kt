@@ -1735,7 +1735,8 @@ internal class EngineHost private constructor(
 		for (layer in layers) {
 			val id = layer.id
 			val ofPlaces = id.startsWith(PLACE_LAYERS)
-			if (ofPlaces || id == AIRPORT_LAYER) {
+			// What answers a tap: the signs of places, and the names of towns, their parts, countries and lakes
+			if (ofPlaces || id == AIRPORT_LAYER || id.startsWith(NAME_LAYERS) || id == WATER_LAYER) {
 				places.add(id)
 			}
 			if (ofPlaces || id.startsWith(TRANSIT_LAYERS) || id.startsWith(CYCLING_LAYERS)) {
@@ -1958,7 +1959,10 @@ internal class EngineHost private constructor(
 		}
 	}
 
-	/** The named place of the map's own that shows nearest to a spot on the screen, within a fingertip. */
+	/**
+	 * The place of the map's own that shows nearest to a spot on the screen, within a fingertip: a sign with
+	 * or without a name (a car park, a cash machine), or the name of a town, a part of one, a country or a lake.
+	 */
 	fun placeAt(tapped: PointF): EnginePlace? {
 		val map = map
 		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
@@ -1979,7 +1983,7 @@ internal class EngineHost private constructor(
 		for (feature in features) {
 			val at = feature.geometry() as? Point ?: continue
 			val names = NAME_KEYS.mapNotNull { textOf(feature, it) }.distinct()
-			if (names.isEmpty() || abs(at.latitude()) > 90.0) {
+			if (abs(at.latitude()) > 90.0) {
 				continue
 			}
 			val onScreen = map.projection.toScreenLocation(LatLng(at.latitude(), at.longitude()))
@@ -2121,6 +2125,9 @@ internal class EngineHost private constructor(
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"
+		/** The names of towns, their parts, states and countries, and of lakes and seas. */
+		private const val NAME_LAYERS = "place-"
+		private const val WATER_LAYER = "water-name"
 		private const val TRANSIT_LAYERS = "transit-"
 		private const val CYCLING_LAYERS = "cycle-"
 
