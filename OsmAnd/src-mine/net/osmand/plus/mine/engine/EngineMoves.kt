@@ -10,6 +10,7 @@ import androidx.core.util.Pair
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.data.RotatedTileBox
+import net.osmand.plus.base.MapViewTrackingUtilities
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.OsmandMapTileView
 import net.osmand.plus.views.Zoom
@@ -96,10 +97,12 @@ internal class EngineMoves(
 	}
 
 	/**
-	 * How a step after the location goes: the time to its fix, the time of its turn, and its way in a
-	 * millisecond once it is past the fix.
+	 * How a step after the location goes: the time to its fix, the time of its turn, its way in a millisecond
+	 * once it is past the fix and for how long it goes on like that, and how fast the phone travels (the way
+	 * between its last two fixes in a millisecond, 0 where that is not known).
 	 */
-	private class Pace(val millis: Double, val turnMillis: Double, val onX: Double, val onY: Double)
+	private class Pace(val millis: Double, val turnMillis: Double, val onX: Double, val onY: Double,
+		val runOn: Double, val travel: Double)
 
 	/** A movement of the map's place and zoom, with a turn if it has one. */
 	private abstract class Move(val name: String, val notify: Boolean, val finish: Runnable?) {
@@ -467,6 +470,12 @@ internal class EngineMoves(
 			if (turn != null && turn.at(frameNanos, frame) && aim.isNaN()) {
 				this.turn = null
 			}
+			if (move != null && move.following && finished == null && frame.zoom.isNaN() && frame.rotate.isNaN()
+				&& !frame.x.isNaN() && !shows(frame.x, frame.y)) {
+				// A step after the location that does not show yet: the map stays where it is, and nothing
+				// is drawn for this frame
+				frame.x = Double.NaN
+			}
 			put(frame)
 			movedAt = frameNanos
 			finished?.let { settle(it) }
@@ -477,6 +486,19 @@ internal class EngineMoves(
 		}
 		finished?.let { over(it, true) }
 		return more
+	}
+
+	/**
+	 * Whether a place is far enough from where the map is to show on the screen. A walk, a town seen from far
+	 * off, a phone that lies on a table and whose fixes wander: the map goes after the location by a few pixels
+	 * a second or less, and the engine drew its whole map anew for every frame of the screen, a hundred and
+	 * twenty times a second for a movement of a twentieth of a pixel each. It now draws when the map is a
+	 * quarter of a pixel on. Under the lock.
+	 */
+	private fun shows(x: Double, y: Double): Boolean {
+		val box = view.currentRotatedTileBox
+		val pixels = hypot(wrapped(x - xOf(box.longitude)), y - yOf(box.latitude)) * worldPixels(box, fullZoomOf(box))
+		return pixels >= LEAST_SHIFT
 	}
 
 	/** A frame goes into OsmAnd's picture of the map. Under the lock. */
@@ -793,11 +815,10 @@ internal class EngineMoves(
 				zoomTo?.floatPart?.toDouble() ?: cut?.endPart ?: 0.0, turnTo, notifyListener, finishAnimationCallback)
 			return
 		}
-		val runOn = if (pace.onX != 0.0 || pace.onY != 0.0) RUN_ON_MILLIS else 0.0
 		val next = Glide("follow", notifyListener, finishAnimationCallback)
 		next.following = true
-		next.x = Span(fromX, toX, pace.millis, LINEAR, pace.onX, runOn)
-		next.y = Span(fromY, toY, pace.millis, LINEAR, pace.onY, runOn)
+		next.x = Span(fromX, toX, pace.millis, LINEAR, pace.onX, pace.runOn)
+		next.y = Span(fromY, toY, pace.millis, LINEAR, pace.onY, pace.runOn)
 		// Fingers that zoom and turn the map keep that to themselves
 		val hands = view.isMultiTouch
 		if (zoomTo != null && !hands && abs(toZoom - fromZoom) > SAME_ZOOM) {
@@ -860,9 +881,15 @@ internal class EngineMoves(
 	 * again, the first after a long silence), is paced by OsmAnd's time, but not shorter than fixes come apart,
 	 * and stops at its fix. Reckoned through for fixes that are late, missed and handed over twice: the map
 	 * keeps between 0.9 and 1.8 times the speed of travel, where it had gone from standing to ten times.
+	 *
+	 * The map goes on past a fix only where it carries the location's icon at its centre, which it does from
+	 * the pace of a vehicle on (PointLocationLayer). At a walk the icon stays at its fix, and the map would slide
+	 * on under it.
 	 */
 	private fun paceTo(fromX: Double, fromY: Double, x: Double, y: Double, movingTime: Long): Pace {
-		val time = app.locationProvider.lastKnownLocation?.time ?: 0L
+		val fix = app.locationProvider.lastKnownLocation
+		val time = fix?.time ?: 0L
+		val carries = fix != null && !MapViewTrackingUtilities.isSmallSpeedForAnimation(fix)
 		return synchronized(lock) {
 			val between = if (time > 0L && fixTime > 0L) (time - fixTime).toDouble() else 0.0
 			val pace = if (between >= LEAST_APART && between <= MOST_APART && !fixX.isNaN()) {
@@ -878,12 +905,12 @@ internal class EngineMoves(
 				} else {
 					turnMillis
 				}
-				Pace(millis, turnMillis, onX, onY)
+				Pace(millis, turnMillis, onX, onY, if (carries && speed > 0.0) RUN_ON_MILLIS else 0.0, speed)
 			} else {
 				val apart = if (time > 0L && fixesApart > 0.0) max(movingTime.toDouble(), fixesApart)
 					else movingTime.toDouble()
 				val millis = max(apart, LEAST_STEP) * FOLLOW_STRETCH
-				Pace(millis, millis, 0.0, 0.0)
+				Pace(millis, millis, 0.0, 0.0, 0.0, 0.0)
 			}
 			fixTime = time
 			fixX = x
@@ -1138,6 +1165,9 @@ internal class EngineMoves(
 
 		const val SAME_ZOOM = 1e-3
 		const val SAME_PLACE = 0.5
+
+		/** A step after the location shows once the map is this far on, in pixels. */
+		const val LEAST_SHIFT = 0.25
 
 		/** Listeners hear of a movement this often, not at every frame. */
 		const val TELL_NANOS = 100_000_000L
