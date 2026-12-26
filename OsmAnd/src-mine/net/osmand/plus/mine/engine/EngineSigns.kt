@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import net.osmand.PlatformUtil
+import net.osmand.plus.R
 import org.maplibre.android.maps.Style
 import java.io.File
 import java.io.IOException
@@ -20,22 +21,31 @@ import java.util.concurrent.Executors
  * the answer. A town has a hundred kinds of places, so the first zoom into one after each start of the app
  * held the map up for some frames.
  *
- * The names the map has asked for are kept in a small file, those of the light map and those of the dark one.
- * When a style has been loaded, the signs of its names are drawn on a thread of their own and handed to the
- * style together: a tile finds them there. A name that was never asked for before is still drawn at the
- * moment it is asked for, and kept from then on.
+ * The names of the commonest signs come with the app (mapsand_signs.txt, which mine-style/make_style.py
+ * writes): without them the first run on a phone had every one of those waits once. What else the map has
+ * asked for is kept in a small file, the names of the light map and those of the dark one. When a style has
+ * been loaded, the signs of all those names are drawn on a thread of their own and handed to the style, some
+ * at each frame: a tile finds them there. A name that was never asked for before is still drawn at the moment
+ * it is asked for, and kept from then on.
  *
- * All of it on the main thread, but for the drawing and the file.
+ * All of it on the main thread, but for the drawing and the files.
  */
 internal object EngineSigns {
 	private val LOG = PlatformUtil.getLog(EngineSigns::class.java)
 
-	/** The names asked for by the light style and by the dark one, the oldest first. */
+	/** The names that come with the app, the commonest first: never forgotten, and not kept in the file. */
+	private var common: List<String> = emptyList()
+	private var commonSet: Set<String> = emptySet()
+
+	/** The other names asked for by the light style and by the dark one, the oldest first. */
 	private val names = arrayOf(LinkedHashSet<String>(), LinkedHashSet<String>())
 
-	/** Whether the file has been read into [names] in this run of the app, and whether names came before it was. */
+	/** Whether the files have been read in this run of the app, and whether names came before they were. */
 	private var read = false
 	private var early = false
+
+	/** What the files had: the names that come with the app, and those kept for the light map and the dark. */
+	private class Kept(val common: List<String>, val lists: Array<List<String>>)
 
 	/** The style that is on the map, which of the two it is, and the names it has an image for. */
 	private var style: Style? = null
@@ -54,15 +64,16 @@ internal object EngineSigns {
 		night = forNight
 		given.clear()
 		val app = context.applicationContext
-		val known = if (read) ArrayList(names[of(forNight)]) else null
+		val own = of(forNight)
+		val known = if (read) wanted(common, names[own], names[1 - own]) else null
 		worker.execute {
-			val fromFile = if (known == null) readFile(app) else null
-			val wanted = known ?: fromFile!![of(forNight)]
+			val fromFile = if (known == null) Kept(readCommon(app), readFile(app)) else null
+			val toDraw = known ?: wanted(fromFile!!.common, fromFile.lists[own], fromFile.lists[1 - own])
 			val began = System.nanoTime()
 			val drawn = HashMap<String, Bitmap>()
 			// An artist of this thread's own: the engine's draws on the main thread
 			val artist = EngineImages(app)
-			for (name in wanted) {
+			for (name in toDraw) {
 				try {
 					artist.draw(name)?.let { drawn[name] = it }
 				} catch (e: RuntimeException) {
@@ -74,16 +85,30 @@ internal object EngineSigns {
 		}
 	}
 
-	private fun hand(app: Context, loaded: Style, fromFile: Array<List<String>>?, drawn: HashMap<String, Bitmap>,
-		millis: Long) {
+	/**
+	 * The names to draw for a style: those that come with the app, those it has asked for itself, and the
+	 * signs of places that the other style has asked for. A place has the same sign by day and by night (the
+	 * name of the image says its colour), so the first night does not wait for what the days have drawn.
+	 */
+	private fun wanted(common: List<String>, own: Collection<String>, other: Collection<String>): List<String> {
+		val all = LinkedHashSet(common)
+		all.addAll(own)
+		other.filterTo(all) { it.startsWith(EngineImages.POI) }
+		return ArrayList(all)
+	}
+
+	private fun hand(app: Context, loaded: Style, fromFile: Kept?, drawn: HashMap<String, Bitmap>, millis: Long) {
 		if (fromFile != null && !read) {
 			read = true
-			// What the map asked for while the file was read comes after what the file has
+			common = fromFile.common
+			commonSet = HashSet(common)
+			// What the map asked for while the files were read comes after what the file has
 			for (i in names.indices) {
 				val since = ArrayList(names[i])
 				names[i].clear()
-				names[i].addAll(fromFile[i])
+				names[i].addAll(fromFile.lists[i])
 				names[i].addAll(since)
+				names[i].removeAll(commonSet)
 				trim(names[i])
 			}
 			if (early) {
@@ -102,21 +127,43 @@ internal object EngineSigns {
 			LOG.info("Map engine: $all signs of the map drawn ahead of need, in $millis ms; the map had asked "
 					+ "for ${all - drawn.size} of them by then")
 		}
-		if (drawn.isEmpty()) {
+		handOn(loaded, drawn.entries.iterator())
+	}
+
+	/**
+	 * Some of the signs go to the style now, the rest a frame later and so on. For each image it is given the
+	 * engine copies the list of all it has, on its own thread between two frames: some hundred at once held a
+	 * frame up, shortly after the start.
+	 */
+	private fun handOn(loaded: Style, drawn: Iterator<Map.Entry<String, Bitmap>>) {
+		if (style !== loaded) {
 			return
 		}
+		val some = HashMap<String, Bitmap>()
+		while (some.size < SLICE && drawn.hasNext()) {
+			val sign = drawn.next()
+			// The map may have asked for it since, and has it then
+			if (given.add(sign.key)) {
+				some[sign.key] = sign.value
+			}
+		}
 		try {
-			loaded.addImagesAsync(drawn)
-			given.addAll(drawn.keys)
+			if (some.isNotEmpty()) {
+				loaded.addImages(some)
+			}
 		} catch (e: RuntimeException) {
 			// The style has gone with its map
+			return
+		}
+		if (drawn.hasNext()) {
+			main.postDelayed({ handOn(loaded, drawn) }, SLICE_MILLIS)
 		}
 	}
 
 	/** The map asked for an image the style did not have, and the engine has drawn it: its name is kept. */
 	fun onAsked(context: Context, name: String) {
 		given.add(name)
-		if (!keeps(name)) {
+		if (!keeps(name) || name in commonSet) {
 			return
 		}
 		val mine = names[of(night)]
@@ -175,6 +222,21 @@ internal object EngineSigns {
 
 	private fun file(app: Context) = File(app.cacheDir, FILE)
 
+	/** The names that come with the app: a name a line. */
+	private fun readCommon(app: Context): List<String> {
+		val list = ArrayList<String>()
+		try {
+			app.resources.openRawResource(R.raw.mapsand_signs).bufferedReader().useLines { lines ->
+				lines.filterTo(list) { list.size < MOST && keeps(it) }
+			}
+		} catch (e: IOException) {
+			LOG.warn("Map engine: could not read which signs to draw at the start", e)
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: could not read which signs to draw at the start", e)
+		}
+		return list
+	}
+
 	private fun readFile(app: Context): Array<List<String>> {
 		val lists = arrayOf(ArrayList<String>(), ArrayList<String>())
 		try {
@@ -225,9 +287,16 @@ internal object EngineSigns {
 	private const val LIGHT = "l "
 	private const val DARK = "d "
 
-	/** So many names of each style are kept, the newest: a few hundred is what a town and its country have. */
-	private const val MOST = 800
+	/**
+	 * So many names of each style are kept besides those that come with the app, the newest: the commonest
+	 * come with the app, and what a town and its country have beyond those is some dozens.
+	 */
+	private const val MOST = 500
 	private const val LONGEST = 120
+
+	/** So many signs are handed to the style at a time, and the next after so many milliseconds. */
+	private const val SLICE = 32
+	private const val SLICE_MILLIS = 16L
 
 	/** New names come in bursts: the file is written once they have. */
 	private const val SAVE_MILLIS = 5000L

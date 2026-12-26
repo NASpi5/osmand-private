@@ -59,7 +59,7 @@ jobs:
       - name: Styles are what mine-style/make_style.py writes
         run: |
           python3 mine-style/make_style.py "$RUNNER_TEMP/style"
-          for f in mapsand_light.json mapsand_dark.json; do
+          for f in mapsand_light.json mapsand_dark.json mapsand_signs.txt; do
             cmp "$RUNNER_TEMP/style/$f" "OsmAnd/res-mine/raw/$f" \
               || { echo "::error::OsmAnd/res-mine/raw/$f is not what mine-style/make_style.py writes: run it and commit"; exit 1; }
           done

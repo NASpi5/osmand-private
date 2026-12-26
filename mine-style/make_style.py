@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes the map styles of the new map engine (MapLibre): OsmAnd/res-mine/raw/mapsand_light.json and
-mapsand_dark.json. Run it after a change here and commit what it wrote: the release workflow checks that the
-files in the repo are what this script writes.
+mapsand_dark.json, and beside them mapsand_signs.txt, the names of the images the app draws at its start.
+Run it after a change here and commit what it wrote: the release workflow checks that the files in the repo
+are what this script writes.
 
 The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.org/schema/). The colours are
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
@@ -161,6 +162,25 @@ IN_TUNNEL = ["==", ["get", "brunnel"], "tunnel"]
 ON_BRIDGE = ["==", ["get", "brunnel"], "bridge"]
 # Slip roads are narrower than the road they leave
 RAMP = ["case", ["==", ["get", "ramp"], 1], 0.6, 1]
+
+
+def kinds_of_classes():
+    """The kind of each class of place that shows on the map."""
+    kind_of_class = {}
+    for group in (LANDMARKS, EVERYDAY, LATE):
+        for kind, classes in group.items():
+            for name in classes:
+                assert name not in kind_of_class, name
+                kind_of_class[name] = kind
+    for name in STATIONS + STOPS:
+        assert name not in kind_of_class, name
+        kind_of_class[name] = "transit"
+    return kind_of_class
+
+
+def badge_of(kind):
+    """The sign of a kind of place as the name of its image has it: its shape and its colour."""
+    return ("s/" if kind == "transit" else "o/") + KINDS[kind][0]
 
 
 def one_of(key, values):
@@ -478,24 +498,16 @@ def make(night):
         paint={"text-color": "#ffffff"})
 
     # ---- Places ----
-    kind_of_class = {}
-    for group in (LANDMARKS, EVERYDAY, LATE):
-        for kind, classes in group.items():
-            for name in classes:
-                assert name not in kind_of_class, name
-                kind_of_class[name] = kind
-    for name in STATIONS + STOPS:
-        assert name not in kind_of_class, name
-        kind_of_class[name] = "transit"
+    kind_of_class = kinds_of_classes()
     by_kind = {}
     for name, kind in kind_of_class.items():
         by_kind.setdefault(kind, []).append(name)
     badge = ["match", ["get", "class"]]
     name_colour = ["match", ["get", "class"]]
     for kind, classes in by_kind.items():
-        badge += [classes, ("s/" if kind == "transit" else "o/") + KINDS[kind][0]]
+        badge += [classes, badge_of(kind)]
         name_colour += [classes, KINDS[kind][2 if night else 1]]
-    badge.append("o/" + KINDS["other"][0])
+    badge.append(badge_of("other"))
     name_colour.append(KINDS["other"][2 if night else 1])
     # No symbol-sort-key on these layers: with one the engine draws the signs of each rank of each tile by
     # themselves, and a tile of a city centre has hundreds of ranks. That made some 2600 drawings of each frame
@@ -641,6 +653,31 @@ def check(style):
     assert "null" not in json.dumps(style), "a value is missing"
 
 
+def signs():
+    """The names of the images the app draws at its start, before the map asks for them (EngineSigns): the signs
+    of the commonest kinds of places, which signs.tsv lists, and those behind the numbers of roads. The map asks
+    for an image when a tile first needs it, a tile's worth at once, and the app draws them on its main thread:
+    without these the first zoom into a town after the app was put on the phone stood still for some frames."""
+    kind_of_class = kinds_of_classes()
+    names = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "signs.tsv"), encoding="utf-8") as file:
+        for line in file:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            subclass, name = line.split("\t")
+            assert name in kind_of_class, name
+            names.append("poi/" + badge_of(kind_of_class[name]) + "/" + subclass + "/" + name)
+    shields = [MOTORWAY_SHIELD[:2], TRUNK_SHIELD[:2]]
+    for night in (0, 1):
+        shields.append((COLOURS["shield"][night][1:], COLOURS["shield_edge"][night][1:]))
+    for sign, edge in shields:
+        for letters in range(1, 7):
+            names.append(f"shield/{sign}/{edge}/{letters}")
+    assert len(names) == len(set(names)), "a name is there twice"
+    return names
+
+
 def main():
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "OsmAnd", "res-mine", "raw")
     if len(sys.argv) > 1:
@@ -653,6 +690,10 @@ def main():
             json.dump(style, file, separators=(",", ":"), ensure_ascii=False)
             file.write("\n")
         print(f"{name}: {len(style['layers'])} layers")
+    names = signs()
+    with open(os.path.join(out, "mapsand_signs.txt"), "w", encoding="utf-8") as file:
+        file.write("\n".join(names) + "\n")
+    print(f"mapsand_signs.txt: {len(names)} names")
 
 
 if __name__ == "__main__":
