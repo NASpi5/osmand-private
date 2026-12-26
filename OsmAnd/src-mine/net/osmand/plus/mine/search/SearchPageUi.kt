@@ -259,10 +259,17 @@ private fun Results(page: SearchPage) {
 	}
 	val pins = remember(state.results) { page.pinCount() }
 	LazyColumn(Modifier.fillMaxSize(), list) {
+		state.corrected?.let { corrected ->
+			item {
+				Text(stringResource(R.string.mine_results_for, corrected),
+					color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+			}
+		}
 		if (pins > 1 && !page.isChoosing) {
 			item {
 				ActionRow(R.drawable.ic_action_search_dark,
-					stringResource(R.string.mine_show_on_map, state.text.text.trim())) { page.submit() }
+					stringResource(R.string.mine_show_on_map, state.corrected ?: state.text.text.trim())) { page.submit() }
 			}
 		}
 		items(state.results) { ResultRow(it, page, recent = false) }

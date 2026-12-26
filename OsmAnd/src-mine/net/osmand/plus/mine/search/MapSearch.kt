@@ -153,8 +153,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun findPlaces(text: String, box: RotatedTileBox) {
 		// The space tells the engine that the last word is complete
-		finder.find("$text ", box.centerLatLon) { results, finished ->
-			val places = results.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
+		finder.find("$text ", box.centerLatLon) { found ->
+			val finished = found.finished
+			val places = found.results.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
 			val (inside, outside) = places.partition { box.containsLatLon(it.location) }
 			if (inside.isNotEmpty() || finished) {
 				pins.show(inside + outside)

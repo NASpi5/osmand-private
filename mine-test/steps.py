@@ -1543,6 +1543,25 @@ def _():
     tap("My location", 4)
     at_map()
 
+@step("typos", 110, "typos")
+def _():
+    """Two misspelt words, the second still being typed, find the place in one go, and the page says by which
+    spelling. OsmAnd corrects one word a search."""
+    at_map()
+    opened = tap_for(SEARCH_BAR, "More search options")
+    since = now()
+    type_text("britsh musem")
+    until(lambda: rows(nodes(), "british museum.*") >= 1, 60)
+    time.sleep(2)
+    shot("typos")
+    found = dump("typos")
+    check("two misspelt words find the place", opened and rows(found, "british museum.*") >= 1)
+    check("the page tells which spelling it searched", shown(found, "Showing results for .british museum."))
+    took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found, spelling corrected", since)
+    check("a search tells how long it took", bool(took), took[-1][0][-90:] if took else None)
+    back(3)
+    at_map()
+
 @step("google link", 215, "google-link google-short-link google-link-cold")
 def _():
     global started, launched

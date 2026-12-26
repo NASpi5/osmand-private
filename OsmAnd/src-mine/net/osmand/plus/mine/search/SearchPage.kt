@@ -46,6 +46,9 @@ class SearchPageState {
 	var text by mutableStateOf(TextFieldValue())
 	var results by mutableStateOf(emptyList<SearchResult>())
 	var searching by mutableStateOf(false)
+
+	/** The corrected spelling that the results were found by, or null: they were found by the text itself. */
+	var corrected by mutableStateOf<String?>(null)
 	var recents by mutableStateOf(emptyList<SearchResult>())
 	var shortcuts by mutableStateOf(emptyList<Shortcut>())
 
@@ -77,7 +80,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val app = activity.getApp()
 	private val finder = PlaceFinder(app)
 	private val lastFix = LastFix(app)
-	private val assist = SearchAssist()
 	private val handler = Handler(Looper.getMainLooper())
 
 	private val query: String get() = state.text.text
@@ -150,6 +152,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.routePoint = point
 		if (text != query.trim()) {
 			state.results = emptyList()
+			state.corrected = null
 			setText(text)
 		}
 		loadSuggestions()
@@ -222,13 +225,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun onQueryChanged() {
-		assist.onQueryEdited()
 		handler.removeCallbacks(searchTyped)
 		if (query.isBlank()) {
 			finder.cancel()
 			state.results = emptyList()
+			state.corrected = null
 			state.searching = false
 		} else {
+			// The list follows the typing at once: its rows that fit the new text go first, until the search
+			// has its say
+			state.results = NameRanking(query).let { ranking -> state.results.sortedBy { !ranking.fits(it) } }
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
 		}
@@ -239,10 +245,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val text = query.trim()
 		if (text.isNotEmpty()) {
 			handler.removeCallbacks(searchTyped)
-			assist.onSubmitted()
-			// The space tells the engine that the last word is complete. A misspelling corrected while typing
-			// stays corrected: the search of the correction may not have finished, and the key stops it
-			search(assist.corrected ?: "$text ", submitted = true)
+			// The space tells the engine that the last word is complete
+			search("$text ", submitted = true)
 		}
 	}
 
@@ -252,26 +256,29 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun search(text: String, submitted: Boolean) {
 		state.searching = true
 		var first = true
-		finder.find(text, origin()) { results, finished ->
+		finder.find(text, origin(), typing = !submitted) { found ->
+			val results = found.results
+			val searched = found.searched.trim()
 			// The old list stays until there is something to put in its place
-			if (results.isNotEmpty() || finished) {
+			if (results.isNotEmpty() || found.finished) {
 				// "Cafes" cannot be anyone's home, nor where a route ends
 				state.results = if (isChoosing) results.filter(::isPlaceOrSuggestion) else results
+				state.corrected = searched.takeIf { found.corrected && state.results.isNotEmpty() }
 				if (first) {
 					first = false
 					state.listVersion++
 				}
 			}
-			if (finished) {
+			if (found.finished) {
 				state.searching = false
-				val correction = assist.correction(results)
-				if (correction != null) {
-					search(correction, submitted)
-				} else if (submitted && !isChoosing) {
-					showOnMap(text.trim(), results)
+				// Never the text itself: the log may be handed on
+				LOG.info("Search page: ${text.trim().length} letters searched in ${found.millis} ms, " +
+					"${results.size} found" + if (found.corrected) ", spelling corrected" else "")
+				if (submitted && !isChoosing) {
+					showOnMap(searched, results)
 				} else if (submitted && state.routePoint != null) {
 					// The search key takes the place that was typed by its full name; of several, one is tapped
-					NameRanking(text.trim()).onlyMatch(results)?.let { open(it) }
+					NameRanking(searched).onlyMatch(results)?.let { open(it) }
 				}
 			}
 		}
@@ -284,6 +291,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val onlyMatch = NameRanking(text).onlyMatch(results)
 		// Corrected spelling too: coming back from the map finds the list of these results as it was
 		state.text = TextFieldValue(text, TextRange(text.length))
+		state.corrected = null
 		when {
 			isType && toFilter(best) != null -> open(best)
 			onlyMatch != null -> open(onlyMatch)

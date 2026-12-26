@@ -21,6 +21,9 @@ internal class NameRanking(query: String) {
 		if (typed.isEmpty()) results
 		else results.map { it to group(it) }.sortedBy { it.second }.map { it.first }
 
+	/** True for a result whose name holds every typed word, at the start of a word of its own. */
+	fun fits(result: SearchResult): Boolean = typed.isNotEmpty() && group(result) != REST
+
 	/**
 	 * The place whose full name was typed ("10 Downing Street"), or null if there is none, or if there are
 	 * several in different spots ("Starbucks").

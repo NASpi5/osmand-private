@@ -79,6 +79,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png
 - [x] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
 - [ ] What is typed is looked for around the phone first, also on a map that was moved away from it; where the phone has not found itself, around where it last was. `nearby: places near the phone come first on a map that was moved away`, nearby.png
+- [ ] Several misspelt words are corrected in one go, also while the last is still being typed, and the page says which spelling it searched. `typos: two misspelt words find the place`, `typos: the page tells which spelling it searched`, `typos: a search tells how long it took`, typos.png
 
 ## Place sheet
 - [x] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
