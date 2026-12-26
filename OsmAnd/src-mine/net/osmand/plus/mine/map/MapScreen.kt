@@ -12,7 +12,9 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.dashboard.DashboardType
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.MapSearch
@@ -59,6 +61,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private var scaleShown = true
 	private val scaleOver = Runnable { placeScale() }
 
+	// The round buttons on a place's sheet, see rideOnSheet
+	private val spot = IntArray(2)
+	private var rideShift = 0f
+	private var rideGlides = false
+	private var sheetLow = false
+
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
 
@@ -81,6 +89,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (topBar.alpha != hudContainer.alpha) {
 			topBar.alpha = hudContainer.alpha
 		}
+		rideOnSheet()
 		true
 	}
 
@@ -160,7 +169,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& !activity.isTopToolbarActive
 		state.layersVisible = state.barVisible && bottomShown
 		state.chipsVisible = state.layersVisible && mapSearch.query == null
-		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton()
+		// The location button stays over a place's sheet in its low state, on the sheet's top edge (rideOnSheet),
+		// as in Google Maps. OsmAnd takes its own away with any sheet
+		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow())
 		state.directionsVisible = active && bottomShown && !following
 		state.locationKnown = app.locationProvider.lastKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -217,6 +228,54 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	/** A place's sheet while it is on an upright screen, where it comes up from the bottom. */
+	private fun sheet(): View? {
+		val menu = activity.contextMenu
+		if (!menu.isVisible || menu.isLandscapeLayout) {
+			return null
+		}
+		return activity.findViewById<View>(R.id.context_menu_main)?.takeIf { it.isShown }
+	}
+
+	/** True while a place's sheet shows no more than its name, kind and buttons: its low state. */
+	private fun isSheetLow(): Boolean =
+		sheet() != null && activity.contextMenu.currentMenuState == MenuState.HEADER_ONLY
+
+	/**
+	 * The round buttons stand on the top edge of a place's sheet and go with it, as in Google Maps: their own
+	 * place is the bottom of the screen, which the sheet covers. A sheet that a finger moves takes them along
+	 * at each frame, one that comes or goes in a glide. Called before each frame of the window.
+	 */
+	private fun rideOnSheet() {
+		val sheet = sheet()
+		val low = sheet != null && activity.contextMenu.currentMenuState == MenuState.HEADER_ONLY
+		if (low != sheetLow) {
+			// update() shows the location button on a low sheet only, and OsmAnd calls it with a frame of its
+			// map: a sheet that goes up or down need not move the map
+			sheetLow = low
+			activity.refreshMap()
+		}
+		var shift = 0f
+		if (sheet != null) {
+			sheet.getLocationInWindow(spot)
+			val top = spot[1]
+			hud.getLocationInWindow(spot)
+			shift = minOf(0, top - (spot[1] + roundButtons.bottom)).toFloat()
+		}
+		if (shift == rideShift) {
+			return
+		}
+		val jump = abs(shift - rideShift) > AndroidUtils.dpToPx(activity, RIDE_JUMP_DP)
+		rideShift = shift
+		if (jump || rideGlides) {
+			rideGlides = true
+			roundButtons.animate().translationY(shift).setDuration(RIDE_MILLIS)
+				.withEndAction { rideGlides = false }.start()
+		} else {
+			roundButtons.translationY = shift
+		}
+	}
+
 	private fun showNavigation(shown: Boolean, night: Boolean) {
 		if (isNavigating != shown) {
 			// Out of the screen rather than hidden: OsmAnd shows and hides these itself
@@ -267,7 +326,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/**
 	 * The location button. On a map that is at the location already it turns the map with the phone, and at the
 	 * next tap north up again, as in Google Maps ([PhoneTurn]); OsmAnd's button does nothing there. Not on a
-	 * route, and not while the map is still on its way to the location.
+	 * route, and not while the map is still on its way to the location. Over a place's sheet OsmAnd's button
+	 * does nothing either (it is not on the screen then): the map goes to the location, and the sheet stays.
 	 */
 	fun goToMyLocation() {
 		val tracking = app.mapViewTrackingUtilities
@@ -276,6 +336,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			&& !tracking.isMovingToMyLocation && !routing.isFollowingMode && !routing.isRoutePlanningMode) {
 			phoneTurn.toggle()
 			activity.refreshMap()
+		} else if (activity.contextMenu.isVisible && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+			tracking.backToLocationImpl()
+			// The sheet keeps the map where its place shows, and would take it back there when its own layout
+			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
+			activity.contextMenu.updateMapCenter(null)
 		} else {
 			click(R.id.map_my_location_button)
 		}
@@ -329,6 +394,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val SCALE_MILLIS = 1500L
 		const val SCALE_FADE_MILLIS = 300L
 		const val SCALE_FAINT = 0.01f
+		// The round buttons on a sheet: so far from one frame to the next is a sheet that came or went, not a
+		// finger's work, and so long they take to go along
+		const val RIDE_JUMP_DP = 64f
+		const val RIDE_MILLIS = 200L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,

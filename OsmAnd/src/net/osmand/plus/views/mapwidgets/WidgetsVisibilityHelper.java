@@ -202,6 +202,11 @@ public class WidgetsVisibilityHelper {
 	}
 
 	public boolean shouldShowBackToLocationButton() {
+		return shouldShowBackToLocationButton(false);
+	}
+
+	// Mapsand: the map screen's own location button stays on the screen over a place's sheet (overContextMenu)
+	public boolean shouldShowBackToLocationButton(boolean overContextMenu) {
 		boolean screensAllowed = shouldShowElementOnActiveScreen(BACK_TO_LOCATION_BUTTON);
 		boolean isContextMenuVisible = isContextMenuFragmentVisible();
 		boolean isMeasurementToolVisible = isInMeasurementToolMode();
@@ -211,7 +216,7 @@ public class WidgetsVisibilityHelper {
 				&& !isInWaypointsChoosingMode()
 				&& !isInFollowTrackMode()
 				&& !isInRouteLineAppearanceMode()
-				&& !isContextMenuVisible
+				&& (overContextMenu || !isContextMenuVisible)
 				&& screensAllowed;
 
 		boolean showTopControls = !mapActivity.shouldHideTopControls()

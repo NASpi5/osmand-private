@@ -1411,7 +1411,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			MapActivity mapActivity = getMapActivity();
 			if (mapActivity != null) {
 				mapActivity.getMapViewTrackingUtilities().setContextMenu(null);
-				mapActivity.getMapViewTrackingUtilities().setMapLinkedToLocation(false);
+				// Mapsand: a map that the location button set on the location over the open sheet stays there
+				if (!mapActivity.getMapViewTrackingUtilities().isMapLinkedToLocation()) {
+					mapActivity.getMapViewTrackingUtilities().setMapLinkedToLocation(false);
+				}
 				if (!wasDrawerDisabled) {
 					mapActivity.enableDrawer();
 				}

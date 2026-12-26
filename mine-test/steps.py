@@ -1260,7 +1260,7 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
-@step("place", 90, "place place-full")
+@step("place", 135, "place place-located place-full")
 def _():
     opened = open_gallery()
     wait_map(ABOVE_SHEET)
@@ -1271,6 +1271,21 @@ def _():
     check("buttons for directions, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Save", "Website", "Share")))
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
+    # The location button stands on the sheet's top edge, as in Google Maps, and takes the map to the location
+    # with the sheet still open: OsmAnd has no such button while a sheet is open. The map's middle is where the
+    # location's dot comes to lie, some pixels higher on the new engine's map than on OsmAnd's
+    button, name = find("My location"), find("National Gallery.*")
+    check("the location button stands on a place's sheet", button and name and button[1] < name[1] - 60,
+          f"the button at {button}, the place's name at {name}")
+    centre = (540, 1184)
+    away = dot()
+    tap("My location", 4)
+    wait_map(ABOVE_SHEET)
+    shot("place-located")
+    there = dot()
+    check("and takes the map to the location with the sheet still open",
+          near(there, centre, 60) and not near(away, centre, 60) and find("National Gallery.*"),
+          f"the location at {away}, then at {there}")
     # From the title: lower down the swipe can start on the map above a short sheet
     up = pull_up((540, 2050, 540, 700), SHEET, text_only=True)
     shot("place-full")
