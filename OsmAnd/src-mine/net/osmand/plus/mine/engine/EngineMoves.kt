@@ -59,6 +59,9 @@ internal class EngineMoves(
 		var zoom = Double.NaN
 		var rotate = Double.NaN
 
+		/** An angle the map is not put at, but goes after on the spring of its turn. */
+		var turnTo = Double.NaN
+
 		// A place that stays where it is on the screen while the map zooms
 		var anchorLatitude = Double.NaN
 		var anchorLongitude = Double.NaN
@@ -70,6 +73,7 @@ internal class EngineMoves(
 			y = Double.NaN
 			zoom = Double.NaN
 			rotate = Double.NaN
+			turnTo = Double.NaN
 			anchorLatitude = Double.NaN
 			anchorLongitude = Double.NaN
 		}
@@ -128,6 +132,9 @@ internal class EngineMoves(
 		var zoom: Span? = null
 		var rotate: Span? = null
 
+		/** Its turn is not where the map is put, but what the spring of the map's turn goes after. */
+		var sprung = false
+
 		// The place that stays under its spot of the screen while the zoom changes
 		var anchorLatitude = Double.NaN
 		var anchorLongitude = Double.NaN
@@ -168,7 +175,11 @@ internal class EngineMoves(
 			}
 			val rotate = rotate
 			if (rotate != null) {
-				frame.rotate = rotate.at(elapsed)
+				if (sprung) {
+					frame.turnTo = rotate.at(elapsed)
+				} else {
+					frame.rotate = rotate.at(elapsed)
+				}
 				if (rotate.isOver(elapsed)) {
 					this.rotate = null
 				}
@@ -287,15 +298,21 @@ internal class EngineMoves(
 		}
 	}
 
-	/** The map turns to an angle that may keep changing (the compass), on a spring. */
-	private class Turn(private var angle: Double, var to: Float) {
+	/**
+	 * The map turns to an angle that may keep changing (the compass, the way of travel), on a spring. [smooth]
+	 * is the time it takes to come near, in seconds.
+	 */
+	private class Turn(private var angle: Double, var to: Float, var smooth: Double) {
 		private var speed = 0.0
 		var last = NOT_BEGUN
+
+		/** It goes after the turn of the steps after the location, and ends with them: a tap does not end it. */
+		var following = false
 
 		fun at(now: Long, frame: Frame): Boolean {
 			val dt = if (last == NOT_BEGUN) 0.0 else ((now - last) / 1e9).coerceIn(0.0, MOST_STEP)
 			last = now
-			val omega = 2 / TURN_SMOOTH
+			val omega = 2 / smooth
 			val step = omega * dt
 			val decay = 1 / (1 + step + 0.48 * step * step + 0.235 * step * step * step)
 			val offset = MapUtils.degreesDiff(angle, to.toDouble())
@@ -303,7 +320,10 @@ internal class EngineMoves(
 			speed = (speed - omega * change) * decay
 			val left = (offset + change) * decay
 			if (abs(left) < TURN_DONE && abs(speed) < TURN_DONE_SPEED) {
-				frame.rotate = to.toDouble()
+				// There, and at rest: should its aim move on, it starts from here
+				angle = to.toDouble()
+				speed = 0.0
+				frame.rotate = angle
 				return true
 			}
 			angle = to + left
@@ -382,8 +402,7 @@ internal class EngineMoves(
 		synchronized(lock) {
 			frameAt = frameNanos
 			val move = move
-			val turn = turn
-			if (move == null && turn == null) {
+			if (move == null && this.turn == null) {
 				return false
 			}
 			frame.clear()
@@ -402,7 +421,18 @@ internal class EngineMoves(
 					tell = true
 				}
 			}
-			if (turn != null && turn.at(frameNanos, frame)) {
+			val aim = frame.turnTo
+			if (!aim.isNaN()) {
+				// The turn of a step after the location: the spring goes after it, see startMoving
+				val after = this.turn
+					?: Turn(view.rotate.toDouble(), aim.toFloat(), FOLLOW_TURN_SMOOTH).also { this.turn = it }
+				after.to = aim.toFloat()
+				after.smooth = FOLLOW_TURN_SMOOTH
+				after.following = true
+			}
+			val turn = this.turn
+			// At its aim the spring is done, unless that aim is one that moves on
+			if (turn != null && turn.at(frameNanos, frame) && aim.isNaN()) {
 				this.turn = null
 			}
 			put(frame)
@@ -485,8 +515,12 @@ internal class EngineMoves(
 	 * (a second press of a zoom button, a level on) starts at a whole level and not in the middle of one, and a
 	 * zoom by speed that OsmAnd begins and stops in one breath (with the following of the location not
 	 * animated) is made all the same. Not the zoom of a step that moves the map: a drag does not make it leap.
+	 *
+	 * [turnToo] is for a turn that was asked for by itself; the turn of the steps after the location ends with
+	 * [springToo], which is when those steps end unless it is said otherwise.
 	 */
-	private fun end(turnToo: Boolean, followingToo: Boolean, zoomToEnd: Boolean = false) {
+	private fun end(turnToo: Boolean, followingToo: Boolean, zoomToEnd: Boolean = false,
+		springToo: Boolean = followingToo) {
 		var ended: Move? = null
 		var settled = false
 		synchronized(lock) {
@@ -501,7 +535,8 @@ internal class EngineMoves(
 					settled = true
 				}
 			}
-			if (turnToo) {
+			val turning = turn
+			if (turning != null && (if (turning.following) springToo else turnToo)) {
 				turn = null
 			}
 		}
@@ -625,7 +660,7 @@ internal class EngineMoves(
 
 	override fun getTargetRotate(): Float =
 		if (wake == null) replaced.targetRotate
-		else synchronized(lock) { turn?.to ?: move?.turnsTo ?: AnimateDraggingMapThread.TARGET_NO_ROTATION.toFloat() }
+		else synchronized(lock) { move?.turnsTo ?: turn?.to ?: AnimateDraggingMapThread.TARGET_NO_ROTATION.toFloat() }
 
 	override fun getTargetIntZoom(): Int =
 		if (wake == null) replaced.targetIntZoom else synchronized(lock) { move?.targetZoom ?: NO_ZOOM }
@@ -701,9 +736,9 @@ internal class EngineMoves(
 		if (blocked) {
 			return
 		}
-		// A zoom that is on its way goes on with this step: see below
+		// A zoom that is on its way goes on with this step, and so does the spring of the map's turn: see below
 		val before = synchronized(lock) { move as? Glide }
-		end(turnToo = false, followingToo = true)
+		end(turnToo = false, followingToo = true, springToo = false)
 		val box = view.rotatedTileBox
 		val zoomTo = zoomParams?.first
 		val fromZoom = fullZoomOf(box)
@@ -743,20 +778,23 @@ internal class EngineMoves(
 				next.carried = before.carried || !before.following
 			}
 		}
-		var turned = false
 		if (turnTo != null && !hands) {
-			val angle = MapUtils.degreesDiff(turnTo.toDouble(), box.rotate.toDouble())
+			// The turn to the way of travel is even from fix to fix, as the way is: through a bend the map
+			// turns at one rate. But the map is not put at that angle. A turn that sets off at its full rate
+			// and stops dead shows, a quarter turn at 80 degrees a second where the bearing is the route's:
+			// the spring of the map's turn goes after the angle, sets off and comes to rest gently, and is as
+			// even in between. The angle goes on from where it was for the step before, not from where the
+			// map is behind it, or the spring would slow down and catch up at every fix
+			val from = synchronized(lock) { turn?.to?.toDouble() } ?: box.rotate.toDouble()
+			val angle = MapUtils.degreesDiff(turnTo.toDouble(), from)
 			if (abs(angle) > LEAST_TURN) {
-				next.rotate = Span(box.rotate.toDouble(), box.rotate + angle, millis, LINEAR)
-				turned = true
+				next.rotate = Span(from, from + angle, millis, LINEAR)
+				next.sprung = true
 			}
 		}
 		next.targetLatitude = finalLat
 		next.targetLongitude = finalLon
 		next.targetZoom = zoomTo?.base ?: box.zoom
-		if (turned) {
-			synchronized(lock) { turn = null }
-		}
 		begin(next)
 	}
 
@@ -769,7 +807,8 @@ internal class EngineMoves(
 		if (blocked) {
 			return
 		}
-		end(turnToo = false, followingToo = true)
+		// The map goes on turning to the way of travel while it zooms
+		end(turnToo = false, followingToo = true, springToo = false)
 		val box = view.rotatedTileBox
 		// From the zoom the map shows. After a zoom that was put at its end this moment (stopAnimatingSync, at
 		// a second press of a zoom button) that is not yet the zoom OsmAnd has: the map goes on from where it is
@@ -887,8 +926,10 @@ internal class EngineMoves(
 			val turning = turn
 			if (turning != null) {
 				turning.to = rotate
+				turning.smooth = TURN_SMOOTH
+				turning.following = false
 			} else {
-				turn = Turn(view.rotate.toDouble(), rotate).also { it.last = lastFrame() }
+				turn = Turn(view.rotate.toDouble(), rotate, TURN_SMOOTH).also { it.last = lastFrame() }
 			}
 		}
 		wake?.invoke()
@@ -968,6 +1009,9 @@ internal class EngineMoves(
 
 		/** The springs: the time a turn and a chase take to come near, in seconds. */
 		const val TURN_SMOOTH = 0.15
+
+		/** And the turn after the way of travel, a little softer than one that was asked for. */
+		const val FOLLOW_TURN_SMOOTH = 0.2
 		const val TURN_DONE = 0.05
 		const val TURN_DONE_SPEED = 1.0
 		const val CHASE_SMOOTH = 0.8
