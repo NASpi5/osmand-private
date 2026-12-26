@@ -29,6 +29,15 @@
 	<string name="mine_osm_attribution" translatable="false">Map data © OpenStreetMap contributors</string>
 	<string name="mine_save" translatable="false">Save</string>
 	<string name="mine_saved" translatable="false">Saved</string>
+	<string name="mine_saved_lists" translatable="false">Your lists</string>
+	<string name="mine_saved_none" translatable="false">No saved places yet. Save one from a place\'s sheet.</string>
+	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
+	<string name="mine_saved_manage" translatable="false">Manage saved places</string>
+	<string name="mine_saved_manage_detail" translatable="false">Rename, move, delete, import and share</string>
+	<plurals name="mine_saved_places" translatable="false">
+		<item quantity="one">%d place</item>
+		<item quantity="other">%d places</item>
+	</plurals>
 	<string name="mine_share" translatable="false">Share</string>
 	<string name="mine_call" translatable="false">Call</string>
 	<string name="mine_website" translatable="false">Website</string>

@@ -22,6 +22,7 @@ import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
+import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassVisibility
 import net.osmand.plus.utils.AndroidUtils
@@ -50,7 +51,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
-	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }) { click(R.id.map_menu_button) }
+	private val savedPage = SavedPage(activity) { point -> searchPage.open("", state.night, point) }
+	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }, { savedPage.open(state.night) }) {
+		click(R.id.map_menu_button)
+	}
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private val phoneTurn = PhoneTurn(activity)
 	private var hudTopPadding = 0
@@ -107,6 +111,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		layersSheet.attach(parent)
 		areasSheet.attach(parent)
 		menuCard.attach(parent)
+		savedPage.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }

@@ -34,6 +34,7 @@ class MenuState {
 class MenuCard(
 	private val activity: MapActivity,
 	private val openAreas: () -> Unit,
+	private val openSavedPage: () -> Unit,
 	private val openDrawer: () -> Unit
 ) {
 
@@ -62,7 +63,11 @@ class MenuCard(
 		state.open = false
 	}
 
-	fun openSaved() = openMyPlaces(R.string.shared_string_my_favorites)
+	/** The saved places on our own page; OsmAnd's screen of them is a row of that page. */
+	fun openSaved() {
+		close()
+		openSavedPage()
+	}
 
 	fun openTracks() = openMyPlaces(R.string.shared_string_tracks)
 

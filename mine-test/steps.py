@@ -1783,6 +1783,24 @@ def frames(seconds):
             counts[m[2]] += int(m[3])
     return dict(counts)
 
+@step("saved", 90, "saved saved-home")
+def _():
+    """The saved places on a page of our own, as Google Maps' Saved tab: home and work, then the lists. OsmAnd's
+    screen of favourites is one row of it."""
+    at_map()
+    tap_for("Menu", "All tools")
+    opened = tap_for("Saved", "Your lists")
+    time.sleep(1)
+    shot("saved")
+    found = dump("saved")
+    check("the menu's Saved opens our page of saved places",
+          opened and all(shown(found, p, text_only=True) for p in ("Home", "Work", "Manage saved places")))
+    home = tap_for("Home", SHEET, 60, text_only=True)
+    time.sleep(3)
+    shot("saved-home")
+    check("home opens its place from there", home and not shown(nodes(), "Your lists"))
+    at_map()
+
 @step("rest", 200, "rest", extra=True)
 def _():
     """What keeps the app drawing when nothing happens: the location, the compass, or itself."""

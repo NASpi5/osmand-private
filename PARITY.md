@@ -111,3 +111,6 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
 - Live traffic on the map and in driving times: the same, and routes are worked out on the phone without a connection.
 - 120 frames a second on the Pixel: the emulator draws in software, at about one frame a second, so only the phone can show it.
+
+## Saved
+- [ ] The saved places have a page of their own: home and work, then the lists with their places, and a tap opens a place on the map. `saved: the menu's Saved opens our page of saved places`, `saved: home opens its place from there`, saved.png
