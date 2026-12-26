@@ -448,7 +448,7 @@ internal object EngineAreas {
 
 	private fun managerOf(app: OsmandApplication): OfflineManager? = try {
 		MapLibre.getInstance(app)
-		EngineFetch.install()
+		EngineFetch.install(app)
 		OfflineManager.getInstance(app)
 	} catch (e: RuntimeException) {
 		LOG.warn("Map engine: no store for saved areas", e)

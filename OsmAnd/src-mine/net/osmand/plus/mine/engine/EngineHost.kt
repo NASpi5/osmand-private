@@ -2259,7 +2259,7 @@ internal class EngineHost private constructor(
 		/** Makes the engine's map in [container]. Throws when the engine cannot start on this phone. */
 		fun create(container: MapViewWithLayers, tileView: OsmandMapTileView): EngineHost {
 			MapLibre.getInstance(tileView.application)
-			EngineFetch.install()
+			EngineFetch.install(tileView.application)
 			keepTiles(tileView.application)
 			val host = EngineHost(container, tileView)
 			EngineFetch.onMap(true)

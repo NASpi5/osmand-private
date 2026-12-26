@@ -1,5 +1,9 @@
 package net.osmand.plus.mine.engine
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import net.osmand.PlatformUtil
 import okhttp3.Call
 import okhttp3.Dispatcher
@@ -13,7 +17,9 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -29,6 +35,11 @@ import javax.net.ssl.SSLException
  * after half a second, then one, two, four and eight, then every fifteen, until it goes through or MapLibre
  * no longer wants it (the tile has left the screen). MapLibre sees a request that took long, and the map
  * fills in by itself. A server that answers with a failure of its own (500 and up) is asked four times more.
+ *
+ * A pause ends early when something says that the connection works again: another request has been answered,
+ * or the phone tells of a network ([works]). Without that every blank square waited out the rest of its own
+ * quarter of a minute after a tunnel, and held one of the client's twenty places for that long, behind which
+ * the tiles asked for since then queued.
  *
  * Not while an area is being saved: that download tries again by itself, and its sheet says that it waits.
  * It does so after a failure that MapLibre takes for one of the connection, and never after any other, so
@@ -59,13 +70,25 @@ internal object EngineFetch {
 	/** A request whose map is off the screen looks this often whether it is back, in milliseconds. */
 	private const val OFF_SCREEN_STEP_MILLIS = 1000L
 
+	/**
+	 * A request ends so many of its pauses early on word that the connection works: one that fails all the
+	 * same has a reason of its own, and goes on at its own pace.
+	 */
+	private const val EARLY_GOES = 3
+
+	/** No address answers a call for so long on a connection that is there in name only, in seconds. */
+	private const val CONNECT_SECONDS = 5L
+
 	private val installed = AtomicBoolean()
 	private val asking = AtomicInteger()
 	private val maps = AtomicInteger()
 	private val drawing = AtomicInteger()
 	private val failing = AtomicInteger()
+	// Raised by all that says the connection works: an answer, a network the phone has got or found good
+	private val works = AtomicInteger()
 	private val failureToldAt = AtomicLong()
 	private val successToldAt = AtomicLong()
+	private val earlyToldAt = AtomicLong()
 
 	/**
 	 * Requests have failed several times over and are still tried: the phone says it has a connection, and
@@ -86,11 +109,13 @@ internal object EngineFetch {
 		if (draws) drawing.incrementAndGet() else drawing.decrementAndGet()
 	}
 
-	// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time
+	// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time. A call that no
+	// address answers is given up sooner than by the client's own measure (10 s): it is made again anyway
 	private val client by lazy {
 		val dispatcher = Dispatcher()
 		dispatcher.maxRequestsPerHost = 20
-		OkHttpClient.Builder().dispatcher(dispatcher).addInterceptor(Again()).build()
+		OkHttpClient.Builder().dispatcher(dispatcher).connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
+			.addInterceptor(Again()).build()
 	}
 
 	/**
@@ -98,11 +123,39 @@ internal object EngineFetch {
 	 * that asks, as MapLibre makes its own: making it reads the phone's certificates, and the main thread has
 	 * no time for that while the app starts.
 	 */
-	fun install() {
+	fun install(context: Context) {
 		if (installed.compareAndSet(false, true)) {
 			HttpRequestUtil.setOkHttpClient(object : Call.Factory {
 				override fun newCall(request: Request): Call = client.newCall(request)
 			})
+			watch(context.applicationContext)
+		}
+	}
+
+	/** The phone tells when it has a network again, or has found one good: requests that wait are made at once. */
+	private fun watch(context: Context) {
+		try {
+			val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+			manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+				// Told on one thread of the system's
+				private var good = false
+
+				override fun onAvailable(network: Network) {
+					good = false
+					works.incrementAndGet()
+				}
+
+				// This comes with every change of the signal as well: only a network newly found good counts
+				override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+					val now = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+					if (now && !good) {
+						works.incrementAndGet()
+					}
+					good = now
+				}
+			})
+		} catch (e: RuntimeException) {
+			LOG.warn("Map engine: the phone does not tell of its network", e)
 		}
 	}
 
@@ -125,6 +178,7 @@ internal object EngineFetch {
 		private fun fetch(chain: Interceptor.Chain, counted: BooleanArray): Response {
 			val began = System.nanoTime()
 			var go = 1
+			var early = 0
 			while (true) {
 				try {
 					val response = chain.proceed(chain.request())
@@ -146,6 +200,8 @@ internal object EngineFetch {
 					if (whole.isSuccessful) {
 						EngineAreas.onFetched()
 					}
+					// An answer, whatever it says: the connection works, and the requests that wait are made
+					works.incrementAndGet()
 					return whole
 				} catch (e: IOException) {
 					if (chain.call().isCanceled()) {
@@ -156,12 +212,18 @@ internal object EngineFetch {
 					}
 					// Without the address: it names the tile, and so the place
 					tell(failureToldAt, "a request failed (${e.javaClass.simpleName}), and is made again")
-					if (go >= MANY_GOES && !counted[0]) {
+					// Nothing came back at all, for seconds: that is no slip of the network either
+					if ((go >= MANY_GOES || e is SocketTimeoutException) && !counted[0]) {
 						counted[0] = true
 						failing.incrementAndGet()
 					}
-					if (!pause(chain, PAUSES[minOf(go - 1, PAUSES.size - 1)])) {
+					val waited = pause(chain, PAUSES[minOf(go - 1, PAUSES.size - 1)], early < EARLY_GOES)
+					if (waited == GIVEN_UP) {
 						throw e
+					}
+					if (waited == EARLY) {
+						early++
+						tell(earlyToldAt, "the connection works again, a request that waited is made at once")
 					}
 					go++
 				}
@@ -180,23 +242,34 @@ internal object EngineFetch {
 		}
 
 		/**
-		 * Waits, in steps, and for as long as no map is on the screen: false once MapLibre has given the
-		 * request up, or no map is left that could want it.
+		 * Waits, in steps, and for as long as no map is on the screen: [GIVEN_UP] once MapLibre has given the
+		 * request up, or no map is left that could want it. [EARLY] when the wait ended before its time on
+		 * word that the connection works ([mayEndEarly]), with a map on the screen; [WAITED] otherwise.
 		 */
-		private fun pause(chain: Interceptor.Chain, millis: Long): Boolean {
+		private fun pause(chain: Interceptor.Chain, millis: Long, mayEndEarly: Boolean): Int {
 			val until = System.nanoTime() + millis * 1_000_000
+			val worked = works.get()
 			while (System.nanoTime() < until || drawing.get() <= 0) {
 				if (chain.call().isCanceled() || maps.get() <= 0) {
-					return false
+					return GIVEN_UP
+				}
+				if (mayEndEarly && drawing.get() > 0 && works.get() != worked) {
+					return EARLY
 				}
 				try {
 					Thread.sleep(if (drawing.get() <= 0) OFF_SCREEN_STEP_MILLIS else 100)
 				} catch (e: InterruptedException) {
 					Thread.currentThread().interrupt()
-					return false
+					return GIVEN_UP
 				}
 			}
-			return !chain.call().isCanceled()
+			return if (chain.call().isCanceled()) GIVEN_UP else WAITED
+		}
+
+		private companion object {
+			const val GIVEN_UP = 0
+			const val WAITED = 1
+			const val EARLY = 2
 		}
 
 		private fun tell(toldAt: AtomicLong, text: String) {

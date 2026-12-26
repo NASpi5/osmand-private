@@ -1021,8 +1021,11 @@ def _():
     check("a request that fails is made again", again, again and again[-1][0])
     check("the map says that a part of it is missing meanwhile", said)
     check("which has no houses", blank < 3000, blank)
+    # With more than one request waiting, the first that goes through takes the others with it
+    early = engine_said("the connection works again, a request that waited is made at once", since)
     check("and gets them by itself once requests go through", through and drawn and houses > 20000,
-          f"{houses} of the houses' colour; {through and through[-1][0]}")
+          f"{houses} of the houses' colour; {through and through[-1][0]}"
+          f"{'; the others followed at once' if early else ''}")
     # As after the step before: the steps that follow find the map close up on the location, and so does a
     # start of the app
     at_map()
