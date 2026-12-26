@@ -764,6 +764,12 @@ public class OsmandSettings {
 	}
 
 	protected void updateLastPreferencesEditTime(@NonNull Object preferences, long time) {
+		// Mapsand: the stamp does not wait for the disk either. It follows every changed profile preference,
+		// on the thread that set it
+		if (preferences instanceof android.content.SharedPreferences shared) {
+			shared.edit().putLong(LAST_PREFERENCES_EDIT_TIME, time).apply();
+			return;
+		}
 		settingsAPI.edit(preferences).putLong(LAST_PREFERENCES_EDIT_TIME, time).commit();
 	}
 
@@ -2018,7 +2024,18 @@ public class OsmandSettings {
 	public static final int ROTATE_MAP_COMPASS = 2;
 	public static final int ROTATE_MAP_MANUAL = 3;
 
-	public final CommonPreference<Integer> ROTATE_MAP = new IntPreference(this, "rotate_map", ROTATE_MAP_MANUAL).makeProfile().cache();
+	// Mapsand: written without waiting for the disk, as MAP_LINKED_TO_LOCATION is: a drag that ends the turning
+	// with the phone sets it under the finger
+	public final CommonPreference<Integer> ROTATE_MAP = new IntPreference(this, "rotate_map", ROTATE_MAP_MANUAL) {
+		@Override
+		protected boolean setValue(Object prefs, Integer val) {
+			if (prefs instanceof android.content.SharedPreferences preferences) {
+				preferences.edit().putInt(getId(), val).apply();
+				return true;
+			}
+			return super.setValue(prefs, val);
+		}
+	}.makeProfile().cache();
 
 	{
 		ROTATE_MAP.setModeDefaultValue(ApplicationMode.CAR, ROTATE_MAP_BEARING);
@@ -2774,7 +2791,17 @@ public class OsmandSettings {
 	}
 
 	private final CommonPreference<Float> LAST_KNOWN_MAP_ROTATION = new FloatPreference(this, "last_known_map_rotation", 0).makeProfile();
-	private final CommonPreference<Float> LAST_KNOWN_MANUALLY_MAP_ROTATION = new FloatPreference(this, "last_known_manually_map_rotation", 0).makeProfile();
+	// Mapsand: written without waiting for the disk, as ROTATE_MAP is and for the same reason
+	private final CommonPreference<Float> LAST_KNOWN_MANUALLY_MAP_ROTATION = new FloatPreference(this, "last_known_manually_map_rotation", 0) {
+		@Override
+		protected boolean setValue(Object prefs, Float val) {
+			if (prefs instanceof android.content.SharedPreferences preferences) {
+				preferences.edit().putFloat(getId(), val).apply();
+				return true;
+			}
+			return super.setValue(prefs, val);
+		}
+	}.makeProfile();
 	private final CommonPreference<Float> LAST_KNOWN_MAP_ELEVATION = new FloatPreference(this, "last_known_map_elevation", 90).makeProfile();
 	private final CommonPreference<Float> LAST_KNOWN_AA_MAP_ELEVATION = new FloatPreference(this, "last_known_aa_map_elevation", 90).makeProfile();
 

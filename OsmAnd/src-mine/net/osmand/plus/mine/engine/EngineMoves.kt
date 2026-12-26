@@ -251,6 +251,17 @@ internal class EngineMoves(
 			endBase = NO_ZOOM
 		}
 
+		/** A zoom that begins at [now], while the movement is on its way, to end at a zoom of its own. */
+		fun takeZoom(span: Span, now: Long, base: Int, part: Double) {
+			zoom = span
+			zoomAhead = if (began == NOT_BEGUN) 0.0 else -millisSince(now)
+			zoomGone = 0.0
+			endBase = base
+			endPart = part
+			targetZoom = base
+			carried = true
+		}
+
 		/** The time its zoom still has at [now], in milliseconds: 0 without a zoom on its way to an end of its own. */
 		fun zoomMillisLeft(now: Long): Double {
 			val zoom = zoom
@@ -420,6 +431,7 @@ internal class EngineMoves(
 	// The fix that the map last went after: when it was, by its own clock, and where; and how long before it the
 	// fix before was. See paceTo
 	private var fixTime = 0L
+	private var fixSource: String? = null
 	private var fixX = Double.NaN
 	private var fixY = Double.NaN
 	private var fixesApart = 0.0
@@ -974,10 +986,13 @@ internal class EngineMoves(
 	private fun paceTo(fromX: Double, fromY: Double, x: Double, y: Double, movingTime: Long): Pace {
 		val fix = app.locationProvider.lastKnownLocation
 		val time = fix?.time ?: 0L
+		val source = fix?.provider
 		val carries = fix != null && !MapViewTrackingUtilities.isSmallSpeedForAnimation(fix)
 		return synchronized(lock) {
 			val between = if (time > 0L && fixTime > 0L) (time - fixTime).toDouble() else 0.0
-			val pace = if (between >= LEAST_APART && between <= MOST_APART && !fixX.isNaN()) {
+			// Fixes of two sources have two clocks (the satellites', the phone's for OsmAnd's own fixes in a
+			// tunnel): the time between them says nothing of the speed, and the map ran on past the car
+			val pace = if (between >= LEAST_APART && between <= MOST_APART && !fixX.isNaN() && source == fixSource) {
 				// The shorter of the last two times between fixes: a gap is not how far apart fixes come
 				val apart = if (fixesApart > 0.0) min(between, fixesApart) else between
 				fixesApart = between
@@ -998,6 +1013,7 @@ internal class EngineMoves(
 				Pace(millis, millis, 0.0, 0.0, 0.0, 0.0)
 			}
 			fixTime = time
+			fixSource = source
 			fixX = x
 			fixY = y
 			pace
@@ -1091,6 +1107,29 @@ internal class EngineMoves(
 		}
 	}
 
+	/**
+	 * The step after the location that is on its way takes a zoom on and goes on to its fix, as the step after
+	 * the next fix takes it on from there. Ended for the zoom, map and icon stood until that fix came. False
+	 * without such a step.
+	 */
+	private fun zoomWithStep(zoomEnd: Int, zoomPart: Double): Boolean {
+		val toZoom = within(zoomEnd + zoomPart)
+		synchronized(lock) {
+			val step = move as? Glide
+			if (step == null || !step.following || !step.moves) {
+				return false
+			}
+			val fromZoom = fullZoomOf(view.rotatedTileBox)
+			if (abs(toZoom - fromZoom) < SAME_ZOOM) {
+				return false
+			}
+			val millis = (ZOOM_MILLIS_A_LEVEL * abs(toZoom - fromZoom)).coerceIn(ZOOM_MILLIS_LEAST, ZOOM_MILLIS_MOST)
+			step.takeZoom(Span(fromZoom, toZoom, millis, OUT), System.nanoTime(), zoomEnd, zoomPart)
+		}
+		wake?.invoke()
+		return true
+	}
+
 	/** To a zoom, about the middle of the map or about [zoomingLatLon], which then stays where it is on the screen. */
 	override fun startZooming(zoomEnd: Int, zoomPart: Double, zoomingLatLon: LatLon?, notifyListener: Boolean) {
 		if (wake == null) {
@@ -1098,6 +1137,9 @@ internal class EngineMoves(
 			return
 		}
 		if (blocked) {
+			return
+		}
+		if (zoomingLatLon == null && !notifyListener && !still() && zoomWithStep(zoomEnd, zoomPart)) {
 			return
 		}
 		// The map goes on turning to the way of travel while it zooms
