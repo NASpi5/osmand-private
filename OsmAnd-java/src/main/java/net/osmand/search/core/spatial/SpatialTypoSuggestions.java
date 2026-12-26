@@ -25,7 +25,7 @@ import net.osmand.util.MapUtils;
 import net.osmand.util.SearchAlgorithms;
 
 /**
- * "Did you mean": the query with its first misspelled word corrected. A complete word of at least MIN_LETTERS letters
+ * "Did you mean": the query with its misspelled words corrected. A complete word of at least MIN_LETTERS letters
  * that names at most MAX_OBJECTS objects is corrected to a word one edit away that names RATIO times as many objects
  * (any number when it names none). The rule was chosen on query logs and synthetic typos, see osmandapp/OsmAnd#5409.
  */
@@ -201,11 +201,13 @@ class SpatialTypoSuggestions {
 	}
 
 	/**
-	 * The input with its first misspelled word corrected, null when there is none.
+	 * The input with its misspelled words corrected, null when there is none.
 	 */
 	String suggestion(String input, List<SpatialSearchToken> tokens) {
 		List<SpatialSearchToken> ordered = new ArrayList<>(tokens);
 		ordered.sort(Comparator.comparingInt(t -> t.originalOrder));
+		// Mapsand: every misspelled word at once ("britsh musem"), so that two typos cost one more search, not two
+		String corrected = null;
 		for (SpatialSearchToken t : ordered) {
 			Map<String, int[]> near = neighbours.get(t);
 			if (!isCandidate(t) || near == null || t.hasPoiCategoryKeys()) {
@@ -238,10 +240,13 @@ class SpatialTypoSuggestions {
 				}
 			}
 			if (best != null && (objects == 0 || bestCount >= (long) RATIO * objects)) {
-				return replaceWord(input, t.originalWord, best);
+				String replaced = replaceWord(corrected == null ? input : corrected, t.originalWord, best);
+				if (replaced != null) {
+					corrected = replaced;
+				}
 			}
 		}
-		return null;
+		return corrected;
 	}
 
 	// the word replaced in the input; a capital letter of the word stays

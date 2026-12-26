@@ -1,0 +1,200 @@
+package net.osmand.plus.mine.search
+
+import net.osmand.ResultMatcher
+import net.osmand.data.LatLon
+import net.osmand.search.SearchUICore
+import net.osmand.search.SearchUICore.SearchResultCollection
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchResult
+import net.osmand.search.core.spatial.SpatialTextSearchAPI
+
+/** What a search has found so far. */
+class Found(
+	/** Best first: see [NameRanking]. */
+	val results: List<SearchResult>,
+	/** Nothing more comes. */
+	val finished: Boolean,
+	/** The text these were found by: the one asked for, or its corrected spelling. */
+	val searched: String,
+	/** [searched] is the corrected spelling of the text asked for. */
+	val corrected: Boolean,
+	/** Since the search was asked for. */
+	val millis: Long
+)
+
+/** The languages of names: the app's, the map's, and whether names of other scripts come in Latin letters. */
+class NameLanguages(val app: String, val map: String, val transliterate: Boolean)
+
+/**
+ * Searches the offline maps for a typed text, and once more with its spelling corrected where the first
+ * search says so: what [PlaceFinder] runs in the app. A new search stops the one before it. Nothing of
+ * Android in here, so that the search lab (mine-test/search) runs the very same search on a computer.
+ * [post] runs a block on the thread that asks for the searches.
+ */
+internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
+
+	private var current: Run? = null
+
+	// The last correction, by the text that was asked for
+	private var misspelt: String? = null
+	private var correct: String? = null
+
+	/**
+	 * Calls [onFound], on the thread of [post], with everything found so far. [typing]: the search key was
+	 * not pressed yet, so the spelling is corrected only where the text finds nothing by its name; without it,
+	 * every misspelled word is corrected.
+	 */
+	fun find(core: SearchUICore, text: String, around: LatLon, languages: NameLanguages, typing: Boolean,
+		onFound: (Found) -> Unit) {
+		cancel()
+		val run = Run(core, text, around, languages, typing, onFound)
+		current = run
+		// A misspelling that was corrected while it was typed stays corrected at the search key: the search
+		// of the correction may not have finished, and the key stops it
+		val known = correct?.takeIf { !typing && misspelt == text.trim() }
+		run.search(known ?: text)
+	}
+
+	fun cancel() {
+		current?.cancelled = true
+		current = null
+	}
+
+	/** One text asked for: its search, and the searches of its corrected spellings. */
+	private inner class Run(
+		private val core: SearchUICore,
+		private val asked: String,
+		private val around: LatLon,
+		private val languages: NameLanguages,
+		private val typing: Boolean,
+		private val onFound: (Found) -> Unit
+	) {
+		@Volatile
+		var cancelled = false
+
+		private val began = System.nanoTime()
+
+		// Only the thread of [post] touches these
+		private val tried = hashSetOf(asked.trim())
+		private var uncorrected: List<SearchResult>? = null
+
+		fun search(text: String) {
+			tried.add(text.trim())
+			core.updateSettings(core.searchSettings
+				.setOriginalLocation(around)
+				.setLangs(languages.app, languages.map, languages.transliterate)
+				.resetSearchTypes()
+				.setEmptyQueryAllowed(false)
+				.setSortByName(false)
+				.setRadiusLevel(1))
+			core.resetPhrase()
+			core.search(text, false, Pass(text))
+		}
+
+		/** One search of the engine. */
+		private inner class Pass(private val text: String) : ResultMatcher<SearchResult> {
+
+			private val ranking = NameRanking(text)
+
+			// Only the search thread touches these
+			private var found: SearchResultCollection? = null
+			private var fresh = ArrayList<SearchResult>()
+
+			override fun publish(result: SearchResult): Boolean {
+				when (result.objectType) {
+					ObjectType.SEARCH_STARTED, ObjectType.FILTER_FINISHED, ObjectType.PARTIAL_LOCATION -> Unit
+					ObjectType.SEARCH_API_REGION_FINISHED -> if (fresh.isNotEmpty()) {
+						show(withFresh(result), false)
+					}
+					ObjectType.SEARCH_API_FINISHED -> if (fresh.isNotEmpty()) {
+						found = withFresh(result)
+						fresh = ArrayList()
+						show(found, false)
+					}
+					ObjectType.SEARCH_FINISHED -> show(found, true)
+					else -> fresh.add(result)
+				}
+				return !cancelled
+			}
+
+			override fun isCancelled(): Boolean = cancelled
+
+			/** [marker] tells which of the engine's searches the fresh results came from. */
+			private fun withFresh(marker: SearchResult): SearchResultCollection {
+				val sorted = marker.`object` is SpatialTextSearchAPI
+				val part = SearchResultCollection(marker.requiredSearchPhrase, sorted)
+					.addSearchResults(fresh, !sorted, true)
+				return found?.combineWithCollection(part, !sorted, true) ?: part
+			}
+
+			private fun show(collection: SearchResultCollection?, finished: Boolean) {
+				val results = ranking.rank(collection?.visibleSpatialSearchResults?.toList().orEmpty())
+				post {
+					if (!cancelled) {
+						if (finished) finish(results) else tell(results, false)
+					}
+				}
+			}
+
+			private fun finish(results: List<SearchResult>) {
+				val isCorrection = text.trim() != asked.trim()
+				val next = correction(results)
+				when {
+					next != null -> {
+						// What the uncorrected text found stays in the list, until the correction has found more
+						if (!isCorrection) {
+							uncorrected = results
+						}
+						search(next)
+					}
+					// A correction that finds no place gives way to what the text itself found
+					isCorrection && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
+						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis()))
+					else -> tell(results, true)
+				}
+			}
+
+			private fun tell(results: List<SearchResult>, finished: Boolean) {
+				val isCorrection = text.trim() != asked.trim()
+				if (isCorrection && finished) {
+					misspelt = asked.trim()
+					correct = text
+				}
+				onFound(Found(results, finished, text, isCorrection, millis()))
+			}
+
+			/** The corrected spelling to search next, or null. */
+			private fun correction(results: List<SearchResult>): String? {
+				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
+				if (suggested.isNullOrEmpty() || tried.size > MAX_CORRECTIONS) {
+					return null
+				}
+				// While it is typed, a text that finds a place by its name is taken as it stands
+				if (typing && results.any { isPlace(it) && ranking.fits(it) }) {
+					return null
+				}
+				return withEnd(suggested, text).takeIf { it.trim() !in tried }
+			}
+		}
+
+		private fun millis(): Long = (System.nanoTime() - began) / 1_000_000
+	}
+
+	companion object {
+		// The text asked for counts as one of those tried
+		private const val MAX_CORRECTIONS = 3
+
+		private fun isPlace(result: SearchResult): Boolean = result.objectType != ObjectType.SUGGESTION
+
+		/**
+		 * [suggested], ending as [text] ends where its last word is still the same: a last word that is
+		 * still being typed ("britsh mus") stays one, and a corrected one is a whole word, as is every word
+		 * before a space.
+		 */
+		fun withEnd(suggested: String, text: String): String {
+			val typedLast = text.substringAfterLast(' ')
+			val beingTyped = typedLast.isNotEmpty() && suggested.substringAfterLast(' ').equals(typedLast, ignoreCase = true)
+			return if (beingTyped) suggested else "$suggested "
+		}
+	}
+}
