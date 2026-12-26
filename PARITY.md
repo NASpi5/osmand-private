@@ -24,7 +24,7 @@ Ticked on 24 Dec 2026 from the Screenshots runs of build 51653375008 (commit b9e
 - [x] Distances in miles and yards, speed in miles an hour. `place: distance in yards or miles`, `directions: distances in yards and miles`, `directions: speed in miles an hour`, df1d259c2c
 
 ## New map engine
-On from the first start; its switch in the layers sheet goes back to OsmAnd's own renderer. Its checks are those of a Screenshots run of all steps, which runs on its map from the first start on, and of two runs with steps asked for by name: the engine's further steps (leave, tilt, gestures, poi, areas, retry, transit early, rest, junction), and "old engine" followed by the steps to run on OsmAnd's map. A run of chosen steps is marked failed, as every such run, and its checks.txt has the evidence.
+On from the first start; its switch in the layers sheet goes back to OsmAnd's own renderer. Its checks are those of a Screenshots run of all steps, which runs on its map from the first start on, and of two runs with steps asked for by name: the engine's further steps (leave, tilt, gestures, poi, areas, retry, transit early, rest, trip, junction), and "old engine" followed by the steps to run on OsmAnd's map. A run of chosen steps is marked failed, as every such run, and its checks.txt has the evidence.
 - [x] MapLibre draws the map from vector tiles from the app's first start on, with no switch turned. Its switch in the layers sheet shows it on, and goes back to OsmAnd's own map at once and for the starts after. `first run: the new map engine has the map from the first start`, `engine: the engine starts with the app`, `engine: the engine gets through its start`, `engine: its switch in the layers sheet shows it on`, `engine: its map is drawn`, `old engine: the switch in the layers sheet turns the new engine off`, `old engine: the map changes hands at once`, `old engine: OsmAnd's own map is drawn after a new start, and the new engine stays off`, engine-switch.png, engine-map.png, old-engine-switch.png, old-engine-map.png
 - [x] The engine's map is where OsmAnd has the map, to the pixel: what OsmAnd draws over it sits on it. `engine: its map is where OsmAnd has the map`, `engine: the location stays on the engine's map`
 - [x] Fingers move the engine's map itself, with no detour through OsmAnd. `engine: the engine moves the map under the finger`, and the drag and zoom steps after it
@@ -53,6 +53,16 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] Areas saved for use without a connection, from the menu, down to their streets. Step "areas": `areas: the area on the screen is saved`, `areas: the saved area shows its houses without a connection`, areas-saved.png, areas-offline.png
 - [x] Where the map has a part that it cannot draw without a connection, the map screen says so under the search bar, and no longer once the connection is back. Step "areas": `areas: the map says that a part of it is missing without a connection`, `areas: and leaves the button for the layers free`, `areas: and no longer once the connection is back`, areas-missing.png
 - [x] A part of the map whose tiles could not be fetched comes by itself once the connection works again, with no move of the map, and the map says so meanwhile. Step "retry" after "engine": `retry: a request that fails is made again`, `retry: the map says that a part of it is missing meanwhile`, `retry: which has no houses`, `retry: and gets them by itself once requests go through`, retry-through.png
+- [ ] The signs of a town's places are ready before the map needs them: a start draws them ahead, on a thread of their own, so the first zoom into a town does not wait for them. Step "leave": `leave: a start draws the map's signs ahead of need`
+- [ ] A frame of a town's map is some hundred drawings for the graphics chip, where the signs of a city centre alone were thousands. Step "drag" after "engine": `drag: a frame of a town's map is some hundred drawings`
+- [ ] Two fingers zoom however slowly they go, and zoom and turn the map in one go. Step "gestures": `gestures: two fingers that go apart slowly zoom the map`, `gestures: two fingers zoom and turn the map in one go`, zoomed-and-turned.png
+- [ ] On a trip the map goes after the location fix by fix, with no step that sprints, and turns with the way of travel. A trial drive, asked for in the layers sheet, shows it without leaving the room. Step "trip": `trip: the trial drive begins with the trip`, `trip: the map went after the location fix by fix`, `trip: no step of the map sprints`, `trip: the map turns with the way of travel`, `trip: the trial drive ends by itself`, trip.png, trip-later.png
+- [ ] During a trip the map keeps its lean while a finger looks around, the location's icon points up the screen while the map turns under it, and the zoom of the speed drifts to its new level. 4b0ae7652a, 85b2a6c7a0, f85fa76346
+- [ ] A turn by two fingers ends where they leave the map, and with the compass the map follows the phone evenly. 5f0b5494d7, 930cfb2cdc
+- [ ] A finger that stops the map as it glides or flies is no tap on what lies under it. a73705cd5a
+- [ ] The compass answers a tap as the finger lifts. 717b285cc0
+- [ ] The names of towns and countries answer a tap, and so do signs without a name. f186a85fc3
+- [ ] A part of the map that waited for the connection comes as soon as the phone says that the connection works again. cd38558ab2
 
 ## Search
 - [x] Before anything is typed: Home, Work and the places looked at before. `home: home and work on the search page`, `search: places looked at before`, search-empty.png
@@ -88,6 +98,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 ## Shared links
 - [x] geo: links open on their spot, or as the place they name. `geo link: the map of the link`, `place: a shared place opens as the map's own place`, geo.png, place.png
 - [x] Google Maps links open as the place, long ones and short ones (goo.gl/maps, maps.app.goo.gl). `google link: a Google Maps link opens the museum`, `google link: a short Google Maps link opens its place`, google-link.png, google-short-link.png, f4d71c9f05
+- [ ] A link opens its place while the app is not running too, as soon as the maps are open and not after the whole of the app's start. `google link: a link opens its place with the app not running`, google-link-cold.png
 
 ## Deferred
 - Photos, reviews, popular times and Street View: Google's own data, with no open source for it.
