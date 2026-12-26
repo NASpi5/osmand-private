@@ -77,6 +77,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		// Only the thread of [post] touches these
 		private val tried = hashSetOf(asked.trim())
 		private var uncorrected: List<SearchResult>? = null
+		private var wholeTried = false
 
 		fun search(text: String) {
 			tried.add(text.trim())
@@ -138,17 +139,17 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			private fun finish(results: List<SearchResult>) {
 				val isCorrection = text.trim() != asked.trim()
-				val next = correction(results)
+				val next = correction(results) ?: asWhole(results)
 				when {
 					next != null -> {
 						// What the uncorrected text found stays in the list, until the correction has found more
-						if (!isCorrection) {
+						if (!isCorrection && uncorrected == null) {
 							uncorrected = results
 						}
 						search(next)
 					}
 					// A correction that finds no place gives way to what the text itself found
-					isCorrection && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
+					text != asked && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
 						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis()))
 					else -> tell(results, true)
 				}
@@ -161,6 +162,20 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					correct = text
 				}
 				onFound(Found(results, finished, text, isCorrection, millis()))
+			}
+
+			/**
+			 * The text with its last word taken as a whole one, to search next, or null. A last word that is
+			 * still being typed is the beginning of many names ("gardn" of Gardner), and the engine corrects only
+			 * a word that names next to nothing: "covent gardn" found nothing by its name and was left at that.
+			 */
+			private fun asWhole(results: List<SearchResult>): String? {
+				if (!typing || wholeTried || text.endsWith(' ') || text.trim() != asked.trim()
+					|| results.any { isPlace(it) && ranking.fits(it) }) {
+					return null
+				}
+				wholeTried = true
+				return text.trimEnd() + " "
 			}
 
 			/** The corrected spelling to search next, or null. */

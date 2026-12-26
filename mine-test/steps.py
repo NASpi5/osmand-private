@@ -1605,7 +1605,10 @@ def _():
             alls.append(whole)
         if first is not None:
             firsts.append(first)
-        check(f"lab: \"{typed}\" finds its place", hit, f"first results after {first} ms, all after {whole} ms")
+        seen = [] if hit else [n.get("text") for n in nodes() if n.get("text")
+                               and n.get("class", "").endswith("TextView")][:7]
+        check(f"lab: \"{typed}\" finds its place", hit, f"first results after {first} ms, all after {whole} ms"
+              + (f"; on the page: {seen}" if seen else ""))
         back(3)
     at_map()
     alls.sort()
