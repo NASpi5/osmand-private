@@ -78,6 +78,8 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private val tried = hashSetOf(asked.trim())
 		private var uncorrected: List<SearchResult>? = null
 		private var wholeTried = false
+		// The correction that reads the last word as the beginning of one, kept back for the whole word's
+		private var asBeginning: String? = null
 
 		fun search(text: String) {
 			tried.add(text.trim())
@@ -139,7 +141,16 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			private fun finish(results: List<SearchResult>) {
 				val isCorrection = text.trim() != asked.trim()
-				val next = correction(results) ?: asWhole(results)
+				var next = correction(results)
+				val whole = asWhole(results, next)
+				if (whole != null) {
+					asBeginning = next
+					next = whole
+				} else if (next == null && text != asked && text.trim() == asked.trim()) {
+					// The whole word has no better spelling: the one of its beginning, if there was one
+					next = asBeginning?.takeIf { it.trim() !in tried && results.none { r -> isPlace(r) && ranking.fits(r) } }
+					asBeginning = null
+				}
 				when {
 					next != null -> {
 						// What the uncorrected text found stays in the list, until the correction has found more
@@ -168,10 +179,18 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			 * The text with its last word taken as a whole one, to search next, or null. A last word that is
 			 * still being typed is the beginning of many names ("gardn" of Gardner), and the engine corrects only
 			 * a word that names next to nothing: "covent gardn" found nothing by its name and was left at that.
+			 * [corrected] is the spelling the engine suggests with the last word as a beginning, if any.
 			 */
-			private fun asWhole(results: List<SearchResult>): String? {
+			private fun asWhole(results: List<SearchResult>, corrected: String?): String? {
 				if (!typing || wholeTried || text.endsWith(' ') || text.trim() != asked.trim()
 					|| results.any { isPlace(it) && ranking.fits(it) }) {
+					return null
+				}
+				// A correction that leaves the last word as it is has it right as a beginning ("britsh mus").
+				// One that changes it guesses at the name it begins ("tate modrn" came out as "tate mornington"):
+				// the whole word's spelling is asked first
+				val typedLast = text.substringAfterLast(' ')
+				if (corrected != null && corrected.trim().substringAfterLast(' ').equals(typedLast, ignoreCase = true)) {
 					return null
 				}
 				wholeTried = true
