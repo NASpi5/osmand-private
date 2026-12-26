@@ -295,6 +295,19 @@ public abstract class MapButton extends FrameLayoutEx implements OnAttachStateCh
 		updateCustomDrawable();
 	}
 
+	// Mapsand: with the new map engine the buttons are asked ten times a second while the map moves
+	// (EngineHost.skipsLayer). A compass still turns with the map at each frame, by this alone
+	public void turnWithMap() {
+		if (mapActivity != null && imageView.getDrawable() instanceof CompassDrawable drawable
+				&& drawable.getLinkedToMapRotation()) {
+			float mapRotation = mapActivity.getMapRotate();
+			if (drawable.getMapRotation() != mapRotation) {
+				drawable.setMapRotation(mapRotation);
+				imageView.invalidate();
+			}
+		}
+	}
+
 	private void updateCustomDrawable(){
 		if (imageView.getDrawable() instanceof CompassDrawable drawable) {
 			float mapRotation = mapActivity.getMapRotate();

@@ -198,6 +198,16 @@ public class MapControlsLayer extends OsmandMapLayer {
 		addCustomMapButton(mapButton, true, false, false, false);
 	}
 
+	// Mapsand: between two rounds of all the buttons the compass alone turns with the map (MapButton.turnWithMap)
+	public void turnCompasses() {
+		for (MapButton button : mapButtons) {
+			button.turnWithMap();
+		}
+		for (MapButton button : customMapButtons) {
+			button.turnWithMap();
+		}
+	}
+
 	@NonNull
 	private List<MapButton> getAllMapButtons() {
 		List<MapButton> buttons = new ArrayList<>(mapButtons);
