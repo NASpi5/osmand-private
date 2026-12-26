@@ -26,6 +26,7 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sinh
@@ -40,7 +41,7 @@ import kotlin.math.tanh
  * screen fall, and where its own OpenGL renderer does not draw the map it zooms, then turns, then moves. Here
  * every frame of the screen gets its step, from the engine's frame callback and before the engine's camera
  * is set for that frame ([step]). The map moves, zooms and turns at once, a long way is flown (out, across
- * and in again), and the map goes after the location at an even pace from fix to fix.
+ * and in again), and the map goes after the location at an even pace from fix to fix, by the fixes' own clock.
  *
  * OsmAnd's map view has this in place of its thread while the engine draws the map
  * (setAnimatedDraggingThread), and its own thread back afterwards ([replaced]). Any thread may ask for a
@@ -79,13 +80,26 @@ internal class EngineMoves(
 		}
 	}
 
-	/** From one value to another in a time, along a curve. */
-	private class Span(val from: Double, val to: Double, val millis: Double, val curve: Int) {
-		fun at(elapsed: Double): Double =
-			if (elapsed >= millis) to else from + (to - from) * ease(curve, (elapsed / millis).coerceAtLeast(0.0))
+	/**
+	 * From one value to another in a time, along a curve. And then, for [runOn] milliseconds more, on from there
+	 * by [on] a millisecond: the step after the location, which does not stand at its fix while the next is late.
+	 */
+	private class Span(val from: Double, val to: Double, val millis: Double, val curve: Int,
+		val on: Double = 0.0, val runOn: Double = 0.0) {
+		fun at(elapsed: Double): Double = when {
+			elapsed < millis -> from + (to - from) * ease(curve, (elapsed / millis).coerceAtLeast(0.0))
+			runOn > 0.0 -> to + on * (min(elapsed, millis + runOn) - millis)
+			else -> to
+		}
 
-		fun isOver(elapsed: Double) = elapsed >= millis
+		fun isOver(elapsed: Double) = elapsed >= millis + runOn
 	}
+
+	/**
+	 * How a step after the location goes: the time to its fix, the time of its turn, and its way in a
+	 * millisecond once it is past the fix.
+	 */
+	private class Pace(val millis: Double, val turnMillis: Double, val onX: Double, val onY: Double)
 
 	/** A movement of the map's place and zoom, with a turn if it has one. */
 	private abstract class Move(val name: String, val notify: Boolean, val finish: Runnable?) {
@@ -353,6 +367,13 @@ internal class EngineMoves(
 	private var movedAt = 0L
 	private var toldAt = 0L
 	private val frame = Frame()
+
+	// The fix that the map last went after: when it was, by its own clock, and where; and how long before it the
+	// fix before was. See paceTo
+	private var fixTime = 0L
+	private var fixX = Double.NaN
+	private var fixY = Double.NaN
+	private var fixesApart = 0.0
 
 	// The zoom the map showed when a zoom on its way was put at its end (stopAnimatingSync), and the frame that
 	// was the last one then: until the next frame the engine still shows it
@@ -723,7 +744,8 @@ internal class EngineMoves(
 	/**
 	 * After the location, a fix at a time: on to the new fix at an even pace, a little longer than the fixes
 	 * are apart, so the map is still under way when the next one comes and never stands waiting for it. The
-	 * map turns with the way of travel, and takes the zoom of the speed, on the way.
+	 * map turns with the way of travel, and takes the zoom of the speed, on the way. How long a step takes
+	 * and what the map does when the next fix is late: [paceTo].
 	 */
 	override fun startMoving(finalLat: Double, finalLon: Double, zoomParams: Pair<ComplexZoom, Float>?,
 		pendingRotation: Boolean, finalRotation: Float?, elevationAngle: Float, movingTime: Long,
@@ -744,6 +766,12 @@ internal class EngineMoves(
 		val fromZoom = fullZoomOf(box)
 		val toZoom = if (zoomTo != null) within(zoomTo.base + zoomTo.floatPart.toDouble()) else fromZoom
 		val turnTo = finalRotation?.takeIf { !pendingRotation && app.mapViewTrackingUtilities.allowRotationAfterReset() }
+		val fromX = xOf(box.longitude)
+		val fromY = yOf(box.latitude)
+		val toX = fromX + wrapped(xOf(finalLon) - fromX)
+		val toY = yOf(finalLat)
+		// Every fix is taken note of, also one the map is put at without a step
+		val pace = paceTo(fromX, fromY, toX, toY, movingTime)
 		if (movingTime == 0L || movingTime > AnimateDraggingMapThread.SKIP_ANIMATION_TIMEOUT || still()
 			|| !box.containsLatLon(finalLat, finalLon)) {
 			// A zoom that this fix cuts short is put at its end
@@ -754,12 +782,11 @@ internal class EngineMoves(
 				zoomTo?.floatPart?.toDouble() ?: cut?.endPart ?: 0.0, turnTo, notifyListener, finishAnimationCallback)
 			return
 		}
-		val millis = max(movingTime.toDouble(), AnimateDraggingMapThread.NAV_ANIMATION_TIME / 4.0) * FOLLOW_STRETCH
-		val fromX = xOf(box.longitude)
+		val runOn = if (pace.onX != 0.0 || pace.onY != 0.0) RUN_ON_MILLIS else 0.0
 		val next = Glide("follow", notifyListener, finishAnimationCallback)
 		next.following = true
-		next.x = Span(fromX, fromX + wrapped(xOf(finalLon) - fromX), millis, LINEAR)
-		next.y = Span(yOf(box.latitude), yOf(finalLat), millis, LINEAR)
+		next.x = Span(fromX, toX, pace.millis, LINEAR, pace.onX, runOn)
+		next.y = Span(fromY, toY, pace.millis, LINEAR, pace.onY, runOn)
 		// Fingers that zoom and turn the map keep that to themselves
 		val hands = view.isMultiTouch
 		if (zoomTo != null && !hands && abs(toZoom - fromZoom) > SAME_ZOOM) {
@@ -788,7 +815,7 @@ internal class EngineMoves(
 			val from = synchronized(lock) { turn?.to?.toDouble() } ?: box.rotate.toDouble()
 			val angle = MapUtils.degreesDiff(turnTo.toDouble(), from)
 			if (abs(angle) > LEAST_TURN) {
-				next.rotate = Span(from, from + angle, millis, LINEAR)
+				next.rotate = Span(from, from + angle, pace.turnMillis, LINEAR)
 				next.sprung = true
 			}
 		}
@@ -796,6 +823,55 @@ internal class EngineMoves(
 		next.targetLongitude = finalLon
 		next.targetZoom = zoomTo?.base ?: box.zoom
 		begin(next)
+	}
+
+	/**
+	 * How the step from [fromX], [fromY] to a fix at [x], [y] goes. OsmAnd tells how long ago the fix before
+	 * was handed over ([movingTime]), and the step took that long and a little longer. But fixes are a second
+	 * apart by the satellites' clock and reach the app unevenly, and the map moved as unevenly: after a fix
+	 * that came 0.3 s late it stood for 0.4 s and then went at twice the speed of travel. And when the map came
+	 * back to the location during a trip, the newest fix was handed over once more, at whatever moment: the
+	 * step after it, and the one after that, went by the time since, some at seven times the speed of travel.
+	 *
+	 * So the step takes as long as the fix is after the one before by its own clock, and a little longer
+	 * ([FOLLOW_STRETCH]). After a fix or two that were missed it takes as long as fixes came apart before, not
+	 * as long as the gap. Where the map has more of a way to make up than that covers, it does so at no more than
+	 * [FASTEST] times the speed of travel, over some steps. And at its fix it does not stop: it goes on at the
+	 * speed of travel, the way the last two fixes lie, for [RUN_ON_MILLIS] at most, which a fix that is late
+	 * finds it doing. A fix with no time of its own, or one that is no successor of the fix before (the same one
+	 * again, the first after a long silence), is paced by OsmAnd's time, but not shorter than fixes come apart,
+	 * and stops at its fix. Reckoned through for fixes that are late, missed and handed over twice: the map
+	 * keeps between 0.9 and 1.8 times the speed of travel, where it had gone from standing to ten times.
+	 */
+	private fun paceTo(fromX: Double, fromY: Double, x: Double, y: Double, movingTime: Long): Pace {
+		val time = app.locationProvider.lastKnownLocation?.time ?: 0L
+		return synchronized(lock) {
+			val between = if (time > 0L && fixTime > 0L) (time - fixTime).toDouble() else 0.0
+			val pace = if (between >= LEAST_APART && between <= MOST_APART && !fixX.isNaN()) {
+				// The shorter of the last two times between fixes: a gap is not how far apart fixes come
+				val apart = if (fixesApart > 0.0) min(between, fixesApart) else between
+				fixesApart = between
+				val turnMillis = max(apart, LEAST_STEP) * FOLLOW_STRETCH
+				val onX = wrapped(x - fixX) / between
+				val onY = (y - fixY) / between
+				val speed = hypot(onX, onY)
+				val millis = if (speed > 0.0) {
+					max(turnMillis, min(hypot(x - fromX, y - fromY) / (FASTEST * speed), LONGEST * turnMillis))
+				} else {
+					turnMillis
+				}
+				Pace(millis, turnMillis, onX, onY)
+			} else {
+				val apart = if (time > 0L && fixesApart > 0.0) max(movingTime.toDouble(), fixesApart)
+					else movingTime.toDouble()
+				val millis = max(apart, LEAST_STEP) * FOLLOW_STRETCH
+				Pace(millis, millis, 0.0, 0.0)
+			}
+			fixTime = time
+			fixX = x
+			fixY = y
+			pace
+		}
 	}
 
 	/** To a zoom, about the middle of the map or about [zoomingLatLon], which then stays where it is on the screen. */
@@ -1003,6 +1079,22 @@ internal class EngineMoves(
 
 		/** A step after the location takes this much longer than the fixes are apart. */
 		const val FOLLOW_STRETCH = 1.1
+
+		/** And no less than this, in milliseconds, as with OsmAnd's own thread. */
+		const val LEAST_STEP = 250.0
+
+		/** Two fixes this far apart by their own clock, in milliseconds, are one after the other. */
+		const val LEAST_APART = 80.0
+		const val MOST_APART = 5000.0
+
+		/** Making up for a way it is behind, the map goes this many times the speed of travel at most... */
+		const val FASTEST = 1.6
+
+		/** ...unless a step would then take this many times as long as steps do. */
+		const val LONGEST = 3.0
+
+		/** Past its fix the map goes on at the speed of travel for this long at most, in milliseconds. */
+		const val RUN_ON_MILLIS = 700.0
 
 		/** Less of a turn is not worth one, in degrees. */
 		const val LEAST_TURN = 0.1
