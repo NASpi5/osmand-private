@@ -1905,13 +1905,8 @@ internal class EngineHost private constructor(
 			}
 		} else {
 			val turn = tileView.rotate
-			if (moving && now - buttonsAt < VIEWS_MILLIS) {
-				// The compass turns with the map at each frame, and it alone: a map that turned had all the
-				// buttons asked at each frame, for the two lines that turn the compass
-				if (turn != buttonsTurn) {
-					buttonsTurn = turn
-					(layer as? MapControlsLayer)?.turnCompasses()
-				}
+			// The compass turns with the map, at each frame
+			if (moving && now - buttonsAt < VIEWS_MILLIS && turn == buttonsTurn) {
 				askLater()
 				return true
 			}
