@@ -50,6 +50,26 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// Only the defaults: a style or a map theme picked for a profile stays
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
 		darkenWithPhone()
+		clearBarsOnTap()
+	}
+
+	/**
+	 * A tap on a spot of the map with nothing on it clears the bars and buttons away, and the next tap brings
+	 * them back, as in Google Maps. OsmAnd has this as its "fullscreen mode", off unless a profile turns it on,
+	 * and hides the phone's own bar at the foot with it; here it is on and that bar stays, unless a profile
+	 * says otherwise. Not on a trip, where OsmAnd leaves the screen as it is.
+	 */
+	private fun clearBarsOnTap() {
+		val settings = app.settings
+		val mode = settings.applicationMode
+		for ((preference, value) in listOf(settings.MAP_EMPTY_STATE_ALLOWED to true,
+			settings.FULLSCREEN_HIDE_NAVIGATION_BAR to false)) {
+			preference.overrideDefaultValue(value)
+			// OsmAnd may have read it by now, and would go on with the old default
+			if (!preference.isSetForMode(mode) && preference.get() != value) {
+				preference.resetModeToDefault(mode)
+			}
+		}
 	}
 
 	/** The map turns dark with the phone, as in Google Maps. OsmAnd keeps it light, or goes by the sun. */

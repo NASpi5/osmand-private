@@ -224,11 +224,27 @@ def minutes(clock):
     hour, minute, half = re.fullmatch(r"(\d+):(\d\d)(?:\s?([AP]M))?", clock).groups()
     return (int(hour) % 12 + (12 if half == "PM" else 0) if half else int(hour)) * 60 + int(minute)
 
+def bars():
+    """The map's bars and buttons, if a tap on a spot of the map with nothing on it has cleared them away: a busy
+    emulator makes two things of a gesture now and then, and one of them is such a tap. The next tap on such a
+    spot brings them back, and so does a place that the tap opens, which is shut again."""
+    for x, y in ((540, 1500), (300, 1750), (800, 1350)):
+        if find("My location"):
+            return True
+        say("no location button: a tap for the map's bars")
+        sh(f"input tap {x} {y}")
+        time.sleep(2)
+        if find("Close"):
+            back()
+            time.sleep(1)
+    return bool(find("My location"))
+
 def close_up():
     """Sets the map on the location at the zoom its button gives, wherever it was and however close: the
     button brings a map that was moved away back, close up if it was further off, and leaves one that is
     closer as it is. So the map is first moved, and taken well further off: a map that is half a level
     short of that zoom counts as there already."""
+    bars()
     finger.move((540, 1500, 540, 1350), ms=300, hold=150)
     time.sleep(2)
     # More goes than the levels there are to cross: on a slow runner the moves of the fingers come in one
@@ -412,7 +428,7 @@ def _():
     check("the map of the link", drawn)
     check("the location's dot near the middle", near(dot(), (540, 1180), 60))
 
-@step("map", 195, "map map-night")
+@step("map", 225, "map map-bare map-night")
 def _():
     since = now()
     bar = fresh()
@@ -427,6 +443,26 @@ def _():
     if not on_engine():
         # OsmAnd's own renderer says so; the new engine places its names by itself
         check("labels placed while tiles still load", logged("Map symbols are placed as they load", since))
+    # A tap on a spot of the map with nothing on it clears the bars away, and the next brings them back, as in
+    # Google Maps. A spot may hold a sign after all: then its sheet is shut and another spot is tried
+    bare = back_again = False
+    for x, y in ((540, 1500), (300, 1750), (800, 1350)):
+        sh(f"input tap {x} {y}")
+        time.sleep(2)
+        if not find(SEARCH_BAR):
+            bare = True
+            shot("map-bare")
+            for _ in range(2):
+                sh(f"input tap {x} {y}")
+                back_again = bool(until(lambda: find(SEARCH_BAR), 8))
+                if back_again:
+                    break
+            break
+        if find("Close"):
+            back()
+            time.sleep(1)
+    check("a tap on an empty spot of the map clears the bars away", bare)
+    check("and the next tap brings them back", back_again)
     began = now()
     sh("cmd uimode night yes")
     if on_engine():

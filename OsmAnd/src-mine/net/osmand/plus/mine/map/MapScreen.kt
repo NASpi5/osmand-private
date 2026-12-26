@@ -147,6 +147,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 		showNavigation(active && following && !routeDialog, button.isNight)
 		transit.followMenu()
+		// A place opened on a bare map (a tap on an empty spot had cleared the bars away, MapScreenPlugin)
+		// brings the bars back with its sheet, as in Google Maps. OsmAnd left them away until the next tap
+		if (active && activity.contextMenu.isVisible && hudContainer.visibility != View.VISIBLE) {
+			activity.showMapControls()
+		}
 
 		state.night = button.isNight
 		state.barVisible = active && !following && !routeDialog
