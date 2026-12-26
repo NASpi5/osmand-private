@@ -17,23 +17,28 @@ import kotlin.math.roundToInt
 /**
  * How the engine's map moves on this phone, in numbers, for whoever tunes it: the layers sheet copies it. It
  * names the phone, its graphics chip and the paces of its screen, and tells of the last movements by hand
- * what the log tells. Nothing in it says where the map was.
+ * and of the last stretches of going after the location what the log tells. Nothing in it says where the map
+ * was.
  */
 internal object EngineReport {
 
 	private val LOG = PlatformUtil.getLog(EngineReport::class.java)
 
 	private const val MOST_MOVES = 12
+	private const val MOST_TRIPS = 8
 	private const val UNKNOWN = "not told"
 
 	/** The last movements by hand, newest last. */
 	private val moves = ArrayDeque<String>()
 
+	/** The last stretches of going after the location, newest last. Under the lock of [moves]. */
+	private val trips = ArrayDeque<String>()
+
 	/** What OpenGL calls the graphics chip and its driver. Asked once, when a report is first made. */
 	@Volatile
 	private var chip: String? = null
 
-	val hasMoves get() = synchronized(moves) { moves.isNotEmpty() }
+	val hasMoves get() = synchronized(moves) { moves.isNotEmpty() || trips.isNotEmpty() }
 
 	/** A movement by hand has ended: what the log says of it, and of what its frames cost. */
 	fun onMove(told: String, costs: String?) {
@@ -41,6 +46,16 @@ internal object EngineReport {
 			moves.addLast(if (costs == null) told else "$told\n   $costs")
 			while (moves.size > MOST_MOVES) {
 				moves.removeFirst()
+			}
+		}
+	}
+
+	/** The map went after the location for a while: what the log says of it. */
+	fun onTrip(told: String) {
+		synchronized(moves) {
+			trips.addLast(told)
+			while (trips.size > MOST_TRIPS) {
+				trips.removeFirst()
 			}
 		}
 	}
@@ -72,6 +87,7 @@ internal object EngineReport {
 
 	private fun text(app: OsmandApplication, display: Display?, asks: Float, chip: String): String {
 		val told = synchronized(moves) { moves.toList() }
+		val gone = synchronized(moves) { trips.toList() }
 		val lines = ArrayList<String>()
 		lines += "${Version.getFullVersion(app)}, ${BuildConfig.MAPLIBRE_VERSION_STRING} ${BuildConfig.FLAVOR}"
 		val made = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -92,6 +108,10 @@ internal object EngineReport {
 		}
 		lines += "Moves by hand, newest last:"
 		told.forEachIndexed { at, move -> lines += "${at + 1}. $move" }
+		if (gone.isNotEmpty()) {
+			lines += "After the location, newest last:"
+			gone.forEachIndexed { at, trip -> lines += "${at + 1}. $trip" }
+		}
 		val all = lines.joinToString("\n")
 		LOG.info("Map engine: report made, ${told.size} moves, ${all.length} characters; graphics: $chip")
 		return all

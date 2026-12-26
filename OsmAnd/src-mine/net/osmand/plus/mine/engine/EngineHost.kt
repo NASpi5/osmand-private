@@ -289,6 +289,11 @@ internal class EngineHost private constructor(
 	private var steppingSince = 0L
 	private var stepRounds = 0
 	private var stepAsked = 0
+	// The engine's frames while the map went after the location, for what is told of such a stretch (EngineMoves)
+	private var tripFrames = 0
+	private var tripMillis = 0.0
+	private var tripWorst = 0.0
+	private var tripDraws = 0L
 	private var askingLater = false
 	// What the layers sheet tells of a movement by hand: the engine's frames while the map moved (not while a
 	// finger held it still), and how long a move waited for the frame that shows it
@@ -377,9 +382,15 @@ internal class EngineHost private constructor(
 
 	private val frameDrawn = MapView.OnDidFinishRenderingFrameWithStatsListener { fully, stats ->
 		frames++
+		// The engine tells both in seconds
+		val took = (stats.encodingTime + stats.renderingTime) * 1000
+		if (!movedByHand && MapEngine.moves?.isOnTrip == true) {
+			tripFrames++
+			tripMillis += took
+			tripWorst = maxOf(tripWorst, took)
+			tripDraws += stats.numDrawCalls
+		}
 		if (movedByHand) {
-			// The engine tells both in seconds
-			val took = (stats.encodingTime + stats.renderingTime) * 1000
 			engineMillis += took
 			engineWorst = maxOf(engineWorst, took)
 			draws += stats.numDrawCalls
@@ -1594,6 +1605,21 @@ internal class EngineHost private constructor(
 				+ "most; OsmAnd's layers %.2f ms in each of %d rounds, its widgets asked in %d of them, most: %s%s",
 			parts, windowHeld / 1e6 / windowFrames, windowHeldWorst / 1e6, all / 1e6 / layerRounds, layerRounds,
 			widgetsAsked, most, drawn)
+	}
+
+	/** What the engine's frames cost while the map went after the location, since this was last asked. */
+	internal fun tripCosts(): String {
+		val told = if (tripFrames == 0) {
+			"; the engine drew no frame"
+		} else {
+			String.format(Locale.US, "; the engine drew %d frames, %.1f ms each, %.1f ms at most, %d drawings a frame",
+				tripFrames, tripMillis / tripFrames, tripWorst, tripDraws / tripFrames)
+		}
+		tripFrames = 0
+		tripMillis = 0.0
+		tripWorst = 0.0
+		tripDraws = 0L
+		return told
 	}
 
 	/** The engine's numbers on this phone as text, for [done] on the main thread: [EngineReport]. */

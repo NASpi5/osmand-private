@@ -149,7 +149,7 @@ object MapEngine {
 		// OsmAnd's own movements of the map are the engine's too, a step for each frame of the screen
 		val moves = movesOf(tileView)
 		moves.replaced.stopAnimating()
-		moves.attach { current?.onMapRefresh() }
+		moves.attach({ current?.onMapRefresh() }, { current?.tripCosts().orEmpty() })
 		tileView.setAnimatedDraggingThread(moves)
 		host.onTaken()
 	}

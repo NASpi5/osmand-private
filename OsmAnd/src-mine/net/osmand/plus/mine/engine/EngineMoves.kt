@@ -16,6 +16,7 @@ import net.osmand.plus.views.OsmandMapTileView
 import net.osmand.plus.views.Zoom
 import net.osmand.plus.views.Zoom.ComplexZoom
 import net.osmand.util.MapUtils
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asinh
@@ -103,6 +104,36 @@ internal class EngineMoves(
 	 */
 	private class Pace(val millis: Double, val turnMillis: Double, val onX: Double, val onY: Double,
 		val runOn: Double, val travel: Double)
+
+	/**
+	 * A stretch of going after the location, in numbers: how evenly the map went from fix to fix. For the log,
+	 * and for whoever tunes the engine on a phone ([EngineReport]). It began at [began], in the frames' time.
+	 */
+	private class Trip(val began: Long) {
+		var fixes = 0
+
+		/** Fixes the map was put at, without a step. */
+		var atOnce = 0
+
+		/** The slowest and the fastest of its steps, in times the speed of travel between the step's two fixes. */
+		var slowest = Double.NaN
+		var fastest = Double.NaN
+
+		/** The map came to rest before the next fix: since when it rests (0: it is under way), how often, how long. */
+		var restsSince = 0L
+		var rests = 0
+		var rested = 0L
+		var turned = 0.0
+		var zoomed = 0.0
+
+		/** Frames of the screen while a step was under way, and those of them in which the map was put anywhere. */
+		var frames = 0
+		var shown = 0
+
+		/** The frame before, if the map was under way after the location then, and the longest wait between two. */
+		var frameAt = 0L
+		var longest = 0L
+	}
 
 	/** A movement of the map's place and zoom, with a turn if it has one. */
 	private abstract class Move(val name: String, val notify: Boolean, val finish: Runnable?) {
@@ -368,6 +399,10 @@ internal class EngineMoves(
 	@Volatile
 	private var wake: (() -> Unit)? = null
 
+	/** What the engine's frames cost since this was last asked, to go with what is told of a trip. */
+	@Volatile
+	private var costs: (() -> String)? = null
+
 	/** As with OsmAnd's thread: nothing moves while the map screen is not there. */
 	@Volatile
 	private var blocked = false
@@ -389,6 +424,12 @@ internal class EngineMoves(
 	private var fixY = Double.NaN
 	private var fixesApart = 0.0
 
+	/** The stretch of going after the location that is under way. */
+	private var trip: Trip? = null
+
+	/** No fix has come for a while: the stretch is over. */
+	private val tripOver = Runnable { closeTrip() }
+
 	// The zoom the map showed when a zoom on its way was put at its end (stopAnimatingSync), and the frame that
 	// was the last one then: until the next frame the engine still shows it
 	private var seenZoom = Double.NaN
@@ -407,13 +448,22 @@ internal class EngineMoves(
 	val isUnderWay: Boolean
 		get() = synchronized(lock) { move != null }
 
-	/** An engine draws the map: [wake] asks it for a frame. */
-	fun attach(wake: () -> Unit) {
+	/** The map is on a step after the location. */
+	val isOnTrip: Boolean
+		get() = synchronized(lock) { trip != null && move?.following == true }
+
+	/**
+	 * An engine draws the map: [wake] asks it for a frame, and [costs] tells what its frames cost while the map
+	 * went after the location.
+	 */
+	fun attach(wake: () -> Unit, costs: (() -> String)? = null) {
 		this.wake = wake
+		this.costs = costs
 	}
 
 	/** No engine draws the map now: what moves it stops where it is, and OsmAnd's own thread is asked again. */
 	fun detach() {
+		closeTrip()
 		wake = null
 		end(turnToo = true, followingToo = true)
 	}
@@ -475,6 +525,28 @@ internal class EngineMoves(
 				// A step after the location that does not show yet: the map stays where it is, and nothing
 				// is drawn for this frame
 				frame.x = Double.NaN
+			}
+			val trip = trip
+			if (trip != null && move != null && move.following) {
+				trip.frames++
+				if (trip.frameAt != 0L) {
+					trip.longest = max(trip.longest, frameNanos - trip.frameAt)
+				}
+				trip.frameAt = frameNanos
+				if (!frame.x.isNaN() || !frame.zoom.isNaN() || !frame.rotate.isNaN()) {
+					trip.shown++
+				}
+				if (!frame.rotate.isNaN()) {
+					trip.turned += abs(MapUtils.degreesDiff(frame.rotate, view.rotate.toDouble()))
+				}
+				if (!frame.zoom.isNaN()) {
+					trip.zoomed += abs(within(frame.zoom) - fullZoomOf(view.currentRotatedTileBox))
+				}
+				if (finished != null) {
+					// The step has run out, and no fix has come for the map to go on to
+					trip.restsSince = frameNanos
+					trip.frameAt = 0L
+				}
 			}
 			put(frame)
 			movedAt = frameNanos
@@ -571,13 +643,18 @@ internal class EngineMoves(
 	 * animated) is made all the same. Not the zoom of a step that moves the map: a drag does not make it leap.
 	 *
 	 * [turnToo] is for a turn that was asked for by itself; the turn of the steps after the location ends with
-	 * [springToo], which is when those steps end unless it is said otherwise.
+	 * [springToo], which is when those steps end unless it is said otherwise. [handOver]: a step after the
+	 * location ends for the next one to begin.
 	 */
 	private fun end(turnToo: Boolean, followingToo: Boolean, zoomToEnd: Boolean = false,
-		springToo: Boolean = followingToo) {
+		springToo: Boolean = followingToo, handOver: Boolean = false) {
 		var ended: Move? = null
 		var settled = false
 		synchronized(lock) {
+			if (!handOver) {
+				// The frames of a trip are no longer one after the other
+				trip?.frameAt = 0L
+			}
 			val current = move
 			if (current != null && (followingToo || !current.following)) {
 				ended = current
@@ -793,7 +870,7 @@ internal class EngineMoves(
 		}
 		// A zoom that is on its way goes on with this step, and so does the spring of the map's turn: see below
 		val before = synchronized(lock) { move as? Glide }
-		end(turnToo = false, followingToo = true, springToo = false)
+		end(turnToo = false, followingToo = true, springToo = false, handOver = true)
 		val box = view.rotatedTileBox
 		val zoomTo = zoomParams?.first
 		val fromZoom = fullZoomOf(box)
@@ -807,6 +884,7 @@ internal class EngineMoves(
 		val pace = paceTo(fromX, fromY, toX, toY, movingTime)
 		if (movingTime == 0L || movingTime > AnimateDraggingMapThread.SKIP_ANIMATION_TIMEOUT || still()
 			|| !box.containsLatLon(finalLat, finalLon)) {
+			onFix(false, Double.NaN)
 			// A zoom that this fix cuts short is put at its end
 			val cut = before?.takeIf {
 				zoomTo == null && !view.isMultiTouch && it.zoomMillisLeft(System.nanoTime()) > 0.0
@@ -815,6 +893,10 @@ internal class EngineMoves(
 				zoomTo?.floatPart?.toDouble() ?: cut?.endPart ?: 0.0, turnTo, notifyListener, finishAnimationCallback)
 			return
 		}
+		// How fast the step goes, in times the speed of travel: of a step that shows, where that speed is known
+		val way = hypot(toX - fromX, toY - fromY)
+		onFix(true, if (pace.travel > 0.0 && way * worldPixels(box, fromZoom) >= 1.0) way / pace.millis / pace.travel
+			else Double.NaN)
 		val next = Glide("follow", notifyListener, finishAnimationCallback)
 		next.following = true
 		next.x = Span(fromX, toX, pace.millis, LINEAR, pace.onX, pace.runOn)
@@ -916,6 +998,84 @@ internal class EngineMoves(
 			fixX = x
 			fixY = y
 			pace
+		}
+	}
+
+	/**
+	 * A fix has come for the map to go after: with a step that goes at [pace] times the speed of travel (not a
+	 * number where that is not known), or, not [stepped], by putting the map there at once. What a stretch of
+	 * such fixes was like is told when no fix has come for [TRIP_REST_MILLIS], and every [TRIP_FIXES] fixes on
+	 * the way: [told].
+	 */
+	private fun onFix(stepped: Boolean, pace: Double) {
+		val now = System.nanoTime()
+		var over: String? = null
+		synchronized(lock) {
+			var trip = trip
+			if (trip != null && trip.fixes >= TRIP_FIXES) {
+				over = told(trip, now)
+				trip = null
+			}
+			if (trip == null && stepped) {
+				trip = Trip(now)
+			}
+			this.trip = trip
+			if (trip != null) {
+				trip.fixes++
+				if (trip.restsSince != 0L) {
+					trip.rests++
+					trip.rested += now - trip.restsSince
+					trip.restsSince = 0L
+				}
+				if (!stepped) {
+					trip.atOnce++
+					trip.frameAt = 0L
+				} else if (!pace.isNaN() && trip.fixes > 1) {
+					// Not the first step, which begins wherever the map was
+					trip.slowest = if (trip.slowest.isNaN()) pace else min(trip.slowest, pace)
+					trip.fastest = if (trip.fastest.isNaN()) pace else max(trip.fastest, pace)
+				}
+			}
+		}
+		handler.removeCallbacks(tripOver)
+		handler.postDelayed(tripOver, TRIP_REST_MILLIS)
+		over?.let { tell(it) }
+	}
+
+	/** The stretch of going after the location that is under way ends here, and is told. */
+	fun closeTrip() {
+		handler.removeCallbacks(tripOver)
+		val over = synchronized(lock) {
+			val trip = trip
+			this.trip = null
+			if (trip != null) told(trip, System.nanoTime()) else null
+		}
+		over?.let { tell(it) }
+	}
+
+	/** What a stretch of going after the location was like. Null for one too short to tell of. Under the lock. */
+	private fun told(trip: Trip, now: Long): String? {
+		if (trip.fixes < TRIP_LEAST) {
+			return null
+		}
+		// Up to where the map last moved, not through the wait for a fix that did not come
+		val until = if (trip.restsSince != 0L) trip.restsSince else now
+		return String.format(Locale.US, "went after the location for %d ms, %d fixes, %d of them at once; "
+				+ "a step at %.2f to %.2f times the speed of travel; at rest before the next fix %d times, "
+				+ "%d ms in all; turned by %.0f degrees, zoomed by %.2f levels; %d frames, %d of them moved the "
+				+ "map, %.1f ms between two at most",
+			(until - trip.began) / 1_000_000, trip.fixes, trip.atOnce,
+			if (trip.slowest.isNaN()) 0.0 else trip.slowest, if (trip.fastest.isNaN()) 0.0 else trip.fastest,
+			trip.rests, trip.rested / 1_000_000, trip.turned, trip.zoomed, trip.frames, trip.shown,
+			trip.longest / 1e6)
+	}
+
+	/** To the log and to the report, with what the engine's frames cost meanwhile. */
+	private fun tell(told: String) {
+		handler.post {
+			val all = told + (costs?.invoke() ?: "")
+			LOG.info("Map engine: $all")
+			EngineReport.onTrip(all)
 		}
 	}
 
@@ -1168,6 +1328,13 @@ internal class EngineMoves(
 
 		/** A step after the location shows once the map is this far on, in pixels. */
 		const val LEAST_SHIFT = 0.25
+
+		/** A stretch of going after the location is over when no fix has come for this long, in milliseconds. */
+		const val TRIP_REST_MILLIS = 5000L
+
+		/** And is told every so many fixes on its way; one of fewer than [TRIP_LEAST] is not told at all. */
+		const val TRIP_FIXES = 60
+		const val TRIP_LEAST = 5
 
 		/** Listeners hear of a movement this often, not at every frame. */
 		const val TELL_NANOS = 100_000_000L
