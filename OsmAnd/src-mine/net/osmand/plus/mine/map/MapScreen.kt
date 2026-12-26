@@ -21,6 +21,7 @@ import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
+import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassVisibility
 import net.osmand.plus.utils.AndroidUtils
@@ -349,6 +350,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openDirections() = click(R.id.map_route_info_button)
 
 	fun openSearch() = searchPage.open(state.searchTitle.orEmpty(), state.night)
+
+	/** OsmAnd's directions ask for a place (a route's start, its end, a stop on the way): our search page finds it. */
+	fun choosePoint(point: PointType) = searchPage.open("", state.night, point)
 
 	fun searchArea() = mapSearch.searchArea()
 

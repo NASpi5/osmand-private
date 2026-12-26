@@ -47,6 +47,11 @@
 	<string name="mine_home_address" translatable="false">Home address</string>
 	<string name="mine_work_address" translatable="false">Work address</string>
 	<string name="mine_recent" translatable="false">Recent</string>
+	<string name="mine_choose_start" translatable="false">Choose start point</string>
+	<string name="mine_choose_destination" translatable="false">Choose destination</string>
+	<string name="mine_add_stop" translatable="false">Add stop</string>
+	<string name="mine_your_location" translatable="false">Your location</string>
+	<string name="mine_choose_on_map" translatable="false">Choose on map</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>

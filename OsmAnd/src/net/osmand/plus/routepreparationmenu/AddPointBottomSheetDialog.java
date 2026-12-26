@@ -482,6 +482,12 @@ public class AddPointBottomSheetDialog extends MenuBottomSheetDialogFragment {
 		if (mapActivity.isActivityDestroyed()) {
 			return false;
 		}
+		// Mapsand: the map screen's own search page finds the place of the point, as Google Maps' does
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null && mine.choosePoint(mapActivity, pointType)) {
+			return true;
+		}
 		FragmentManager fragmentManager = mapActivity.getSupportFragmentManager();
 		if (AndroidUtils.isFragmentCanBeAdded(fragmentManager, TAG)) {
 			Bundle args = new Bundle();

@@ -484,15 +484,20 @@ def _():
     time.sleep(4)
     dragged = dot()
     check("the map stays under the finger", near(moved(start, dragged), (0, -400), 60), moved(start, dragged))
-    # 300 pixels in 0.15 s: an Android list would go on for about 300 more
+    # 300 pixels in 0.15 s, which is 2000 a second: an Android list would go on for about 300 more
     for _ in range(3):
         since = now()
         finger.move((540, 1000, 540, 1300), ms=150)
-        if not on_engine() or not engine_said("does not glide on against the finger's way", since):
+        if not on_engine():
             break
-        # The emulator handed the swipe over in a bunch, from which the engine got a speed against the finger's
-        # way, and stayed: the finger takes the map back and swipes once more
-        say("a swipe in a bunch, once more")
+        time.sleep(1)
+        left = engine_said(r"glides on from (\d+) px a second", since)
+        if not engine_said("does not glide on", since) and not (left and int(left[-1][1]) < 1000):
+            break
+        # The emulator handed the swipe over in a bunch or with its end late. By the engine's own word the finger
+        # then left against its way, or at rest, or at a crawl: no swipe of 2000 pixels a second to tell a glide
+        # by. The finger takes the map back and swipes once more
+        say("a swipe out of step, once more")
         time.sleep(2)
         finger.move((540, 1300, 540, 1000), ms=400, hold=150)
         time.sleep(3)
@@ -1458,6 +1463,81 @@ def _():
     check("a tap on a grey route takes it", taken)
     # An open directions sheet would stay over the next link's place
     tap("Cancel", 3)
+    at_map()
+
+@step("route points", 170, "route-point route-point-typed route-point-chosen")
+def _():
+    """Where a route ends or starts is asked for on the directions sheet, and found on the search page of the map
+    screen, as in Google Maps: OsmAnd has a sheet of choices for that, which leads to its own search page."""
+    since = now()
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    # The row of the route's end on the directions sheet
+    opened = tap_for(r"King.s Cross", "Choose on map", 20, text_only=True)
+    shot("route-point")
+    dump("route-point")
+    told = logged("Search page: opened for a point of a route, TARGET", since)
+    check("the end of a route is asked for on the map screen's search page", opened and told)
+    type_text("british museum")
+    # The field says it once, then the place
+    places = until(lambda: [found[1] for found in [shown(nodes(), "british museum")] if len(found) > 1], 60)
+    shot("route-point-typed")
+    dump("route-point-typed")
+    if places:
+        sh("input tap {} {}".format(*middle(places[0])))
+    chosen = until(lambda: logged("Search page: a place is chosen as a point of the route, TARGET", since), 20)
+    until(closed, 20)
+    # The directions sheet names the route's end, and has the way there
+    named = wait_for("British Museum.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    wait_map(ABOVE_SHEET, 40)
+    shot("route-point-chosen")
+    dump("route-point-chosen")
+    check("the place tapped there is where the route ends", places and chosen and named)
+    # The row of the route's start. Back leaves the page, and the directions are as they were
+    since = now()
+    opened = tap_for("Your location", "Choose on map", 20, text_only=True)
+    told = logged("Search page: opened for a point of a route, START", since)
+    back(3)
+    left = until(lambda: not find("Choose on map") and find("Start", text_only=True), 20)
+    check("the start of a route is asked for there too, and Back leaves the directions as they were",
+          opened and told and left)
+    # An open directions sheet would stay over the next link's place
+    tap("Cancel", 3)
+    at_map()
+
+def row_distances(found):
+    """How far the places on the search page are, by their rows from the top, in metres. Not the map's scale
+    bar, which stays in the screen's dump under the page."""
+    rows_ = []
+    for n in found:
+        told = re.fullmatch(r"([\d.,]+) ?(mi|yd|ft)", n.get("text", ""))
+        if told and bounds(n)[1] < 1400:
+            rows_.append((bounds(n)[1], float(told.group(1).replace(",", "")) * {"mi": 1609, "yd": 0.914, "ft": 0.305}[
+                told.group(2)]))
+    return [round(metres) for _, metres in sorted(rows_)]
+
+@step("nearby", 110, "nearby")
+def _():
+    """What is typed is looked for around the phone first, as in Google Maps, and not around the middle of a map
+    that was moved away from it: OsmAnd's own search goes by the middle of the map."""
+    # Heathrow, 14 miles from the location, which that map no longer shows. It has cafes of the name as well
+    follow("geo:51.4700,-0.4543?z=15")
+    time.sleep(5)
+    wait_map()
+    opened = tap_for(SEARCH_BAR, "More search options")
+    type_text("starbucks")
+    until(lambda: rows(nodes(), "starbucks.*") >= 3, 60)
+    time.sleep(3)
+    shot("nearby")
+    found = dump("nearby")
+    far = row_distances(found)
+    check("places near the phone come first on a map that was moved away", opened and far and far[0] < 1609, far[:4])
+    back(3)
+    # The steps after this one find the map on the location again
+    tap("My location", 4)
     at_map()
 
 @step("google link", 215, "google-link google-short-link google-link-cold")

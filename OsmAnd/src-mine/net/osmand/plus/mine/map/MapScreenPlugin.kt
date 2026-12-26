@@ -16,6 +16,7 @@ import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
+import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.settings.enums.DayNightMode
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
@@ -147,6 +148,20 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The directions sheet's "Show on map" in public transport mode; false when there is no TfL journey. */
 	fun showTransitOnMap(activity: MapActivity): Boolean =
 		screen?.takeIf { it.activity === activity }?.showTransitOnMap() ?: false
+
+	/**
+	 * OsmAnd's directions ask where a route starts, ends or stops (or where home or work is). Our search page
+	 * finds the place, as Google Maps' does; OsmAnd has a sheet of choices for that, which leads to its own
+	 * search page. False if the map screen is not up: OsmAnd's sheet then.
+	 */
+	fun choosePoint(activity: MapActivity, point: PointType): Boolean {
+		val screen = screen?.takeIf { it.activity === activity } ?: return false
+		if (point == PointType.PARKING) {
+			return false
+		}
+		screen.choosePoint(point)
+		return true
+	}
 
 	/**
 	 * A tap beside the cards of OsmAnd's directions sheet, at a place of the screen. The sheet lies over the whole

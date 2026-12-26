@@ -78,6 +78,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] An address, or a place's full name, opens the place itself at once. `address: its place opens at once`, address-place.png
 - [x] A chip shows the places of its kind in view. `chip: pins on the cafes in view`, chip.png
 - [x] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
+- [ ] What is typed is looked for around the phone first, also on a map that was moved away from it; where the phone has not found itself, around where it last was. `nearby: places near the phone come first on a map that was moved away`, nearby.png
 
 ## Place sheet
 - [x] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
@@ -92,6 +93,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
 - [x] Directions to another place while a route is planned open the directions to that place, and ask nothing. `transit early: Directions asks nothing about a route planned before` (a chosen-steps run, after `transit`)
 - [x] Stop leads back to the map and its search bar. `directions: navigation stops, the search bar is back`, navigation-stopped.png
+- [ ] Where a route starts, ends or stops is typed on the map screen's own search page, with rows for the phone's location and for a spot on the map; a tap on a place there sets the point and leads back to the directions. `route points: the end of a route is asked for on the map screen's search page`, `route points: the place tapped there is where the route ends`, `route points: the start of a route is asked for there too, and Back leaves the directions as they were`, route-point.png, route-point-chosen.png
 
 ## Public transport
 - [x] Journeys with their times, walks and lines, from TfL. `transit: TfL's journeys with their times`, `transit: the lines to take`, transit.png

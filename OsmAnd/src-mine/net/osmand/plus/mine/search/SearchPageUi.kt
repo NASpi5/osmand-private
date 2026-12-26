@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 
@@ -136,8 +137,7 @@ private fun SearchField(page: SearchPage) {
 			}
 			Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
 				if (text.text.isEmpty()) {
-					Text(page.state.choosing?.hint ?: stringResource(R.string.mine_search_here),
-						color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+					Text(page.hint(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 				}
 				BasicTextField(
 					value = text,
@@ -164,32 +164,64 @@ private fun SearchField(page: SearchPage) {
 	}
 }
 
-/** Before anything is typed: home, work and what was searched before. */
+/**
+ * Before anything is typed: home, work and what was searched before. For a point of a route, as in Google Maps:
+ * the phone's location, a spot chosen on the map, home and work if they have a place, and the places looked at
+ * or gone to before.
+ */
 @Composable
 private fun Suggestions(page: SearchPage) {
 	val state = page.state
+	val routePoint = state.routePoint
+	// Home and work without a place are set from here, but not on the way to a route. Neither can be the other
+	val shortcuts = when (routePoint) {
+		null -> state.shortcuts
+		PointType.HOME, PointType.WORK -> emptyList<Shortcut>()
+		else -> state.shortcuts.filter { it.point != null }
+	}
+	val myLocation = remember(state.open, routePoint) { page.offersMyLocation() }
+	// What is chosen is a place: a type of places looked at before is none
+	val recents = remember(state.recents, page.isChoosing) {
+		if (page.isChoosing) state.recents.filter(page::isPlace) else state.recents
+	}
 	LazyColumn(Modifier.fillMaxSize()) {
-		if (state.choosing == null) {
+		if (routePoint != null) {
+			if (myLocation) {
+				item {
+					ActionRow(R.drawable.ic_action_my_location, stringResource(R.string.mine_your_location)) {
+						page.chooseMyLocation()
+					}
+				}
+			}
+			item {
+				ActionRow(R.drawable.ic_show_on_map, stringResource(R.string.mine_choose_on_map)) {
+					page.chooseOnMap()
+				}
+			}
+		}
+		if (state.choosing == null && shortcuts.isNotEmpty()) {
 			item {
 				Row(
 					modifier = Modifier.horizontalScroll(rememberScrollState())
 						.padding(horizontal = 16.dp, vertical = 8.dp),
 					horizontalArrangement = Arrangement.spacedBy(8.dp)
 				) {
-					state.shortcuts.forEach { ShortcutPill(it, page) }
+					shortcuts.forEach { ShortcutPill(it, page) }
 				}
 			}
 		}
-		if (state.recents.isNotEmpty()) {
+		if (recents.isNotEmpty()) {
 			item {
 				Text(stringResource(R.string.mine_recent), style = MaterialTheme.typography.titleSmall,
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
-			items(state.recents) { ResultRow(it, page, recent = true) }
+			items(recents) { ResultRow(it, page, recent = true) }
 		}
-		item {
-			ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
-				page.openFullSearch()
+		if (routePoint == null) {
+			item {
+				ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+					page.openFullSearch()
+				}
 			}
 		}
 	}
@@ -227,7 +259,7 @@ private fun Results(page: SearchPage) {
 	}
 	val pins = remember(state.results) { page.pinCount() }
 	LazyColumn(Modifier.fillMaxSize(), list) {
-		if (pins > 1 && state.choosing == null) {
+		if (pins > 1 && !page.isChoosing) {
 			item {
 				ActionRow(R.drawable.ic_action_search_dark,
 					stringResource(R.string.mine_show_on_map, state.text.text.trim())) { page.submit() }
@@ -239,9 +271,11 @@ private fun Results(page: SearchPage) {
 				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.padding(16.dp))
 			}
-			item {
-				ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
-					page.openFullSearch()
+			if (state.routePoint == null) {
+				item {
+					ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+						page.openFullSearch()
+					}
 				}
 			}
 		}
