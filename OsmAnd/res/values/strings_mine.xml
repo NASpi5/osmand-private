@@ -25,6 +25,19 @@
 	<string name="mine_menu_plan" translatable="false">Plan a route</string>
 	<string name="mine_menu_offline" translatable="false">Offline maps</string>
 	<string name="mine_menu_settings" translatable="false">Settings</string>
+	<string name="mine_settings_units" translatable="false">Distance units</string>
+	<string name="mine_settings_units_km" translatable="false">Kilometres</string>
+	<string name="mine_settings_units_yards" translatable="false">Miles, yards</string>
+	<string name="mine_settings_units_feet" translatable="false">Miles, feet</string>
+	<string name="mine_settings_voice" translatable="false">Voice guidance</string>
+	<string name="mine_settings_voice_detail" translatable="false">Speaks the turns of a trip</string>
+	<string name="mine_settings_engine" translatable="false">New map engine</string>
+	<string name="mine_settings_engine_detail" translatable="false">Off: OsmAnd\'s own map, as before</string>
+	<string name="mine_settings_navigation" translatable="false">Navigation settings</string>
+	<string name="mine_settings_general" translatable="false">Theme, language and units</string>
+	<string name="mine_settings_history" translatable="false">History</string>
+	<string name="mine_settings_storage" translatable="false">Data storage</string>
+	<string name="mine_settings_all" translatable="false">All OsmAnd settings</string>
 	<string name="mine_menu_all" translatable="false">All tools</string>
 	<string name="mine_osm_attribution" translatable="false">Map data © OpenStreetMap contributors</string>
 	<string name="mine_save" translatable="false">Save</string>

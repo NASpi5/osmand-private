@@ -35,6 +35,7 @@ class MenuCard(
 	private val activity: MapActivity,
 	private val openAreas: () -> Unit,
 	private val openSavedPage: () -> Unit,
+	private val openSettingsPage: () -> Unit,
 	private val openDrawer: () -> Unit
 ) {
 
@@ -94,9 +95,10 @@ class MenuCard(
 		openAreas()
 	}
 
+	/** The settings used most on our own page; OsmAnd's settings are rows of that page. */
 	fun openSettings() {
 		close()
-		activity.fragmentsHelper.showSettings()
+		openSettingsPage()
 	}
 
 	fun openAllTools() {

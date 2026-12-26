@@ -1801,6 +1801,25 @@ def _():
     check("home opens its place from there", home and not shown(nodes(), "Your lists"))
     at_map()
 
+@step("settings", 90, "settings settings-all")
+def _():
+    """The settings used most on a page of our own, one list as in Google Maps; OsmAnd's settings are its rows."""
+    at_map()
+    tap_for("Menu", "All tools")
+    opened = tap_for("Settings", "Distance units")
+    time.sleep(1)
+    shot("settings")
+    found = dump("settings")
+    check("the menu's Settings opens our page of settings",
+          opened and all(shown(found, p, text_only=True)
+                         for p in ("Voice guidance", "New map engine", "Navigation settings", "All OsmAnd settings")))
+    theirs = tap_for("All OsmAnd settings", "Global settings|OsmAnd settings|Configure profile.*|Profiles.*", 30)
+    time.sleep(2)
+    shot("settings-all")
+    check("its last row leads to OsmAnd's settings", bool(theirs))
+    back()
+    at_map()
+
 @step("rest", 200, "rest", extra=True)
 def _():
     """What keeps the app drawing when nothing happens: the location, the compass, or itself."""

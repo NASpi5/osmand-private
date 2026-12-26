@@ -114,3 +114,4 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 
 ## Saved
 - [ ] The saved places have a page of their own: home and work, then the lists with their places, and a tap opens a place on the map. `saved: the menu's Saved opens our page of saved places`, `saved: home opens its place from there`, saved.png
+- [ ] The settings used most are one list on a page of our own, and OsmAnd's settings are rows of it. `settings: the menu's Settings opens our page of settings`, `settings: its last row leads to OsmAnd's settings`, settings.png
