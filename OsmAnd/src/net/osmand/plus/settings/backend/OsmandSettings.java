@@ -2062,7 +2062,19 @@ public class OsmandSettings {
 	}.makeProfile();
 
 	public final CommonPreference<Long> LAST_MAP_ACTIVITY_PAUSED_TIME = new LongPreference(this, "last_map_activity_paused_time", 0).makeGlobal().cache();
-	public final CommonPreference<Boolean> MAP_LINKED_TO_LOCATION = new BooleanPreference(this, "map_linked_to_location", true).makeGlobal().cache();
+	// Mapsand: written without waiting for the disk. This flag changes under the finger that drags the map away
+	// from the location, and when the map goes back to it: the write of the settings file, on the main thread,
+	// held the map's first step up. In memory it changes at once, as before
+	public final CommonPreference<Boolean> MAP_LINKED_TO_LOCATION = new BooleanPreference(this, "map_linked_to_location", true) {
+		@Override
+		protected boolean setValue(Object prefs, Boolean val) {
+			if (prefs instanceof android.content.SharedPreferences preferences) {
+				preferences.edit().putBoolean(getId(), val).apply();
+				return true;
+			}
+			return super.setValue(prefs, val);
+		}
+	}.makeGlobal().cache();
 
 	public final OsmandPreference<Integer> MAX_LEVEL_TO_DOWNLOAD_TILE = new IntPreference(this, "max_level_download_tile", 20).makeProfile().cache();
 
