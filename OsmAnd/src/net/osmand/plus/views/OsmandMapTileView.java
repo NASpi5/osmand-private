@@ -817,7 +817,10 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		}
 		MapRendererView mapRenderer = getMapRenderer();
 		float diff = MapUtils.unifyRotationDiff(rotate, mapRenderer != null && mapActivity != null ? mapActivity.getMapRotateTarget() : getRotate());
-		if (Math.abs(diff) > 5 || force) { // check smallest rotation
+		// Mapsand: the new engine's map goes after an angle that keeps changing on a spring, a small turn as
+		// evenly as a large one. With the compass the map no longer stands until the phone has turned by more
+		// than 5 degrees and then jumps after it
+		if (Math.abs(diff) > 5 || force || foreignEngine != null && diff != 0) { // check smallest rotation
 			animatedDraggingThread.startRotate(rotate);
 		}
 	}
