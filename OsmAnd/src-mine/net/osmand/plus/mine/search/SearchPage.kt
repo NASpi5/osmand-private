@@ -24,6 +24,7 @@ import net.osmand.data.SpecialPointType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.engine.EngineReport
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
@@ -272,8 +273,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			if (found.finished) {
 				state.searching = false
 				// Never the text itself: the log may be handed on
-				LOG.info("Search page: ${text.trim().length} letters searched in ${found.millis} ms, " +
-					"${results.size} found" + if (found.corrected) ", spelling corrected" else "")
+				val told = "${text.trim().length} letters searched in ${found.millis} ms, ${results.size} found" +
+					if (found.corrected) ", spelling corrected" else ""
+				LOG.info("Search page: $told")
+				EngineReport.onSearch(told)
 				if (submitted && !isChoosing) {
 					showOnMap(searched, results)
 				} else if (submitted && state.routePoint != null) {

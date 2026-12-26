@@ -26,6 +26,7 @@ internal object EngineReport {
 
 	private const val MOST_MOVES = 12
 	private const val MOST_TRIPS = 8
+	private const val MOST_SEARCHES = 20
 	private const val UNKNOWN = "not told"
 
 	/** The last movements by hand, newest last. */
@@ -34,11 +35,24 @@ internal object EngineReport {
 	/** The last stretches of going after the location, newest last. Under the lock of [moves]. */
 	private val trips = ArrayDeque<String>()
 
+	/** How long the last searches of the search page took, newest last. Under the lock of [moves]. */
+	private val searches = ArrayDeque<String>()
+
 	/** What OpenGL calls the graphics chip and its driver. Asked once, when a report is first made. */
 	@Volatile
 	private var chip: String? = null
 
-	val hasMoves get() = synchronized(moves) { moves.isNotEmpty() || trips.isNotEmpty() }
+	val hasMoves get() = synchronized(moves) { moves.isNotEmpty() || trips.isNotEmpty() || searches.isNotEmpty() }
+
+	/** A search of the search page has ended: how long it took and how much it found, never what was typed. */
+	fun onSearch(told: String) {
+		synchronized(moves) {
+			searches.addLast(told)
+			while (searches.size > MOST_SEARCHES) {
+				searches.removeFirst()
+			}
+		}
+	}
 
 	/** A movement by hand has ended: what the log says of it, and of what its frames cost. */
 	fun onMove(told: String, costs: String?) {
@@ -88,6 +102,7 @@ internal object EngineReport {
 	private fun text(app: OsmandApplication, display: Display?, asks: Float, chip: String): String {
 		val told = synchronized(moves) { moves.toList() }
 		val gone = synchronized(moves) { trips.toList() }
+		val sought = synchronized(moves) { searches.toList() }
 		val lines = ArrayList<String>()
 		lines += "${Version.getFullVersion(app)}, ${BuildConfig.MAPLIBRE_VERSION_STRING} ${BuildConfig.FLAVOR}"
 		val made = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -111,6 +126,9 @@ internal object EngineReport {
 		if (gone.isNotEmpty()) {
 			lines += "After the location, newest last:"
 			gone.forEachIndexed { at, trip -> lines += "${at + 1}. $trip" }
+		}
+		if (sought.isNotEmpty()) {
+			lines += "Searches, newest last: " + sought.joinToString("; ")
 		}
 		val all = lines.joinToString("\n")
 		LOG.info("Map engine: report made, ${told.size} moves, ${all.length} characters; graphics: $chip")
