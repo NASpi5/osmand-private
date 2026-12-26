@@ -806,6 +806,13 @@ def _():
         said = until(lambda: engine_said(r"moved by hand.*the map is turned by (-?[\d.]+)", since), 10)
         return float(said[-1][1]) if said else None
     clockwise = turned_by(since)
+    # Slowly as well: 25 degrees a second, where the engine's own least speed of a turn was 40
+    slow_since = now()
+    finger.turn(540, 1100, 300, 30, ms=1200)
+    time.sleep(2)
+    slowly = turned_by(slow_since)
+    check("two fingers that go round each other slowly turn it too",
+          bool(clockwise and slowly and abs(slowly - clockwise) >= 12), f"{clockwise} degrees, then {slowly}")
     check("and the compass shows, which it does not while north is up", bare and compass)
     tap(COMPASS, 2)
     gone = wait_gone(COMPASS, 20)

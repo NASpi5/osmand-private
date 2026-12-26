@@ -811,8 +811,24 @@ internal class EngineHost private constructor(
 			}
 		})
 
-		ready.addOnRotateListener(object : MapLibreMap.OnRotateListener {
-			override fun onRotateBegin(detector: RotateGestureDetector) {
+		// The turn is the host's own, in place of the engine's listener. The engine let a turn begin only in a
+		// moment in which the fingers went round each other at 40 degrees a second or more: fingers that turned
+		// slowly never turned the map. A turn now begins by how far the fingers have gone round (the angle set
+		// in onTouchEvent and where a pinch begins), however slowly, and follows them step by step
+		ready.gesturesManager.setRotateGestureListener(object : RotateGestureDetector.OnRotateGestureListener {
+			private var bearing = 0.0
+
+			override fun onRotateBegin(detector: RotateGestureDetector): Boolean {
+				if (!ready.uiSettings.isRotateGesturesEnabled) {
+					return false
+				}
+				val manager = ready.gesturesManager
+				if (!manager.moveGestureDetector.isInProgress && !manager.standardScaleGestureDetector.isInProgress
+					&& !manager.shoveGestureDetector.isInProgress) {
+					ready.cancelTransitions()
+				}
+				// The way the map is turned now, as the camera's last change told it
+				bearing = liveBearing
 				MapEngine.moves?.onHands()
 				MapEngine.onTurnedByHand?.invoke()
 				// A turn that began before any pinch: the map is zoomed under it only by fingers that go well
@@ -821,11 +837,20 @@ internal class EngineHost private constructor(
 				if (!pinch.isInProgress) {
 					pinch.spanSinceStartThreshold = 2 * PINCH_IN_TURN_DP * density
 				}
+				return true
 			}
 
-			override fun onRotate(detector: RotateGestureDetector) = Unit
+			override fun onRotate(detector: RotateGestureDetector, sinceLast: Float, sinceFirst: Float): Boolean {
+				bearing += sinceLast
+				// About the place the map follows, or else about the middle of the fingers
+				val about = ready.uiSettings.focalPoint ?: detector.focalPoint
+				ready.setFocalBearing(bearing, about.x, about.y, 0)
+				return true
+			}
 
-			override fun onRotateEnd(detector: RotateGestureDetector) = Unit
+			// The map stays as the fingers left it: no turning on
+			override fun onRotateEnd(detector: RotateGestureDetector, velocityX: Float, velocityY: Float,
+				angularVelocity: Float) = Unit
 		})
 		ready.addOnShoveListener(object : MapLibreMap.OnShoveListener {
 			override fun onShoveBegin(detector: ShoveGestureDetector) {
