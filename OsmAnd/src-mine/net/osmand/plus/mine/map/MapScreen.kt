@@ -333,7 +333,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun goToMyLocation() {
 		val tracking = app.mapViewTrackingUtilities
 		val routing = app.routingHelper
-		if (plugin.isActive && app.locationProvider.lastKnownLocation != null && tracking.isMapLinkedToLocation
+		// A location must be known to turn the turning with the phone on, not to turn it off: OsmAnd forgets
+		// the location two minutes after its last fix, indoors as a rule, and the map goes on turning
+		val known = app.locationProvider.lastKnownLocation != null || phoneTurn.isOn
+		if (plugin.isActive && known && tracking.isMapLinkedToLocation
 			&& !tracking.isMovingToMyLocation && !routing.isFollowingMode && !routing.isRoutePlanningMode) {
 			phoneTurn.toggle()
 			activity.refreshMap()
