@@ -2024,7 +2024,9 @@ internal class EngineHost private constructor(
 		val reach = TAP_REACH_DP * density
 		val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
 		val features = try {
-			map.queryRenderedFeatures(area, *placeLayers)
+			// What is drawn under the finger itself goes before what is only near: the name of a sign that was
+			// tapped, not the suburb whose name starts beside it
+			map.queryRenderedFeatures(point, *placeLayers).ifEmpty { map.queryRenderedFeatures(area, *placeLayers) }
 		} catch (e: RuntimeException) {
 			LOG.warn("Map engine: could not ask the map what is at a tap", e)
 			return null
@@ -2033,7 +2035,8 @@ internal class EngineHost private constructor(
 		var nearestDistance = Float.MAX_VALUE
 		for (feature in features) {
 			val at = feature.geometry() as? Point ?: continue
-			val names = NAME_KEYS.mapNotNull { textOf(feature, it) }.distinct()
+			val keys = if (textOf(feature, "class") in PLACE_CLASSES) PLACE_NAME_KEYS else NAME_KEYS
+			val names = keys.mapNotNull { textOf(feature, it) }.distinct()
 			if (abs(at.latitude()) > 90.0) {
 				continue
 			}
@@ -2183,7 +2186,12 @@ internal class EngineHost private constructor(
 		private const val CYCLING_LAYERS = "cycle-"
 
 		/** The names the tiles have of a place: its own, in English, in Latin letters. */
-		private val NAME_KEYS = arrayOf("name", "name_en", "name:latin")
+		// The name the map shows goes first (mine-style/make_style.py, NAME and PLACE_NAME): the sheet of
+		// Deutschland opens as Germany, as its label says
+		private val NAME_KEYS = arrayOf("name:latin", "name", "name_en")
+		private val PLACE_NAME_KEYS = arrayOf("name_en", "name:latin", "name")
+		private val PLACE_CLASSES = setOf("continent", "country", "state", "province", "city", "town", "village",
+			"hamlet", "suburb", "quarter", "neighbourhood", "isolated_dwelling", "island", "islet")
 
 		/** The grounds of the two styles, for when a style does not tell. */
 		private const val GROUND_LIGHT = 0xFFF7F6F4.toInt()
