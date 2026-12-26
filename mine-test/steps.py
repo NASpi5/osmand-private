@@ -1364,6 +1364,14 @@ def _():
     turned = sum(int(m[8]) for m in went)
     check("the map turns with the way of travel", turned >= 60, f"{turned} degrees")
     check("frames move the map on the way", sum(int(m[11]) for m in went) > 0, sum(int(m[10]) for m in went))
+    # What the engine's frames cost on the way and which of the app's threads were busy, for whoever tunes it:
+    # an emulator's numbers say little, but they have to be there
+    costs = [re.search(r"the engine drew (no frame|\d+ frames, [\d.]+ ms each, [\d.]+ of that to hand the frame "
+                       r"over, [\d.]+ ms at most, \d+ of them took longer than the screen's [\d.]+ ms)", m[0])
+             for m in went]
+    loads = [re.search(r"the app's threads took \d+% of one processor, most: [^,;]+ \d+%", m[0]) for m in went]
+    check("a trip tells what its frames cost and which threads were busy", went and all(costs) and all(loads),
+          " | ".join(re.sub(r"^.*?; the engine drew", "the engine drew", m[0]) for m in went))
     # Whatever the end of the route has left on the screen
     if find("Stop navigation"):
         tap_for("Stop navigation", SEARCH_BAR, 30)

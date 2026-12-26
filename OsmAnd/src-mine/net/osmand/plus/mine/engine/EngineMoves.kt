@@ -430,6 +430,9 @@ internal class EngineMoves(
 	/** No fix has come for a while: the stretch is over. */
 	private val tripOver = Runnable { closeTrip() }
 
+	/** What the app's threads take of the processors over a stretch of going after the location. */
+	private val load = EngineLoad()
+
 	// The zoom the map showed when a zoom on its way was put at its end (stopAnimatingSync), and the frame that
 	// was the last one then: until the next frame the engine still shows it
 	private var seenZoom = Double.NaN
@@ -1010,6 +1013,7 @@ internal class EngineMoves(
 	private fun onFix(stepped: Boolean, pace: Double) {
 		val now = System.nanoTime()
 		var over: String? = null
+		var begins = false
 		synchronized(lock) {
 			var trip = trip
 			if (trip != null && trip.fixes >= TRIP_FIXES) {
@@ -1018,6 +1022,7 @@ internal class EngineMoves(
 			}
 			if (trip == null && stepped) {
 				trip = Trip(now)
+				begins = true
 			}
 			this.trip = trip
 			if (trip != null) {
@@ -1039,7 +1044,11 @@ internal class EngineMoves(
 		}
 		handler.removeCallbacks(tripOver)
 		handler.postDelayed(tripOver, TRIP_REST_MILLIS)
+		// In this order: what the threads took is read for the stretch that ends, then from there for the next
 		over?.let { tell(it) }
+		if (begins) {
+			load.begin()
+		}
 	}
 
 	/** The stretch of going after the location that is under way ends here, and is told. */
@@ -1070,10 +1079,13 @@ internal class EngineMoves(
 			trip.longest / 1e6)
 	}
 
-	/** To the log and to the report, with what the engine's frames cost meanwhile. */
+	/**
+	 * To the log and to the report, with what the engine's frames cost meanwhile and what the app's threads
+	 * took of the processors ([EngineLoad], which answers on the main thread a moment later).
+	 */
 	private fun tell(told: String) {
-		handler.post {
-			val all = told + (costs?.invoke() ?: "")
+		load.end { took ->
+			val all = told + (costs?.invoke() ?: "") + took
 			LOG.info("Map engine: $all")
 			EngineReport.onTrip(all)
 		}

@@ -243,6 +243,9 @@ internal class EngineHost private constructor(
 	private var dragToldAt = 0L
 	private var fingersAt = 0L
 	private var movedByHand = false
+
+	/** What the app's threads take of the processors while the map is moved by hand. */
+	private val handLoad = EngineLoad()
 	private var movedAt = 0L
 	private var movedAtFrame = 0
 
@@ -299,7 +302,10 @@ internal class EngineHost private constructor(
 	// The engine's frames while the map went after the location, for what is told of such a stretch (EngineMoves)
 	private var tripFrames = 0
 	private var tripMillis = 0.0
+	private var tripHanded = 0.0
 	private var tripWorst = 0.0
+	private var tripLate = 0
+	private var tripBudget = 0.0
 	private var tripDraws = 0L
 	private var askingLater = false
 	// What the layers sheet tells of a movement by hand: the engine's frames while the map moved (not while a
@@ -392,9 +398,17 @@ internal class EngineHost private constructor(
 		// The engine tells both in seconds
 		val took = (stats.encodingTime + stats.renderingTime) * 1000
 		if (!movedByHand && MapEngine.moves?.isOnTrip == true) {
+			if (tripFrames == 0) {
+				// What the screen gives a frame, at the pace it has on this stretch
+				tripBudget = 1000.0 / (mapView.display?.refreshRate ?: 60f).coerceAtLeast(1f)
+			}
 			tripFrames++
 			tripMillis += took
+			tripHanded += stats.renderingTime * 1000
 			tripWorst = maxOf(tripWorst, took)
+			if (took > tripBudget) {
+				tripLate++
+			}
 			tripDraws += stats.numDrawCalls
 		}
 		if (movedByHand) {
@@ -1536,6 +1550,7 @@ internal class EngineHost private constructor(
 		if (moved) {
 			if (!movedByHand) {
 				movedByHand = true
+				handLoad.begin()
 				movedAt = SystemClock.uptimeMillis()
 				movedAtFrame = frames
 				engineMillis = 0.0
@@ -1650,8 +1665,15 @@ internal class EngineHost private constructor(
 		if (cost != null) {
 			LOG.info("Map engine: $cost")
 		}
-		// For whoever tunes the engine on this phone: the layers sheet copies it
-		EngineReport.onMove(told, cost)
+		// For whoever tunes the engine on this phone: the layers sheet copies it. What the threads took of the
+		// processors meanwhile comes a moment later, and is counted over the movement, not over the rest
+		// after it by which its end is known
+		handLoad.end(lasted) { took ->
+			if (took.isNotEmpty()) {
+				LOG.info("Map engine: in that movement" + took.removePrefix(";"))
+			}
+			EngineReport.onMove(told + took, cost)
+		}
 		// A map turned by hand comes back turned that way
 		app.mapViewTrackingUtilities.checkAndUpdateManualRotationMode()
 		tileView.refreshMap()
@@ -1689,12 +1711,18 @@ internal class EngineHost private constructor(
 		val told = if (tripFrames == 0) {
 			"; the engine drew no frame"
 		} else {
-			String.format(Locale.US, "; the engine drew %d frames, %.1f ms each, %.1f ms at most, %d drawings a frame",
-				tripFrames, tripMillis / tripFrames, tripWorst, tripDraws / tripFrames)
+			// Of a frame's time, the handing over waits for the graphics chip and the screen; the rest is the
+			// engine's own work on a processor: what is to be drawn where, and the orders for it
+			String.format(Locale.US, "; the engine drew %d frames, %.1f ms each, %.1f of that to hand the frame "
+					+ "over, %.1f ms at most, %d of them took longer than the screen's %.1f ms, %d drawings a frame",
+				tripFrames, tripMillis / tripFrames, tripHanded / tripFrames, tripWorst, tripLate, tripBudget,
+				tripDraws / tripFrames)
 		}
 		tripFrames = 0
 		tripMillis = 0.0
+		tripHanded = 0.0
 		tripWorst = 0.0
+		tripLate = 0
 		tripDraws = 0L
 		return told
 	}
