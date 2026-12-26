@@ -110,18 +110,16 @@ public class CompassButton extends MapButton {
 		setOnTouchListener(new View.OnTouchListener() {
 
 			private final GestureDetector gestureDetector = new GestureDetector(getContext(), new SimpleOnGestureListener() {
+				// Mapsand: the compass answers a tap as the finger lifts, as in Google Maps. OsmAnd waited a
+				// third of a second to see whether a second tap came, which went on to its next way of turning
+				// the map: two taps in a hurry changed that way unasked. The long press still offers them all.
+				// Not taken for itself (false), so that the button ends its press as before
 				@Override
-				public boolean onDoubleTap(@NonNull MotionEvent e) {
-					app.getMapViewTrackingUtilities().requestSwitchCompassToNextMode();
-					return true;
-				}
-
-				@Override
-				public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
+				public boolean onSingleTapUp(@NonNull MotionEvent e) {
 					Fragment fragment = mapActivity.getSupportFragmentManager().findFragmentByTag(ConfigureMapFragment.TAG);
 					if (fragment != null) {
 						showCompassModeWidgetDialog();
-						return true;
+						return false;
 					}
 					if (settings.getCompassMode() == NORTH_IS_UP) {
 						// Mapsand: north is up, but the map may lean, see rotateMapToNorth
@@ -131,7 +129,7 @@ public class CompassButton extends MapButton {
 					} else {
 						rotateMapToNorth();
 					}
-					return true;
+					return false;
 				}
 
 				@Override
