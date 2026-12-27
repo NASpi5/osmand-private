@@ -96,7 +96,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [ ] The sheet of a place from online has its photos, its address, its hours and its website, as that of a place on the phone's maps; the history opens it with all of that again. Whether a place far from the phone is open now is not said: its clock shows another time. Step "online search": `its sheet has photos, its address, its hours and its website`, `the history opens it with all of that again`, online-place-full.png
 - [ ] A UK postcode is found as it is typed. Step "online search": `a postcode is found as it is typed`, online-postcode.png
 - [ ] One switch in the settings stops all of it. Step "online search": `the settings switch it off, and nothing goes out any more`, online-settings.png
-
+- [ ] A place looked for before is listed once, by its name, with what and where it is: OsmAnd's history has it again for a tap on it and for a route to it. `route points: a place looked for before is listed once, by its name`, route-point.png
 - [ ] The name of the open place stands in the search bar, with a cross that closes its sheet and takes its pin off the map, and an arrow back to the results it was picked from. `tidy: the search bar has the name of the place that was found, and a cross`, `tidy: the cross closes the place, and its pin leaves the map`, named-place.png, named-cleared.png
 
 ## Place sheet

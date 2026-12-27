@@ -182,7 +182,7 @@ private fun Suggestions(page: SearchPage) {
 	val myLocation = remember(state.open, routePoint) { page.offersMyLocation() }
 	// What is chosen is a place: a type of places looked at before is none
 	val recents = remember(state.recents, page.isChoosing) {
-		if (page.isChoosing) state.recents.filter(page::isPlace) else state.recents
+		if (page.isChoosing) state.recents.filter { page.isPlace(it.result) } else state.recents
 	}
 	LazyColumn(Modifier.fillMaxSize()) {
 		if (routePoint != null) {
@@ -215,7 +215,7 @@ private fun Suggestions(page: SearchPage) {
 				Text(stringResource(R.string.mine_recent), style = MaterialTheme.typography.titleSmall,
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
-			items(recents) { ResultRow(it, page, recent = true) }
+			items(recents) { ResultRow(it.result, page, it) }
 		}
 		if (routePoint == null) {
 			item {
@@ -275,7 +275,7 @@ private fun Results(page: SearchPage) {
 		}
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
-		items(named) { ResultRow(it, page, recent = false) }
+		items(named) { ResultRow(it, page) }
 		// Right under the places it is about
 		if (page.showsOnlinePlaces()) {
 			item { Note(stringResource(R.string.mine_online_credit)) }
@@ -290,7 +290,7 @@ private fun Results(page: SearchPage) {
 			}
 		}
 		OUTCOMES[state.online]?.let { outcome -> item { Note(stringResource(outcome)) } }
-		items(state.results.drop(named.size)) { ResultRow(it, page, recent = false) }
+		items(state.results.drop(named.size)) { ResultRow(it, page) }
 		if (state.results.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
 				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -330,10 +330,11 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 	}
 }
 
+/** [recent]: what the row says, for one that was looked for before. */
 @Composable
-private fun ResultRow(result: SearchResult, page: SearchPage, recent: Boolean) {
+private fun ResultRow(result: SearchResult, page: SearchPage, recent: Recent? = null) {
 	val colors = MaterialTheme.colorScheme
-	val text = remember(result) { page.describe(result) }
+	val text = remember(result, recent) { if (recent != null) page.describe(recent) else page.describe(result) }
 	Row(
 		modifier = Modifier.fillMaxWidth().clickable { page.open(result) }.heightIn(min = 64.dp)
 			.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -343,7 +344,7 @@ private fun ResultRow(result: SearchResult, page: SearchPage, recent: Boolean) {
 			Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape),
 				contentAlignment = Alignment.Center) {
 				when {
-					recent -> Icon(painterResource(R.drawable.ic_action_history), null, Modifier.size(20.dp),
+					recent != null -> Icon(painterResource(R.drawable.ic_action_history), null, Modifier.size(20.dp),
 						tint = colors.onSurfaceVariant)
 					result.objectType == ObjectType.SUGGESTION -> Icon(
 						painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(20.dp),

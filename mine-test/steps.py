@@ -280,6 +280,15 @@ def pull_up(path, pattern, text_only=False):
 def rows(found, pattern):
     return len(shown(found, pattern))
 
+def recents(found):
+    """The names under "Recent" on the search page: each has what and where it is right under it, if anything."""
+    top = top_of(found, "Recent", text_only=True)
+    if top is None:
+        return []
+    texts = sorted((bounds(n)[1], n.get("text")) for n in shown(found, ".+", text_only=True)
+                   if 190 <= bounds(n)[0] <= 210 and bounds(n)[1] > top and n.get("text") != "More search options")
+    return [text for i, (y, text) in enumerate(texts) if i == 0 or y - texts[i - 1][0] > 75]
+
 def metric(found):
     """Distances in metres on the screen, where the phone's are in miles and yards."""
     return [n.get("text") for n in shown(found, METRIC, text_only=True)]
@@ -1747,9 +1756,13 @@ def _():
     # The route's end on it
     opened = tap_for(r"King.s Cross", "Choose on map", 20, text_only=True)
     shot("route-point")
-    dump("route-point")
+    before = recents(dump("route-point"))
     told = logged("Search page: opened for a point of a route, TARGET", since)
     check("the end of a route is asked for on the map screen's search page", opened and told)
+    # OsmAnd's history has a place once for each way that led to it, with the word for its kind before its name
+    check("a place looked for before is listed once, by its name",
+          before and len(before) == len(set(before)) and not any(n.startswith(("Art gallery ", "Suburb ")) for n in before),
+          before)
     type_text("british museum")
     # The field says it once, then the place
     places = until(lambda: [found[1] for found in [shown(nodes(), "british museum")] if len(found) > 1], 60)
@@ -2102,8 +2115,13 @@ def journeys(car_route_first):
     shot("transit")
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+    # With four times the row is wider than the screen: the tab that is chosen is there as a whole, "30 min", not "30"
+    tab = shown(found, "Public transport")
+    said = [bounds(n) for n in shown(found, ROUTE, text_only=True) if tab and bounds(tab[0])[0] <= middle(n)[0] <= bounds(tab[0])[2]
+            and bounds(tab[0])[1] <= middle(n)[1] <= bounds(tab[0])[3]]
     check("the tab of public transport tells how long the quickest takes",
-          not listed or "Public transport" in tab_times(found), tab_times(found))
+          not listed or "Public transport" in tab_times(found) and said and said[0][2] - said[0][0] >= 90,
+          f"{tab_times(found)}, {said}")
     if not listed:
         # Nothing of the rest can be seen
         return

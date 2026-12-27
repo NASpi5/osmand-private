@@ -292,7 +292,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 		clearOnBack.isEnabled = state.layersVisible && state.searchTitle != null
 		// The directions to one of the places found have the map to themselves, and with a trip the search is over
-		plugin.searchPins.isAway = routeDialog || routing.isRoutePlanningMode || following
+		val pinsAway = routeDialog || routing.isRoutePlanningMode || following
+		if (plugin.searchPins.isAway != pinsAway) {
+			plugin.searchPins.isAway = pinsAway
+			// The pins of this round may be drawn already
+			activity.refreshMap()
+		}
 		if (following && state.searchTitle != null) {
 			mapSearch.clear()
 		}

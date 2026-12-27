@@ -38,7 +38,6 @@ import net.osmand.plus.search.ShowQuickSearchMode
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.history.SearchHistoryHelper
 import net.osmand.plus.search.listitems.QuickSearchListItem
-import net.osmand.plus.settings.enums.HistorySource
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.search.core.ObjectType
@@ -66,7 +65,7 @@ class SearchPageState {
 
 	/** The corrected spelling that the results were found by, or null: they were found by the text itself. */
 	var corrected by mutableStateOf<String?>(null)
-	var recents by mutableStateOf(emptyList<SearchResult>())
+	var recents by mutableStateOf(emptyList<Recent>())
 	var shortcuts by mutableStateOf(emptyList<Shortcut>())
 
 	/** Home or work, while its place is being chosen: the next place tapped becomes it. */
@@ -110,6 +109,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val lastFix = LastFix(app)
 	private val services = OnlineSearch(activity)
 	private val onlinePlaces = OnlinePlaces(app)
+	private val recentPlaces = RecentPlaces(app, onlinePlaces)
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
 
 	/** The search for the text in the field; null while that is still being typed. */
@@ -590,8 +590,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	 */
 	private fun choose(point: PointType, result: SearchResult) {
 		val online = result.`object` as? OnlinePlace
-		val description = if (online != null) PointDescription(PointDescription.POINT_TYPE_ADDRESS, online.kind, online.name)
-		else QuickSearchListItem.getPointDescriptionObject(app, result).first
+		val description = when {
+			online != null -> PointDescription(PointDescription.POINT_TYPE_ADDRESS, online.kind, online.name)
+			// OsmAnd's words for it begin with its kind: "Art gallery National Gallery"
+			result.`object` is Amenity -> null
+			else -> QuickSearchListItem.getPointDescriptionObject(app, result).first
+		}
 		// As OsmAnd names a point that its own search found: the place, and what it is
 		val place = description?.name ?: QuickSearchListItem.getName(app, result)
 		val kind = description?.typeName
@@ -738,17 +742,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		activity.fragmentsHelper.showQuickSearch(ShowQuickSearchMode.NEW, text.isEmpty(), text, center)
 	}
 
+	fun describe(recent: Recent) = ResultText(recent.name, recent.detail, distanceTo(recent.result))
+
 	fun describe(result: SearchResult): ResultText {
 		val online = result.`object` as? OnlinePlace
 		val item = if (online == null) QuickSearchListItem(app, result) else null
 		val detail = (if (online != null) listOf(online.kind, online.detail) else listOf(item?.typeName, item?.address))
 			.filter { !it.isNullOrBlank() }
 			.joinToString(" · ")
+		return ResultText(online?.name ?: item?.name.orEmpty(), detail, distanceTo(result))
+	}
+
+	private fun distanceTo(result: SearchResult): String {
 		val from = lastFix.get() ?: mapCenter()
-		val distance = result.location
+		return result.location
 			?.takeIf { isPlace(result) }
-			?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, it).toFloat(), app) }
-		return ResultText(online?.name ?: item?.name.orEmpty(), detail, distance.orEmpty())
+			?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, it).toFloat(), app) }.orEmpty()
 	}
 
 	fun icon(result: SearchResult) = QuickSearchListItem.getIcon(app, result)
@@ -770,10 +779,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// Reads the history database. For a point of a route: the places that routes went to as well
 		val forRoute = state.routePoint != null
 		Thread {
-			val history = app.searchHistoryHelper
-			val recents = (if (forRoute) history.getHistoryResults(null, true, false)
-			else history.getHistoryResults(HistorySource.SEARCH, false, false)).take(MAX_RECENTS)
-			onlinePlaces.keep(history.getHistoryEntries(true).mapNotNullTo(HashSet()) { it.osmId })
+			val recents = recentPlaces.list(forRoute)
+			onlinePlaces.keep(app.searchHistoryHelper.getHistoryEntries(true).mapNotNullTo(HashSet()) { it.osmId })
 			app.runInUIThread { state.recents = recents }
 		}.start()
 	}
@@ -802,7 +809,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// A place from online this near a place of the same name on the phone is that place
 		const val SAME_PLACE_METRES = 300.0
 		const val EXIT_MILLIS = 250L
-		const val MAX_RECENTS = 30
 		const val PLACE_ZOOM = 16
 	}
 }
