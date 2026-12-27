@@ -96,6 +96,8 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [ ] A UK postcode is found as it is typed. Step "online search": `a postcode is found as it is typed`, online-postcode.png
 - [ ] One switch in the settings stops all of it. Step "online search": `the settings switch it off, and nothing goes out any more`, online-settings.png
 
+- [ ] The name of the open place stands in the search bar, with a cross that closes its sheet and takes its pin off the map, and an arrow back to the results it was picked from. `tidy: the search bar has the name of the place that was found, and a cross`, `tidy: the cross closes the place, and its pin leaves the map`, named-place.png, named-cleared.png
+
 ## Place sheet
 - [x] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
 - [x] The sheet comes up with the finger and shows more. `place: the sheet comes up with the finger`, `place: more about the place`, place-full.png
@@ -111,6 +113,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [ ] The steps of the route in words under it ("Turn left onto Euston Road"); a tap on one lowers the sheet and shows its turn on the map. `other routes: the steps of the route are listed, the way to set off first`, `other routes: a tap on a step shows its turn on the map`, route-steps.png, route-step.png
 - [ ] A tap on the map beside the sheet, on none of the ways, leaves the whole map to the route; the next tap or Back brings the sheet back. `other routes: a tap beside the sheet leaves the whole map to the route, the next tap or Back brings the sheet back`, whole-route.png
 - [x] The route is drawn on the map above the sheet. `directions: the route on the map`, directions.png
+- [ ] Back, or the arrow in the card, leaves the directions: the route goes off the map, and the sheet of the place they were opened from is there again. Nothing that was only looked at stays: no pin without its sheet, and at a start of the app no pin of where a route was to go. `tidy: Back from the directions takes the route off the map, and the sheet of the place is there again`, `tidy: Back once more leaves nothing of it on the map`, `tidy: a start of the app has no pin of where a route was to go`, place-again.png, directions-left.png
 - [x] Other routes in grey beside the best one, by car and bicycle; a tap on one takes it. `other routes: grey routes beside the best one`, `other routes: a tap on a grey route takes it`, other-routes.png, other-route-taken.png
 - [x] Start leads into navigation: next turn and its street at the top; time left, distance and arrival at the bottom; speed. `directions: navigation starts`, `directions: next turn and its street, time left and arrival`, `directions: the route ahead on the map`, navigation.png
 - [x] Directions to another place while a route is planned open the directions to that place, and ask nothing. `transit early: Directions asks nothing about a route planned before` (a chosen-steps run, after `transit`)

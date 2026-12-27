@@ -73,8 +73,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private val routeList = RouteList(activity, plugin.otherRoutes)
 	private val modeTabs = ModeTabs(activity, ModeTimes(app), transit::minutes)
-	private val routePoints = RoutePoints(activity)
+	private val routePoints = RoutePoints(activity, ::leaveDirections)
 	private val phoneTurn = PhoneTurn(activity)
+	private val tidyMap = TidyMap(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -113,7 +114,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			topBar.alpha = hudContainer.alpha
 		}
 		rideOnSheet()
+		namePlace()
 		routePoints.follow()
+		tidyMap.onFrame()
 		true
 	}
 
@@ -147,6 +150,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
+		tidyMap.attach()
 		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
 		mapSearch.attach()
 		searchPage.attach()
@@ -172,6 +176,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.removeCallbacks(scaleOver)
 		clearOnBack.remove()
 		sheetOnBack.remove()
+		tidyMap.detach()
 		searchPage.detach()
 		mapSearch.detach()
 	}
@@ -286,6 +291,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.turnsWithPhone = state.followingLocation && !routing.isFollowingMode && phoneTurn.isOn
 
 		clearOnBack.isEnabled = state.layersVisible && state.searchTitle != null
+		// The directions to one of the places found have the map to themselves, and with a trip the search is over
+		plugin.searchPins.isAway = routeDialog || routing.isRoutePlanningMode || following
+		if (following && state.searchTitle != null) {
+			mapSearch.clear()
+		}
+		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
 
 		button.setShown(state.locationVisible || state.directionsVisible)
 		layersButton.setShown(state.layersVisible)
@@ -378,6 +389,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	/**
+	 * The name of the place whose sheet is open stands in the search bar, with a cross that closes the sheet and takes
+	 * the pin off the map, as in Google Maps. Called before each frame: a name can come after its sheet.
+	 */
+	private fun namePlace() {
+		val menu = activity.contextMenu
+		val name = if (menu.isActive && menu.isVisible) menu.titleStr?.ifBlank { null } else null
+		if (name != state.placeTitle) {
+			state.placeTitle = name
+		}
+	}
+
 	private fun showNavigation(shown: Boolean, night: Boolean) {
 		if (isNavigating != shown) {
 			// Out of the screen rather than hidden: OsmAnd shows and hides these itself
@@ -456,15 +479,44 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun openDirections() = click(R.id.map_route_info_button)
 
-	fun openSearch() = searchPage.open(state.searchTitle.orEmpty(), state.night)
+	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
+	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
+
+	private fun leaveDirections() {
+		leaveWholeRoute()
+		tidyMap.leaveDirections()
+	}
+
+	/** A tap on the search bar: what stands in it can be searched for, or typed over. */
+	fun openSearch() {
+		// The street that OsmAnd found beside a dropped pin is not the name of anything
+		val place = state.placeTitle?.takeIf { activity.contextMenu.`object` != null }
+		searchPage.open(state.searchTitle ?: place.orEmpty(), state.night)
+	}
+
+	/** The arrow in the search bar: back to what the search page found, or from a place that was tapped to the map. */
+	fun backFromTitle() {
+		val menu = activity.contextMenu
+		val fromPage = searchPage.hasOpened(menu)
+		when {
+			state.searchTitle != null -> openSearch()
+			fromPage -> {
+				menu.close()
+				searchPage.reopen(state.night)
+			}
+			else -> menu.close()
+		}
+	}
 
 	/** OsmAnd's directions ask for a place (a route's start, its end, a stop on the way): our search page finds it. */
 	fun choosePoint(point: PointType) = searchPage.open("", state.night, point)
 
 	fun searchArea() = mapSearch.searchArea()
 
+	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */
 	fun clearSearch() {
 		clearOnBack.isEnabled = false
+		activity.contextMenu.close()
 		mapSearch.clear()
 	}
 

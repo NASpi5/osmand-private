@@ -119,7 +119,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 @Composable
 private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	val colors = MaterialTheme.colorScheme
-	val title = state.searchTitle
+	val title = state.searchTitle ?: state.placeTitle
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier
@@ -136,7 +136,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				// Our pin where Google Maps has its logo
 				Icon(painterResource(R.drawable.mine_icon_foreground), null, Modifier.size(48.dp), tint = colors.primary)
 			} else {
-				BarButton(R.drawable.ic_arrow_back, stringResource(R.string.mine_back)) { screen.openSearch() }
+				BarButton(R.drawable.ic_arrow_back, stringResource(R.string.mine_back)) { screen.backFromTitle() }
 			}
 			Text(
 				text = title ?: stringResource(R.string.mine_search_here),

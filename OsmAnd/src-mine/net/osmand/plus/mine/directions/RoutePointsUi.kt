@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 
+private val SIGN_START = 8.dp
+
 /** Start, stops and destination, one under the other, with the button that swaps the two ends beside them. */
 @Composable
 fun RoutePointsUi(points: RoutePoints) {
@@ -67,7 +69,13 @@ fun RoutePointsUi(points: RoutePoints) {
 				shadowElevation = 6.dp
 			) {
 				Row(verticalAlignment = Alignment.CenterVertically) {
-					Column(Modifier.weight(1f)) {
+					if (state.canLeave) {
+						IconButton(onClick = points::leave, modifier = Modifier.align(Alignment.Top).padding(start = 4.dp)) {
+							Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+								tint = colors.onSurfaceVariant)
+						}
+					}
+					Column(Modifier.weight(1f).padding(start = if (state.canLeave) 0.dp else 8.dp)) {
 						PointRow(state.start, stringResource(R.string.mine_route_change_start), points::chooseStart) {
 							StartSign(state.fromHere)
 						}
@@ -97,7 +105,7 @@ fun RoutePointsUi(points: RoutePoints) {
 @Composable
 private fun PointRow(name: String, change: String, onClick: () -> Unit, sign: @Composable () -> Unit) {
 	Row(Modifier.fillMaxWidth().clickable(onClickLabel = change, onClick = onClick).height(RoutePoints.ROW_DP.dp)
-		.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+		.padding(start = SIGN_START), verticalAlignment = Alignment.CenterVertically) {
 		Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { sign() }
 		Spacer(Modifier.width(16.dp))
 		Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -126,7 +134,7 @@ private fun StartSign(isHere: Boolean) {
 private fun Between() {
 	val dots = MaterialTheme.colorScheme.outline
 	Row(verticalAlignment = Alignment.CenterVertically) {
-		Canvas(Modifier.padding(start = 16.dp).size(24.dp, 1.dp)) {
+		Canvas(Modifier.padding(start = SIGN_START).size(24.dp, 1.dp)) {
 			for (step in -1..1) {
 				drawCircle(dots, 1.5.dp.toPx(), center + Offset(0f, step * 5.dp.toPx()))
 			}

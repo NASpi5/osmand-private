@@ -1,0 +1,159 @@
+package net.osmand.plus.mine.map
+
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.OnBackPressedCallback
+import net.osmand.PlatformUtil
+import net.osmand.data.LatLon
+import net.osmand.data.PointDescription
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.routepreparationmenu.MapRouteInfoMenuFragment
+
+/**
+ * Keeps the map clear of what was only looked at, as Google Maps does.
+ *
+ * OsmAnd leaves such things on it. Back closes the directions sheet, but the route stays, with the pin at its end, and
+ * that pin is there again at each start of the app until the directions are opened once more and cancelled. The pin of
+ * a place stays where a menu or a tool has taken the place's sheet away.
+ *
+ * Here a route goes with its sheet, and the sheet of the place it led to is there again. A pin goes with its sheet.
+ */
+class TidyMap(private val activity: MapActivity) {
+
+	/** A place whose sheet was open, and how near the map was to it. */
+	private class Place(val location: LatLon, val description: PointDescription?, val found: Any?, val zoom: Int)
+
+	private val app = activity.getApp()
+	private val routing = app.routingHelper
+	private val handler = Handler(Looper.getMainLooper())
+
+	/** The place that the directions were opened from. */
+	private var origin: Place? = null
+
+	private var bare = false
+	private var waiting = false
+
+	private val tidy = Runnable {
+		waiting = false
+		if (bare) {
+			clear()
+		}
+	}
+
+	private val leaveOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() = leaveDirections()
+	}
+
+	/** Directions are open, and no trip is under way. */
+	private val isPlanning: Boolean
+		get() = routing.isRoutePlanningMode && !routing.isFollowingMode && !routing.isPauseNavigation
+
+	fun attach() {
+		activity.onBackPressedDispatcher.addCallback(activity, leaveOnBack)
+	}
+
+	fun detach() {
+		leaveOnBack.remove()
+		handler.removeCallbacksAndMessages(null)
+	}
+
+	/** Directions to the place whose sheet is open, by what [open] does. */
+	fun openDirections(menu: MapContextMenu, open: () -> Unit) {
+		val place = menu.latLon?.let { Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom) }
+		open()
+		// On a trip the place has become a stop, or OsmAnd asks what it is to be
+		origin = place.takeIf { isPlanning }
+	}
+
+	/** Out of the directions: by Back, and by the arrow in the card at the top. */
+	fun leaveDirections() {
+		leaveOnBack.isEnabled = false
+		activity.mapActions.stopNavigationWithoutConfirm()
+		activity.mapRouteInfoMenu.resetRouteCalculation()
+		LOG.info("Tidy map: the directions are left, and the route with them")
+	}
+
+	/** Called before each frame of the window. */
+	fun onFrame() {
+		leaveOnBack.isEnabled = isPlanning && isDirectionsSheetOnTop()
+		val place = origin ?: return
+		if (routing.isFollowingMode) {
+			origin = null
+		} else if (!routing.isRoutePlanningMode && !activity.mapRouteInfoMenu.isVisible) {
+			// Not while the sheet of the directions is still going: OsmAnd closes a place's sheet that opens under it
+			origin = null
+			handler.post { show(place) }
+		}
+	}
+
+	/**
+	 * Called with each refresh of the map's controls. [bare]: the search bar and the chips are on the map, and no sheet,
+	 * no page, no directions and no trip.
+	 */
+	fun follow(bare: Boolean) {
+		this.bare = bare
+		val wait = bare && origin == null && (isPinLeft() || isRouteLeft() || isDestinationLeft())
+		if (wait != waiting) {
+			waiting = wait
+			handler.removeCallbacks(tidy)
+			if (wait) {
+				// A sheet comes a moment after it was asked for
+				handler.postDelayed(tidy, WAIT_MILLIS)
+			}
+		}
+	}
+
+	private fun isDirectionsSheetOnTop(): Boolean {
+		val fragments = activity.supportFragmentManager
+		val top = fragments.backStackEntryCount - 1
+		return top >= 0 && fragments.getBackStackEntryAt(top).name == MapRouteInfoMenuFragment.TAG
+	}
+
+	private fun isPinLeft(): Boolean = activity.contextMenu.let { it.isActive && !it.isVisible }
+
+	private fun isRouteLeft(): Boolean = isPlanning && !activity.mapRouteInfoMenu.isSelectFromMap
+
+	private fun isDestinationLeft(): Boolean {
+		// A trip that a crash has ended goes on at the next start, once the app is up
+		if (routing.isRoutePlanningMode || routing.isFollowingMode || app.isApplicationInitializing
+			|| app.settings.FOLLOW_THE_ROUTE.get()) {
+			return false
+		}
+		val targets = app.targetPointsHelper
+		return targets.pointToNavigate != null || targets.pointToStart != null || targets.intermediatePoints.isNotEmpty()
+	}
+
+	private fun clear() {
+		if (isPinLeft()) {
+			LOG.info("Tidy map: the pin of a place goes, its sheet is gone")
+			activity.contextMenu.close()
+		}
+		if (isRouteLeft()) {
+			// A place beside the route was opened, or a screen of OsmAnd's, and is closed again
+			LOG.info("Tidy map: back to the directions")
+			activity.mapRouteInfoMenu.show()
+		} else if (isDestinationLeft()) {
+			LOG.info("Tidy map: a destination without a route goes")
+			app.targetPointsHelper.removeAllWayPoints(false, true)
+			activity.refreshMap()
+		}
+	}
+
+	private fun show(place: Place) {
+		val menu = activity.contextMenu
+		if (activity.isFinishing || activity.isDestroyed || menu.isVisible) {
+			return
+		}
+		LOG.info("Tidy map: back to the place that the directions led to")
+		menu.setMapCenter(place.location)
+		menu.setCenterMarker(true)
+		menu.setMapZoom(place.zoom)
+		menu.show(place.location, place.description, place.found)
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(TidyMap::class.java)
+		const val WAIT_MILLIS = 700L
+	}
+}

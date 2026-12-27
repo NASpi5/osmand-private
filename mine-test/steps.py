@@ -935,7 +935,7 @@ def _():
     check("a tap that slides a little does not drag the map", not dragged, dragged and dragged[-1][0])
     found = nodes()
     # The sheet of a place that the tap has opened
-    if found and shown(found, SEARCH_BAR) and not shown(found, "Restaurants"):
+    if found and shown(found, SHEET, text_only=True):
         back()
         time.sleep(3)
     # And a second tap that slides by 12 px (under 5 dp) is still a double tap: three goes, as for all taps in
@@ -1103,7 +1103,7 @@ def _():
             found = nodes()
             # The sheet of a place that a stray tap opened. Only where the screen can be read and shows one:
             # Back on the bare map would leave the app
-            if found and shown(found, SEARCH_BAR) and not shown(found, "Restaurants"):
+            if found and shown(found, SHEET, text_only=True):
                 back()
                 time.sleep(3)
             close = scale()
@@ -1306,6 +1306,61 @@ def _():
         told = until(lambda: engine_said(r"saved places on the map, ([1-9]\d*)", started), 20)
         sign = screen().count(HOME_SIGN, (0, 330, 1080, 1800), near=12)
         check("the engine draws the sign of the saved place", told and sign >= 40, f"{told and told[-1][0]}; {sign}")
+
+@step("tidy", 330, "named-place named-cleared place-again directions-left")
+def _():
+    """What was only looked at leaves the map with its sheet, as in Google Maps. OsmAnd leaves the route there when
+    Back closes the directions, and the pin at its end for every start of the app from then on."""
+    at_map()
+    def bare():
+        found = nodes()
+        return shown(found, SEARCH_BAR) and shown(found, "Restaurants")
+    def pin():
+        return screen().count(PIN_RED, (0, 330, 1080, 1800))
+    tap_for(SEARCH_BAR, "More search options")
+    type_text("national gallery")
+    # The field says it once, then the place
+    places = until(lambda: [found[1] for found in [shown(nodes(), "national gallery")] if len(found) > 1], 60)
+    if places:
+        sh("input tap {} {}".format(*middle(places[0])))
+    opened = places and wait_for(SHEET, 60, text_only=True)
+    wait_map(ABOVE_SHEET)
+    shot("named-place")
+    found, there = dump("named-place"), pin()
+    check("the search bar has the name of the place that was found, and a cross",
+          opened and shown(found, "Clear") and not shown(found, SEARCH_BAR) and rows(found, "national gallery") >= 2
+          and there >= 1500, there)
+    tap("Clear", 2)
+    gone = until(bare, 20) and until(lambda: pin() < there / 3, 30)
+    shot("named-cleared")
+    check("the cross closes the place, and its pin leaves the map", gone, pin())
+    def directions():
+        open_gallery()
+        tap_for(SHEET, "Cancel", 30, text_only=True)
+        wait_for(ROUTE, 90)
+        until(lambda: coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40)
+        return coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100))
+    line = directions()
+    back()
+    again = wait_for("Art gallery.*", 30)
+    gone = until(lambda: coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)) < line / 10, 30)
+    wait_map(ABOVE_SHEET, 30)
+    shot("place-again")
+    dump("place-again")
+    check("Back from the directions takes the route off the map, and the sheet of the place is there again",
+          line >= 1000 and again and gone, f"{line} and {coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100))}")
+    back()
+    gone = until(bare, 20) and until(lambda: pin() < there / 3, 30)
+    check("Back once more leaves nothing of it on the map", gone, pin())
+    # The app ends while the directions are open: swiped away, or the phone was short of memory
+    directions()
+    since = now()
+    fresh()
+    told = until(lambda: logged("Tidy map: a destination without a route goes", since), 60)
+    gone = until(lambda: pin() < there / 3, 40)
+    wait_map()
+    shot("directions-left")
+    check("a start of the app has no pin of where a route was to go", told and gone, pin())
 
 @step("chip", 150, "chip chip-place")
 def _():

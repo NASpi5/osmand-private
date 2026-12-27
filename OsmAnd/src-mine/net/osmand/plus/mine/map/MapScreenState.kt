@@ -16,6 +16,9 @@ class MapScreenState {
 	var followingLocation by mutableStateOf(false)
 	var turnsWithPhone by mutableStateOf(false)
 
+	/** The name of the place whose sheet is open. */
+	var placeTitle by mutableStateOf<String?>(null)
+
 	// The search on the map
 	var searchTitle by mutableStateOf<String?>(null)
 	var category by mutableStateOf<MapCategory?>(null)

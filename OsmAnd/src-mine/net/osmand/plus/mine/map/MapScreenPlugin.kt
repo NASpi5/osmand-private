@@ -151,6 +151,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val isNavigating: Boolean get() = screen?.isNavigating == true
 
 	/** The ways to go for OsmAnd's directions sheet, in place of its card; null on a trip along a track. */
+	/** Directions to the place whose sheet is open, by what [open] does. Its sheet is there again when they are left. */
+	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) {
+		val screen = screen.takeIf { isActive } ?: return open()
+		screen.openDirectionsTo(menu, open)
+	}
+
 	fun routeCard(activity: MapActivity, night: Boolean): BaseCard? =
 		screen?.takeIf { it.activity === activity }?.routeCard(night)
 

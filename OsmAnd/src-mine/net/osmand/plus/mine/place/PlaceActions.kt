@@ -101,7 +101,8 @@ class PlaceActions {
 		val main = menu.mainActionButtonController
 		if (main != null && menu.navigateButtonVisible()) {
 			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), true) {
-				main.buttonPressed()
+				val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
 		}
 		val saved = place is FavouritePoint || (place as? PlaceDetailsObject)?.favouritePoint != null

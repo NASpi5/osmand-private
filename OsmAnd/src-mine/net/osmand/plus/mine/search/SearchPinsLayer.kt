@@ -49,6 +49,15 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	private var places: List<Amenity> = emptyList()
 	private var placesChanged = false
+
+	/** The pins are off the map for now, for the directions to one of the places. */
+	var isAway = false
+		set(away) {
+			if (field != away) {
+				field = away
+				placesChanged = true
+			}
+		}
 	private var spots: List<Spot> = emptyList()
 	private var art: PinArt? = null
 	private var night = false
@@ -246,7 +255,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		spots.associateByTo(before) { it.place.id to it.location }
 		val language = LocaleHelper.getPreferredPlacesLanguage(application)
 		val transliterate = application.settings.MAP_TRANSLITERATE_NAMES.get()
-		spots = places.map { place ->
+		spots = (if (isAway) emptyList() else places).map { place ->
 			before.remove(place.id to place.location)
 				?: Spot(place, place.getName(language, transliterate).orEmpty(), art)
 		}

@@ -31,6 +31,7 @@ import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
+import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.search.ShowQuickSearchMode
@@ -113,6 +114,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	@Volatile
 	private var searching: Search? = null
 	private val handler = Handler(Looper.getMainLooper())
+
+	/** Where the place is that was opened from here last. */
+	private var openedAt: LatLon? = null
 
 	private val query: String get() = state.text.text
 
@@ -198,6 +202,19 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (point != null) {
 			LOG.info("Search page: opened for a point of a route, $point")
 		}
+	}
+
+	/** As it was left, with what it had found. */
+	fun reopen(night: Boolean) = open(query.trim(), night)
+
+	/** Whether the open place was opened from here. */
+	fun hasOpened(menu: MapContextMenu): Boolean = menu.latLon.let { it != null && it == openedAt }
+
+	private fun showPlace(at: LatLon, zoom: Int, description: PointDescription?, place: Any?, addToHistory: Boolean = true) {
+		app.settings.setMapLocationToShow(at.latitude, at.longitude, zoom, description, addToHistory, place)
+		activity.readLocationToShow()
+		// The map can have the place a few steps from where the search has it
+		openedAt = activity.contextMenu.latLon
 	}
 
 	/** What stands in the empty field: what is being chosen, if anything is. */
@@ -660,9 +677,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val history = SearchHistoryHelper.createHistoryObject(description.second, result)
 		close()
 		mapSearch.clear()
-		app.settings.setMapLocationToShow(result.location.latitude, result.location.longitude,
-			result.preferredZoom, description.first, true, history)
-		activity.readLocationToShow()
+		showPlace(result.location, result.preferredZoom, description.first, history)
 	}
 
 	/**
@@ -679,13 +694,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				else shared.find(place.name, at.latitude, at.longitude)
 			app.runInUIThread {
 				if (known != null) {
-					app.settings.setMapLocationToShow(known.location.latitude, known.location.longitude, place.zoom,
-						shared.describe(known), true, known)
+					showPlace(known.location, place.zoom, shared.describe(known), known)
 				} else {
-					app.settings.setMapLocationToShow(at.latitude, at.longitude, place.zoom,
-						PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), true, null)
+					showPlace(at, place.zoom, PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), null)
 				}
-				activity.readLocationToShow()
 			}
 		}, "Online place").start()
 	}
@@ -708,9 +720,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		close()
 		mapSearch.clear()
-		app.settings.setMapLocationToShow(point.latitude, point.longitude, PLACE_ZOOM,
-			point.getPointDescription(app), false, point)
-		activity.readLocationToShow()
+		showPlace(LatLon(point.latitude, point.longitude), PLACE_ZOOM, point.getPointDescription(app), point,
+			addToHistory = false)
 	}
 
 	/** OsmAnd's own search page has more: addresses step by step, coordinates, history. */
