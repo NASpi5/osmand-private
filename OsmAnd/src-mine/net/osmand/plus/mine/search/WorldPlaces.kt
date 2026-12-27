@@ -19,34 +19,77 @@ import kotlin.math.log2
  *
  * Wikipedia knows where the places are that it has articles on, and its search of titles is made for this. It wants no
  * more than one question at a time, and few a minute from an app that does not say who is behind it. So a question goes
- * out when the typing pauses, never twice, and not at all for a while when it says that it has had enough. What is typed
- * goes with it, and nothing else: not where the phone or the map is. A text with a number in it, which may be somebody's
- * address, does not go there.
+ * out when the typing pauses, later the more there were in the last minute, never twice, and not at all for a while when
+ * it says that it has had enough. What it said to the first letters serves for those that follow: see [remembered]. What is
+ * typed goes with a question, and nothing else: not where the phone or the map is. A text with a number in it, which may be
+ * somebody's address, does not go there.
+ *
+ * [covers]: whether the phone has a map of a part of the world. Waits.
  */
-class WorldPlaces(private val answers: OnlineAnswers) {
+class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLon) -> Boolean) {
+
+	/** Places by the beginning of their names. [isAll]: there are no others by that beginning, nor by a longer one. */
+	class Told(val places: List<OnlinePlace>, val isAll: Boolean)
+
+	/** What was said, by the beginning that was asked for. */
+	private val told = object : LinkedHashMap<String, Told>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: Map.Entry<String, Told>) = size > MOST_KEPT
+	}
 
 	/** When the last questions went out. */
 	private val asked = ArrayDeque<Long>()
 	private var quietUntil = 0L
 
+	/** How long nothing is to be typed before a question goes out. */
+	val pauseMillis: Long
+		@Synchronized get() {
+			val now = SystemClock.elapsedRealtime()
+			val count = asked.count { now - it <= MINUTE_MILLIS }
+			return PAUSES[count.coerceAtMost(PAUSES.lastIndex)]
+		}
+
 	/** Whether that may be such a name. */
 	fun takes(name: String): Boolean = name.length >= LEAST_LETTERS && name.none { it.isDigit() } && name.any { it.isLetter() }
 
-	/** Best known first. Waits for the answer; an IOException if none comes. */
+	/** What is known of such names without a question, from what was said to the name or to its first letters. */
+	@Synchronized
+	fun remembered(name: String): Told {
+		val key = keyOf(name)
+		told[key]?.let { return it }
+		val ranking = NameRanking(key)
+		var places = emptyList<OnlinePlace>()
+		for (length in key.length - 1 downTo LEAST_LETTERS) {
+			val before = told[key.take(length)] ?: continue
+			val fitting = before.places.filter { place -> ranking.fits(place.name) || place.otherNames.any(ranking::fits) }
+			if (before.isAll) {
+				return Told(fitting, true)
+			}
+			places = places.ifEmpty { fitting }
+		}
+		return Told(places, false)
+	}
+
+	/** Best known first. Waits for the answer; an IOException if none comes. What is [remembered] if it may not be asked now. */
 	@WorkerThread
 	fun begunBy(name: String, language: String): List<OnlinePlace> {
-		val address = address(name.trim().lowercase(), if (LANGUAGE.matches(language)) language else "en")
+		val key = keyOf(name)
+		val address = address(key, if (LANGUAGE.matches(language)) language else "en")
 		if (!answers.knows(address) && !mayAsk()) {
-			return emptyList()
+			return remembered(name).places
 		}
 		try {
-			return read(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList())
+			val answer = read(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList())
+			synchronized(this) { told[key] = answer }
+			return answer.places
 		} catch (e: RefusedException) {
 			quietUntil = SystemClock.elapsedRealtime() + (e.waitSeconds ?: QUIET_SECONDS).coerceIn(5, MOST_QUIET_SECONDS) * 1000L
 			throw e
 		}
 	}
 
+	private fun keyOf(name: String): String = inLongWords(name).trim().lowercase()
+
+	@Synchronized
 	private fun mayAsk(): Boolean {
 		val now = SystemClock.elapsedRealtime()
 		while (asked.isNotEmpty() && now - asked.first() > MINUTE_MILLIS) {
@@ -65,13 +108,14 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 			"&prop=coordinates%7Cdescription%7Cpageprops%7Cinfo&ppprop=wikibase_item%7Cdisambiguation" +
 			"&colimit=$MOST_PAGES&coprop=type%7Cdim%7Cglobe&maxage=86400&smaxage=86400"
 
-	private fun read(json: String): List<OnlinePlace> {
+	private fun read(json: String): Told {
 		try {
-			val told = JSONObject(json).optJSONObject("query") ?: return emptyList()
-			val pages = told.optJSONArray("pages") ?: return emptyList()
-			val names = namesOf(told.optJSONArray("redirects") ?: JSONArray())
-			return List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }
-				.mapNotNull { readPlace(it, names[it.optString("title")].orEmpty()) }
+			val told = JSONObject(json).optJSONObject("query") ?: return Told(emptyList(), true)
+			val pages = told.optJSONArray("pages") ?: JSONArray()
+			val ways = told.optJSONArray("redirects") ?: JSONArray()
+			val names = namesOf(ways)
+			return Told(List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }
+				.mapNotNull { readPlace(it, names[it.optString("title")].orEmpty()) }, pages.length() + ways.length() < MOST_PAGES)
 		} catch (e: JSONException) {
 			throw IOException("no answer that can be read", e)
 		}
@@ -101,9 +145,11 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 		val name = title.substringBefore(" (").let { if (about.isEmpty()) it else it.substringBefore(", ") }.trim()
 		// "Liverpool Street station" is what one goes to at Liverpool Street
 		val short = name.replace(STATION, "")
+		val location = LatLon(latitude, longitude)
 		return OnlinePlace(name.ifEmpty { title }, (listOf(title, short) + otherNames).filter { it.isNotEmpty() && it != name }.distinct(), "",
-			about.replaceFirstChar { it.titlecase() }, LatLon(latitude, longitude), zoom(at.optDouble("dim", 0.0), latitude),
-			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"))
+			about.replaceFirstChar { it.titlecase() }, location, zoom(at.optDouble("dim", 0.0), latitude),
+			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"),
+			isOnPhone = covers(location))
 	}
 
 	/** Wikipedia says how many metres of the world a place needs. */
@@ -122,6 +168,9 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 		/** Wikimedia allows ten to those who do not say how to write to them. */
 		const val MOST_A_MINUTE = 9
 		const val MINUTE_MILLIS = 60_000L
+		/** By how many questions there were in the last minute: who types slowly pauses after each letter. */
+		val PAUSES = longArrayOf(250, 250, 250, 350, 450, 600, 800, 1000)
+		const val MOST_KEPT = 60
 		const val QUIET_SECONDS = 60
 		const val MOST_QUIET_SECONDS = 600
 		const val LANDMARK_ZOOM = 16

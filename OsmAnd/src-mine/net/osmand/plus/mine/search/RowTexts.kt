@@ -75,10 +75,14 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 	private fun describeHouse(result: SearchResult): Pair<String, String> {
 		val street = result.relatedObject as? Street
 		val (name, part) = parts(result.localeRelatedObjectName.orEmpty())
-		val town = street?.city?.getName(app.settings.MAP_PREFERRED_LOCALE.get(), true).orEmpty().replace("<", "").replace(">", "")
-		return "${result.localeName} $name".trim() to
-			listOf(part, town).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+		val town = plain(street?.city?.getName(app.settings.MAP_PREFERRED_LOCALE.get(), true))
+		// A house without a street is on one that is called after its village: "<Tetsworth>"
+		val road = plain(name).ifEmpty { town }
+		return "${result.localeName} $road".trim() to
+			listOf(part, town).filter { it.isNotEmpty() && it != road }.distinct().joinToString(", ")
 	}
+
+	private fun plain(name: String?): String = name.orEmpty().replace("<", "").replace(">", "").trim()
 
 	/** A street has the part of the town in brackets where the town has two of that name. */
 	private fun parts(street: String?): Pair<String, String> {

@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.search
 
 import androidx.annotation.DrawableRes
+import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.City.CityType
 import net.osmand.data.FavouritePoint
@@ -59,18 +60,19 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			isNearMe -> app.getString(R.string.mine_kind_near_me, kind.title)
 			else -> kind.title
 		}
-		val town = place?.`object`
+		val isLarge = when (val town = place?.`object`) {
+			is City -> town.type in TOWNS
+			is Amenity -> town.subType !in PARTS
+			else -> true
+		}
 		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where,
 			place?.let(texts::describe)?.detail.orEmpty(), place?.location ?: if (isNearMe) lastFix.get() else null,
-			if (isTown(place) && (town !is City || town.type in TOWNS)) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
+			if (place != null && isTown(place) && isLarge) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
 	}
 
 	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */
 	override fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
 		app.getString(if (isInside && isTown(place)) R.string.mine_kind_in else R.string.mine_kind_near, title, texts.describe(place).title)
-
-	private fun isTown(place: SearchResult?): Boolean =
-		place?.`object`.let { it is City || it is OnlinePlace && it.zoom < SAVED_ZOOM }
 
 	/** The same as a result of the search. */
 	fun result(search: KindSearch): SearchResult = SearchResult().apply {
@@ -125,5 +127,6 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 		/** A town, not its streets. */
 		const val TOWN_ZOOM = 13
 		val TOWNS = setOf(CityType.CITY, CityType.TOWN, CityType.BOROUGH, CityType.DISTRICT, CityType.BOUNDARY)
+		val PARTS = setOf("village", "hamlet", "suburb", "neighbourhood", "quarter")
 	}
 }

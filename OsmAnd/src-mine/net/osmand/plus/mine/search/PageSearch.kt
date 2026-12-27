@@ -51,8 +51,6 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override fun isOpenNow(place: Amenity): Boolean? = page.foundPlaces.isOpen(place, Calendar.getInstance())
 
-	override fun covers(at: LatLon): Boolean = page.cover.has(at)
-
 	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? =
 		if (page.tiles.isFor(at)) page.tiles.named(name, at, isCancelled) else null
 

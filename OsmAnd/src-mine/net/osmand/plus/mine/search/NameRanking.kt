@@ -4,6 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import net.osmand.data.Amenity
+import net.osmand.data.Street
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -52,9 +53,13 @@ internal class NameRanking(query: String) {
 	 */
 	fun answers(result: SearchResult): Boolean = when (result.objectType) {
 		ObjectType.SUGGESTION, ObjectType.INDEX_ITEM -> false
-		else -> fits(result) || result.spatialResult?.let { it.matchedTokens() >= typed.count { word -> word !in JOINING } }
+		else -> fits(result) || !isJoined(result) && result.spatialResult?.let { it.matchedTokens() >= typed.count { word -> word !in JOINING } }
 			?: (result.objectType == ObjectType.POI_TYPE)
 	}
+
+	/** A house and another street or place near it, with a word from each: "30" in London and "St Mary Axe" is no "30 St Mary Axe". */
+	private fun isJoined(result: SearchResult): Boolean = result.objectType == ObjectType.HOUSE
+		&& result.spatialResult?.objects.orEmpty().let { all -> all.any { it is Amenity } || all.count { it is Street } > 1 }
 
 	/** True for a result called just what was typed. */
 	fun isNamed(result: SearchResult): Boolean =

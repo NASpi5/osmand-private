@@ -413,3 +413,6 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 + best italian restaurant near covent garden open now
 + university college hospital euston road london nw1 2bu
 + kings college london strand campus london
++ british museum great russell street london
++ kings cross st pancras international railway station london
++ directions to the london transport museum covent garden piazza

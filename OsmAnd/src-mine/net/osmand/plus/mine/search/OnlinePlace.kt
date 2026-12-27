@@ -23,13 +23,15 @@ class OnlinePlace(
 	/** What is known of it, by OsmAnd's keys: its hours, its website, its number at Wikidata. */
 	val tags: Map<String, String> = emptyMap(),
 	/** Of a place that Wikipedia has named: how much it has to say on it, in letters, which tells how well known it is. */
-	val articleLength: Int = 0
+	val articleLength: Int = 0,
+	/** The same: whether a map on the phone has that part of the world. */
+	val isOnPhone: Boolean = false
 ) {
 	val isFromWikipedia: Boolean get() = articleLength > 0
 
 	/** The same place with what OpenStreetMap knows of it. */
 	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, details.kind, detail, location, zoom, id = id, address = details.address,
-		tags = details.tags + tags, articleLength = articleLength)
+		tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone)
 }
 
 /** The search online for a text: switched off or the text too short, offered, under way, or what came of it. */

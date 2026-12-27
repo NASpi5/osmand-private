@@ -53,9 +53,6 @@ internal interface SearchHost {
 	/** Null where nobody knows. */
 	fun isOpenNow(place: Amenity): Boolean?
 
-	/** Whether there is a map of that part of the world. Waits. */
-	fun covers(at: LatLon): Boolean
-
 	/** What goes by the name in the tiles of the map; null where there is a map to look in. Waits; an IOException if none comes. */
 	fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>?
 

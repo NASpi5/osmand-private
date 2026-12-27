@@ -94,6 +94,14 @@ class Questions(private val kinds: PlaceKinds) {
 		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
 		for (i in words.size - 1 downTo 1) {
 			val kind = named(words.take(i)) ?: continue
+			if (i < words.lastIndex && words[i].lowercase() in IN_NAMES) {
+				// "Museum of London", "Café de Flore". But "pizza la" may be on its way to Lambeth
+				break
+			}
+			if (words[i].lowercase() in WITH) {
+				// "pubs with a garden" are pubs
+				return Question(name, kind, isNearMe = isNearMe, isOpenNow = isOpenNow)
+			}
 			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow)
 		}
 		// The last of these words, as a name may have one as well
@@ -185,6 +193,10 @@ class Questions(private val kinds: PlaceKinds) {
 		val POSTCODE = Regex("\\b[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}\\b", RegexOption.IGNORE_CASE)
 		val FLAT = Regex("(flat|apartment|apt\\.?|unit|suite|studio|room|floor) \\w+|\\w+ floor", RegexOption.IGNORE_CASE)
 		val HOME_COUNTRIES = setOf("uk", "united kingdom", "great britain", "gb", "england", "scotland", "wales")
+		/** What follows a kind of places in a name, and does not say where it is: "bank of", "hotel de", "bar and". */
+		val IN_NAMES = setOf("of", "de", "du", "des", "del", "della", "di", "da", "do", "dos", "la", "le", "les", "el", "al", "il", "lo", "los",
+			"las", "der", "die", "das", "zum", "zur", "am", "van", "and", "&")
+		val WITH = setOf("with", "without", "for", "that", "which", "serving")
 		val PRAISE = setOf("a", "an", "any", "best", "cheap", "good", "great", "local", "nice", "some", "the", "top")
 
 		/** What stands between a kind and where it is to be, and whether that is found in names as well. */

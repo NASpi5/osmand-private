@@ -117,7 +117,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val kindIcons = KindIcons(app)
 	private val answers = OnlineAnswers()
 	internal val services = OnlineSearch(activity, answers)
-	internal val world = WorldPlaces(answers)
+	internal val world = WorldPlaces(answers, cover::has)
 	private val onlinePlaces = OnlinePlaces(app)
 	private val details = OnlineDetails(activity, services, onlinePlaces, ::language)
 	private val recentSearches = RecentSearches(app)

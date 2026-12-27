@@ -44,7 +44,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override val questions = Questions(kinds)
 	override val words = LabWords()
 	override val services = OnlineSearch(android.content.Context(), answers)
-	override val world = WorldPlaces(answers)
+	override val world = WorldPlaces(answers, maps::covers)
 	override val isChoosing: Boolean get() = false
 	override var above = emptyList<RowAbove>()
 
@@ -158,10 +158,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			else hours.isOpenedForTime(Calendar.getInstance())
 	}
 
-	override fun covers(at: LatLon): Boolean = maps.covers(at)
-
 	/** The lab has no tiles. Where the phone would look in them it finds nothing. */
-	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? = if (covers(at)) null else emptyList()
+	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? = if (maps.covers(at)) null else emptyList()
 
 	override fun toResult(place: Amenity): SearchResult = SearchResult(SearchPhrase.emptyPhrase(maps.core.searchSettings)).apply {
 		objectType = ObjectType.POI
