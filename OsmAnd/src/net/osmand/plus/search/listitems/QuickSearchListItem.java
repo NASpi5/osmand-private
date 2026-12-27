@@ -320,9 +320,10 @@ public class QuickSearchListItem {
 				if (searchResult.relatedObject != null) {
 					Street relatedStreet = (Street) searchResult.relatedObject;
 					if (relatedStreet.getCity() != null) {
-						String relObj = searchResult.localeRelatedObjectName;
+						// Mapsand: the search can find a house without its street, and the history then has it like that
+						String relObj = Algorithms.isEmpty(searchResult.localeRelatedObjectName) ? "" : searchResult.localeRelatedObjectName;
 						String cityName = relatedStreet.getCity().getName(searchResult.requiredSearchPhrase.getSettings().getLang(), true);
-						String res = relObj.contains(cityName) ? relObj : relObj + ", " + cityName;
+						String res = relObj.isEmpty() ? cityName : relObj.contains(cityName) ? relObj : relObj + ", " + cityName;
 						return res.replace("<", "").replace(">", "");
 					} else {
 						return searchResult.localeRelatedObjectName;

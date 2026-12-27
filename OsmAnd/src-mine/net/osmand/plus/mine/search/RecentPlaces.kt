@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.search
 
 import androidx.annotation.WorkerThread
+import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.place.saidKind
@@ -64,7 +65,13 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 			if (rows.size == MOST) {
 				break
 			}
-			val recent = read(result)
+			// What was written there once must not keep the page from opening ever again
+			val recent = try {
+				read(result)
+			} catch (e: RuntimeException) {
+				LOG.error("A place of the history cannot be read", e)
+				continue
+			}
 			val before = rows.indexOfFirst { isSame(it, recent) }
 			if (before < 0) {
 				rows.add(recent)
@@ -113,6 +120,7 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 	}
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(RecentPlaces::class.java)
 		const val MOST = 30
 		const val SAME_METRES = 200.0
 	}
