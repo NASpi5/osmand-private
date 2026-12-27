@@ -17,6 +17,8 @@ HOME_SIGN = (239, 208, 53)
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
 JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
+# A line of the list of a route's steps
+STEP = r"(Head|Turn|Slight|Sharp|Keep|Continue|At the roundabout|Make a U-turn|Arrive) ?.*"
 LEG = r"Walk \d+ min|towards .*|\d+ stops? · \d+ min"
 METRIC = r"(≈ ?)?[\d.,]+ ?(m|km)"
 # Where the location's dot can be seen: not under the search bar, nor beside the buttons, which are blue too
@@ -204,6 +206,32 @@ def top_of(found, pattern, text_only=False):
     """How far down the screen the first of them is."""
     hits = shown(found, pattern, text_only)
     return bounds(hits[0])[1] if hits else None
+
+def tab_times(found):
+    """How long the trip takes, as the tabs of the directions sheet tell it, by the mode of each."""
+    says = {}
+    for mode in ("Driving", "Cycling", "Walking", "Public transport"):
+        tab = shown(found, mode)
+        if tab:
+            left, top, right, bottom = bounds(tab[0])
+            for n in shown(found, ROUTE, text_only=True):
+                x, y = middle(n)
+                if left <= x <= right and top <= y <= bottom:
+                    says[mode] = n.get("text")
+    return says
+
+def ways(found):
+    """The ways to go as the directions sheet lists them, from the top: where each is, what it says with its time
+    first, and whether it is the route."""
+    listed = []
+    for n in found:
+        if n.get("checkable") == "true":
+            left, top, right, bottom = bounds(n)
+            says = [t.get("text") for t in found if t.get("text") and left <= middle(t)[0] <= right
+                    and top <= middle(t)[1] <= bottom]
+            if says and re.fullmatch(ROUTE, says[0]):
+                listed.append((middle(n), says, n.get("checked") == "true"))
+    return listed
 
 def pull_up(path, pattern, text_only=False):
     """A finger on the path pulls the sheet up: how far down the screen the first of the pattern was and is."""
@@ -1471,7 +1499,7 @@ def _():
     else:
         back()
 
-@step("other routes", 130, "other-routes other-route-taken")
+@step("other routes", 330, "other-routes other-route-taken way-taken time-taken route-steps route-step")
 def _():
     # Trafalgar Square to King's Cross: far enough for more than one way to go
     since = now()
@@ -1488,6 +1516,21 @@ def _():
     grey, blue = spots(seen, OTHER_ROUTE, map_above), spots(seen, ROUTE_LINE, map_above)
     check("grey routes beside the best one", count and int(count[-1][1]) >= 1 and len(grey) >= 30 and blue,
           f"{count[-1][0] if count else 'none logged'}, {len(grey)} spots")
+    # The sheet, as Google Maps has it: a time on each tab, worked out once the route is there, and the ways to go
+    # one under the other. TfL is asked for a journey only by who opens its tab
+    found = dump("other-routes")
+    listed = ways(found)
+    check("the ways to go are listed with their times, the route is marked",
+          len(listed) >= 2 and [way[2] for way in listed].count(True) == 1, [way[1] for way in listed])
+    times = until(lambda: [t for t in [tab_times(nodes())] if len(t) >= 3], 120, every=3)
+    times = times[0] if times else tab_times(nodes())
+    check("the tabs tell how long the trip takes by car, by bicycle and on foot",
+          set(times) == {"Driving", "Cycling", "Walking"}, times)
+    if on_engine():
+        said = engine_said(r"times of ways on the map, (\d+)", since)
+        bubble = coloured([CHOSEN], map_above)
+        check("each way has its time on the map", said and int(said[-1][1]) == len(listed) and bubble >= 1500,
+              f"{said[-1][0] if said else 'not logged'}, {bubble} of the route's own")
     taken = False
     if grey and blue:
         # Where it is furthest from the route
@@ -1498,6 +1541,52 @@ def _():
     shot("other-route-taken")
     dump("other-route-taken")
     check("a tap on a grey route takes it", taken)
+    # A tap on another way in the list takes that one
+    listed = ways(nodes())
+    marked = [i for i, way in enumerate(listed) if way[2]]
+    other = next((i for i, way in enumerate(listed) if not way[2]), None)
+    taken, asked = False, now()
+    if other is not None:
+        sh("input tap {} {}".format(*listed[other][0]))
+        taken = until(lambda: logged("Other route chosen", asked), 20) and until(
+            lambda: [i for i, way in enumerate(ways(nodes())) if way[2]] == [other], 20)
+    shot("way-taken")
+    check("a tap on a way in the list takes it", taken, f"{marked} to {other}")
+    if on_engine():
+        # And one on the time of another way on the map: the bubble whose edge is the topmost there
+        time.sleep(3)
+        edge = spots(screen(), [(0xBD, 0xC1, 0xC6)], map_above, near=2, step=3)
+        taken, asked, at = False, now(), None
+        if edge:
+            top = min(y for _, y in edge)
+            line = [x for x, y in edge if y - top <= 3]
+            at = (min(line) + max(line)) // 2, top + 30
+            sh("input tap {} {}".format(*at))
+            taken = until(lambda: logged("Other route chosen", asked), 20)
+        time.sleep(3)
+        shot("time-taken")
+        check("a tap on the time of another way takes it", taken, at)
+    # The steps under them. A tap on one lowers the sheet and shows its turn on the map
+    opened = tap_for("Steps", "Head (north|south|east|west).*", 20)
+    time.sleep(3)
+    shot("route-steps")
+    found = dump("route-steps")
+    turns = shown(found, STEP, text_only=True)
+    check("the steps of the route are listed, the way to set off first",
+          opened and len(turns) >= 4 and turns[0].get("text").startswith("Head "), [n.get("text") for n in turns[:6]])
+    if len(turns) >= 3:
+        before, high = screen(), top_of(found, "Driving")
+        sh("input tap {} {}".format(*middle(turns[2])))
+        lowered = until(lambda: [y for y in [top_of(nodes(), "Driving")] if y and y > high + 400], 20)
+        wait_map((0, 330, 1080, 1300), 40)
+        shot("route-step")
+        dump("route-step")
+        # The sheet leaves the map above it, and the turn is in the middle of that
+        middle_ = (540, (lowered[0] if lowered else 1700) // 2)
+        line = spots(screen(), ROUTE_LINE, (middle_[0] - 200, middle_[1] - 200, middle_[0] + 200, middle_[1] + 200))
+        away = min((math.hypot(x - middle_[0], y - middle_[1]) for x, y in line), default=None)
+        check("a tap on a step shows its turn on the map", lowered and away is not None and away <= 90,
+              f"the route is {away} pixels from the middle at {middle_}")
     # An open directions sheet would stay over the next link's place
     tap("Cancel", 3)
     at_map()
@@ -1745,6 +1834,8 @@ def journeys(car_route_first):
     shot("transit")
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+    check("the tab of public transport tells how long the quickest takes",
+          not listed or "Public transport" in tab_times(found), tab_times(found))
     if not listed:
         # Nothing of the rest can be seen
         return
@@ -2101,18 +2192,16 @@ GPX = """<?xml version="1.0" encoding="UTF-8"?>
 @step("tracks", 260, "tracks marker", extra=True)
 def _():
     """Tracks (GPX) and map markers are part of the engine's map: OsmAnd painted them over it a frame late. The
-    app's interface for other apps shows one of each. A tap opens each, as OsmAnd's layers still find them."""
-    file = f"/sdcard/Android/data/{PKG}/files/tracks/check.gpx"
+    app's interface for other apps shows one of each: the track goes along with the call, for its path would only
+    be read for an app that was given leave."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
     close_up()
     try:
-        sh(f"mkdir -p {file.rsplit('/', 1)[0]}")
-        for i, line in enumerate(GPX.splitlines()):
-            sh(f"echo '{line}' {'>' if i == 0 else '>>'} {file}")
         since = now()
-        view(f"osmand.api://show_gpx?path={file}")
+        sh("am start -a android.intent.action.VIEW -d osmand.api://show_gpx --es data '{}' {}".format(
+            GPX.replace("\n", ""), PKG))
         lines = until(lambda: [m for m in engine_said(r"tracks on the map, (\d+) lines", since) if int(m[1]) > 0], 40)
         places = until(lambda: [m for m in engine_said(r"places along tracks on the map, (\d+)", since)
                                 if int(m[1]) > 0], 10)
@@ -2127,17 +2216,20 @@ def _():
         view("osmand.api://add_map_marker?lat=51.50700&lon=-0.12860&name=Check")
         planted = until(lambda: [m for m in engine_said(r"markers on the map, (\d+)", since) if int(m[1]) > 0], 40)
         opened = wait_for("Check", 20)
-        wait_map(ABOVE_SHEET)
+        dump("marker")
+        # The pin of the open place stands on the flag until the sheet is closed
+        back()
+        until(lambda: shown(nodes(), SEARCH_BAR) and not find(SHEET, text_only=True), 20)
+        wait_map()
         time.sleep(2)
         shot("marker")
-        dump("marker")
         flag = coloured([FLAG], near=8)
         check("the engine's map draws the flag of a map marker", planted and opened and flag >= 1000,
               f"{planted and planted[-1][0]}, {flag}")
     finally:
         # Neither is to stay for the steps after this one
         stop()
-        sh(f"rm -f {file} /data/data/{PKG}/databases/map_markers_db*")
+        sh(f"rm -f /data/data/{PKG}/databases/map_markers_db*")
         launch(8)
 
 # The colours of traffic on the light map (EngineTraffic): as fast as can be, slower, slow, standing
