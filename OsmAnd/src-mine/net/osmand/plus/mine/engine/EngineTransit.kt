@@ -5,7 +5,6 @@ import android.os.Looper
 import android.os.SystemClock
 import gnu.trove.list.array.TIntArrayList
 import gnu.trove.list.array.TLongArrayList
-import gnu.trove.map.hash.TLongLongHashMap
 import gnu.trove.map.hash.TLongObjectHashMap
 import gnu.trove.set.hash.TLongHashSet
 import net.osmand.PlatformUtil
@@ -157,7 +156,7 @@ object EngineTransit {
 
 	/** When each tile that was tried in vain was last tried: see [AGAIN_MILLIS]. Replaced, never changed. */
 	@Volatile
-	private var vain = TLongLongHashMap()
+	private var vain = TLongObjectHashMap<Long>()
 
 	/**
 	 * The routes that have been looked at, by where each is in its map file, for each file by its name and
@@ -179,18 +178,18 @@ object EngineTransit {
 	private fun cell(x: Int, y: Int): Long = (x.toLong() shl 16) or y.toLong()
 
 	/** Whether a tile is still to read: not read, and not tried in vain a short while ago. */
-	private fun unread(known: TLongHashSet, tried: TLongLongHashMap, now: Long, x: Int, y: Int): Boolean {
+	private fun unread(known: TLongHashSet, tried: TLongObjectHashMap<Long>, now: Long, x: Int, y: Int): Boolean {
 		val key = cell(x, y)
 		if (known.contains(key)) {
 			return false
 		}
-		val at = tried.get(key)
-		return at == 0L || now - at >= AGAIN_MILLIS
+		val at: Long? = tried.get(key)
+		return at == null || now - at >= AGAIN_MILLIS
 	}
 
 	/** Whether all the tiles from ([x0], [y0]) to ([x1], [y1]) are. */
 	private fun unread(
-		known: TLongHashSet, tried: TLongLongHashMap, now: Long, x0: Int, y0: Int, x1: Int, y1: Int
+		known: TLongHashSet, tried: TLongObjectHashMap<Long>, now: Long, x0: Int, y0: Int, x1: Int, y1: Int
 	): Boolean {
 		for (y in y0..y1) {
 			for (x in x0..x1) {
@@ -419,7 +418,11 @@ object EngineTransit {
 	}
 
 	private fun tried(tiles: TLongArrayList, at: Long) {
-		val all = TLongLongHashMap(vain)
+		val before = vain
+		val all = TLongObjectHashMap<Long>()
+		for (key in before.keys()) {
+			all.put(key, before.get(key))
+		}
 		for (i in 0 until tiles.size()) {
 			all.put(tiles.getQuick(i), at)
 		}
