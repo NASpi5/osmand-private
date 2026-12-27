@@ -2122,7 +2122,7 @@ def _():
     back(3)
     at_map()
 
-@step("trip look", 300, "trip-look", extra=True)
+@step("trip look", 330, "trip-look trip-look-later", extra=True)
 def _():
     """A finger looks around on a trip: the map keeps its lean under it. A drag used to set the map level, and
     it leant back again when the map went back to the location."""
@@ -2143,9 +2143,15 @@ def _():
     check("a trial drive is under way with the map leant back", bool(armed and found_route and going and begun and leant),
           leant and leant[-1][0])
     dragged = now()
-    finger.move((540, 1300, 700, 1000), ms=500)
+    # The finger rests before it lifts: a swipe that the emulator tells at the most speed there is threw the
+    # map six kilometres off (run 52104462130)
+    finger.move((540, 1300, 700, 1000), ms=500, hold=150)
     time.sleep(5)
     shot("trip-look")
+    # The emulator takes up to half a minute over a frame of the leaning map (see the step "trip"): the first
+    # picture showed the frame from before (run 52078887763), so there is a second, for the eye
+    time.sleep(25)
+    shot("trip-look-later")
     moved = engine_said(r"moved by hand", dragged)
     level = engine_said(r"(level again|leans as it did before the trip|the lean has come to \d degrees)", dragged)
     still = bool(find("Stop navigation"))
