@@ -3,14 +3,18 @@ package net.osmand.plus.mine.engine
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.graphics.ColorUtils
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.QuadRect
 import net.osmand.data.RotatedTileBox
+import net.osmand.osm.edit.Node
+import net.osmand.osm.edit.Way
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -44,6 +48,10 @@ object MapEngine {
 
 	/** On from the first start. Its switch in the layers sheet goes back to OsmAnd's own renderer. */
 	private const val ON_AT_FIRST = true
+
+	/** The edge of the line chosen at a stop: its colour, this much darker. As a journey's lines have it. */
+	private const val STOP_LINE_EDGE = 0.25f
+	private const val OPAQUE = -0x1000000
 
 	private const val UNKNOWN = 0
 	private const val OFF = 1
@@ -388,6 +396,34 @@ object MapEngine {
 	/** OsmAnd's layer of the kinds of places chosen to show, whenever what it shows has changed. */
 	@JvmStatic
 	fun showPlaces(places: EngineOverlays.Places) = EngineOverlays.setPois(places)
+
+	/**
+	 * OsmAnd's layer of public transport stops hands over the stops that show (from close up, or those of a
+	 * line that was chosen at a stop): the engine draws them with its map, each a dot.
+	 */
+	@JvmStatic
+	fun showStops(stops: EngineOverlays.Stops) = EngineOverlays.setStops(stops)
+
+	/**
+	 * The line that was chosen at a stop of public transport, as OsmAnd's layer of stops has it: its [ways] in
+	 * its [colour], null for none. The engine draws it with its map, as it draws a journey's lines.
+	 */
+	@JvmStatic
+	fun showStopLine(ways: List<Way?>?, colour: Int) {
+		val made = EngineOverlays.Lines()
+		val edge = ColorUtils.blendARGB(colour, Color.BLACK, STOP_LINE_EDGE) or OPAQUE
+		for (way in ways.orEmpty()) {
+			val nodes: List<Node?> = way?.nodes ?: continue
+			made.begin("ride", colour, edge)
+			for (node in nodes) {
+				if (node != null) {
+					made.point(node.latitude, node.longitude)
+				}
+			}
+			made.end()
+		}
+		EngineOverlays.setLines(EngineOverlays.STOP_LINE, made.toString())
+	}
 
 	// Whether the map lies over pictures from above. Null: not read yet
 	@Volatile

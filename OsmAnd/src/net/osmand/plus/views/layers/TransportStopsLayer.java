@@ -272,6 +272,16 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 			return;
 		}
 
+		if (view.hasForeignEngine() && (stopRoute != lineOnEngine || nightMode != lineOnEngineAtNight)) {
+			// Mapsand: the line chosen at a stop is the new map engine's to draw, with its map: painted here it
+			// lay over the map a frame late
+			lineOnEngine = stopRoute;
+			lineOnEngineAtNight = nightMode;
+			net.osmand.plus.mine.engine.MapEngine.showStopLine(
+					stopRoute == null || stopRoute.route == null ? null : stopRoute.route.getForwardWays(),
+					stopRoute == null ? 0 : stopRoute.getColor(app, nightMode));
+		}
+
 		if (tb.getZoom() >= START_ZOOM_SELECTED_TRANSPORT_ROUTE) {
 			if (stopRoute != null) {
 				objects = stopRoute.route.getForwardStops();
@@ -280,7 +290,8 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 				attrs.updatePaints(view.getApplication(), settings, tb);
 				try {
 					path.reset();
-					List<Way> ws = stopRoute.route.getForwardWays();
+					// Mapsand: not on the new map engine's map, which has the line itself (see above)
+					List<Way> ws = view.hasForeignEngine() ? null : stopRoute.route.getForwardWays();
 					if (ws != null) {
 						for (Way w : ws) {
 							List<Float> tx = new ArrayList<>();
@@ -320,6 +331,17 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 		} else if (isShowTransportStops() && tb.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && objects == null) {
 			data.queryNewData(tb);
 			objects = data.getResults();
+		}
+
+		if (view.hasForeignEngine()) {
+			// Mapsand: the new map engine draws the stops with its map, each a dot that stays on its place while
+			// fingers move the map: painted here they lay over the map a frame late and swayed on it. The
+			// engine's tiles have the sign of each stop. A tap still finds the stops here
+			if (objects != stopsOnEngine) {
+				stopsOnEngine = objects;
+				showOnEngine(objects);
+			}
+			objects = null;
 		}
 
 		if (objects != null) {
@@ -412,6 +434,25 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 	// Mapsand: see START_ZOOM_STOPS_ON_ENGINE
 	private int startZoomStops() {
 		return view != null && view.hasForeignEngine() ? START_ZOOM_STOPS_ON_ENGINE : START_ZOOM_ALL_TRANSPORT_STOPS;
+	}
+
+	// Mapsand: the stops that the new map engine was last given to draw, and the line chosen at a stop
+	private List<TransportStop> stopsOnEngine;
+	private TransportStopRoute lineOnEngine;
+	private boolean lineOnEngineAtNight;
+
+	// Mapsand: hands the stops that show to the new map engine (mine.engine.EngineOverlays)
+	private void showOnEngine(List<TransportStop> stops) {
+		net.osmand.plus.mine.engine.EngineOverlays.Stops out = new net.osmand.plus.mine.engine.EngineOverlays.Stops();
+		if (stops != null) {
+			for (TransportStop stop : stops) {
+				LatLon latLon = stop.getLocation();
+				if (latLon != null) {
+					out.stop(latLon.getLatitude(), latLon.getLongitude());
+				}
+			}
+		}
+		net.osmand.plus.mine.engine.MapEngine.showStops(out);
 	}
 
 	@Override

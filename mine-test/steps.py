@@ -38,6 +38,8 @@ OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 # The switch of the new map engine in the layers sheet
 ENGINE = "New map engine"
+# The colour of the map's own signs of stations and stops, and of the dots of single stops
+TRANSIT_SIGN = (0x3F, 0x7E, 0xE8)
 # Where the chosen kinds of places are looked for: clear of the bars and buttons, and of the location's dot in
 # the middle of the screen, which is in a blue like theirs
 CHOSEN_BOXES = [(x, y, x + 290, y + 230) for y in (620, 850, 1260, 1490) for x in (40, 330, 620)]
@@ -2010,6 +2012,57 @@ def _():
     close = coloured(palette)
     check("nothing is read again for a closer look", parts and closer and far and closer < far and not again
           and close >= before + 1500, f"{far} to {closer} m, {before} to {close}, {again and again[-1][0]}")
+    tap_for("Map layers", "Map details")
+    tap("Public transport", 4)
+    back()
+
+@step("stops", 260, "stops stop-open", extra=True)
+def _():
+    """With Public transport chosen, the single stops are part of the engine's map from close up: a dot each,
+    under the map's own signs of stops, and a tap opens one. OsmAnd painted them over the map a frame late, so
+    that they swayed on it while fingers moved it."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    close_up()
+    # Closer: single stops show from zoom 16 on
+    for _ in range(2):
+        finger.move((540, 1020, 540, 870), (540, 1320, 540, 1470), ms=500, hold=150)
+        time.sleep(3)
+    wait_map()
+    since = now()
+    opened = tap_for("Map layers", "Map details")
+    tap("Public transport", 4)
+    back(3)
+    told = until(lambda: [m for m in engine_said(r"stops of public transport on the map, (\d+)", since)
+                          if int(m[1]) > 0], 60)
+    wait_map()
+    time.sleep(2)
+    shot("stops")
+    check("the engine's map draws the single stops", opened and told, told and told[-1][0])
+    # OsmAnd's own were squares in a blue of their own
+    painted = coloured([STOP], near=14)
+    check("and OsmAnd paints none over it", told and painted < 300, painted)
+    # A tap on one opens it, with what leaves from there. Not near the middle of the screen, where the
+    # location's dot is
+    seen = screen()
+    spot = None
+    for box in CHOSEN_BOXES:
+        spot = seen.dot_of((TRANSIT_SIGN,), box, near=8, radius=24, least=8)
+        if spot:
+            break
+    if spot:
+        sh(f"input tap {spot[0]} {spot[1]}")
+    sheet = spot and wait_for(SHEET, 30, text_only=True)
+    board = sheet and wait_for("Departures", 30)
+    time.sleep(2)
+    shot("stop-open")
+    dump("stop-open")
+    check("a tap on a stop opens it with its departures", sheet and board, spot)
+    for _ in range(3):
+        if shown(nodes(), SEARCH_BAR) and not find(SHEET, text_only=True):
+            break
+        back()
     tap_for("Map layers", "Map details")
     tap("Public transport", 4)
     back()

@@ -1846,6 +1846,7 @@ internal class EngineHost private constructor(
 		onTransit()
 		onSaved()
 		onPois()
+		onStops()
 		onPins()
 		showDetails(true)
 		// As the style has them, lying flat
@@ -1885,6 +1886,12 @@ internal class EngineHost private constructor(
 		val source = source(POIS_SOURCE) ?: return
 		source.setGeoJson(EngineOverlays.pois)
 		LOG.info("Map engine: places of the chosen kinds on the map, ${EngineOverlays.poisCount}")
+	}
+
+	override fun onStops() {
+		val source = source(STOPS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.stops)
+		LOG.info("Map engine: stops of public transport on the map, ${EngineOverlays.stopsCount}")
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
@@ -2233,6 +2240,7 @@ internal class EngineHost private constructor(
 		private const val SAVED_SOURCE = "mapsand-saved"
 		private const val PINS_SOURCE = "mapsand-pins"
 		private const val POIS_SOURCE = "mapsand-pois"
+		private const val STOPS_SOURCE = "mapsand-stops"
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"

@@ -9,8 +9,8 @@ those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.rende
 
 What the app (mine/engine) expects of a style:
 - the sources "mapsand-lines", "mapsand-transit", "mapsand-route", "mapsand-route-near", "mapsand-turns",
-  "mapsand-saved" and "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts
-  the location;
+  "mapsand-saved", "mapsand-pois", "mapsand-stops" and "mapsand-pins", which it fills, and the layer
+  "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
@@ -471,6 +471,15 @@ def make(night, satellite=False):
                "circle-stroke-color": "#ffffff",
                "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 16, 1.2]})
 
+    # ---- The single stops of public transport that OsmAnd's layer of them shows (from close up, or those of
+    # a line chosen at a stop): each a dot in the colour of the map's own signs of stops ("poi-stops"), which
+    # stand over them where there is room ----
+    add("mapsand-stop-dot", "circle", source="mapsand-stops",
+        paint={"circle-color": "#" + KINDS["transit"][0],
+               "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2, 16, 3, 18, 4.5],
+               "circle-stroke-color": "#ffffff",
+               "circle-stroke-width": 1})
+
     # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
     layout, paint = text(11, "text_house", halo=1)
     add("housenumber", "symbol", "housenumber", minzoom=17.5,
@@ -678,6 +687,7 @@ def make(night, satellite=False):
                              "maxzoom": TILES_ZOOMS[1]},
             **imagery,
             "mapsand-pois": empty,
+            "mapsand-stops": empty,
             "mapsand-lines": empty,
             "mapsand-transit": empty,
             "mapsand-route": empty,

@@ -18,16 +18,18 @@ object EngineOverlays {
 		fun onSaved()
 		fun onPins()
 		fun onPois()
+		fun onStops()
 		fun onDetails()
 	}
 
-	/** Whose lines: the other routes of a trip, a public transport journey. */
+	/** Whose lines: the other routes of a trip, a public transport journey, the line chosen at a stop. */
 	const val ROUTES = 0
 	const val JOURNEY = 1
+	const val STOP_LINE = 2
 
 	internal var listener: Listener? = null
 
-	private val linesOf = arrayOf("", "")
+	private val linesOf = arrayOf("", "", "")
 
 	/** GeoJSON for the style's source of lines. */
 	internal val lines: String
@@ -53,6 +55,12 @@ object EngineOverlays {
 	internal var pois = collection("")
 		private set
 	internal var poisCount = 0
+		private set
+
+	/** GeoJSON for the style's source of the single stops of public transport, and how many they are. */
+	internal var stops = collection("")
+		private set
+	internal var stopsCount = 0
 		private set
 
 	/** GeoJSON for the style's source of pins. */
@@ -110,6 +118,16 @@ object EngineOverlays {
 			pois = all
 			poisCount = places.count
 			listener?.onPois()
+		}
+	}
+
+	/** [places]: the stops of public transport that are to show, from OsmAnd's layer of them. */
+	fun setStops(places: Stops) {
+		val all = collection(places.toString())
+		if (stops != all) {
+			stops = all
+			stopsCount = places.count
+			listener?.onStops()
 		}
 	}
 
@@ -221,6 +239,28 @@ object EngineOverlays {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
 			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/**
+	 * The single stops of public transport as GeoJSON features: each a dot. The sign of a stop is the map's own,
+	 * from its tiles.
+	 */
+	class Stops {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		fun stop(latitude: Double, longitude: Double) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			out.append("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
 		}
