@@ -492,7 +492,23 @@ def _():
             break
         time.sleep(1)
         left = engine_said(r"glides on from (\d+) px a second", since)
-        if not engine_said("does not glide on", since) and not (left and int(left[-1][1]) < 1000):
+        speed = int(left[-1][1]) if left else None
+        if speed is not None and speed >= 8000:
+            # The emulator stamped the whole swipe with one moment, and Android's measure of its speed is the most
+            # there is: the map flies 20000 pixels off (runs 52058860424, 52068506799 and 52076087550, on builds
+            # with and without the change of the day). A phone stamps each move as it happens. Back to the
+            # location, and the finger takes the map as at first
+            say(f"a swipe told as {speed} px a second, once more from the location")
+            time.sleep(6)
+            locate(True)
+            tap("My location", 4)
+            wait_map()
+            locate(False)
+            finger.move((540, 1400, 540, 1000), ms=400, hold=150)
+            time.sleep(4)
+            dragged = dot()
+            continue
+        if not engine_said("does not glide on", since) and not (speed is not None and speed < 1000):
             break
         # The emulator handed the swipe over in a bunch or with its end late. By the engine's own word the finger
         # then left against its way, or at rest, or at a crawl: no swipe of 2000 pixels a second to tell a glide
