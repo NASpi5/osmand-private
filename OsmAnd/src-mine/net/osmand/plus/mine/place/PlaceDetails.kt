@@ -231,7 +231,8 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 
 	/** Nothing here that OsmAnd's rows do not say better: a bench, a tree. */
 	val isEmpty: Boolean get() = asked && article?.isEmpty != false && ownText.isEmpty() && hours.isEmpty() &&
-		facts.isEmpty() && phone.isEmpty() && site.isEmpty()
+		facts.isEmpty() && phone.isEmpty() && site.isEmpty() && place.streetName.isNullOrBlank() &&
+		place.getAdditionalInfo(OnlinePlaces.ADDRESS).isNullOrEmpty()
 
 	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. */
 	suspend fun readHours() {

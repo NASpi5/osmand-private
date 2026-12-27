@@ -381,6 +381,22 @@ dubai | Dubai | place | 25.2048,55.2708 60000
 mount fuji | Mount Fuji | place | 35.3606,138.7274 5000
 machu picchu | Machu Picchu | place | -13.1631,-72.5450 5000
 golden gate bridge | Golden Gate Bridge | place | 37.8199,-122.4783 2500
+cafe de flore | Caf. de Flore | place | 48.8541,2.3326
+park guell | Park G.ell | place | 41.4145,2.1527
+sagrada familia | Sagrada Fam.lia | place | 41.4036,2.1744
+arc de triomphe | Arc de Triomphe | place | 48.8738,2.2950
+notre dame | Notre-Dame.* | place,list
+museum of modern art | Museum of Modern Art | place | 40.7614,-73.9776
+central park | Central Park | place,list
+times square | Times Square | place | 40.7580,-73.9855
+temple of heaven | Temple of Heaven | place | 39.8822,116.4066 3000
+schiphol | .*Schiphol.* | place | 52.3105,4.7683 5000
+charles de gaulle airport | .*Charles de Gaulle Airport | place | 49.0097,2.5479 5000
+bath, somerset | Bath.* | place | 51.3811,-2.3590 10000
+stratford upon avon | Stratford-upon-Avon | place | 52.1920,-1.7080 10000
+burton on trent | Burton.* | place | 52.8020,-1.6370 10000
+museum london | Museums (in|near) London | list
+hotels in rome | Hotels in Rome | list
 
 [Around Camden]
 @ 51.5392,-0.1426

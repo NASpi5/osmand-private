@@ -1566,7 +1566,10 @@ def _():
     check("directions to a place leads to its directions", way and shown(found, "(The )?British Museum", text_only=True))
     # The last of the chips
     at_map()
-    for _ in range(3):
+    # A slow emulator takes a part of each swipe only
+    for _ in range(9):
+        if shown(nodes(), "More", text_only=True):
+            break
         sh("input swipe 950 372 150 372 250")
         time.sleep(1)
     opened = tap_for("More", "Food and drink", text_only=True)
@@ -2383,7 +2386,8 @@ NAMES = [
     ("find british museum", "(The )?British Museum", "place"),
     ("where is the national gallery", "(The )?National Gallery", "place"),
     # A spot by its numbers, and by its plus code: both are the clock tower of the Palace of Westminster
-    ("51.5007, -0.1246", "51.50.*", "place"),
+    # The row has a mark for the direction of writing before its numbers, and the sheet is called after the street there
+    ("51.5007, -0.1246", ".?51.50.*|.*Westminster.*", "place"),
     ("9C3XGV2G+75", ".*", "place"),
     ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
     ("barcelona", "Barcelona", "place"),
@@ -2526,7 +2530,7 @@ def understood(texts):
     check("most of them are understood", min(hits, brings) >= len(texts) * 0.85, f"rows {hits}, search key {brings}, "
           f"of {len(texts)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
 
-@step("online search", 640, "online-world online-world-place online-offered online-results online-place online-place-full "
+@step("online search", 720, "online-world online-world-place online-town online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)
 def _():
     """The search online, for what the phone's maps do not have. Towns and sights come from Wikipedia as their names are
@@ -2568,6 +2572,17 @@ def _():
     rows_ = [p for p in (r".*Paris, France", "Opening hours", r".*toureiffel\.paris.*") if shown(found, p, text_only=True)]
     check("it opens with photos, and has its address, its hours and its website from OpenStreetMap",
           opened and seen and (again or more and not more[-1][1]) and len(rows_) == 3, (more and more[-1][0], rows_))
+    # A town, with the line around it as OpenStreetMap has that: left and right of the pin, which is as red
+    since = search("paris")
+    town = until(lambda: [n for n in shown(nodes(), "Paris", text_only=True) if n.get("class") != "android.widget.EditText"], 30)
+    if town:
+        sh("input tap {} {}".format(*middle(town[0])))
+    opened = town and wait_for(SHEET, 40, text_only=True)
+    wait_map(ABOVE_SHEET, 40)
+    around = until(lambda: (lambda n: n >= 400 and n)(sum(coloured([OUTLINE], (x, 480, x + 420, 1100), near=8) for x in (0, 660))), 40)
+    shot("online-town")
+    dump("online-town")
+    check("a town far away is shown with the line around it", opened and around, around)
     far, row = ".*Sagrada Fam.*", "Search online for .*"
     since = search("sagrada familia")
     offered = wait_for(row, 20)

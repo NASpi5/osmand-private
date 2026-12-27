@@ -657,7 +657,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/**
 	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
 	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name. A sight that Wikipedia
-	 * has named opens at once with what it is, and gets its address and its hours as soon as OpenStreetMap has told them.
+	 * has named opens at once with what it is, and gets its address and its hours, and a town the line around it, as soon as
+	 * OpenStreetMap has told them.
 	 */
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
@@ -665,8 +666,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val shared = SharedPlace(app)
 		Thread({
 			val at = place.location
-			val isTown = place.zoom < if (place.isFromWikipedia) SIGHT_ZOOM else PLACE_ZOOM
-			val known = if (place.isPostcode || isTown) null else shared.find(place.name, at.latitude, at.longitude)
+			val known = if (place.isPostcode || place.isTown) null else shared.find(place.name, at.latitude, at.longitude)
 			app.runInUIThread {
 				when {
 					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)
@@ -675,7 +675,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
-			if (known == null && place.isFromWikipedia && !isTown) {
+			if (known == null && place.isFromWikipedia) {
 				details.find(place)
 			}
 		}, "Online place").start()
@@ -790,7 +790,5 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private const val TYPING_MILLIS = 120L
 		private const val EXIT_MILLIS = 250L
 		private const val PLACE_ZOOM = 16
-		/** Wikipedia gives a sight more room than a house has. */
-		const val SIGHT_ZOOM = 15
 	}
 }

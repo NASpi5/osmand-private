@@ -10,8 +10,8 @@ import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
- * The address, the hours, the telephone number and the website of a place that no map on the phone has. OpenStreetMap
- * knows them, and is asked once the sheet of the place is open: this then tells them as well.
+ * The address, the hours, the telephone number and the website of a place that no map on the phone has, and the line around
+ * it. OpenStreetMap knows them, and is asked once the sheet of the place is open: this then tells them as well.
  */
 class OnlineDetails(private val activity: MapActivity, private val services: OnlineSearch, private val places: OnlinePlaces,
 	private val language: () -> String) {
@@ -28,20 +28,21 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		thread(name = "Online details") { find(shown, name, if (from.isTown) TOWN_METRES else SPOT_METRES) }
 	}
 
-	/** For a sight that Wikipedia has named. Waits for the answer. */
+	/** For a sight or a town that Wikipedia has named. Waits for the answer. */
 	@WorkerThread
 	fun find(place: OnlinePlace) {
 		if (services.isOn) {
-			find(place, place.name, SIGHT_METRES)
+			// The larger it is, the farther apart its middles may be
+			find(place, place.name, if (place.isTown) TOWN_METRES * (1 shl (TOWN_ZOOM - place.zoom).coerceIn(0, MOST_STEPS)) else SIGHT_METRES)
 		}
 	}
 
 	/** For a place of the search history that has only what Wikipedia said of it: OpenStreetMap was not asked then, or gave no answer. */
 	fun complete(place: Amenity) {
 		val zoom = place.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: return
-		if (services.isOn && place.id == null && zoom >= SearchPage.SIGHT_ZOOM && place.getAdditionalInfo(OnlinePlaces.ADDRESS) == null) {
+		if (services.isOn && place.id == null && place.x.isEmpty() && place.getAdditionalInfo(OnlinePlaces.ADDRESS) == null) {
 			val known = OnlinePlace(place.name, emptyList(), place.subType.orEmpty(), "", place.location, zoom,
-				tags = place.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty())
+				tags = place.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty(), articleLength = 1)
 			thread(name = "Online details") { find(known) }
 		}
 	}
@@ -75,5 +76,8 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		const val SIGHT_METRES = 1000.0
 		const val SPOT_METRES = 300.0
 		const val TOWN_METRES = 15_000.0
+		/** That is for a town as large as this, and twice as far for each zoom from farther out, to that of a country. */
+		const val TOWN_ZOOM = 12
+		const val MOST_STEPS = 5
 	}
 }

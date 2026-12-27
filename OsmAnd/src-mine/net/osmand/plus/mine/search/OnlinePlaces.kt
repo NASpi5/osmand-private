@@ -5,6 +5,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.search.history.HistoryEntry
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
@@ -39,6 +40,10 @@ class OnlinePlaces(private val app: OsmandApplication) {
 			amenity.setAdditionalInfo(ADDRESS, place.address)
 		}
 		amenity.setAdditionalInfo(ZOOM, place.zoom.toString())
+		place.outline?.let { line ->
+			amenity.x.add(line.x)
+			amenity.y.add(line.y)
+		}
 		remember(amenity)
 		return amenity
 	}
@@ -46,7 +51,11 @@ class OnlinePlaces(private val app: OsmandApplication) {
 	/** What is told of a place that no map on the phone has, for the search history. */
 	fun remember(place: Amenity) {
 		if (app.settings.SEARCH_HISTORY.get()) {
-			store.edit().putString(key(place.id, place.location.latitude, place.location.longitude), place.toJSON().toString()).apply()
+			val told = place.toJSON()
+			if (place.x.size() > 0) {
+				told.put(OUTLINE, JSONArray(place.x.toArray().zip(place.y.toArray()).flatMap { listOf(it.first, it.second) }))
+			}
+			store.edit().putString(key(place.id, place.location.latitude, place.location.longitude), told.toString()).apply()
 		}
 	}
 
@@ -54,7 +63,10 @@ class OnlinePlaces(private val app: OsmandApplication) {
 	fun find(entry: HistoryEntry): Amenity? {
 		val text = store.getString(key(entry), null) ?: return null
 		return try {
-			Amenity.parseJSON(JSONObject(text))
+			val told = JSONObject(text)
+			Amenity.parseJSON(told).apply {
+				told.optJSONArray(OUTLINE)?.let { line -> for (i in 0 until line.length()) (if (i % 2 == 0) x else y).add(line.getInt(i)) }
+			}
 		} catch (e: JSONException) {
 			LOG.error("A place from online cannot be read", e)
 			null
@@ -82,6 +94,9 @@ class OnlinePlaces(private val app: OsmandApplication) {
 
 		/** The key of the zoom that shows a place of its size: the history opens Paris as a city again. */
 		const val ZOOM = "mapsand_zoom"
+
+		/** The line around a place, x and y in turns, in what is kept of it. */
+		private const val OUTLINE = "outline"
 
 		private val LOG = PlatformUtil.getLog(OnlinePlaces::class.java)
 		private const val FILE = "mapsand_online_places"

@@ -2,6 +2,9 @@ package net.osmand.plus.mine.search
 
 import net.osmand.data.LatLon
 
+/** The line around a place, corner after corner and back to the first, in OsmAnd's numbers for places at zoom 31. */
+class Outline(val x: IntArray, val y: IntArray)
+
 /** A place that the online search found. */
 class OnlinePlace(
 	/** As it is called where the phone's language is spoken, or in its own country if that fits what was typed. */
@@ -25,13 +28,18 @@ class OnlinePlace(
 	/** Of a place that Wikipedia has named: how much it has to say on it, in letters, which tells how well known it is. */
 	val articleLength: Int = 0,
 	/** The same: whether a map on the phone has that part of the world. */
-	val isOnPhone: Boolean = false
+	val isOnPhone: Boolean = false,
+	val outline: Outline? = null
 ) {
 	val isFromWikipedia: Boolean get() = articleLength > 0
 
-	/** The same place with what OpenStreetMap knows of it. */
-	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, details.kind, detail, location, zoom, id = id, address = details.address,
-		tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone)
+	/** A town, a part of one or a country: something to be in. Wikipedia has a zoom of 15 for a sight that it knows no size of. */
+	val isTown: Boolean get() = zoom < if (isFromWikipedia) 15 else 16
+
+	/** The same place with what OpenStreetMap knows of it. Of a town Wikipedia has more to say than "City", and it has no address. */
+	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isTown) kind else details.kind, detail, location, zoom, id = id,
+		address = if (isTown) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
+		outline = details.outline)
 }
 
 /** The search online for a text: switched off or the text too short, offered, under way, or what came of it. */

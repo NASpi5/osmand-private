@@ -28,10 +28,10 @@ import kotlin.math.log2
  */
 class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLon) -> Boolean) {
 
-	/** Places by the beginning of their names. [isAll]: there are no others by that beginning, nor by a longer one. */
+	/** Places by the beginning of their names. [isAll]: there are no others to ask for. */
 	class Told(val places: List<OnlinePlace>, val isAll: Boolean)
 
-	/** What was said, by the beginning that was asked for. */
+	/** What was said, by the beginning that was asked for. What is all for one beginning is all for any longer one. */
 	private val told = object : LinkedHashMap<String, Told>(16, 0.75f, true) {
 		override fun removeEldestEntry(eldest: Map.Entry<String, Told>) = size > MOST_KEPT
 	}
@@ -55,7 +55,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 	@Synchronized
 	fun remembered(name: String): Told {
 		val key = keyOf(name)
-		told[key]?.let { return it }
+		told[key]?.let { return Told(it.places, true) }
 		val ranking = NameRanking(key)
 		var places = emptyList<OnlinePlace>()
 		for (length in key.length - 1 downTo LEAST_LETTERS) {

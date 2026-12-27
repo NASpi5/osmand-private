@@ -15,6 +15,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
@@ -22,7 +23,7 @@ import kotlin.math.roundToInt
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
  * written, postcodes. Two services, and neither asks for a key (a third is asked by [WorldPlaces]):
  *
- * - Nominatim knows the names and addresses of all of OpenStreetMap. Its rules
+ * - Nominatim knows the names, addresses and outlines of all of OpenStreetMap. Its rules
  *   (https://operations.osmfoundation.org/policies/nominatim/) allow no search while a text is being typed and a
  *   request a second at most, and want to be told which app asks. So it is asked for what somebody sends off: by a
  *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
@@ -78,13 +79,14 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	}
 
 	/**
-	 * What OpenStreetMap has on a place that the phone knows only by its [name]: its address, its hours, its website. Null if
-	 * it has none of that name within so many [metres]. Waits for the answer; an IOException if none comes.
+	 * What OpenStreetMap has on a place that the phone knows only by its [name]: its address, its hours, its website, the line
+	 * around it. Null if it has none of that name within so many [metres]. Waits for the answer; an IOException if none comes.
 	 */
 	@WorkerThread
 	fun details(place: OnlinePlace, name: String, metres: Double, language: String): OnlinePlace? {
 		val reach = metres / METRES_OF_A_DEGREE / cos(place.location.latitude * PI / 180).coerceAtLeast(0.1)
-		val address = placesAddress(name, place.location, reach, language) + "&bounded=1"
+		val address = placesAddress(name, place.location, reach, language) + "&bounded=1&polygon_geojson=1&polygon_threshold=" +
+			String.format(Locale.US, "%.6f", reach / OUTLINE_STEPS)
 		val found = readPlaces(askForPlaces(address) ?: return null, name)
 		val names = (listOf(place.name) + place.otherNames).map(::wordsOf)
 		return found.firstOrNull { it.id != null && it.id == place.id }
@@ -167,7 +169,32 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 			.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(", ")
 		return OnlinePlace(name, names.filter { it != name }, kind(found), where, LatLon(latitude, longitude),
 			zoom(found.optInt("place_rank", HOUSE_RANK)), id = number(found), address = written(address, name),
-			tags = tags(found.optJSONObject("extratags") ?: JSONObject()))
+			tags = tags(found.optJSONObject("extratags") ?: JSONObject()), outline = found.optJSONObject("geojson")?.let(::outline))
+	}
+
+	/** The line around the largest part of a place. A street has none. */
+	private fun outline(shape: JSONObject): Outline? {
+		val parts = shape.optJSONArray("coordinates") ?: return null
+		// The first line of a part goes around it, the others around what is cut out of it
+		val lines = when (text(shape, "type")) {
+			"Polygon" -> listOf(parts.getJSONArray(0))
+			"MultiPolygon" -> List(parts.length()) { parts.getJSONArray(it).getJSONArray(0) }
+			else -> return null
+		}
+		val line = lines.maxByOrNull(::size)?.takeIf { it.length() in 4..MOST_CORNERS } ?: return null
+		return Outline(IntArray(line.length()) { MapUtils.get31TileNumberX(line.getJSONArray(it).getDouble(0)) },
+			IntArray(line.length()) { MapUtils.get31TileNumberY(line.getJSONArray(it).getDouble(1)) })
+	}
+
+	/** How much is inside of a line, which tells the mainland from its islands. */
+	private fun size(line: JSONArray): Double {
+		var sum = 0.0
+		for (i in 1 until line.length()) {
+			val from = line.getJSONArray(i - 1)
+			val to = line.getJSONArray(i)
+			sum += from.getDouble(0) * to.getDouble(1) - to.getDouble(0) * from.getDouble(1)
+		}
+		return abs(sum)
 	}
 
 	/** OpenStreetMap numbers points, lines and areas apart, and OsmAnd puts that into the number. */
@@ -284,6 +311,9 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		/** How far the part of the map that is looked in first goes to each side, in degrees. */
 		private const val REACH = 0.2
 		private const val METRES_OF_A_DEGREE = 111_000.0
+		/** How fine the line around a place is: this many times finer than the reach. */
+		private const val OUTLINE_STEPS = 500
+		private const val MOST_CORNERS = 1500
 		private const val SAME_PLACE_METRES = 150.0
 		/** How well known a place is, from 0 to 1, and how much of what the first one has another needs. */
 		private const val WEIGHT = "importance"

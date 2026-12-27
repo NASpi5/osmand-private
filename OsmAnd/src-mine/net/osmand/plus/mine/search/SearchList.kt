@@ -38,13 +38,12 @@ internal class Finds {
 internal fun isTown(result: SearchResult): Boolean = when (val place = result.`object`) {
 	is City -> true
 	is Amenity -> place.subType in TOWNS
-	is OnlinePlace -> place.zoom < PLACE_ZOOM
+	is OnlinePlace -> place.isTown
 	else -> false
 }
 
 private val TOWNS = setOf("city", "town", "village", "hamlet", "suburb", "borough", "district", "neighbourhood", "quarter", "county", "state",
 	"region", "province", "country")
-private const val PLACE_ZOOM = 16
 
 /** What only the app can say: the words of its rows. */
 interface SearchWords {
@@ -343,7 +342,7 @@ internal class SearchList(private val question: Question, private val around: La
 			}) {
 			return true
 		}
-		val isTown = place.zoom < PLACE_ZOOM && (isTown(other) || other.`object` is OnlinePlace)
+		val isTown = place.isTown && (isTown(other) || other.`object` is OnlinePlace)
 		return isNear(a.location, b.location, if (isTown) SAME_TOWN_METRES else SAME_PLACE_METRES)
 			&& (listOf(place.name) + place.otherNames).any { NameRanking(it).isNamed(other) }
 	}
