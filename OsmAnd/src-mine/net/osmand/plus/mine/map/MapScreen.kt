@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.map
 
+import android.Manifest
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -9,12 +10,16 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.app.ActivityCompat
 import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.dashboard.DashboardType
+import net.osmand.plus.dialogs.DirectionsDialogs
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.ModeTabs
@@ -23,11 +28,13 @@ import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
+import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
@@ -60,10 +67,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val hudContainer: View = activity.findViewById(R.id.map_hud_container)
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
 	private val lastFix = LastFix(app)
-	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound)
+	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo)
 	private val placeKinds = PlaceKinds(app)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, state)
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, lastFix)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, lastFix, ::findWay)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -550,6 +557,30 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private fun openFound(place: Amenity) {
 		val layers = activity.mapLayers
 		layers.contextMenuLayer.showContextMenu(place.location, layers.poiMapLayer.getObjectName(place), place, layers.poiMapLayer)
+	}
+
+	/** Directions to a place of the list, which is there again when they are left. */
+	private fun findWayTo(place: Amenity) =
+		findWay(place.location, PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) }))
+
+	/** Directions to a place whose sheet is not open. */
+	private fun findWay(at: LatLon, description: PointDescription) {
+		if (!OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
+			ActivityCompat.requestPermissions(activity,
+				arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+				OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION)
+			return
+		}
+		val routing = app.routingHelper
+		if (routing.isFollowingMode || routing.isPauseNavigation) {
+			// On a trip OsmAnd asks what it is to be: a stop on the way, or where the trip goes
+			DirectionsDialogs.addWaypointDialogAndLaunchMap(activity, at.latitude, at.longitude, description)
+			return
+		}
+		val targets = app.targetPointsHelper
+		targets.removeAllWayPoints(false, true)
+		targets.navigateToPoint(at, true, -1, description)
+		activity.mapActions.enterRoutePlanningModeGivenGpx(null, null, null, true, true, MenuState.HEADER_ONLY)
 	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */

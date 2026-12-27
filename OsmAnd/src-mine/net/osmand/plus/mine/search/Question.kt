@@ -14,7 +14,9 @@ class Question(
 	val isMaybeName: Boolean = false,
 	/** Those around the phone are meant, wherever the map is. */
 	val isNearMe: Boolean = false,
-	val isOpenNow: Boolean = false
+	val isOpenNow: Boolean = false,
+	/** The way there is asked for: "directions to the British Museum", "take me home". */
+	val isRoute: Boolean = false
 )
 
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
@@ -24,6 +26,7 @@ class Questions(private val kinds: PlaceKinds) {
 		var words = text.trim().split(' ').filter { it.isNotEmpty() }
 		var isNearMe = false
 		var isOpenNow = false
+		var isRoute = false
 		var isStripped: Boolean
 		do {
 			isStripped = true
@@ -37,6 +40,10 @@ class Questions(private val kinds: PlaceKinds) {
 				open > 0 -> {
 					isOpenNow = true
 					words = words.dropLast(open)
+				}
+				beginning(words, ROUTE_LEADS) > 0 -> {
+					isRoute = true
+					words = words.drop(beginning(words, ROUTE_LEADS))
 				}
 				beginning(words, LEADS) > 0 -> words = words.drop(beginning(words, LEADS))
 				beginning(words, NEAR_LEADS) > 0 -> {
@@ -64,7 +71,7 @@ class Questions(private val kinds: PlaceKinds) {
 			val kind = named(words.take(i)) ?: continue
 			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow)
 		}
-		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow)
+		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute)
 	}
 
 	/** What a text on its way to one of these may become: "coffee n" is "coffee near me", "pharmacy op" is "pharmacy open now". */
@@ -103,8 +110,9 @@ class Questions(private val kinds: PlaceKinds) {
 			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location")
 		val OPEN_ENDS = phrases(OPEN_NOW, "that are open", "that is open", "thats open", "open right now")
 		val LEADS = phrases("find", "find me", "show me", "search for", "look for", "looking for", "where is", "wheres",
-			"where are", "where can i find", "directions to", "direction to", "navigate to", "take me to", "take me", "how do i get to",
-			"how to get to", "way to", "route to", "i need", "i want")
+			"where are", "where can i find", "i need", "i want")
+		val ROUTE_LEADS = phrases("directions to", "direction to", "navigate to", "navigation to", "take me to", "take me",
+			"how do i get to", "how to get to", "way to", "route to", "go to", "drive to", "walk to", "cycle to")
 		val NEAR_LEADS = phrases("nearest", "closest", "the nearest", "the closest")
 		const val IN = "in"
 		const val OPEN = "open"

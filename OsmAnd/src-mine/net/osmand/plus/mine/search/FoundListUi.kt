@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -182,9 +183,19 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 						style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 			}
-			if (found.distance.isNotEmpty()) {
-				Text(found.distance, Modifier.padding(start = 12.dp, top = 3.dp), color = colors.onSurfaceVariant,
-					style = type.labelMedium, maxLines = 1)
+			// As high as three lines, which most of the rows have
+			Column(Modifier.padding(start = 12.dp).heightIn(min = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+				Surface(onClick = { list.openDirections(found) }, modifier = Modifier.size(40.dp), shape = CircleShape,
+					color = colors.secondaryContainer) {
+					Box(contentAlignment = Alignment.Center) {
+						Icon(painterResource(R.drawable.ic_action_gdirections_dark),
+							stringResource(R.string.mine_directions_to, found.name), Modifier.size(20.dp), tint = colors.primary)
+					}
+				}
+				if (found.distance.isNotEmpty()) {
+					Text(found.distance, Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, style = type.labelMedium,
+						maxLines = 1)
+				}
 			}
 		}
 		HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.outlineVariant)

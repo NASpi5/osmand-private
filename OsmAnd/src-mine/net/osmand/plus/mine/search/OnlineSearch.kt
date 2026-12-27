@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.WorkerThread
 import net.osmand.binary.ObfConstants
+import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.osm.edit.Entity.EntityType
 import net.osmand.util.MapUtils
@@ -39,6 +40,10 @@ class OnlinePlace(
 	val articleLength: Int = 0
 ) {
 	val isFromWikipedia: Boolean get() = articleLength > 0
+
+	/** The same place with what OpenStreetMap knows of it. */
+	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, details.kind, detail, location, zoom, address = details.address,
+		tags = details.tags + tags, articleLength = articleLength)
 }
 
 /**
@@ -50,7 +55,8 @@ class OnlinePlace(
  *   request a second at most, and want to be told which app asks. So it is asked for what somebody sends off: by a
  *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
  *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: never the phone's
- *   own place. The rules also want an app to be able to go to another server without an update: see [server].
+ *   own place. And it is asked for the address and the hours of a sight that [WorldPlaces] has named, once that is
+ *   opened. The rules also want an app to be able to go to another server without an update: see [server].
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
@@ -92,7 +98,25 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	/** Places of that name or address, those [around] first. Waits for the answer; an IOException if none comes. */
 	@WorkerThread
 	fun places(text: String, around: LatLon, language: String): List<OnlinePlace> {
-		val address = placesAddress(text.trim(), around, language)
+		val coarse = LatLon((around.latitude * 10).roundToInt() / 10.0, (around.longitude * 10).roundToInt() / 10.0)
+		return readPlaces(askForPlaces(placesAddress(text.trim(), coarse, REACH, language)) ?: return emptyList(), text)
+	}
+
+	/**
+	 * What OpenStreetMap has on a sight that Wikipedia has named: its address, its hours, its website. Null if it has none
+	 * there. Waits for the answer; an IOException if none comes.
+	 */
+	@WorkerThread
+	fun details(place: OnlinePlace, language: String): OnlinePlace? {
+		val address = placesAddress(place.name, place.location, SIGHT_REACH, language) + "&bounded=1"
+		val found = readPlaces(askForPlaces(address) ?: return null, place.name)
+		val names = (listOf(place.name) + place.otherNames).map(::wordsOf)
+		return found.firstOrNull { it.tags[Amenity.WIKIDATA].let { number -> number != null && number == place.tags[Amenity.WIKIDATA] } }
+			?: found.firstOrNull { other -> MapUtils.getDistance(other.location, place.location) < SIGHT_METRES
+				&& (listOf(other.name) + other.otherNames).any { wordsOf(it) in names } }
+	}
+
+	private fun askForPlaces(address: String): String? {
 		if (!answers.knows(address)) {
 			val wait = askedAt + GAP_MILLIS - SystemClock.elapsedRealtime()
 			if (wait > 0) {
@@ -100,7 +124,7 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 			}
 			askedAt = SystemClock.elapsedRealtime()
 		}
-		return readPlaces(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList(), text)
+		return answers.ask(address, TIMEOUT_MILLIS)
 	}
 
 	private fun postcodePath(text: String): String? {
@@ -110,14 +134,13 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		return if (OUTCODE.matches(text)) "outcodes/" + text.uppercase(Locale.ROOT) else null
 	}
 
-	private fun placesAddress(text: String, around: LatLon, language: String): String {
-		val latitude = (around.latitude * 10).roundToInt() / 10.0
-		val longitude = (around.longitude * 10).roundToInt() / 10.0
+	/** [reach]: how far the part of the map to look in goes to each side, in degrees. */
+	private fun placesAddress(text: String, around: LatLon, reach: Double, language: String): String {
 		val server = server
 		return server + (if ('?' in server) '&' else '?') +
 			"format=jsonv2&addressdetails=1&namedetails=1&extratags=1&limit=$MOST_PLACES&q=" + URLEncoder.encode(text, "UTF-8") +
-			String.format(Locale.US, "&viewbox=%.1f,%.1f,%.1f,%.1f", longitude - REACH, latitude - REACH,
-				longitude + REACH, latitude + REACH) +
+			String.format(Locale.US, "&viewbox=%.2f,%.2f,%.2f,%.2f", around.longitude - reach, around.latitude - reach,
+				around.longitude + reach, around.latitude + reach) +
 			"&accept-language=" + URLEncoder.encode(language, "UTF-8")
 	}
 
@@ -282,6 +305,8 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		private const val MOST_PLACES = 10
 		/** How far the part of the map that is looked in first goes to each side, in degrees. */
 		private const val REACH = 0.2
+		private const val SIGHT_REACH = 0.02
+		private const val SIGHT_METRES = 500.0
 		private const val SAME_PLACE_METRES = 150.0
 		/** How well known a place is, from 0 to 1, and how much of what the first one has another needs. */
 		private const val WEIGHT = "importance"

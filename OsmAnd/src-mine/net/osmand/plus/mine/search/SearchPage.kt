@@ -42,6 +42,8 @@ import net.osmand.plus.settings.enums.HistorySource
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
+import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -103,7 +105,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
-	internal val lastFix: LastFix) {
+	internal val lastFix: LastFix, private val onDirections: (LatLon, PointDescription) -> Unit) {
 
 	val state = SearchPageState()
 
@@ -247,6 +249,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		PointType.WORK -> R.string.mine_work_address
 		else -> R.string.mine_search_here
 	})
+
+	/** Whether more can be said after the words of the row: "Coffee" where, which house of a street. */
+	fun takesMore(result: SearchResult): Boolean = result.`object` is KindSearch || result.objectType == ObjectType.SUGGESTION
+		|| result.objectType == ObjectType.STREET || result.objectType == ObjectType.POI_TYPE
+
+	/** The arrow of a row: its words go into the field, and the typing goes on after them. */
+	fun fill(text: String) = setText(text.trim() + " ")
 
 	/** Out of the choice of home or work first, then out of the page. */
 	fun back() {
@@ -570,7 +579,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		else -> null
 	}
 
+	/** "Directions to the British Museum": the place that was meant is where the way leads. False for any other text. */
+	private fun findWay(at: LatLon, name: String): Boolean {
+		if (!questions.read(query).isRoute) {
+			return false
+		}
+		close()
+		mapSearch.clear()
+		LOG.info("Search page: the way to a place is asked for")
+		onDirections(at, PointDescription(PointDescription.POINT_TYPE_POI, name))
+		return true
+	}
+
 	private fun openPlace(result: SearchResult) {
+		if (findWay(result.location, describe(result).title)) {
+			return
+		}
 		val online = result.`object` as? OnlinePlace
 		if (online != null) {
 			openOnlinePlace(online)
@@ -587,7 +611,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/**
 	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
-	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name.
+	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name. A sight that Wikipedia
+	 * has named opens at once with what it is, and gets its address and its hours as soon as OpenStreetMap has told them.
 	 */
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
@@ -605,8 +630,30 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
+			if (known == null && place.isFromWikipedia && !isTown && services.isOn) {
+				val details = try {
+					services.details(place, language())
+				} catch (e: IOException) {
+					null
+				}
+				LOG.info("Search page: ${if (details == null) "no " else ""}details of a sight from online")
+				details?.let { app.runInUIThread { addDetails(place.with(it), shared) } }
+			}
 		}, "Online place").start()
 	}
+
+	/** The sheet of the place, if that is still open, tells the rest as well. */
+	private fun addDetails(place: OnlinePlace, shared: SharedPlace) {
+		val menu = activity.contextMenu
+		val at = menu.latLon ?: return
+		if (menu.isVisible && at == place.location) {
+			val told = onlinePlaces.open(place)
+			menu.update(at, shared.describe(told), told)
+		}
+	}
+
+	/** The language that places are to be named in. */
+	internal fun language(): String = app.language?.takeIf { it.isNotEmpty() } ?: Locale.getDefault().language
 
 	fun open(shortcut: Shortcut) {
 		val point = shortcut.point
@@ -622,6 +669,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		if (point == null) {
 			state.choosing = shortcut
+			return
+		}
+		if (findWay(LatLon(point.latitude, point.longitude), shortcut.title)) {
 			return
 		}
 		close()

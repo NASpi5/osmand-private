@@ -53,8 +53,9 @@ class PlaceDetails {
 		val place = amenityOf(menu) ?: return false
 		val latLon = menu.latLon ?: return false
 		val name = menu.titleStr.orEmpty()
-		// The sheet builds itself anew now and then: what has been loaded and opened stays
-		val state = state?.takeIf { it.latLon == latLon && it.name == name }
+		// The sheet builds itself anew now and then: what has been loaded and opened stays. A place from online may have
+		// more to tell by now
+		val state = state?.takeIf { it.latLon == latLon && it.name == name && it.told == toldOf(place) }
 			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia)
 		if (state.isEmpty) {
 			return false
@@ -75,6 +76,9 @@ class PlaceDetails {
 		sheet.showRows()
 		return true
 	}
+
+	/** What is known of the place, by its keys. */
+	private fun toldOf(place: Amenity): Set<String> = place.additionalInfoKeys.toSet()
 
 	private fun amenityOf(menu: MapContextMenu): Amenity? {
 		val place = menu.`object`
@@ -188,6 +192,9 @@ class PlaceDetails {
 class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String,
 	/** What the user wrote about it. */
 	val note: String, val wikipedia: Wikipedia) {
+
+	/** What was known of the place when its sheet was opened. */
+	val told: Set<String> = place.additionalInfoKeys.toSet()
 
 	/** The hours as OpenStreetMap writes them, and as the sheet tells them once they are read. */
 	val hours = place.openingHours?.trim().orEmpty()

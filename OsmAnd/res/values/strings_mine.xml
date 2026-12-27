@@ -9,6 +9,7 @@
 	<string name="mine_map_layers" translatable="false">Map layers</string>
 	<string name="mine_my_location" translatable="false">My location</string>
 	<string name="mine_directions" translatable="false">Directions</string>
+	<string name="mine_directions_to" translatable="false">Directions to %1$s</string>
 	<string name="mine_chip_restaurants" translatable="false">Restaurants</string>
 	<string name="mine_chip_coffee" translatable="false">Coffee</string>
 	<string name="mine_chip_groceries" translatable="false">Groceries</string>
@@ -45,7 +46,7 @@
 	<string name="mine_settings_photos" translatable="false">Photos of places</string>
 	<string name="mine_settings_photos_detail" translatable="false">With a few words on the place, from Wikipedia. Loaded when you pull up its sheet, so Wikipedia learns which place that was.</string>
 	<string name="mine_settings_online" translatable="false">Online search</string>
-	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. OpenStreetMap is asked only when you tap “Search online”, or press search and nothing else has that name.</string>
+	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. OpenStreetMap is asked only when you tap “Search online”, press search and nothing else has that name, or open a place that Wikipedia has named.</string>
 	<string name="mine_settings_online_server" translatable="false">Search server</string>
 	<string name="mine_settings_online_server_about" translatable="false">Online search asks this server for places. It can be any that works like Nominatim, OpenStreetMap\'s own. Leave it empty for that one.</string>
 	<string name="mine_settings_online_server_address" translatable="false">Address</string>
@@ -248,6 +249,7 @@
 	<string name="mine_fact_air_conditioning" translatable="false">Air conditioning</string>
 	<string name="mine_fact_wifi" translatable="false">Wi-Fi</string>
 	<string name="mine_fact_wifi_free" translatable="false">Free Wi-Fi</string>
+	<string name="mine_fill" translatable="false">Put “%1$s” into the search bar</string>
 	<string name="mine_see_all" translatable="false">See all on the map</string>
 	<string name="mine_kind_near_me" translatable="false">%1$s near me</string>
 	<string name="mine_kind_near" translatable="false">%1$s near %2$s</string>

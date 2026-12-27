@@ -61,6 +61,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -369,12 +370,14 @@ private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? 
 	typed: List<String> = emptyList(), onLongClick: (() -> Unit)? = null, onClick: () -> Unit = { page.open(result) }) {
 	val says = remember(result, text) { text ?: page.describe(result) }
 	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.ic_action_search_dark else iconId
-	ResultRow(says, typed, onLongClick, icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)
+	ResultRow(says, typed, onLongClick, if (page.takesMore(result)) {{ page.fill(says.title) }} else null,
+		icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)
 }
 
+/** [onFill]: an arrow at the end of the row puts its words into the field, to go on from there. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null,
+private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null, onFill: (() -> Unit)? = null,
 	icon: @Composable () -> Unit = { RowIcon(R.drawable.ic_action_search_dark) }, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val title = remember(text, typed) { marked(text.title, typed) }
@@ -396,6 +399,13 @@ private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() ->
 			if (text.detail.isNotEmpty()) {
 				Text(text.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
 					maxLines = 1, overflow = TextOverflow.Ellipsis)
+			}
+		}
+		if (onFill != null) {
+			IconButton(onClick = onFill) {
+				// OsmAnd's arrow points to the right
+				Icon(painterResource(R.drawable.ic_action_arrow_top_right_16), stringResource(R.string.mine_fill, text.title),
+					Modifier.size(20.dp).graphicsLayer { scaleX = -1f }, tint = colors.onSurfaceVariant)
 			}
 		}
 	}

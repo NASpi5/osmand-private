@@ -15,7 +15,6 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.UnknownHostException
 import java.util.Calendar
-import java.util.Locale
 
 /**
  * One search of the page: what the maps on the phone and the services online have found for a text so far, as one list
@@ -83,11 +82,9 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (services.isOn && state.online != Online.ASKING) {
 			state.online = Online.ASKING
 			state.searching = true
-			ask(0, Service.NAMES) { services.places(name.trim(), around, language()) }
+			ask(0, Service.NAMES) { services.places(name.trim(), around, page.language()) }
 		}
 	}
-
-	private fun language(): String = app.language?.takeIf { it.isNotEmpty() } ?: Locale.getDefault().language
 
 	private fun findNames() {
 		page.finder.find(name, around, typing = !submitted) { news ->
@@ -125,7 +122,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 
 	@WorkerThread
 	private fun askWorld(): List<OnlinePlace> {
-		val places = page.world.begunBy(question.name, language())
+		val places = page.world.begunBy(question.name, page.language())
 		val maps = app.resourceManager.amenitySearcher.getAmenityRepositories(false, null).filter { !it.isWorldMap }
 		known = places.filterTo(HashSet()) { place -> maps.any { it.checkContains(place.location.latitude, place.location.longitude) } }
 		return places
@@ -246,11 +243,20 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 				?.takeIf { result.objectType == ObjectType.POI_TYPE && result.spatialResult?.referenceObject == null }
 			val row = type?.let { page.kinds.of(it.keyName) }?.let(::kindRow) ?: result
 			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
-			if (thing !in things && !isQuick(row) && !isElsewhere(row)) {
-				things.add(thing)
+			if (thing in things || isQuick(row)) {
+				return
+			}
+			things.add(thing)
+			val same = all.indexOfFirst { isSame(it, row) }
+			if (same < 0) {
 				all.add(row)
+			} else if (isFromWikipedia(all[same]) && row.`object` is OnlinePlace && !isFromWikipedia(row)) {
+				// OpenStreetMap knows the address and the hours of a place, Wikipedia only what it is
+				all[same] = row
 			}
 		}
+
+		private fun isFromWikipedia(row: SearchResult): Boolean = (row.`object` as? OnlinePlace)?.isFromWikipedia == true
 
 		private fun isQuick(row: SearchResult): Boolean {
 			val kind = row.`object` as? KindSearch
@@ -264,18 +270,15 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		 * The phone can have a place as a house and as what is in it, and a place from online may have another name first;
 		 * a town has its middle where each of them thinks it is.
 		 */
-		private fun isElsewhere(row: SearchResult): Boolean {
+		private fun isSame(known: SearchResult, row: SearchResult): Boolean {
 			val place = row.`object` as? OnlinePlace
 			if (place != null) {
-				val names = (listOf(place.name) + place.otherNames).map(::NameRanking)
-				return all.any { known ->
-					val isTown = place.zoom < PLACE_ZOOM && (known.`object` is City || known.`object` is OnlinePlace)
-					isNear(known, row, if (isTown) SAME_TOWN_METRES else SAME_PLACE_METRES) && names.any { it.isNamed(known) }
-				}
+				val isTown = place.zoom < PLACE_ZOOM && (known.`object` is City || known.`object` is OnlinePlace)
+				return isNear(known, row, if (isTown) SAME_TOWN_METRES else SAME_PLACE_METRES)
+					&& (listOf(place.name) + place.otherNames).any { NameRanking(it).isNamed(known) }
 			}
-			return row.objectType == ObjectType.HOUSE && all.any { known ->
-				known.`object` is Amenity && isNear(known, row, SAME_PLACE_METRES) && titleOf(known).equals(titleOf(row), ignoreCase = true)
-			}
+			return row.objectType == ObjectType.HOUSE && known.`object` is Amenity && isNear(known, row, SAME_PLACE_METRES)
+				&& titleOf(known).equals(titleOf(row), ignoreCase = true)
 		}
 	}
 
@@ -386,7 +389,9 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		val ranking = NameRanking(searched)
 		val own = found?.results.orEmpty()
 		val fitting = own.take(found?.fitting ?: 0)
+		// The search key takes a text that is almost a kind for it: "cof"
 		val kind = state.results.firstOrNull { it.`object` is KindSearch }
+			?: page.kinds.nearly(question.name).takeIf { !page.isChoosing && question.where.isEmpty() }?.let(::kindRow)
 		val lead = lead(fitting, ranking) ?: world.firstOrNull { ranking.isNamed(it) }
 		if (submitted && !forMap && state.online == Online.OFFERED && online.isEmpty() && kind == null && lead == null
 			&& own.none(ranking::answers)) {

@@ -45,7 +45,7 @@ class FoundListState {
  * It makes room for a map that is moved by hand, and for the sheet of a place that is opened.
  */
 class FoundList(private val activity: MapActivity, private val pins: SearchPinsLayer, private val lastFix: LastFix,
-	private val onOpen: (Amenity) -> Unit) {
+	private val onOpen: (Amenity) -> Unit, private val onDirections: (Amenity) -> Unit) {
 
 	val state = FoundListState()
 	val sheet = RisingSheet { view.visibility = View.GONE }
@@ -199,6 +199,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	fun open(place: FoundPlace) = onOpen(place.place)
+
+	fun openDirections(place: FoundPlace) = onDirections(place.place)
 
 	fun toggle(filter: String) {
 		state.chosen = if (filter in state.chosen) state.chosen - filter else state.chosen + filter

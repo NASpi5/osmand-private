@@ -123,6 +123,13 @@ class PlaceKinds(private val context: Context) {
 		return entries.filter { entry -> entry.phrases.any { it.startsWith(typed) } }.map { it.kind }
 	}
 
+	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. */
+	fun nearly(text: String): PlaceKind? {
+		val typed = wordsOf(text).joinToString(" ")
+		return if (typed.length < LEAST_BEGINNING) null
+			else entries.firstOrNull { entry -> entry.phrases.any { it.startsWith(typed) && it.length <= typed.length * 2 } }?.kind
+	}
+
 	/** The kind that the text may be a misspelling of: "resturants", "farmacy". For a text that is no name either. */
 	fun misspelt(text: String): PlaceKind? {
 		val typed = stem(text)

@@ -44,7 +44,11 @@ class RisingSheet(private val onGone: () -> Unit) {
 
 	/** How much of the way from the half of the screen up to the search bar it has gone. */
 	val fullness: Float
-		get() = if (room == 0f) 0f else ((half - top) / (half - full).coerceAtLeast(1f)).coerceIn(0f, 1f)
+		get() {
+			// Read in any case: who is drawn by it hears of a change only that way
+			val top = top
+			return if (room == 0f) 0f else ((half - top) / (half - full).coerceAtLeast(1f)).coerceIn(0f, 1f)
+		}
 
 	/** For the views that stand on its edge: they stay below when it goes higher than half of the screen. */
 	val edge: Float get() = top.coerceAtLeast(half)
@@ -69,8 +73,6 @@ class RisingSheet(private val onGone: () -> Unit) {
 		SheetHeight.HALF -> half
 		SheetHeight.FULL -> full
 	}
-
-	private val isAtRest: Boolean get() = SheetHeight.entries.any { abs(top - stopOf(it)) < 1f }
 
 	/** Tells it the height of the screen, how much of it shows when it is low, and where the search bar ends. In pixels. */
 	fun measure(room: Float, foot: Float, bar: Float) {
@@ -171,7 +173,10 @@ class RisingSheet(private val onGone: () -> Unit) {
 			if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, drag(available.y)) else Offset.Zero
 
 		override suspend fun onPreFling(available: Velocity): Velocity {
-			if (isAtRest) {
+			// The finger has brought it all the way to one of them: the rest of its speed is for the list
+			val reached = SheetHeight.entries.firstOrNull { abs(top - stopOf(it)) < 1f }
+			if (reached != null) {
+				height = reached
 				return Velocity.Zero
 			}
 			release(available.y)
