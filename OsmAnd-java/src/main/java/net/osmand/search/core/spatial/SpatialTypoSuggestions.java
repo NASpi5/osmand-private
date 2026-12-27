@@ -2,6 +2,8 @@ package net.osmand.search.core.spatial;
 
 import java.io.IOException;
 import java.text.Normalizer;
+import java.util.Collections;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -102,6 +104,12 @@ class SpatialTypoSuggestions {
 					beginnings.add(v.substring(0, i));
 				}
 			}
+			// Mapsand: and the blocks of the names the word is said as
+			for (String v : saidAs(typoKey(t.wordNoDot))) {
+				for (int i = 1; i <= v.length(); i++) {
+					beginnings.add(v.substring(0, i));
+				}
+			}
 			NameIndexReaderMatcher matcher = new NameIndexReaderMatcher(t.word) {
 				@Override
 				public boolean matchKey(String key) {
@@ -173,7 +181,8 @@ class SpatialTypoSuggestions {
 			curSuffix = SearchAlgorithms.nameIndexDecodeDictionarySuffix(curSuffix, s);
 			String name = typoKey(prefix.key + curSuffix);
 			boolean near = name.indexOf(' ') == -1
-					&& (isOneEdit(typed, name) || isTwoEdits(typed, name) || (t.incomplete && isOneEditPrefix(typed, name)));
+					&& (isOneEdit(typed, name) || isTwoEdits(typed, name) || (t.incomplete && isOneEditPrefix(typed, name))
+					|| saidAs(typed).contains(name));
 			names.add(near ? name : null);
 			any |= near;
 		}
@@ -239,7 +248,7 @@ class SpatialTypoSuggestions {
 				// Mapsand: a letter left out is the commonest slip of a thumb, so a word that is the typed one with
 				// one letter more counts OMITTED_WEIGHT times when the best is chosen: "towr" is "tower" before
 				// it is "town". Whether the best is common enough is still asked of its own count
-				long w = isOmitted(typed, e.getKey()) ? (long) c * OMITTED_WEIGHT : c;
+				long w = isOmitted(typed, e.getKey()) || saidAs(typed).contains(e.getKey()) ? (long) c * OMITTED_WEIGHT : c;
 				boolean whole = isOneEdit(typed, e.getKey());
 				if (best == null || w > bestWeight || (w == bestWeight && ((whole && !bestWhole)
 						|| (whole == bestWhole && e.getKey().compareTo(best) < 0)))) {
@@ -269,6 +278,17 @@ class SpatialTypoSuggestions {
 			i++;
 		}
 		return typed.regionMatches(i, name, i + 1, typed.length() - i);
+	}
+
+	// Mapsand: the names a word may be written as by one who has only heard them. England's towns on "-cester"
+	// are said without it: "lester" is Leicester, "gloster" Gloucester, "bister" Bicester. They are three or four
+	// letters away, which no count of edits reaches. Such a name counts as a letter left out does
+	static List<String> saidAs(String typed) {
+		if (typed.length() < 5 || !typed.endsWith("ster")) {
+			return Collections.emptyList();
+		}
+		String stem = typed.substring(0, typed.length() - 4);
+		return Arrays.asList(stem + "cester", stem + "icester", stem + "ucester", stem + "rcester");
 	}
 
 	// the word replaced in the input; a capital letter of the word stays
