@@ -62,6 +62,45 @@
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
 	<string name="mine_arriving" translatable="false">Arriving at %1$s</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
+	<string name="mine_way_fastest" translatable="false">Fastest</string>
+	<string name="mine_way_as_fast" translatable="false">About as fast</string>
+	<string name="mine_way_slower" translatable="false">%1$s slower</string>
+	<string name="mine_way_via" translatable="false">via %1$s</string>
+	<string name="mine_way_flat" translatable="false">Mostly flat</string>
+	<string name="mine_way_some_hills" translatable="false">Some hills</string>
+	<string name="mine_way_hilly" translatable="false">Hilly</string>
+	<string name="mine_way_climb" translatable="false">%1$s up, %2$s down</string>
+	<string name="mine_way_steps" translatable="false">Steps</string>
+	<string name="mine_way_all_steps" translatable="false">Show all %1$d steps</string>
+	<string name="mine_way_details" translatable="false">Details</string>
+	<string name="mine_way_options" translatable="false">Route options</string>
+	<string name="mine_step_head" translatable="false">Head %1$s</string>
+	<string-array name="mine_headings" translatable="false">
+		<item>north</item>
+		<item>north-east</item>
+		<item>east</item>
+		<item>south-east</item>
+		<item>south</item>
+		<item>south-west</item>
+		<item>west</item>
+		<item>north-west</item>
+	</string-array>
+	<string name="mine_step_along" translatable="false">%1$s on %2$s</string>
+	<string name="mine_step_onto" translatable="false">%1$s onto %2$s</string>
+	<string name="mine_step_towards" translatable="false">%1$s towards %2$s</string>
+	<string name="mine_step_left" translatable="false">Turn left</string>
+	<string name="mine_step_slight_left" translatable="false">Slight left</string>
+	<string name="mine_step_sharp_left" translatable="false">Sharp left</string>
+	<string name="mine_step_right" translatable="false">Turn right</string>
+	<string name="mine_step_slight_right" translatable="false">Slight right</string>
+	<string name="mine_step_sharp_right" translatable="false">Sharp right</string>
+	<string name="mine_step_keep_left" translatable="false">Keep left</string>
+	<string name="mine_step_keep_right" translatable="false">Keep right</string>
+	<string name="mine_step_back" translatable="false">Make a U-turn</string>
+	<string name="mine_step_on" translatable="false">Continue</string>
+	<string name="mine_step_roundabout" translatable="false">At the roundabout, take the %1$s exit</string>
+	<string name="mine_step_arrive" translatable="false">Arrive at your destination</string>
+	<string name="mine_step_arrive_at" translatable="false">Arrive at %1$s</string>
 	<string name="mine_back" translatable="false">Back</string>
 	<string name="mine_home" translatable="false">Home</string>
 	<string name="mine_work" translatable="false">Work</string>

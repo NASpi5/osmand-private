@@ -1862,6 +1862,7 @@ internal class EngineHost private constructor(
 		onTracks()
 		onTrackPoints()
 		onOutline()
+		onTimes()
 		onPins()
 		traffic.addTo(style, forNight || forSatellite)
 		showDetails(true)
@@ -1931,6 +1932,12 @@ internal class EngineHost private constructor(
 
 	override fun onOutline() {
 		source(OUTLINE_SOURCE)?.setGeoJson(EngineOverlays.outline)
+	}
+
+	override fun onTimes() {
+		val source = source(TIMES_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.times)
+		LOG.info("Map engine: times of ways on the map, ${EngineOverlays.timesCount}")
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
@@ -2295,6 +2302,7 @@ internal class EngineHost private constructor(
 		private const val TRACKS_SOURCE = "mapsand-tracks"
 		private const val TRACK_POINTS_SOURCE = "mapsand-track-points"
 		private const val OUTLINE_SOURCE = "mapsand-outline"
+		private const val TIMES_SOURCE = "mapsand-times"
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"

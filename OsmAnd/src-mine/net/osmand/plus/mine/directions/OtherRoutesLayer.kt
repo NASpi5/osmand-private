@@ -16,11 +16,12 @@ import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
 import net.osmand.util.MapUtils
 
-/** The other routes in grey, under the chosen one. A tap on one chooses it. */
+/** The other routes in grey, under the chosen one, and on the new engine's map how long each takes. A tap on one chooses it. */
 class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : OsmandMapLayer(context) {
 
 	private var drawn = emptyList<RouteCalculationResult>()
 	private var lines: VectorLinesCollection? = null
+	private val times by lazy(LazyThreadSafetyMode.NONE) { RouteTimes(application) }
 
 	/** The new map engine draws the map, and these routes with it: see [showOnEngine]. */
 	private var onEngine = false
@@ -36,12 +37,16 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 				lines = null
 				showOnEngine(shown)
 			}
+			if (view.hasForeignEngine()) {
+				times.show(routes.ways, application.routingHelper.route, settings.isNightMode, tileBox)
+			}
 			return
 		}
 		if (onEngine) {
 			// Back on OsmAnd's renderer, which draws the routes itself
 			onEngine = false
 			EngineOverlays.setLines(EngineOverlays.ROUTES, "")
+			times.hide()
 			mapRendererChanged = true
 		}
 		if (shown === drawn && !mapRendererChanged) {
@@ -94,6 +99,14 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	}
 
 	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean {
+		if (onEngine && routes.ways.isNotEmpty()) {
+			times.at(point, tileBox)?.let {
+				if (it.route !== application.routingHelper.route) {
+					routes.choose(it.route)
+				}
+				return true
+			}
+		}
 		if (routes.shown.isEmpty()) {
 			return false
 		}

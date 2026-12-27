@@ -7,6 +7,7 @@ import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import net.osmand.CallbackWithObject;
 import net.osmand.Location;
 import net.osmand.PlatformUtil;
 import net.osmand.data.LatLon;
@@ -63,6 +64,9 @@ class RouteRecalculationHelper {
 	private boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
 
 	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
+
+	// Mapsand: what stops the routes beside the trip's own, see calculateAside
+	private final Set<RouteCalculationProgress> asides = new HashSet<>();
 
 	RouteRecalculationHelper(@NonNull RoutingHelper routingHelper) {
 		this.routingHelper = routingHelper;
@@ -221,7 +225,43 @@ class RouteRecalculationHelper {
 		return !res.initialCalculation; // announce at final
 	}
 
+	/**
+	 * Mapsand: works out a route beside the trip's own (mine.directions.ModeTimes), without a word to anyone but
+	 * the callback, which gets null if the route was given up. On the thread of all routes: the native router
+	 * reads a map from one place of its file at a time, so two routes at once would read each other's bytes.
+	 */
+	void calculateAside(@NonNull RouteCalculationParams params, @NonNull CallbackWithObject<RouteCalculationResult> onResult) {
+		RouteCalculationProgress progress = new RouteCalculationProgress();
+		params.calculationProgress = progress;
+		synchronized (routingHelper) {
+			asides.add(progress);
+		}
+		executor.submit(() -> {
+			RouteCalculationResult result = null;
+			try {
+				if (!progress.isCancelled) {
+					result = routingHelper.getProvider().calculateRouteImpl(params);
+				}
+			} finally {
+				synchronized (routingHelper) {
+					asides.remove(progress);
+				}
+				onResult.processResult(progress.isCancelled ? null : result);
+			}
+		});
+	}
+
+	/** Mapsand: gives up the routes beside the trip's own. */
+	void stopAsides() {
+		synchronized (routingHelper) {
+			for (RouteCalculationProgress progress : asides) {
+				progress.isCancelled = true;
+			}
+		}
+	}
+
 	void startRouteCalculationThread(RouteCalculationParams params, boolean paramsChanged, boolean updateProgress) {
+		stopAsides(); // Mapsand: the trip's own route comes first
 		synchronized (routingHelper) {
 			getSettings().LAST_ROUTE_APPLICATION_MODE.set(getAppMode());
 			RouteRecalculationTask newTask = new RouteRecalculationTask(this,
@@ -519,7 +559,9 @@ class RouteRecalculationHelper {
 				lastRouteCalcError = task.routeCalcError;
 				lastRouteCalcErrorShort = task.routeCalcErrorShort;
 			}
-			lastTimeEvaluatedRoute = System.currentTimeMillis();
+			if (task != null) { // Mapsand: a route beside the trip's own does not count
+				lastTimeEvaluatedRoute = System.currentTimeMillis();
+			}
 		}
 	}
 }

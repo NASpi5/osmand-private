@@ -92,6 +92,17 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		return if (rect.left == 0.0 && rect.right == 0.0) null else rect
 	}
 
+	/** What the quickest journey of the trip that is planned takes, once TfL was asked for one; null before. */
+	fun minutes(): Int? {
+		val ends = ends() ?: return null
+		val start = from ?: return null
+		val end = to ?: return null
+		if (MapUtils.getDistance(start, ends.first) > MOVED_M || MapUtils.getDistance(end, ends.second) > MOVED_M) {
+			return null
+		}
+		return state.journeys.minOfOrNull { it.minutes }
+	}
+
 	fun load() {
 		val start = from ?: return
 		val end = to ?: return

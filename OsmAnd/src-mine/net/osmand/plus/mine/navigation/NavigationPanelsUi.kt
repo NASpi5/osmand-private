@@ -57,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -108,7 +109,7 @@ fun TurnPanel(panels: NavigationPanels) {
 						verticalAlignment = Alignment.CenterVertically
 					) {
 						state.turn?.let {
-							TurnArrow(it)
+							TurnArrow(it, colorResource(R.color.mine_nav_on_banner), 56.dp)
 							Spacer(Modifier.width(16.dp))
 						}
 						Column {
@@ -126,16 +127,16 @@ fun TurnPanel(panels: NavigationPanels) {
 	}
 }
 
+/** The arrow of a turn, as OsmAnd draws it: over the map on a trip, and in the list of a route's steps. */
 @Composable
-private fun TurnArrow(turn: TurnType) {
-	val color = colorResource(R.color.mine_nav_on_banner)
+fun TurnArrow(turn: TurnType, color: Color, size: Dp) {
 	val arrow = remember(turn) {
 		Path().also {
 			TurnPathHelper.calcTurnPath(it, Path(), turn, null, PointF(), false, false, true, false)
 		}.asComposePath()
 	}
-	Canvas(Modifier.size(56.dp)) {
-		scale(size.width / ARROW_UNITS, size.height / ARROW_UNITS, Offset.Zero) {
+	Canvas(Modifier.size(size)) {
+		scale(this.size.width / ARROW_UNITS, this.size.height / ARROW_UNITS, Offset.Zero) {
 			drawPath(arrow, color)
 		}
 	}

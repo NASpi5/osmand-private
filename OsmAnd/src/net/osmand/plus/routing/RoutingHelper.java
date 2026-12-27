@@ -3,6 +3,7 @@ package net.osmand.plus.routing;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import net.osmand.CallbackWithObject;
 import net.osmand.Location;
 import net.osmand.LocationsHolder;
 import net.osmand.PlatformUtil;
@@ -146,6 +147,20 @@ public class RoutingHelper {
 		app.getWaypointHelper().setNewRoute(chosen);
 		newRouteCalculated(false, chosen);
 		return true;
+	}
+
+	/**
+	 * Mapsand: works out a route beside the trip's own, which stays as it is: how long the trip takes by another
+	 * mode (mine.directions.ModeTimes). The callback gets null if the route was given up, not on the UI thread.
+	 */
+	public void calculateAside(@NonNull RouteCalculationParams params,
+	                           @NonNull CallbackWithObject<RouteCalculationResult> onResult) {
+		routeRecalculationHelper.calculateAside(params, onResult);
+	}
+
+	/** Mapsand: gives up the routes beside the trip's own. */
+	public void stopAsides() {
+		routeRecalculationHelper.stopAsides();
 	}
 
 	long getDeviateFromRouteDetected() {

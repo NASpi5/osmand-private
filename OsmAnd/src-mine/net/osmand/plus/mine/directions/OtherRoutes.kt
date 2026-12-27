@@ -21,9 +21,9 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Other ways to go, next to the route in the directions sheet, for car and bicycle. OsmAnd's native router
- * returns one route; its Java router can find more (HHAlternativeRoutes), so that one searches once the
- * route is there, and the route itself comes as fast as before.
+ * The ways to go for a trip that is being planned: the route, and next to it others, for car and bicycle.
+ * OsmAnd's native router returns one route; its Java router can find more (HHAlternativeRoutes), so that one
+ * searches once the route is there, and the route itself comes as fast as before.
  */
 class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListener {
 
@@ -36,8 +36,21 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 	private var all = emptyList<RouteCalculationResult>()
 	private var underWay: RouteCalculationProgress? = null
 
+	private var told = emptyList<RouteWay>()
+
 	@Volatile
 	private var others = emptyList<RouteCalculationResult>()
+
+	/** Called when [ways] are others than before, or another of them is the route now. On the UI thread. */
+	var onChange: () -> Unit = {}
+
+	/**
+	 * The route and the others while a trip is planned, the one that was found first at the head, whichever is
+	 * the route now. What tells them apart comes a moment after the route, the others some time after that. The
+	 * same list until they change. Only for the UI thread.
+	 */
+	val ways: List<RouteWay>
+		get() = if (isPlanning()) told else emptyList()
 
 	/** The routes beside the chosen one, while a trip is planned. The same list until they change. */
 	val shown: List<RouteCalculationResult>
@@ -63,6 +76,8 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		executor.execute {
 			if (routing.chooseRoute(route)) {
 				LOG.info("Other route chosen")
+			} else {
+				app.runInUIThread { onChange() }
 			}
 		}
 	}
@@ -71,16 +86,24 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		val route = routing.route
 		if (all.any { it === route }) {
 			others = all.filter { it !== route }
-			app.osmandMap.refreshMap()
+			changed()
 			return
 		}
 		forget()
 		val end = routing.finalLocation
-		if (end != null && isPlanning() && canHaveOthers(route)) {
+		if (end != null && isPlanning() && route.isCalculated && !route.isInitialCalculation) {
 			val progress = RouteCalculationProgress()
 			underWay = progress
+			told = listOf(RouteWay.of(route))
+			changed()
 			val mode = routing.appMode
-			executor.execute { search(route, mode, end, progress) }
+			val search = canHaveOthers()
+			executor.execute {
+				tellApart(listOf(route), progress)
+				if (search) {
+					search(route, mode, end, progress)
+				}
+			}
 		}
 	}
 
@@ -92,20 +115,24 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		underWay?.isCancelled = true
 		underWay = null
 		all = emptyList()
-		if (others.isNotEmpty()) {
-			others = emptyList()
-			app.osmandMap.refreshMap()
+		others = emptyList()
+		if (told.isNotEmpty()) {
+			told = emptyList()
+			changed()
 		}
+	}
+
+	private fun changed() {
+		app.osmandMap.refreshMap()
+		onChange()
 	}
 
 	private fun isPlanning(): Boolean =
 		routing.isRoutePlanningMode && !routing.isFollowingMode && !routing.isPublicTransportMode
 
 	/** Not with stops on the way or along a track: the router finds no others then. */
-	private fun canHaveOthers(route: RouteCalculationResult): Boolean =
-		route.isCalculated && !route.isInitialCalculation
-			&& routing.appMode.routeService == RouteService.OSMAND
-			&& routing.intermediatePoints.isNullOrEmpty() && routing.currentGPXRoute == null
+	private fun canHaveOthers(): Boolean = routing.appMode.routeService == RouteService.OSMAND
+		&& routing.intermediatePoints.isNullOrEmpty() && routing.currentGPXRoute == null
 
 	private fun search(route: RouteCalculationResult, mode: ApplicationMode, end: LatLon,
 		progress: RouteCalculationProgress) {
@@ -123,12 +150,32 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			return
 		}
 		LOG.info("Other routes: ${found.size} in ${System.currentTimeMillis() - began} ms")
+		if (found.isNotEmpty()) {
+			tellApart(listOf(route) + found, progress)
+		}
+	}
+
+	/** Finds out what tells the routes apart, the trip's own at their head, and has them shown. */
+	private fun tellApart(routes: List<RouteCalculationResult>, progress: RouteCalculationProgress) {
+		if (progress.isCancelled) {
+			return
+		}
+		val settings = app.settings
+		val apart = try {
+			RouteWay.tellApart(routes, settings.MAP_PREFERRED_LOCALE.get(), settings.MAP_TRANSLITERATE_NAMES.get())
+		} catch (e: RuntimeException) {
+			LOG.error("The ways are not told apart", e)
+			routes.map { RouteWay.of(it) }
+		}
 		app.runInUIThread {
 			// The trip may have changed since
-			if (!progress.isCancelled && found.isNotEmpty() && routing.route === route) {
-				all = listOf(route) + found
-				others = found
-				app.osmandMap.refreshMap()
+			if (!progress.isCancelled && routing.route === routes.first()) {
+				if (routes.size > 1) {
+					all = routes
+					others = routes.drop(1)
+				}
+				told = apart
+				changed()
 			}
 		}
 	}

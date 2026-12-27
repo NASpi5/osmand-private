@@ -184,6 +184,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 	private boolean addButtonCollapsing;
 	private boolean addButtonCollapsed;
 
+	// Mapsand: the tabs of the sheet are mine.directions.ModeTabs
+	private boolean modeTabs;
+
 	private interface OnButtonCollapsedListener {
 		void onButtonCollapsed(boolean success);
 	}
@@ -553,10 +556,14 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			menuCards.add(transitCard);
 			bottomShadowVisible = false;
 		} else if (isBasicRouteCalculated()) {
-			GpxFile gpx = GpxUiHelper.makeGpxFromRoute(routingHelper.getRoute(), app);
-			SimpleRouteCard simpleRouteCard = new SimpleRouteCard(mapActivity, gpx);
-			simpleRouteCard.setListener(this);
-			menuCards.add(simpleRouteCard);
+			// Mapsand: the ways to go, as Google Maps lists them (mine.directions.RouteList)
+			BaseCard routeCard = mine != null ? mine.routeCard(mapActivity, nightMode) : null;
+			if (routeCard == null) {
+				GpxFile gpx = GpxUiHelper.makeGpxFromRoute(routingHelper.getRoute(), app);
+				routeCard = new SimpleRouteCard(mapActivity, gpx);
+			}
+			routeCard.setListener(this);
+			menuCards.add(routeCard);
 			bottomShadowVisible = false;
 		} else if (isTransportRouteCalculated()) {
 			TransportRoutingHelper transportRoutingHelper = app.getTransportRoutingHelper();
@@ -629,7 +636,17 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				menuCards.add(new NauticalBridgeHeightWarningCard(mapActivity));
 			} else {
 				RouteCalculationCardState state = getRouteCalculationCardState(app, hasCalculatedMissingMaps);
-				if (state != null) {
+				// Mapsand: while nothing is amiss the list of ways holds its place, in grey (mine.directions.RouteList)
+				BaseCard routeCard = mine != null && (state == null || state == RouteCalculationCardState.AUTO_DEFAULT
+						|| state == RouteCalculationCardState.STANDARD_DEFAULT
+						|| state == RouteCalculationCardState.FAST_DEFAULT) && !hasCurrentMissingMaps(app)
+						&& !targetPointsHelper.hasTooLongDistanceToNavigate()
+						? mine.routeCard(mapActivity, nightMode) : null;
+				if (routeCard != null) {
+					routeCard.setListener(this);
+					menuCards.add(routeCard);
+					bottomShadowVisible = false;
+				} else if (state != null) {
 					menuCards.add(new MissingMapsWarningCard(mapActivity, state));
 				} else if (hasCurrentMissingMaps(app)) {
 					menuCards.add(new MissingMapsWarningCard(mapActivity));
@@ -982,6 +999,11 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 
 			OsmAndAppCustomization customization = getApp().getAppCustomization();
 			View options = mainView.findViewById(R.id.app_modes_options);
+			if (modeTabs) {
+				// Mapsand: this button beside our tabs has the route's settings, which had a row of their own
+				options.setOnClickListener(v -> clickRouteParams());
+				return;
+			}
 			options.setOnClickListener(v -> showProfileBottomSheetDialog());
 			AndroidUiHelper.updateVisibility(options, customization.isFeatureEnabled(NAVIGATION_APP_MODES_OPTIONS_ID));
 		}
@@ -1031,6 +1053,17 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			return;
 		}
 		OsmandApplication app = mapActivity.getApp();
+		// Mapsand: tabs that say how long the trip takes by each mode
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		modeTabs = mine != null && mine.showModeTabs(mapActivity, mainView, nightMode, next -> {
+			updateApplicationMode(null, next);
+			updateFinishPointView();
+			updateOptionsButtons();
+		});
+		if (modeTabs) {
+			return;
+		}
 		int layoutDirection = AndroidUtils.getLayoutDirection(app);
 		ApplicationMode am = app.getRoutingHelper().getAppMode();
 		Set<ApplicationMode> selected = new HashSet<>();
@@ -1138,6 +1171,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		boolean isLayoutRTL = AndroidUtils.isLayoutRtl(app);
 
 		updateControlButtons(mapActivity, mainView);
+		if (modeTabs) {
+			return; // Mapsand: no row of settings in the sheet, see updateApplicationModesOptions
+		}
 		LinearLayout optionsButton = mainView.findViewById(R.id.map_options_route_button);
 
 		OsmAndAppCustomization customization = app.getAppCustomization();
@@ -1869,6 +1905,11 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 
 	private void updateToIcon(View parentView) {
 		ImageView toIcon = parentView.findViewById(R.id.toIcon);
+		if (app != null && net.osmand.plus.plugins.PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
+			// Mapsand: a red pin, as the end of the route has on the map and in Google Maps' sheet
+			toIcon.setImageDrawable(app.getUIUtilities().getIcon(R.drawable.ic_action_marker_dark, R.color.mine_pin));
+			return;
+		}
 		toIcon.setImageDrawable(getIconOrig(R.drawable.list_destination));
 	}
 
@@ -2620,7 +2661,8 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			RouteCalculationResult result = routingHelper.getRoute();
 			QuadRect routeRect = RoutingHelperUtils.getRouteRect(app, result);
 			if (routeRect != null) {
-				rect = routeRect;
+				// Mapsand: with the other ways to go, or around the step that was tapped (mine.directions.RouteList)
+				rect = mine != null ? mine.routeRect(routeRect) : routeRect;
 			}
 		}
 		return rect;
@@ -2634,6 +2676,10 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		OsmandApplication app = mapActivity.getApp();
 		RoutingHelper routingHelper = app.getRoutingHelper();
 		if (isTransportRouteCalculated() || !routingHelper.isRouteCalculated()) {
+			return null;
+		}
+		// Mapsand: the rect is not always that of the route alone, see getRouteRect
+		if (net.osmand.plus.plugins.PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
 			return null;
 		}
 		return RoutingHelperUtils.getRoutePoints(app, routingHelper.getRoute());

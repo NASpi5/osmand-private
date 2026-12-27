@@ -10,8 +10,8 @@ those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.rende
 What the app (mine/engine) expects of a style:
 - the sources "mapsand-outline", "mapsand-lines", "mapsand-tracks", "mapsand-track-points", "mapsand-transit",
   "mapsand-route", "mapsand-route-near", "mapsand-turns", "mapsand-saved", "mapsand-markers", "mapsand-pois",
-  "mapsand-stops" and "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts the
-  location;
+  "mapsand-stops", "mapsand-pins" and "mapsand-times", which it fills, and the layer "mapsand-pin-dot", under
+  which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
@@ -20,8 +20,9 @@ What the app (mine/engine) expects of a style:
   road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
   "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
   "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
-  track and of its ends and the flags of map markers, which the app names itself in the "image" of each place
-  of "mapsand-saved", "mapsand-track-points", "mapsand-tracks" and "mapsand-markers".
+  track and of its ends, the flags of map markers and the times of the ways to go, which the app names itself in
+  the "image" of each place of "mapsand-saved", "mapsand-track-points", "mapsand-tracks", "mapsand-markers" and
+  "mapsand-times".
 """
 
 import json
@@ -726,6 +727,12 @@ def make(night, satellite=False):
                 "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 
+    # ---- How long each way to go takes, while a trip is planned: a bubble that the app draws, its tip on the
+    # way. The app writes that of the route last, so it lies over the others ----
+    add("mapsand-time", "symbol", source="mapsand-times",
+        layout={"icon-image": ["get", "image"], "icon-anchor": ["get", "anchor"], "icon-allow-overlap": True,
+                "symbol-z-order": "source"})
+
     empty = {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
     imagery = {"satellite": {"type": "raster", "tiles": [IMAGERY], "tileSize": 256, "minzoom": IMAGERY_ZOOMS[0],
                              "maxzoom": IMAGERY_ZOOMS[1]}} if satellite else {}
@@ -749,6 +756,7 @@ def make(night, satellite=False):
             "mapsand-saved": empty,
             "mapsand-markers": empty,
             "mapsand-pins": empty,
+            "mapsand-times": empty,
         },
         "glyphs": GLYPHS,
         # For the buildings that stand: little between the sides in the light and those in the shade

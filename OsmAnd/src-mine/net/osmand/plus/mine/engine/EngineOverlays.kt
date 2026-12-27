@@ -7,8 +7,9 @@ import java.util.Locale
 
 /**
  * What our own layers, and OsmAnd's of favourites, markers, stops and chosen places, have on the new engine's
- * map: the lines of routes and journeys, the lines of public transport in their colours, the saved places, the
- * outline of the open place, the pins of a search, and whether the map is quiet around those. The layers say
+ * map: the lines of routes and journeys, how long each way takes, the lines of public transport in their
+ * colours, the saved places, the outline of the open place, the pins of a search, and whether the map is quiet
+ * around those. The layers say
  * what, the engine draws it with the map, so it all moves as one. It is kept while there is no engine, and the
  * next one shows it. On the main thread.
  */
@@ -26,6 +27,7 @@ object EngineOverlays {
 		fun onTracks()
 		fun onTrackPoints()
 		fun onOutline()
+		fun onTimes()
 		fun onDetails()
 	}
 
@@ -100,6 +102,12 @@ object EngineOverlays {
 	/** The place whose outline that is, and how many corners OsmAnd knew of it. */
 	private var outlined: Any? = null
 	private var corners = 0
+
+	/** GeoJSON for the style's source of the times of the ways to go, and how many they are. */
+	internal var times = collection("")
+		private set
+	internal var timesCount = 0
+		private set
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
@@ -239,6 +247,16 @@ object EngineOverlays {
 		val line = "$feature\"LineString\",\"coordinates\":[$points]}}"
 		val closed = count > 3 && x[0] == x[count - 1] && y[0] == y[count - 1]
 		return if (closed) "$line,$feature\"Polygon\",\"coordinates\":[[$points]]}}" else line
+	}
+
+	/** [places]: how long each way to go takes, for the trip that is being planned. */
+	fun setTimes(places: Times) {
+		val all = collection(places.toString())
+		if (times != all) {
+			times = all
+			timesCount = places.count
+			listener?.onTimes()
+		}
 	}
 
 	/** [features]: what [Pins] has made, empty for none. */
@@ -403,6 +421,30 @@ object EngineOverlays {
 				out.append(',')
 			}
 			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.MARKER).append(icon)
+				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/** The times of the ways to go as GeoJSON features, each in a bubble that [EngineImages] draws. The last lies on top. */
+	class Times {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		/** [look]: as mine.directions.TimeArt has them; [toRight]: the side of the place that the bubble lies on. */
+		fun time(latitude: Double, longitude: Double, look: String, toRight: Boolean, text: String) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			val side = if (toRight) EngineImages.TO_RIGHT else EngineImages.TO_LEFT
+			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":")
+				.append(JSONObject.quote(EngineImages.TIME + look + '/' + side + '/' + text))
+				.append(",\"anchor\":\"").append(if (toRight) "bottom-left" else "bottom-right")
 				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++

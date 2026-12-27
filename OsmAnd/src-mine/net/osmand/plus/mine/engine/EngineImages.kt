@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
 import net.osmand.data.BackgroundType
 import net.osmand.plus.R
+import net.osmand.plus.mine.directions.TimeArt
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.views.PointImageUtils
@@ -19,15 +20,17 @@ import kotlin.math.roundToInt
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
  * icons on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
- * and dots of a search, the signs of saved places, the flags of map markers. The
- * names say what to draw, colours included; mine-style/make_style.py writes them, [EngineOverlays.Saved] those
- * of saved places and [EngineOverlays.Markers] those of markers.
+ * and dots of a search, the signs of saved places, the flags of map markers, the bubbles with the times of the
+ * ways to go. The names say what to draw, colours included; mine-style/make_style.py writes them,
+ * [EngineOverlays.Saved] those of saved places, [EngineOverlays.Markers] those of markers and
+ * [EngineOverlays.Times] those of times.
  */
 internal class EngineImages(private val context: Context) {
 
 	private val density = context.resources.displayMetrics.density
 	private val densityDpi = context.resources.displayMetrics.densityDpi
 	private val pinArt by lazy(LazyThreadSafetyMode.NONE) { PinArt(context, density, false, 1f) }
+	private val timeArt by lazy(LazyThreadSafetyMode.NONE) { TimeArt(context) }
 
 	/** The image of this name; null when the name is not one of ours. */
 	fun draw(name: String): Bitmap? = try {
@@ -38,6 +41,7 @@ internal class EngineImages(private val context: Context) {
 			name.startsWith(SAVED) -> saved(name.split('/'))
 			name.startsWith(MARKER) -> flag(name.substring(MARKER.length))
 			name.startsWith(TRACK) -> trackEnd(name.substring(TRACK.length))
+			name.startsWith(TIME) -> time(name.split('/', limit = 4))
 			name.startsWith(POI) -> place(name.split('/'))
 			name.startsWith(SHIELD) || name.startsWith(JUNCTION) -> shield(name.split('/'))
 			name.startsWith(ONE_WAY) || name.startsWith(ARROW) -> oneWay(name.split('/'))
@@ -159,6 +163,10 @@ internal class EngineImages(private val context: Context) {
 		else -> null
 	}
 
+	/** time/look/side/text: how long a way to go takes, in a bubble with its tip on the way. */
+	private fun time(parts: List<String>): Bitmap? =
+		if (parts.size == 4) timeArt.draw(parts[1], parts[2] == TO_RIGHT, parts[3]) else null
+
 	private fun picture(icon: Int): Bitmap? {
 		val picture = AppCompatResources.getDrawable(context, icon) ?: return null
 		val bitmap = Bitmap.createBitmap(picture.intrinsicWidth.coerceAtLeast(1),
@@ -245,6 +253,11 @@ internal class EngineImages(private val context: Context) {
 		const val SAVED = "saved/"
 		const val MARKER = "marker/"
 		const val TRACK = "track/"
+		const val TIME = "time/"
+
+		/** The side of its place that the bubble with a time lies on. */
+		const val TO_RIGHT = "right"
+		const val TO_LEFT = "left"
 		const val ARROW = "arrow/"
 		const val POI = "poi/"
 

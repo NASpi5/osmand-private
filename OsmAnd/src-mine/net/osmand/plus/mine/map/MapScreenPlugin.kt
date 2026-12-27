@@ -17,11 +17,13 @@ import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.backend.preferences.OsmandPreference
 import net.osmand.plus.settings.enums.DayNightMode
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
 import net.osmand.plus.views.layers.base.OsmandMapLayer
+import java.util.function.Consumer
 
 /** Puts our search bar, chips and round buttons on the map in place of OsmAnd's buttons. */
 class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
@@ -34,7 +36,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The TfL journey chosen in the directions sheet. */
 	val transitLayer = TransitLayer(app)
 
-	private val otherRoutes = OtherRoutes(app)
+	/** The ways to go for the trip that is being planned. */
+	val otherRoutes = OtherRoutes(app)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes)
 
@@ -53,6 +56,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
 		darkenWithPhone()
 		clearBarsOnTap()
+		otherRoutes.onChange = { screen?.routesChanged() }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
@@ -143,6 +147,20 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
 	val isNavigating: Boolean get() = screen?.isNavigating == true
+
+	/** The ways to go for OsmAnd's directions sheet, in place of its card; null on a trip along a track. */
+	fun routeCard(activity: MapActivity, night: Boolean): BaseCard? =
+		screen?.takeIf { it.activity === activity }?.routeCard(night)
+
+	/** What the directions sheet is to fit into the map above it, where OsmAnd fits the [route]: all the ways to go. */
+	fun routeRect(route: QuadRect): QuadRect = screen?.routeRect(route) ?: route
+
+	/** Our tabs in OsmAnd's directions [sheet], by car, bicycle and so on; false if OsmAnd is to show its own. */
+	fun showModeTabs(activity: MapActivity, sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>): Boolean {
+		val screen = screen?.takeIf { it.activity === activity } ?: return false
+		screen.showModeTabs(sheet, night, onChoose)
+		return true
+	}
 
 	/** TfL journeys for OsmAnd's directions sheet in public transport mode; null away from London. */
 	fun transitCard(activity: MapActivity, night: Boolean): BaseCard? =

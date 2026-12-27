@@ -15,6 +15,9 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.dashboard.DashboardType
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.directions.ModeTabs
+import net.osmand.plus.mine.directions.ModeTimes
+import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.MapSearch
@@ -38,6 +41,7 @@ import net.osmand.plus.views.controls.maphudbuttons.QuickSearchButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomInButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
+import java.util.function.Consumer
 import kotlin.math.abs
 
 /** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
@@ -59,6 +63,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
+	private val routeList = RouteList(activity, plugin.otherRoutes)
+	private val modeTabs = ModeTabs(activity, ModeTimes(app), transit::minutes)
 	private val phoneTurn = PhoneTurn(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -135,6 +141,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		phoneTurn.detach()
 		transit.detach()
+		routeList.detach()
+		modeTabs.detach()
 		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
@@ -142,6 +150,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		searchPage.detach()
 		mapSearch.detach()
 	}
+
+	fun routeCard(night: Boolean): BaseCard? = routeList.card(night)
+
+	/** What the directions sheet fits into the map above it, where OsmAnd has the route alone. */
+	fun routeRect(route: QuadRect): QuadRect = routeList.rect(route)
+
+	fun routesChanged() = routeList.refresh()
+
+	fun showModeTabs(sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>) =
+		modeTabs.show(sheet, night, onChoose)
 
 	fun transitCard(night: Boolean): BaseCard? = transit.card(night)
 
