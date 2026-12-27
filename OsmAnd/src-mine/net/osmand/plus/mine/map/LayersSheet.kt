@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.map
 
+import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -13,16 +14,22 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.transport.TransportType
+import net.osmand.plus.utils.AndroidUtils
 
 /** What the layers sheet shows. */
 class LayersState {
 	var open by mutableStateOf(false)
 	var night by mutableStateOf(false)
 	var transit by mutableStateOf(false)
+	/** Live traffic shows on the engine's map. */
+	var traffic by mutableStateOf(false)
+	/** The key for it is asked for. */
+	var trafficKey by mutableStateOf(false)
 	var cycling by mutableStateOf(false)
 	/** Bicycle parking shows on the map. */
 	var bikeParking by mutableStateOf(false)
@@ -64,6 +71,8 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
 		state.engine = MapEngine.isOn(activity)
 		state.satellite = state.engine && MapEngine.isSatellite(activity)
+		state.traffic = state.engine && Traffic.isOn(activity)
+		state.trafficKey = false
 		state.engineMove = if (state.engine) MapEngine.lastMove else null
 		state.engineReport = state.engine && MapEngine.hasReport
 		state.trial = state.engine && MapEngine.trial
@@ -91,6 +100,35 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		transport.toggleTransportLines(activity, on)
 		state.transit = on
 		MapEngine.detailsChanged()
+	}
+
+	/** Live traffic. It needs a key of the owner's own, which is asked for the first time. */
+	fun setTraffic(on: Boolean) {
+		if (on && !Traffic.hasKey(activity)) {
+			state.trafficKey = true
+			return
+		}
+		Traffic.setOn(activity, on)
+		state.traffic = on
+		MapEngine.trafficChanged()
+	}
+
+	val hasTrafficKey: Boolean get() = Traffic.hasKey(activity)
+
+	fun askTrafficKey(ask: Boolean) {
+		state.trafficKey = ask
+	}
+
+	/** The key as it was typed. Nothing typed takes the key off the phone, and the traffic off the map. */
+	fun setTrafficKey(typed: String) {
+		Traffic.setKey(activity, typed)
+		state.trafficKey = false
+		setTraffic(Traffic.hasKey(activity))
+	}
+
+	/** Where TomTom gives out keys, in the browser. */
+	fun openTrafficSite() {
+		AndroidUtils.openUrl(activity, Uri.parse(TRAFFIC_SITE), state.night)
 	}
 
 	/** The map of streets, or the same over pictures from above. */
@@ -173,6 +211,8 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 	private companion object {
 		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
 			TransportType.LIGHT_RAIL, TransportType.TRAM)
+
+		const val TRAFFIC_SITE = "https://developer.tomtom.com/"
 
 		/** OsmAnd's name of the kind of place, and of the choice to show that kind. */
 		const val BIKE_PARKING_KIND = "bicycle_parking"

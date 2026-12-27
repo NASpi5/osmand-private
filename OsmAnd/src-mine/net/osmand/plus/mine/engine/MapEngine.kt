@@ -445,6 +445,11 @@ object MapEngine {
 		current?.onDetails()
 	}
 
+	/** Live traffic was switched on or off, or its key has changed: see [Traffic]. */
+	fun trafficChanged() {
+		current?.onTraffic()
+	}
+
 	/**
 	 * How the last movement of the engine's map by hand went, for the layers sheet: the frames a second while
 	 * the map moved, the frames a second of the screen, and the longest a move waited for its frame, in ms.

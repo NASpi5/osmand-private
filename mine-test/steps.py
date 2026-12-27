@@ -2078,6 +2078,110 @@ def _():
     tap("Public transport", 4)
     back()
 
+# The colours of traffic on the light map (EngineTraffic): as fast as can be, slower, slow, standing
+FREE, SLOWER, SLOW, STANDING = (0x3A, 0xAE, 0x6F), (0xF3, 0x9C, 0x1F), (0xE2, 0x3B, 0x30), (0x8F, 0x1D, 0x17)
+
+def two_way_road(seen, upper, lower, near=12, apart=24):
+    """Where a column of the map shows a line in one colour and right below it one in the other, or None."""
+    def of(p, colour):
+        return all(abs(a - b) <= near for a, b in zip(p, colour))
+    for x in range(120, 860, 60):
+        last = None
+        for y, p in enumerate(seen.sample((x, 620, x + 1, 1950), 1), 620):
+            if of(p, upper):
+                last = y
+            elif of(p, lower) and last and y - last <= apart:
+                return x, last
+    return None
+
+@step("traffic", 400, "traffic-key traffic traffic-later", extra=True)
+def _():
+    """Live traffic, from a server of the test's own in the place of TomTom's. The layers sheet asks for the key
+    first and says when it is refused. The key goes out with each request and is in no log. The lines have the
+    colours of their speeds, each way of a road on its own side, and are fetched anew after two minutes with no
+    moment without. They go with the switch, and so do the requests."""
+    key = "A1b2C3d4E5"
+    server = TrafficServer(key)
+    settings = f"/data/data/{PKG}/shared_prefs/mapsand_traffic.xml"
+    try:
+        stop()
+        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
+        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
+           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        fresh()
+        wait_map()
+        check("the new engine draws the map", on_engine())
+        close_up()
+        opened = tap_for("Map layers", "Map details")
+        wanted = tap("Traffic", 2) and wait_for("TomTom key", 15)
+        shot("traffic-key")
+        dump("traffic-key")
+        check("the layers sheet asks for a key first, and nothing goes out without one",
+              opened and wanted and not server.asked, len(server.asked))
+        tap("TomTom key", 1)
+        type_text("Wrong1")
+        tap("Save", 2)
+        refused = wait_for("TomTom does not accept this key", 40)
+        check("a key that is refused is told", refused and server.asked, len(server.asked))
+        tap("Change key", 2)
+        tap("TomTom key", 1)
+        type_text(key)
+        since, began = now(), time.time()
+        tap("Save", 2)
+        told = wait_for("Live traffic from TomTom", 40)
+        back(3)
+        wait_map()
+        time.sleep(3)
+        shot("traffic")
+        found = dump("traffic")
+        seen = screen()
+        counts = [seen.count(c, MAP, 10) for c in (FREE, SLOWER, SLOW, STANDING)]
+        check("roads in the colours of their traffic", told and min(counts) >= 100, counts)
+        pair = two_way_road(seen, FREE, SLOW)
+        check("each way of a road on its own side, the left where they drive there", pair, pair)
+        check("the map says whose the traffic is", shown(found, ".*TomTom.*"))
+        given = [ask for ask in server.asked if ask[0] >= began]
+        check("the key goes out with each request, and nothing else", given and all(
+            k == key and not more for _, _, k, more in given), f"{len(given)} tiles, zooms {sorted({z for _, z, _, _ in given})}")
+        # Two minutes on the lines are fetched anew: by then the cars stand on every road
+        server.jam = True
+        least, jammed = sum(counts), None
+        end = time.time() + 170
+        while time.time() < end and not jammed:
+            seen = screen()
+            free, slower, slow, standing = (seen.count(c, MAP, 10) for c in (FREE, SLOWER, SLOW, STANDING))
+            least = min(least, free + slower + slow + standing)
+            jammed = free + slower < 40 and standing >= 300 and int(time.time() - began)
+            time.sleep(3)
+        shot("traffic-later")
+        check("the lines are fetched anew after two minutes", jammed, f"after {jammed} s")
+        check("with no moment without", least >= sum(counts) / 3, f"{sum(counts)} at first, {least} at least")
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key is in no log", logs and key not in logs, f"{len(logs.splitlines())} lines")
+        opened = tap_for("Map layers", "Map details")
+        tap("Traffic", 2)
+        back(3)
+        wait_map()
+        asked = len(server.asked)
+        finger.move((540, 1300, 540, 700), ms=400)
+        time.sleep(8)
+        left = coloured([FREE, SLOWER, SLOW, STANDING], near=10)
+        check("traffic goes with its switch, and nothing more is asked for", opened and left < 60
+              and len(server.asked) == asked, f"{left}, {len(server.asked) - asked} requests")
+        # The key can be taken off the phone again
+        tap_for("Map layers", "Map details")
+        tap("Traffic", 3)
+        tap("Change key", 2)
+        tap("Remove the key from this phone", 3)
+        kept = sh(f"cat {settings}")
+        back()
+        check("the key can be taken off the phone", "address" in kept and key not in kept)
+    finally:
+        stop()
+        sh(f"rm -f {settings}")
+        server.close()
+        launch(8)
+
 def frames(seconds):
     """How many frames each of the app's threads draws in that time, by the emulator's own log of them."""
     since, pid = now(), sh(f"pidof {PKG}").strip()

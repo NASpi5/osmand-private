@@ -154,6 +154,7 @@ internal class EngineHost private constructor(
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
 	private val route = EngineRoute(app) { source(it) }
+	private val traffic = EngineTraffic(app, handler) { movedByHand }
 	private val createdAt = SystemClock.uptimeMillis()
 
 	/**
@@ -458,6 +459,7 @@ internal class EngineHost private constructor(
 			drawnInFull = true
 			LOG.info("Map engine: drawn in full after ${sinceCreated()} ms, $frames frames")
 		}
+		traffic.onFrame(fully)
 		if (fully) {
 			if (holesSince != 0L) {
 				holesSince = 0L
@@ -480,7 +482,11 @@ internal class EngineHost private constructor(
 		if (destroyed || holesSince == 0L) {
 			return
 		}
-		tellMissing(!app.settings.isInternetConnectionAvailable(true) || EngineFetch.isFailing)
+		val connected = app.settings.isInternetConnectionAvailable(true)
+		// Without a connection traffic has parts missing where the map may have none: it goes, and then see
+		if (connected || !traffic.giveWay()) {
+			tellMissing(!connected || EngineFetch.isFailing)
+		}
 		if (started) {
 			handler.postDelayed(lookForHoles, HOLES_MILLIS)
 		}
@@ -706,7 +712,8 @@ internal class EngineHost private constructor(
 		val activity = activityOf(context) ?: return false
 		AlertDialog.Builder(activity)
 			.setTitle(R.string.mine_engine_about_title)
-			.setMessage(context.getString(R.string.mine_engine_about) + "\n\n"
+			.setMessage(context.getString(R.string.mine_engine_about)
+					+ (if (Traffic.isOn(app)) "\n" + context.getString(R.string.mine_engine_about_traffic) else "") + "\n\n"
 					+ context.getString(R.string.mine_engine_licence))
 			.setPositiveButton(R.string.shared_string_ok, null)
 			.show()
@@ -725,7 +732,10 @@ internal class EngineHost private constructor(
 	}
 
 	private fun colourAttribution() {
-		attribution.setText(if (satellite) R.string.mine_engine_attribution_satellite else R.string.mine_engine_attribution)
+		val credits = context.getString(
+			if (satellite) R.string.mine_engine_attribution_satellite else R.string.mine_engine_attribution)
+		attribution.text = if (!Traffic.isOn(app)) credits else
+			context.getString(R.string.mine_engine_attribution_traffic, credits)
 		attribution.setTextColor(if (dark) ATTRIBUTION_ON_DARK else ATTRIBUTION_ON_LIGHT)
 		attribution.setShadowLayer(ATTRIBUTION_HALO_DP * density, 0f, 0f,
 			if (dark) ATTRIBUTION_HALO_ON_DARK else ATTRIBUTION_HALO_ON_LIGHT)
@@ -1817,6 +1827,7 @@ internal class EngineHost private constructor(
 		puck.forget()
 		route.forget()
 		marks.forget()
+		traffic.forget()
 		colourAttribution()
 		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight, forSatellite) })
 	}
@@ -1848,6 +1859,7 @@ internal class EngineHost private constructor(
 		onPois()
 		onStops()
 		onPins()
+		traffic.addTo(style, forNight || forSatellite)
 		showDetails(true)
 		// As the style has them, lying flat
 		housesStand = false
@@ -1899,6 +1911,14 @@ internal class EngineHost private constructor(
 	fun refresh() = onMapRefresh()
 
 	override fun onDetails() = showDetails(true)
+
+	/** Live traffic was switched on or off, or its key has changed. */
+	fun onTraffic() {
+		if (!destroyed) {
+			colourAttribution()
+			traffic.onSetting()
+		}
+	}
 
 	/** OsmAnd's location layer, whenever it draws: see [EnginePuck.show]. */
 	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
@@ -2138,6 +2158,7 @@ internal class EngineHost private constructor(
 		askedPace = 0f
 		toldPace = false
 		mapView.onStart()
+		traffic.onStart()
 		if (holesSince != 0L) {
 			handler.removeCallbacks(lookForHoles)
 			handler.postDelayed(lookForHoles, HOLES_MILLIS)
@@ -2175,6 +2196,7 @@ internal class EngineHost private constructor(
 		pause()
 		started = false
 		EngineFetch.onDrawing(false)
+		traffic.onStop()
 		mapView.onStop()
 		// Nothing asks about the connection while the map is off the screen
 		handler.removeCallbacks(lookForHoles)
@@ -2217,6 +2239,7 @@ internal class EngineHost private constructor(
 		puck.forget()
 		route.close()
 		marks.forget()
+		traffic.forget()
 		try {
 			mapView.onDestroy()
 		} catch (e: RuntimeException) {

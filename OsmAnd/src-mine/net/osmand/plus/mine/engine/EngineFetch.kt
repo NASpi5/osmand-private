@@ -162,6 +162,10 @@ internal object EngineFetch {
 	private class Again : Interceptor {
 
 		override fun intercept(chain: Interceptor.Chain): Response {
+			if (Traffic.isAsked(chain.request().url)) {
+				// Live traffic: made once and with its key, and of no account for the map itself
+				return Traffic.fetch(chain)
+			}
 			// Whether this request is among those that fail and fail
 			val counted = BooleanArray(1)
 			asking.incrementAndGet()

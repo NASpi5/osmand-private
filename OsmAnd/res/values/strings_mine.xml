@@ -82,6 +82,7 @@
 	<string name="mine_searching" translatable="false">Searching</string>
 	<string name="mine_map_details" translatable="false">Map details</string>
 	<string name="mine_layer_transit" translatable="false">Public transport</string>
+	<string name="mine_layer_traffic" translatable="false">Traffic</string>
 	<string name="mine_layer_cycling" translatable="false">Cycling</string>
 	<string name="mine_layer_bike_parking" translatable="false">Bike parking</string>
 	<string name="mine_map_type" translatable="false">Map type</string>
@@ -89,6 +90,20 @@
 	<string name="mine_map_type_satellite" translatable="false">Satellite</string>
 	<string name="mine_engine_attribution_satellite" translatable="false">Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
+	<string name="mine_traffic_title" translatable="false">Live traffic</string>
+	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a key to anyone who signs up. Make one on its site and paste it here. It stays on this phone.\n\nWhile traffic is on, this phone asks TomTom for the parts of the map on the screen.</string>
+	<string name="mine_traffic_key" translatable="false">TomTom key</string>
+	<string name="mine_traffic_get_key" translatable="false">Get a key</string>
+	<string name="mine_traffic_change_key" translatable="false">Change key</string>
+	<string name="mine_traffic_remove_key" translatable="false">Remove the key from this phone</string>
+	<string name="mine_traffic_loading" translatable="false">Traffic is on its way</string>
+	<string name="mine_traffic_shown" translatable="false">Live traffic from TomTom</string>
+	<string name="mine_traffic_no_connection" translatable="false">Traffic needs a connection</string>
+	<string name="mine_traffic_no_answer" translatable="false">TomTom does not answer. The map asks again.</string>
+	<string name="mine_traffic_key_refused" translatable="false">TomTom does not accept this key</string>
+	<string name="mine_traffic_used_up" translatable="false">TomTom gives no more traffic for this key for now</string>
+	<string name="mine_engine_attribution_traffic" translatable="false">%1$s · Traffic © TomTom</string>
+	<string name="mine_engine_about_traffic" translatable="false">Live traffic: © TomTom (tomtom.com), while Traffic is on.</string>
 	<string name="mine_more_map_settings" translatable="false">More map settings</string>
 	<string name="mine_engine_switch" translatable="false">New map engine</string>
 	<string name="mine_engine_note" translatable="false">Smoother map from online tiles. New areas need a connection.</string>

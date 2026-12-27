@@ -8,6 +8,7 @@ import collections, os, pathlib, sys, time, traceback
 
 from device import *
 from screen import *
+from traffic import TrafficServer
 
 START = time.time()
 # The job may take 70 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
