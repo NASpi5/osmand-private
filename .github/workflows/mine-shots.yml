@@ -58,11 +58,11 @@ jobs:
           git fetch -q --depth 1 --filter=blob:none origin "$COMMIT"
           echo "$APK is of $COMMIT, this run is on $GITHUB_SHA"
           # All but the tests, the notes and this workflow goes into the app
-          if git diff --quiet "$COMMIT" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml'; then
+          if git diff --quiet "$COMMIT" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml' ':!.github/workflows/mine-search.yml'; then
             echo "SAME_APP=yes" >> "$GITHUB_ENV"
             echo "$APK has the app code of this commit" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            git diff --name-only "$COMMIT" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml' | head -20
+            git diff --name-only "$COMMIT" HEAD -- . ':!mine-test' ':!*.md' ':!.github/workflows/mine-shots.yml' ':!.github/workflows/mine-search.yml' | head -20
             echo "::warning::$APK was built from other app code than this commit"
           fi
       # The runner starts with about 10 GB free; the emulator's data partition needs more than that left

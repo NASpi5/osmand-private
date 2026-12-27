@@ -1,0 +1,234 @@
+package net.osmand.plus.mine.search
+
+import net.osmand.data.Amenity
+import net.osmand.data.City
+import net.osmand.data.LatLon
+import net.osmand.data.Street
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchPhrase
+import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
+import net.osmand.util.OpeningHoursParser
+import java.io.File
+import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+/** What a search came to. */
+internal class Outcome(
+	/** The rows above the list and those of the list. */
+	val rows: List<SearchResult>,
+	val corrected: String?,
+	/** What the search key does. Null for a text that is only typed. */
+	val choice: Choice?,
+	/** The app would have asked OpenStreetMap's service for the name. */
+	val isAskedOnline: Boolean,
+	val millis: Long,
+	val firstMillis: Long
+)
+
+/** Runs the searches of the app on a computer, one after the other, from wherever the phone is said to be. */
+internal class LabHost(private val maps: LabMaps, kindsFile: File, private val answers: OnlineAnswers) : SearchHost {
+
+	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
+	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
+	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
+	private val search = PlaceSearch { block -> thread.execute(block) }
+
+	var here = LatLon(51.5080, -0.1281)
+
+	override val kinds = PlaceKinds { kindsFile.inputStream() }
+	override val questions = Questions(kinds)
+	override val words = LabWords()
+	override val services = OnlineSearch(android.content.Context(), answers)
+	override val world = WorldPlaces(answers)
+	override val isChoosing: Boolean get() = false
+	override var above = emptyList<RowAbove>()
+
+	private var current: TypedSearch? = null
+	private var outcome = CompletableFuture<Outcome>()
+	private var isSubmitted = false
+	private var isReading = 0
+	private var isAskedOnline = false
+	private var rows = emptyList<SearchResult>()
+	private var corrected: String? = null
+	private var began = 0L
+	private var firstMillis = -1L
+
+	override var online = Online.OFF
+		set(value) {
+			field = value
+			isAskedOnline = isAskedOnline || value == Online.ASKING
+		}
+
+	override var isSearching = false
+		set(value) {
+			field = value
+			endIfDone()
+		}
+
+	/** Null if it does not come to an end. */
+	fun search(text: String, submitted: Boolean): Outcome? {
+		val waited = CompletableFuture<Outcome>()
+		thread.execute {
+			val question = questions.read(text)
+			above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) }
+			rows = emptyList()
+			corrected = null
+			isAskedOnline = false
+			isSubmitted = submitted
+			isReading = 0
+			firstMillis = -1
+			outcome = waited
+			began = System.nanoTime()
+			// As the page does it: the key takes a kind of places at once
+			if (submitted && question.kind != null && question.where.isEmpty()) {
+				carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.isOpenNow)
+			} else {
+				current = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted).also { it.start() }
+			}
+		}
+		return try {
+			waited.get(MOST_SECONDS, TimeUnit.SECONDS)
+		} catch (e: TimeoutException) {
+			null
+		} finally {
+			thread.submit {
+				current = null
+				search.cancel()
+			}.get()
+		}
+	}
+
+	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
+
+	/** What stands there with the key that is pressed: see [QuickRows]. */
+	private fun rowsAbove(question: Question): List<SearchResult> {
+		val kind = question.kind
+		if (kind != null && question.where.isEmpty()) {
+			return listOf(words.rowOf(kind, question, null))
+		}
+		return (questions.completions(question).map { words.rowOf(it.kind!!, it, null) } +
+			kinds.begunBy(question.name).take(2).map { words.rowOf(it, question, null) }).distinctBy(words::titleOf)
+	}
+
+	private fun millis(): Long = (System.nanoTime() - began) / 1_000_000
+
+	private fun endIfDone() {
+		if (!isSubmitted && !isSearching && isReading == 0) {
+			end(null)
+		}
+	}
+
+	private fun end(choice: Choice?) {
+		outcome.complete(Outcome(above.map { it.result } + rows, corrected, choice, isAskedOnline, millis(), firstMillis))
+	}
+
+	override fun around(isNearMe: Boolean): LatLon = here
+
+	override fun language(): String = "en"
+
+	override fun isCurrent(search: TypedSearch): Boolean = current === search
+
+	override fun post(block: () -> Unit) = thread.execute(block)
+
+	override fun ask(question: () -> Unit) = asker.execute(question)
+
+	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) =
+		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, onFound)
+
+	override fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
+		isReading++
+		reader.execute {
+			val places = maps.nearest(kind, spot ?: here)
+			thread.execute {
+				onFound(places, false)
+				isReading--
+				endIfDone()
+			}
+		}
+	}
+
+	override fun isOpenNow(place: Amenity): Boolean? {
+		val hours = OpeningHoursParser.parseOpenedHours(place.openingHours?.ifBlank { null } ?: return null) ?: return null
+		return if (hours.rules.isNullOrEmpty() || hours.rules.any { it is OpeningHoursParser.UnparseableRule }) null
+			else hours.isOpenedForTime(Calendar.getInstance())
+	}
+
+	override fun covers(at: LatLon): Boolean = maps.covers(at)
+
+	/** The lab has no tiles. Where the phone would look in them it finds nothing. */
+	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? = if (covers(at)) null else emptyList()
+
+	override fun toResult(place: Amenity): SearchResult = SearchResult(SearchPhrase.emptyPhrase(maps.core.searchSettings)).apply {
+		objectType = ObjectType.POI
+		`object` = place
+		localeName = words.nameOf(place)
+		location = place.location
+	}
+
+	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
+		rows = list.rows
+		this.corrected = corrected
+		if (firstMillis < 0 && rows.isNotEmpty()) {
+			firstMillis = millis()
+		}
+	}
+
+	override fun carryOut(choice: Choice, isOpenNow: Boolean) = end(choice)
+
+	override fun report(told: String) = Unit
+
+	/** The words of the rows, as [QuickRows] and [RowTexts] have them. */
+	inner class LabWords : SearchWords {
+
+		fun nameOf(place: Amenity): String = place.getName("", false).orEmpty()
+			.ifEmpty { place.getAdditionalInfo(Amenity.BRAND) ?: place.getAdditionalInfo(Amenity.OPERATOR).orEmpty() }
+
+		override fun titleOf(result: SearchResult): String = when (val thing = result.`object`) {
+			is KindSearch -> thing.title
+			is OnlinePlace -> thing.name
+			is Amenity -> nameOf(thing).ifEmpty { thing.subTypeStr }
+			else -> when (result.objectType) {
+				ObjectType.HOUSE -> "${result.localeName} ${result.localeRelatedObjectName.orEmpty().substringBefore(" (")}".trim()
+				ObjectType.STREET -> result.localeName.orEmpty().substringBefore(" (")
+				ObjectType.LOCATION -> result.location?.let { String.format(Locale.US, "%.5f, %.5f", it.latitude, it.longitude) }.orEmpty()
+				else -> result.localeName.orEmpty()
+			}
+		}
+
+		/** What it is and how far away: "museum, 1.2 km". */
+		fun detailOf(result: SearchResult): String {
+			val what = when (val thing = result.`object`) {
+				is KindSearch -> return "kind"
+				is OnlinePlace -> if (thing.isPostcode) "postcode" else "world: ${thing.detail}"
+				is Amenity -> thing.subType.orEmpty()
+				is City -> thing.type.name.lowercase()
+				is Street -> "street"
+				else -> result.objectType?.name?.lowercase().orEmpty()
+			}
+			val metres = result.location?.let { MapUtils.getDistance(it, here) } ?: return what
+			return what + ", " + if (metres < 1000) "${metres.toInt()} m" else String.format(Locale.US, "%.1f km", metres / 1000)
+		}
+
+		override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult {
+			val title = (if (near != null) titleAt(kind.title, near, question.isInside) else if (question.isNearMe) "${kind.title} near me" else kind.title) +
+				if (question.isOpenNow) " open now" else ""
+			return SearchResult().apply {
+				objectType = ObjectType.POI_TYPE
+				`object` = KindSearch(kind, title, "", near?.location, KindSearch.CLOSE_ZOOM, question.isOpenNow)
+				localeName = title
+			}
+		}
+
+		override fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
+			"$title ${if (isInside && isTown(place)) "in" else "near"} ${titleOf(place)}"
+	}
+
+	private companion object {
+		const val MOST_SECONDS = 60L
+	}
+}

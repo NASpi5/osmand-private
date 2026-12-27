@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Asks Wikipedia and postcodes.io what the search lab wants to know of them, as the app does, and keeps it in answers.json.
+
+    python3 answers.py < missing.txt
+
+The lab lists what it has no answer for in missing.txt: "wikipedia eiffel tower", "postcode SW1A1AA". What is in the file already
+is not asked again. Wikimedia allows ten questions a minute to a client that does not say who is behind it, one at a time.
+"""
+import json
+import pathlib
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+FILE = pathlib.Path(__file__).parent / "answers.json"
+SECONDS = {"wikipedia": 6.5, "postcode": 1}
+PAGE = ("title", "index", "coordinates", "description", "pageprops", "length")
+CODE = ("postcode", "outcode", "latitude", "longitude", "admin_district", "country")
+
+def get(address):
+    request = urllib.request.Request(address, headers={"User-Agent": "place-search-test/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=15) as answer:
+        return json.load(answer)
+
+def wikipedia(name):
+    # The same question as in WorldPlaces.kt
+    told = get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
+        "action": "query", "format": "json", "formatversion": 2, "redirects": 1, "generator": "prefixsearch", "gpsnamespace": 0,
+        "gpslimit": 10, "gpssearch": name, "prop": "coordinates|description|pageprops|info", "ppprop": "wikibase_item|disambiguation",
+        "colimit": 10, "coprop": "type|dim|globe", "maxage": 86400, "smaxage": 86400})).get("query", {})
+    return {"query": {"redirects": told.get("redirects", []),
+                      "pages": [{key: page[key] for key in PAGE if key in page} for page in told.get("pages", [])]}}
+
+def postcode(code):
+    kind = "postcodes/" if len(code) > 4 else "outcodes/"
+    result = get("https://api.postcodes.io/" + kind + code)["result"]
+    return {"result": {key: result[key] for key in CODE if key in result}}
+
+def save(answers):
+    lines = [f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(answers[key], ensure_ascii=False, separators=(',', ':'))}"
+             for key in sorted(answers)]
+    FILE.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+
+def main():
+    answers = json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else {}
+    for line in sys.stdin:
+        key = " ".join(line.split())
+        service, _, name = key.partition(" ")
+        if not name or key in answers or service not in SECONDS:
+            continue
+        try:
+            answers[key] = {"wikipedia": wikipedia, "postcode": postcode}[service](name)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                sys.exit(f"{key}: answer {e.code}, {len(answers)} answers kept")
+            answers[key] = None
+        save(answers)
+        time.sleep(SECONDS[service])
+    print(f"{len(answers)} answers")
+
+if __name__ == "__main__":
+    main()

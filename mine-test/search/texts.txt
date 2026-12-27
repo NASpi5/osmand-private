@@ -1,0 +1,415 @@
+# What somebody types into the search of a map in London, and what Google Maps would make of it.
+#
+#   typed | what one of the first three rows is called | what the search key brings: list, place | where that is
+#
+# The names are regular expressions. The place is only told where another one goes by the same name: it has to be within a
+# kilometre of there, or within so many metres ("51.5074,-0.1278 20000"). "@" moves the phone. The lab begins at Trafalgar Square.
+
+[Kinds of places]
+coffee | Coffee | list
+coffee near me | Coffee near me | list
+cof | Coffee | list
+cafe | Cafes|Coffee | list
+pizza | Pizza | list
+best pizza nearby | Pizza near me | list
+restaurants | Restaurants | list
+resturants | Restaurants | list
+restaurants in soho | Restaurants (in|near) Soho.* | list
+pubs near kings cross | Pubs near (London )?King.s Cross.* | list
+petrol station | Petrol stations | list
+gas | Petrol stations | list
+cash machine | Cash machines | list
+cashpoint | Cash machines | list
+atm near me | Cash machines near me | list
+chemist | Pharmacies | list
+farmacy | Pharmacies | list
+pharmacy open now | Pharmacies open now | list
+supermarket | Supermarkets | list
+supermaket | Supermarkets | list
+groceries | Groceries | list
+corner shop | Convenience stores | list
+nearest toilet | Toilets near me | list
+public toilets | Toilets | list
+gym | Gyms | list
+swimming pool | Swimming pools | list
+hotels near victoria station | Hotels near .*Victoria.* | list
+hotel | Hotels | list
+hostel | Hostels | list
+things to do | Attractions | list
+tourist attractions | Attractions | list
+sushi | Sushi | list
+ramen | Ramen|Japanese.* | list
+chinese | Chinese.* | list
+thai food | Thai.* | list
+indian restaurant | Indian restaurants | list
+italian restaurant near me | Italian restaurants near me | list
+burger | Burgers | list
+kebab | Kebabs? | list
+steak | Steak.* | list
+breakfast | Breakfast | list
+brunch | Brunch|Breakfast.* | list
+takeaway | Takeaways?|Fast food | list
+fast food | Fast food | list
+fish and chips | Fish and chips | list
+ice cream | Ice cream | list
+bakery | Bakeries | list
+vegan | .*vegan.* | list
+halal | .*halal.* | list
+gluten free | .*gluten.* | list
+pub | Pubs | list
+bar | Bars | list
+cocktail bar | Cocktail bars|Bars | list
+nightclub | Nightclubs|Clubs | list
+cinema | Cinemas | list
+theatre | Theatres | list
+library | Libraries | list
+museums | Museums | list
+art gallery | (Art )?galleries | list
+park | Parks | list
+playground | Playgrounds | list
+dentist | Dentists | list
+doctor | Doctors | list
+gp near me | Doctors near me | list
+hospital | Hospitals | list
+vet | Vets | list
+optician | Opticians | list
+barber | Hairdressers|Barbers | list
+hairdresser | Hairdressers | list
+nail salon | Nail.*|Beauty.* | list
+laundrette | Laund.* | list
+dry cleaners | Dry cleaners | list
+hardware store | Hardware.*|DIY.* | list
+florist | Florists | list
+butcher | Butchers | list
+off licence | Off.licences | list
+newsagent | Newsagents | list
+clothes shop | Clothes.* | list
+shoe shop | Shoe.* | list
+bookshop | Bookshops | list
+bike shop | Bike shops|Bicycle shops | list
+bike parking | Bike parking | list
+bike hire | Bike (hire|rental|sharing).* | list
+santander cycles | Bike (hire|rental|sharing).*|Santander.* | list
+car park | Car parks | list
+parking near me | Car parks near me|Parking near me | list
+ev charger | EV charging | list
+car wash | Car wash.* | list
+car hire | Car (hire|rental).* | list
+taxi rank | Taxi.* | list
+tube station | Tube stations | list
+nearest tube | Tube stations near me | list
+train station | Train stations | list
+bus stop | Bus stops | list
+post office | Post offices | list
+post box | Post ?boxes | list
+bank | Banks | list
+church | Churches | list
+mosque | Mosques | list
+police station | Police.* | list
+drinking water | Drinking water|Water.* | list
+charity shop | Charity shops | list
+market | Markets | list
+furniture | Furniture.* | list
+pet shop | Pet shops | list
+coffee in camden | Coffee (in|near) Camden.* | list
+italian restaurants in shoreditch | Italian restaurants (in|near) Shoreditch.* | list
+pizza soho | Pizza (in|near) Soho.* | list
+pubs in hackney | Pubs (in|near) .*Hackney.* | list
+cafes near british museum | (Cafes|Coffee).* near (the )?British Museum | list
+parking near wembley stadium | (Car parks|Parking) near Wembley.* | list
+restaurants near me open now | Restaurants near me open now | list
+supermarket open now | Supermarkets open now | list
+cash machine near leicester square | Cash machines near Leicester Square.* | list
+bars near old street | Bars near Old Street.* | list
+hotels in brighton | Hotels (in|near) Brighton.* | list
+restaurants in paris | Restaurants (in|near) Paris | list
+
+[Chains]
+starbucks | Starbucks.* | list
+starbuks | Starbucks.* | list
+starbucks near victoria station | Starbucks near .*Victoria.* | list
+nearest tesco | Tesco.* | list
+tesco | Tesco | list
+tesco express | Tesco Express | list
+tesco in camden | Tesco.* (in|near) .*Camden.* | list
+costa | Costa( Coffee)? | list
+pret | Pret( A Manger)? | list
+pret a manger | Pret A Manger | list
+mcdonalds | McDonald.?s | list
+mc donalds | McDonald.?s | list
+mcdonlds | McDonald.?s | list
+kfc | KFC | list
+burger king | Burger King | list
+nandos | Nando.?s | list
+nando's, soho | Nando.s.* | list,place
+greggs | Greggs | list
+sainsburys | Sainsbury.?s.* | list
+sainsburys local | Sainsbury.?s Local | list
+waitrose | Waitrose.* | list
+lidl | Lidl | list
+aldi | Aldi | list
+m&s | M&S.*|Marks.* | list
+marks and spencer | Marks (&|and) Spencer.*|M&S.* | list
+boots | Boots.* | list
+superdrug | Superdrug | list
+primark | Primark | list,place
+ikea | IKEA.* | list,place
+wetherspoons | .*Wetherspoon.* | list
+five guys | Five Guys | list
+itsu | Itsu | list
+wagamama | Wagamama | list
+dishoom | Dishoom.* | list
+gails | Gail.?s.* | list
+pizza express | Pizza ?Express.* | list,place
+pizza hut | Pizza Hut.* | list
+waterstones near trafalgar square | Waterstones.* | list,place
+hsbc | HSBC.* | list
+barclays | Barclays.* | list
+premier inn | Premier Inn.* | list
+travelodge | Travelodge.* | list
+hilton hotel | .*Hilton.* | list,place
+shell | Shell | list
+puregym | Pure ?Gym.* | list
+pure gym | Pure ?Gym.* | list
+holland and barrett | Holland (&|and) Barrett | list
+uniqlo | Uniqlo | list
+zara | Zara | list
+h&m | H&M | list
+apple store | Apple.* | list,place
+co-op | Co.?op.* | list
+coop | Co.?op.* | list
+
+[Sights, stations and parts of town]
+british museum | (The )?British Museum | place | 51.5194,-0.1270
+brittish museum | (The )?British Museum | place | 51.5194,-0.1270
+britsh mus | (The )?British Museum | place | 51.5194,-0.1270
+british | (The )?British Museum | place | 51.5194,-0.1270
+find british museum | (The )?British Museum | place | 51.5194,-0.1270
+natural history museum | Natural History Museum | place | 51.4967,-0.1764
+natural histroy museum | Natural History Museum | place | 51.4967,-0.1764
+science museum | Science Museum | place | 51.4978,-0.1746
+v&a | (Victoria (and|&) Albert Museum|V&A.*) | place | 51.4966,-0.1722
+victoria and albert museum | Victoria (and|&) Albert Museum | place | 51.4966,-0.1722
+tate modern | Tate Modern | place | 51.5076,-0.0994
+tate modrn | Tate Modern | place | 51.5076,-0.0994
+tate | Tate (Modern|Britain).* | place,list
+national gallery | (The )?National Gallery | place | 51.5089,-0.1283
+where is the national gallery | (The )?National Gallery | place | 51.5089,-0.1283
+tower of london | Tower of London | place | 51.5081,-0.0759
+tower bridge | Tower Bridge | place | 51.5055,-0.0754
+big ben | (Big Ben|Elizabeth Tower) | place | 51.5007,-0.1246
+buckingham palace | Buckingham Palace | place | 51.5014,-0.1419
+buckingam palace | Buckingham Palace | place | 51.5014,-0.1419
+london eye | (The )?London Eye | place | 51.5033,-0.1196
+the shard | The Shard | place | 51.5045,-0.0865
+shard | The Shard | place | 51.5045,-0.0865
+hyde park | Hyde Park | place | 51.5073,-0.1657 1500
+regents park | (The )?Regent.s Park | place | 51.5313,-0.1570 1500
+hampstead heath | Hampstead Heath | place | 51.5608,-0.1629 1500
+hamsted heath | Hampstead Heath | place | 51.5608,-0.1629 1500
+greenwich park | Greenwich Park | place | 51.4769,-0.0005
+kew gardens | (Royal Botanic Gardens,? Kew|Kew Gardens) | place | 51.4787,-0.2956 1500
+battersea power station | Battersea Power Station | place | 51.4817,-0.1448
+covent garden | Covent Garden | place | 51.5120,-0.1226
+covent gardn | Covent Garden | place | 51.5120,-0.1226
+camden market | Camden (Lock )?Market | place | 51.5415,-0.1460
+borough market | Borough Market | place | 51.5055,-0.0910
+portobello road | Portobello Road.* | place,list | 51.5160,-0.2055 1500
+oxford street | Oxford Street | place,list | 51.5154,-0.1410 1500
+regent street | Regent Street | place,list | 51.5120,-0.1390 1500
+brick lane | Brick Lane | place,list | 51.5216,-0.0717
+abbey road | Abbey Road | place,list | 51.5363,-0.1830 1500
+park lane | Park Lane | place,list | 51.5080,-0.1530 1500
+kings rd | King.s Road | place,list | 51.4875,-0.1687 2000
+st pauls | St.? Paul.s Cathedral | place | 51.5138,-0.0984
+st pauls cathedral | St.? Paul.s Cathedral | place | 51.5138,-0.0984
+saint pauls cathedral | St.? Paul.s Cathedral | place | 51.5138,-0.0984
+westminster abbey | Westminster Abbey | place | 51.4993,-0.1273
+westminister abbey | Westminster Abbey | place | 51.4993,-0.1273
+trafalgar square | Trafalgar Square | place | 51.5080,-0.1281
+trafalgar sq | Trafalgar Square | place,list | 51.5080,-0.1281
+trafalger square | Trafalgar Square | place | 51.5080,-0.1281
+piccadilly circus | Piccadilly Circus | place | 51.5100,-0.1348
+picadilly circus | Piccadilly Circus | place | 51.5100,-0.1348
+leicester square | Leicester Square | place | 51.5105,-0.1301
+lester square | Leicester Square | place | 51.5105,-0.1301
+leicester sq station | Leicester Square.* | place | 51.5113,-0.1281
+soho | Soho | place | 51.5137,-0.1337
+camden | Camden.* | place | 51.5410,-0.1433 2500
+camden town | Camden Town | place | 51.5390,-0.1426
+shoreditch | Shoreditch | place | 51.5265,-0.0780 1500
+brixton | Brixton | place | 51.4613,-0.1156 1500
+hackney | Hackney.* | place | 51.5450,-0.0553 2500
+notting hill | Notting Hill.* | place | 51.5090,-0.2040 1500
+greenwich | Greenwich | place | 51.4800,0.0000 2500
+grenwich | Greenwich | place | 51.4800,0.0000 2500
+stratford | Stratford | place | 51.5417,-0.0033 1500
+canary wharf | Canary Wharf | place | 51.5050,-0.0200
+wimbledon | Wimbledon | place | 51.4210,-0.2070 1500
+wembley stadium | Wembley Stadium | place | 51.5560,-0.2796
+wembly stadium | Wembley Stadium | place | 51.5560,-0.2796
+emirates stadium | Emirates Stadium | place | 51.5549,-0.1084
+stamford bridge | Stamford Bridge | place | 51.4817,-0.1910
+the o2 | The O2( Arena)? | place | 51.5030,0.0032
+royal albert hall | Royal Albert Hall | place | 51.5010,-0.1774
+heathrow | (London )?Heathrow( Airport)?.* | place | 51.4700,-0.4543 4000
+heathrow airport | (London )?Heathrow Airport.* | place | 51.4700,-0.4543 4000
+heathrow terminal 5 | .*Terminal 5.* | place,list | 51.4720,-0.4890 1500
+gatwick | (London )?Gatwick( Airport)?.* | place | 51.1537,-0.1821 4000
+london city airport | London City Airport.* | place | 51.5048,0.0495 1500
+kings cross | (London )?King.s Cross.* | place | 51.5308,-0.1238
+kings cross station | (London )?King.s Cross.* | place | 51.5308,-0.1238
+kings x station | (London )?King.s Cross.* | place | 51.5308,-0.1238
+st pancras | (London )?St.? Pancras.* | place | 51.5320,-0.1263
+st pancreas station | (London )?St.? Pancras.* | place | 51.5320,-0.1263
+euston | (London )?Euston.* | place | 51.5282,-0.1337
+paddington | (London )?Paddington.* | place | 51.5160,-0.1760
+paddington station | (London )?Paddington.* | place | 51.5160,-0.1760
+paddigton station | (London )?Paddington.* | place | 51.5160,-0.1760
+victoria | (London )?Victoria.* | place | 51.4952,-0.1439
+victoria station | (London )?Victoria.* | place | 51.4952,-0.1439
+waterloo | (London )?Waterloo.* | place | 51.5031,-0.1132
+waterloo station | (London )?Waterloo.* | place | 51.5031,-0.1132
+liverpool street | (London )?Liverpool Street.* | place,list | 51.5178,-0.0823
+liverpool street station | (London )?Liverpool Street.* | place | 51.5178,-0.0823
+london bridge | London Bridge.* | place | 51.5055,-0.0870
+clapham junction | Clapham Junction.* | place | 51.4642,-0.1703
+oxford circus | Oxford Circus.* | place | 51.5152,-0.1419
+bank station | Bank.* | place | 51.5133,-0.0886
+angel | Angel.* | place | 51.5322,-0.1058
+old street | Old Street.* | place,list | 51.5250,-0.0880
+old street station | Old Street.* | place | 51.5250,-0.0880
+elephant and castle | Elephant (and|&) Castle.* | place | 51.4950,-0.1005
+selfridges | Selfridges.* | place | 51.5144,-0.1528
+harrods | Harrods.* | place | 51.4994,-0.1632
+harods | Harrods.* | place | 51.4994,-0.1632
+liberty | Liberty.* | place | 51.5138,-0.1404
+fortnum and mason | Fortnum (and|&) Mason.* | place | 51.5084,-0.1384
+hamleys | Hamleys.* | place | 51.5128,-0.1402
+british library | (The )?British Library | place | 51.5299,-0.1271
+ucl | (University College London|UCL).* | place | 51.5246,-0.1340
+kings college london | King.s College London.* | place,list
+imperial college | Imperial College.* | place,list | 51.4988,-0.1749
+london school of economics | (London School of Economics.*|LSE.*) | place,list | 51.5145,-0.1160
+st thomas hospital | St.? Thomas.? Hospital | place | 51.4988,-0.1187
+great ormond street hospital | Great Ormond Street Hospital.* | place | 51.5222,-0.1199
+downing street | Downing Street.* | place,list | 51.5033,-0.1276
+houses of parliament | (Houses of Parliament|Palace of Westminster) | place | 51.4995,-0.1248
+madame tussauds | Madame Tussauds.* | place | 51.5229,-0.1550
+london zoo | (ZSL )?London Zoo | place | 51.5353,-0.1534
+sky garden | Sky Garden.* | place | 51.5113,-0.0836
+barbican | (The )?Barbican.* | place | 51.5200,-0.0950
+barbican centre | Barbican Centre.* | place | 51.5200,-0.0950
+southbank centre | Southbank Centre.* | place | 51.5063,-0.1164
+royal opera house | Royal Opera House | place | 51.5129,-0.1222
+bar italia | Bar Italia | place | 51.5133,-0.1312
+ronnie scotts | Ronnie Scott.?s.* | place | 51.5133,-0.1314
+sherlock holmes museum | .*Sherlock Holmes Museum.* | place | 51.5238,-0.1585
+cutty sark | Cutty Sark.* | place | 51.4829,-0.0096
+ally pally | Alexandra Palace.* | place | 51.5941,-0.1300
+alexandra palace | Alexandra Palace.* | place | 51.5941,-0.1300 1500
+the crown | The Crown.* | list,place
+red lion | (The )?(Old )?Red Lion.* | list,place
+directions to british museum | (The )?British Museum | place | 51.5194,-0.1270
+take me to heathrow | (London )?Heathrow.* | place | 51.4700,-0.4543 4000
+
+[Streets and addresses]
+10 downing street | 10 Downing Street.*|10 | place | 51.5034,-0.1276
+10 downing st | 10 Downing Street.*|10 | place | 51.5034,-0.1276
+10 downing street london | 10 Downing Street.*|10 | place | 51.5034,-0.1276
+10 downing street, london | 10 Downing Street.*|10 | place | 51.5034,-0.1276
+10 Downing Street, London SW1A 2AA | 10 Downing Street.*|10 | place | 51.5034,-0.1276
+221b baker street | 221B Baker Street.*|.*Sherlock Holmes.* | place | 51.5238,-0.1585
+221b Baker St, London NW1 6XE | 221B Baker Street.*|.*Sherlock Holmes.* | place | 51.5238,-0.1585
+baker street | Baker Street.* | place,list
+The Shard, 32 London Bridge St, London SE1 9SG, UK | The Shard.*|32 London Bridge Street.* | place | 51.5045,-0.0865
+the shard, london | The Shard.* | place | 51.5045,-0.0865
+30 st mary axe | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
+30 St Mary Axe, London EC3A 8BF | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
+gherkin | .*Gherkin.*|30 St.? Mary Axe.* | place | 51.5145,-0.0803
+British Museum, Great Russell St, London WC1B 3DG, United Kingdom | (The )?British Museum | place | 51.5194,-0.1270
+48 doughty street | 48 Doughty Street.*|.*Dickens.* | place | 51.5237,-0.1164
+1 canada square | (1|One) Canada Square.* | place | 51.5050,-0.0195
+sw1a 1aa | SW1A 1AA | place | 51.5010,-0.1416
+SW1A 1AA London | SW1A 1AA | place | 51.5010,-0.1416
+n1 9gu | N1 9GU | place
+great russell street | Great Russell Street.* | list,place | 51.5180,-0.1280
+great russel st | Great Russell Street.* | list,place | 51.5180,-0.1280
+tottenham court road | Tottenham Court Road.* | list,place | 51.5190,-0.1320
+tottenham ct rd | Tottenham Court Road.* | list,place | 51.5190,-0.1320
+tottenham court raod | Tottenham Court Road.* | list,place | 51.5190,-0.1320
+shaftesbury ave | Shaftesbury Avenue.* | list,place | 51.5120,-0.1320
+harley st | Harley Street.* | list,place | 51.5205,-0.1480
+savile row | Savile Row.* | list,place | 51.5110,-0.1405
+carnaby street | Carnaby Street.* | list,place | 51.5131,-0.1390
+london, uk | London | place | 51.5074,-0.1278 20000
+51.5007, -0.1246 | 51.50.* | place | 51.5007,-0.1246
+9C3XGV2G+75 | .* | place | 51.5007,-0.1246
+
+[The rest of the world]
+eiffel tower | Eiffel Tower|Tour Eiffel | place | 48.8584,2.2945
+eiffel | Eiffel Tower|Tour Eiffel | place | 48.8584,2.2945
+paris | Paris | place | 48.8566,2.3522 15000
+paris, france | Paris | place | 48.8566,2.3522 15000
+louvre | (The )?Louvre.* | place | 48.8606,2.3376
+barcelona | Barcelona | place | 41.3874,2.1686 15000
+rome | Rome | place | 41.9028,12.4964 15000
+colosseum | Colosseum | place | 41.8902,12.4922
+berlin | Berlin | place | 52.5200,13.4050 20000
+brandenburg gate | Brandenburg Gate | place | 52.5163,13.3777
+amsterdam | Amsterdam | place | 52.3676,4.9041 15000
+lisbon | Lisbon | place | 38.7223,-9.1393 15000
+new york | New York( City)? | place | 40.7128,-74.0060 30000
+nyc | New York City | place | 40.7128,-74.0060 30000
+statue of liberty | Statue of Liberty | place | 40.6892,-74.0445
+tokyo | Tokyo | place | 35.6762,139.6503 60000
+manchester | Manchester | place | 53.4808,-2.2426 15000
+birmingham | Birmingham | place | 52.4862,-1.8904 15000
+liverpool | Liverpool | place | 53.4084,-2.9916 15000
+edinburgh | Edinburgh | place | 55.9533,-3.1883 15000
+edinburgh castle | Edinburgh Castle | place | 55.9486,-3.1999
+brighton | Brighton | place | 50.8225,-0.1372 10000
+oxford | Oxford | place | 51.7520,-1.2577 10000
+cambridge | Cambridge | place | 52.2053,0.1218 10000
+bath | Bath.* | place,list
+york | York | place | 53.9600,-1.0873 10000
+windsor castle | Windsor Castle | place | 51.4839,-0.6044
+stonehenge | Stonehenge | place | 51.1789,-1.8262
+venice | Venice | place | 45.4408,12.3155 20000
+athens | Athens | place | 37.9838,23.7275 20000
+dubai | Dubai | place | 25.2048,55.2708 60000
+mount fuji | Mount Fuji | place | 35.3606,138.7274 5000
+machu picchu | Machu Picchu | place | -13.1631,-72.5450 5000
+golden gate bridge | Golden Gate Bridge | place | 37.8199,-122.4783 2500
+
+[Around Camden]
+@ 51.5392,-0.1426
+coffee | Coffee | list
+tesco | Tesco | list
+the crown | The Crown.* | list,place
+camden market | Camden (Lock )?Market | place | 51.5415,-0.1460
+high street | (Camden )?High Street.* | list,place
+kings cross | (London )?King.s Cross.* | place | 51.5308,-0.1238
+british museum | (The )?British Museum | place | 51.5194,-0.1270
+
+[Around Greenwich]
+@ 51.4826,-0.0077
+observatory | Royal Observatory.* | place,list | 51.4769,-0.0005
+market | Markets | list
+greenwich market | Greenwich Market | place | 51.4816,-0.0091
+cutty sark | Cutty Sark.* | place | 51.4829,-0.0096
+o2 | (The )?O2.* | place,list
+london bridge | London Bridge.* | place | 51.5055,-0.0870
+
+[Typed out]
+@ 51.5080,-0.1281
++ The Shard, 32 London Bridge St, London SE1 9SG, UK
++ British Museum, Great Russell St, London WC1B 3DG, United Kingdom
++ 30 St Mary Axe, London EC3A 8BF
++ flat 3, 221b baker street, marylebone, london
++ the national gallery trafalgar square london wc2n 5dn
++ 32 london bridge street london se1 9sg
++ how do i get to the natural history museum
++ best italian restaurant near covent garden open now
++ university college hospital euston road london nw1 2bu
++ kings college london strand campus london

@@ -1,0 +1,9 @@
+// For the search lab: OsmAnd's search as jar files, with all that they need, in the folder LAB_JARS
+gradle.projectsEvaluated {
+	def search = gradle.rootProject.project(':OsmAnd-java')
+	search.tasks.register('labJars', Sync) {
+		from search.tasks.named('jar')
+		from search.configurations.named('runtimeClasspath')
+		into System.getenv('LAB_JARS')
+	}
+}

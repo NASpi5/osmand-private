@@ -1,0 +1,124 @@
+name: Search lab (private fork)
+
+# Runs the search of the app on a computer, over the offline map of London, for each text of mine-test/search/texts.txt:
+# which rows come up, what the search key does, how long it takes. The classes are the app's own, those of the search that
+# have nothing of Android in them. Minutes for hundreds of texts, where the emulator (mine-shots.yml) needs an hour for
+# fifty. It asks no service online: what those say is in mine-test/search/answers.json. Needs no secrets.
+on:
+  # A push to this branch tries out what is pushed there. No other workflow runs on it
+  push:
+    branches: ["search-next"]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only the texts, or the sections of texts, that hold one of these, with commas (empty: all)"
+        type: string
+        default: ""
+      heap:
+        description: "The most memory that the search may take, in MB (a phone gives the whole app 512 or 576)"
+        type: string
+        default: "512"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: search-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Upstream release branch for the resources
+  OSMAND_BRANCH: r5.5
+
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: android
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: What OsmAnd's search is built from
+        id: parts
+        working-directory: android
+        run: |
+          KEY="$( { git rev-parse HEAD:OsmAnd-java HEAD:OsmAnd-shared HEAD:build.gradle HEAD:settings.gradle HEAD:gradle
+                    git rev-parse HEAD:mine-test/search/jars.init.gradle
+                    git ls-remote https://github.com/osmandapp/OsmAnd-resources "refs/heads/$OSMAND_BRANCH"; } | sha256sum | cut -c1-40 )"
+          echo "jars=search-lab-jars-$KEY" >> "$GITHUB_OUTPUT"
+          echo "maps=search-lab-maps-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: OsmAnd's search of an earlier run
+        id: jars
+        uses: actions/cache@v5
+        with:
+          path: jars
+          key: ${{ steps.parts.outputs.jars }}
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.jars.outputs.cache-hit != 'true'
+        with:
+          cache-read-only: true
+      - uses: actions/checkout@v5
+        if: steps.jars.outputs.cache-hit != 'true'
+        with:
+          repository: osmandapp/OsmAnd-resources
+          ref: ${{ env.OSMAND_BRANCH }}
+          path: resources
+          sparse-checkout: |
+            abbr
+            obf_creation
+            poi
+            rendering_styles
+            routing
+            test-resources
+      - name: OsmAnd's search
+        if: steps.jars.outputs.cache-hit != 'true'
+        working-directory: android
+        env:
+          LAB_JARS: ${{ github.workspace }}/jars
+        run: |
+          chmod +x gradlew
+          printf "\norg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8\n" >> gradle.properties
+          ./gradlew --init-script mine-test/search/jars.init.gradle :OsmAnd-java:labJars --no-daemon
+          ls -l "$LAB_JARS"
+      - name: Maps of an earlier run
+        id: maps
+        uses: actions/cache@v5
+        with:
+          path: maps
+          key: ${{ steps.parts.outputs.maps }}
+      - name: Maps
+        if: steps.maps.outputs.cache-hit != 'true'
+        run: |
+          for f in Gb_england_greater-london_europe_2.obf.zip World_basemap_mini_2.obf.zip; do
+            curl -fsSL --retry 3 "https://download.osmand.net/download?standard=yes&file=$f" -o map.zip
+            unzip -o -q map.zip -d maps && rm map.zip
+          done
+          ls -l maps
+      - name: The search of the app
+        run: |
+          kotlinc -version
+          bash android/mine-test/search/build.sh jars lab.jar
+      - name: Search
+        env:
+          ONLY: ${{ inputs.only }}
+          HEAP: ${{ inputs.heap || '512' }}
+        run: |
+          mkdir -p out
+          java "-Xmx${HEAP}m" -XX:+ExitOnOutOfMemoryError -cp "lab.jar:jars/*" net.osmand.plus.mine.search.LabKt \
+            maps android out "$ONLY" > out/log.txt 2>&1 || { echo "::error::the lab ended with $?"; tail -40 out/log.txt; exit 1; }
+          tail -3 out/results.txt
+      - name: Results
+        if: always()
+        run: |
+          [ -f out/results.txt ] || exit 0
+          { echo '```'; tail -3 out/results.txt; echo; grep -A1 '^WRONG' out/results.txt | head -c 900000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: search
+          path: out/
+          retention-days: 14
