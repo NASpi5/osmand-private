@@ -128,6 +128,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The search for the text in the field; null while that is still being typed. */
 	@Volatile
 	private var searching: TypedSearch? = null
+	private val host by lazy { PageSearch(this) }
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
@@ -323,7 +324,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		handler.removeCallbacks(searchTyped)
 		// What is still on its way from online is for a text that is no more
 		searching = null
-		state.online = offerOnline(query)
+		state.online = services.offers(query)
 		state.chain = null
 		val link = pastedLink(query)
 		if (query.isBlank() || link != null) {
@@ -417,7 +418,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun search(text: String, submitted: Boolean) {
 		nearby.cancel()
 		routeSearch.cancel()
-		val search = TypedSearch(this, text, submitted)
+		val search = TypedSearch(host, text, submitted)
 		searching = search
 		search.start()
 	}
@@ -436,9 +437,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		searching?.askForNames()
 	}
-
-	internal fun offerOnline(text: String): Online =
-		if (services.isOn && text.trim().length >= OnlineSearch.LEAST_LETTERS) Online.OFFERED else Online.OFF
 
 	/** Several places go on the map, one opens. [name]: what to look for in another part of the map. */
 	internal fun showOnMap(text: String, results: List<SearchResult>, name: String, isOpenNow: Boolean) {
@@ -515,9 +513,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun isPlace(result: SearchResult): Boolean =
 		result.location != null && result.objectType?.hasLocation() == true
-
-	internal fun isPlaceOrSuggestion(result: SearchResult): Boolean =
-		isPlace(result) || result.objectType == ObjectType.SUGGESTION
 
 	/** Makes the place home or work. */
 	private fun choose(shortcut: Shortcut, result: SearchResult) {

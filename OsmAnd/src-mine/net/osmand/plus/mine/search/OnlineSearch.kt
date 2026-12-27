@@ -56,6 +56,9 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 			}.apply()
 		}
 
+	/** Whether names like that can be asked for: a shorter text is the beginning of anything. */
+	fun offers(text: String): Online = if (isOn && text.trim().length >= LEAST_LETTERS) Online.OFFERED else Online.OFF
+
 	/** Whether the text is a postcode of the United Kingdom, or the first half of one. */
 	fun isPostcode(text: String): Boolean = postcodePath(text) != null
 
@@ -268,9 +271,7 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	private fun text(o: JSONObject, key: String): String = if (o.isNull(key)) "" else o.optString(key).trim()
 
 	companion object {
-		/** A shorter text is the beginning of anything. */
-		const val LEAST_LETTERS = 3
-
+		private const val LEAST_LETTERS = 3
 		private const val PREFERENCES = "mapsand_search"
 		private const val ON = "online"
 		private const val SERVER = "server"

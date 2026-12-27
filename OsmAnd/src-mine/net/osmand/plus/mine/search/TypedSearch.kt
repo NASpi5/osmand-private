@@ -3,24 +3,20 @@ package net.osmand.plus.mine.search
 import android.os.SystemClock
 import androidx.annotation.WorkerThread
 import net.osmand.PlatformUtil
-import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.City.CityType
 import net.osmand.data.LatLon
-import net.osmand.plus.mine.engine.EngineReport
 import net.osmand.search.core.ObjectType
-import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 import java.io.IOException
 import java.net.ConnectException
 import java.net.UnknownHostException
-import java.util.Calendar
 import kotlin.concurrent.thread
 
 /**
  * One search of the page: it asks the maps on the phone and the services online for a text, and shows what they have found
- * so far as one list, which [SearchList] makes of it.
+ * so far as one list, which [SearchList] makes of it. All it knows of the app is its [host].
  *
  * The phone looks at once, and shows what it finds as it finds it: places of the name that was typed, or, for a kind of
  * places, the nearest ones, and the places that these are to be near to ("pubs near King's Cross"). A name can have such a
@@ -30,17 +26,15 @@ import kotlin.concurrent.thread
  * the beginning of. Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when
  * the text was sent off with the search key and nothing else has that name.
  */
-internal class TypedSearch(private val page: SearchPage, private val text: String, private val submitted: Boolean) {
+internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean) {
 
 	private enum class Service { NAMES, POSTCODES, WORLD }
 
-	private val app = page.app
-	private val state = page.state
-	private val services = page.services
+	private val services = host.services
 	private val typed = text.trim()
-	private val question = page.questions.read(typed)
-	private val around = page.lastFix.let { fix -> fix.get()?.takeIf { question.isNearMe } ?: fix.origin() }
-	private val above = state.quick.map { RowAbove(it.text.title, it.result) }
+	private val question = host.questions.read(typed)
+	private val around = host.around(question.isNearMe)
+	private val above = host.above
 	private val began = SystemClock.elapsedRealtime()
 
 	/** What the phone is asked for: the name without the words around it. The space tells that its last word is complete. */
@@ -60,8 +54,8 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	private var isDone = false
 
 	fun start() {
-		state.searching = true
-		state.online = page.offerOnline(text)
+		host.isSearching = true
+		host.online = services.offers(typed)
 		if (question.isAddress) {
 			if (services.isOn) {
 				ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(question.where) }
@@ -86,27 +80,28 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		// "Eiffel", or "Paris" of the restaurants in Paris. But "pizza exp" is on its way to a name, and so may "inn in the pa" be
 		when {
+			question.where.isEmpty() && question.kind != null -> Unit
 			question.where.isEmpty() || question.isByComma -> askForWorld(question.name)
 			submitted || !question.isMaybeName -> askForWorld(question.where)
 		}
 	}
 
 	private fun askForWorld(name: String) {
-		if (services.isOn && page.world.takes(name)) {
+		if (services.isOn && host.world.takes(name)) {
 			ask(if (submitted) 0 else WORLD_PAUSE_MILLIS, Service.WORLD) { askWorld(inLongWords(name)) }
 		}
 	}
 
 	fun askForNames() {
-		if (services.isOn && state.online != Online.ASKING) {
-			state.online = Online.ASKING
-			state.searching = true
-			ask(0, Service.NAMES) { services.places(name.trim(), around, page.language()) }
+		if (services.isOn && host.online != Online.ASKING) {
+			host.online = Online.ASKING
+			host.isSearching = true
+			ask(0, Service.NAMES) { services.places(name.trim(), around, host.language()) }
 		}
 	}
 
 	private fun findNames() {
-		page.finder.find(name, around, typing = !submitted) { news ->
+		host.find(name, around, !submitted) { news ->
 			finds.found = news
 			show()
 			if (news.finished) {
@@ -131,7 +126,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 			askForWorld(question.where)
 		}
 		// Soho of "Soho, London"
-		page.finder.find(question.where.substringBefore(',') + if (submitted) " " else "", around, typing = !submitted) { news ->
+		host.find(question.where.substringBefore(',') + if (submitted) " " else "", around, !submitted) { news ->
 			finds.spots = news
 			show()
 			if (news.finished) {
@@ -153,7 +148,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 			return
 		}
 		val place = list.spotPlaces.firstOrNull() ?: return
-		if (question.kind != null && !page.isChoosing) {
+		if (question.kind != null && !host.isChoosing) {
 			if (place !== nearestTo) {
 				nearestTo = place
 				findNearest(question.kind, place.location)
@@ -179,7 +174,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		val from = if ((place?.`object` as? City)?.type == CityType.CITY && MapUtils.getDistance(at, around) <= TOWN_METRES) around else at
 		fun tell(places: List<SearchResult>, name: String, finished: Boolean) {
 			val ranking = NameRanking(name)
-			finds.atSpot = places.filter { result -> page.isPlace(result)
+			finds.atSpot = places.filter { result -> result.location != null && result.objectType?.hasLocation() == true
 				// "10 Downing Street London": the town is no part of the name, and is not what is meant
 				&& (if (question.isAddress) result.`object` !is City && (ranking.fits(result) || ranking.answers(result)) else ranking.fits(result))
 				&& (reach == null || MapUtils.getDistance(result.location, at) <= reach) }
@@ -198,17 +193,17 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		thread(name = "Tile places") {
 			val places = try {
-				if (page.tiles.isFor(at)) page.tiles.named(line, at) { !isCurrent() } else null
+				host.findInTiles(line, at) { !isCurrent() }
 			} catch (e: IOException) {
 				emptyList()
 			}
-			app.runInUIThread {
+			host.post {
 				// The answer from online may have told of a better one meanwhile
 				if (isCurrent() && finds.spot === place) {
 					if (places != null) {
-						tell(places.map(::toResult), line, true)
+						tell(places.map(host::toResult), line, true)
 					} else {
-						page.finder.find("$line ", from) { tell(it.best, it.searched, it.finished) }
+						host.find("$line ", from, false) { tell(it.best, it.searched, it.finished) }
 					}
 				}
 			}
@@ -216,26 +211,11 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	}
 
 	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. */
-	private fun findNearest(kind: PlaceKind, spot: LatLon? = null) {
-		fun tell(places: List<Amenity>, most: Int) {
-			val now = Calendar.getInstance()
-			finds.nearest = places.asSequence().filter { !question.isOpenNow || page.foundPlaces.isOpen(it, now) == true }
-				.take(most).map(::toResult).toList()
+	private fun findNearest(kind: PlaceKind, spot: LatLon? = null) = host.findNearest(kind, spot, question.isNearMe) { places, isOnWay ->
+		if (isCurrent()) {
+			finds.nearest = places.asSequence().filter { !question.isOpenNow || host.isOpenNow(it) == true }
+				.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult).toList()
 			show()
-		}
-		if (spot == null && page.isAlongRoute && !question.isNearMe) {
-			page.routeSearch.ofKind(kind) { places ->
-				if (isCurrent()) {
-					page.onWay = places.associate { it.place to whereOnWay(app, it) }
-					tell(places.map { it.place }, MOST_ON_WAY)
-				}
-			}
-		} else {
-			page.nearby.find(kind, spot ?: around) { places ->
-				if (isCurrent()) {
-					tell(places, MOST_NEAREST)
-				}
-			}
 		}
 	}
 
@@ -244,16 +224,16 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		asking++
 		thread(name = "Tile places") {
 			val places = try {
-				if (page.tiles.isFor(around)) page.tiles.named(name, around) { !isCurrent() } else emptyList()
+				host.findInTiles(name, around) { !isCurrent() }.orEmpty()
 			} catch (e: IOException) {
 				emptyList()
 			}
-			app.runInUIThread {
+			host.post {
 				asking--
 				if (isCurrent()) {
 					// What was typed goes before its correction
 					if (places.isNotEmpty() && (finds.tiled.isEmpty() || name == question.name)) {
-						val results = places.sortedBy { MapUtils.getDistance(it.location, around) }.map(::toResult)
+						val results = places.sortedBy { MapUtils.getDistance(it.location, around) }.map(host::toResult)
 						finds.tiled = NameRanking(name).rank(results).results
 						finds.tiledName = name
 						show()
@@ -266,17 +246,17 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 
 	@WorkerThread
 	private fun askWorld(name: String): List<OnlinePlace> {
-		val places = page.world.begunBy(name, page.language())
-		finds.known = finds.known + places.filter { page.cover.has(it.location) }
+		val places = host.world.begunBy(name, host.language())
+		finds.known = finds.known + places.filter { host.covers(it.location) }
 		return places
 	}
 
-	private fun isCurrent(): Boolean = page.isCurrent(this)
+	private fun isCurrent(): Boolean = host.isCurrent(this)
 
 	/** Asks on a thread of its own. A question whose text has changed by then does not go out. */
 	private fun ask(pause: Long, service: Service, question: () -> List<OnlinePlace>) {
 		asking++
-		page.asker.execute {
+		host.ask(fun() {
 			var places = emptyList<OnlinePlace>()
 			var outcome = Online.ANSWERED
 			val from = SystemClock.elapsedRealtime()
@@ -285,7 +265,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 					Thread.sleep(pause)
 				}
 				if (!isCurrent()) {
-					return@execute
+					return
 				}
 				places = question()
 			} catch (e: UnknownHostException) {
@@ -297,10 +277,10 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 				LOG.info("Search page: online search, ${(e as? RefusedException)?.message ?: e.javaClass.simpleName}")
 				outcome = Online.NO_ANSWER
 			} catch (e: InterruptedException) {
-				return@execute
+				return
 			}
 			val millis = SystemClock.elapsedRealtime() - from
-			app.runInUIThread {
+			host.post {
 				if (isCurrent()) {
 					// Never the text itself: the log may be handed on
 					LOG.info((if (service == Service.WORLD) "Search page: world places" else "Search page: online search") +
@@ -309,7 +289,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 					onAnswer(places, service, outcome)
 				}
 			}
-		}
+		})
 	}
 
 	private fun onAnswer(places: List<OnlinePlace>, service: Service, outcome: Online) {
@@ -322,7 +302,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 			finds.online = finds.online + places.map(::toResult)
 		}
 		if (service == Service.NAMES) {
-			state.online = if (outcome == Online.ANSWERED && places.isEmpty()) Online.NOTHING else outcome
+			host.online = if (outcome == Online.ANSWERED && places.isEmpty()) Online.NOTHING else outcome
 		}
 		if (service == Service.POSTCODES && question.isAddress) {
 			finds.spot = finds.online.firstOrNull()
@@ -332,7 +312,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		finish()
 	}
 
-	private fun list() = SearchList(question, around, finds, page.kinds, page.quickRows, above, page.isChoosing)
+	private fun list() = SearchList(question, around, finds, host.kinds, host.words, above, host.isChoosing)
 
 	private fun show() {
 		val list = list()
@@ -341,14 +321,8 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (rows.isEmpty() && !isSearched && finds.found?.finished != true) {
 			return
 		}
-		state.results = rows
-		state.onlineAt = list.onlineAt
-		state.chain = list.chain
-		state.corrected = list.searched.takeIf { list.isCorrected && rows.isNotEmpty() }
-		if (!listed) {
-			listed = true
-			state.listVersion++
-		}
+		host.show(list, list.searched.takeIf { list.isCorrected && rows.isNotEmpty() }, !listed)
+		listed = true
 		if (firstMillis < 0 && rows.isNotEmpty()) {
 			firstMillis = SystemClock.elapsedRealtime() - began
 		}
@@ -363,15 +337,6 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		preferredZoom = place.zoom
 	}
 
-	private fun toResult(place: Amenity): SearchResult =
-		SearchResult(SearchPhrase.emptyPhrase(app.searchUICore.core.searchSettings)).apply {
-			objectType = ObjectType.POI
-			`object` = place
-			localeName = shownName(app, place)
-			location = place.location
-			preferredZoom = PLACE_ZOOM
-		}
-
 	/** The phone has had its say. */
 	private fun end() {
 		isSearched = true
@@ -384,7 +349,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
 		LOG.info("Search page: $told")
 		LOG.info("Search page: parts ${all.joinToString(" || ") { it.parts }}")
-		EngineReport.onSearch(told)
+		host.report(told)
 		show()
 		finish()
 	}
@@ -395,34 +360,26 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (asking > 0 || !isAtSpotKnown || !isSearched || !isCurrent()) {
 			return
 		}
-		val choice = if (submitted && !isDone) list().choose(state.online) else Choice.None
+		val choice = if (submitted && !isDone) list().choose(host.online) else Choice.None
 		if (choice is Choice.AskOnline) {
 			askForNames()
 			return
 		}
-		state.searching = false
-		if (!submitted || isDone) {
-			return
-		}
-		isDone = true
-		when {
-			// A point of a route is taken by its full name, home and work only by a tap
-			page.isChoosing -> if (state.routePoint != null && choice is Choice.Open) page.open(choice.result) else page.hideKeyboard()
-			choice is Choice.Open -> page.open(choice.result)
-			choice is Choice.ShowAll -> page.showOnMap(choice.title, choice.results, choice.name, question.isOpenNow)
-			else -> page.hideKeyboard()
+		host.isSearching = false
+		if (submitted && !isDone) {
+			isDone = true
+			host.carryOut(choice, question.isOpenNow)
 		}
 	}
 
 	private companion object {
-		val LOG = PlatformUtil.getLog(SearchPage::class.java)
+		val LOG = PlatformUtil.getLog(TypedSearch::class.java)
 		/** A postcode is asked for online when no key has followed for this long, and the places of the world. */
 		const val POSTCODE_PAUSE_MILLIS = 300L
 		const val WORLD_PAUSE_MILLIS = 250L
 		/** Two letters are the beginning of anything. */
 		const val LEAST_IN_TILES = 3
 		const val LEAST_SPOT = 3
-		const val PLACE_ZOOM = 16
 		const val MOST_AT_SPOT = 50
 		/** How far from the middle of a postcode a place of it is, in the country at most, and from that of a town. */
 		const val POSTCODE_METRES = 1500.0

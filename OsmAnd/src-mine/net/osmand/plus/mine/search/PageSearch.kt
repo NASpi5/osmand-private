@@ -1,0 +1,93 @@
+package net.osmand.plus.mine.search
+
+import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import net.osmand.plus.mine.engine.EngineReport
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchPhrase
+import net.osmand.search.core.SearchResult
+import java.util.Calendar
+
+/** The searches of the page: on the maps of the phone, around where that is, with their results in the page's list. */
+internal class PageSearch(private val page: SearchPage) : SearchHost {
+
+	private val app = page.app
+	private val state = page.state
+
+	override val kinds: PlaceKinds get() = page.kinds
+	override val questions: Questions get() = page.questions
+	override val words: SearchWords get() = page.quickRows
+	override val services: OnlineSearch get() = page.services
+	override val world: WorldPlaces get() = page.world
+	override val above: List<RowAbove> get() = state.quick.map { RowAbove(it.text.title, it.result) }
+	override val isChoosing: Boolean get() = page.isChoosing
+	override var online: Online by state::online
+	override var isSearching: Boolean by state::searching
+
+	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
+
+	override fun language(): String = page.language()
+
+	override fun isCurrent(search: TypedSearch): Boolean = page.isCurrent(search)
+
+	override fun post(block: () -> Unit) {
+		app.runInUIThread { block() }
+	}
+
+	override fun ask(question: () -> Unit) = page.asker.execute(question)
+
+	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) = page.finder.find(name, around, typing, onFound)
+
+	override fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
+		if (spot == null && page.isAlongRoute && !isNearMe) {
+			page.routeSearch.ofKind(kind) { places ->
+				page.onWay = places.associate { it.place to whereOnWay(app, it) }
+				onFound(places.map { it.place }, true)
+			}
+		} else {
+			page.nearby.find(kind, spot ?: around(isNearMe)) { onFound(it, false) }
+		}
+	}
+
+	override fun isOpenNow(place: Amenity): Boolean? = page.foundPlaces.isOpen(place, Calendar.getInstance())
+
+	override fun covers(at: LatLon): Boolean = page.cover.has(at)
+
+	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? =
+		if (page.tiles.isFor(at)) page.tiles.named(name, at, isCancelled) else null
+
+	override fun toResult(place: Amenity): SearchResult =
+		SearchResult(SearchPhrase.emptyPhrase(app.searchUICore.core.searchSettings)).apply {
+			objectType = ObjectType.POI
+			`object` = place
+			localeName = shownName(app, place)
+			location = place.location
+			preferredZoom = PLACE_ZOOM
+		}
+
+	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
+		state.results = list.rows
+		state.onlineAt = list.onlineAt
+		state.chain = list.chain
+		state.corrected = corrected
+		if (isFirst) {
+			state.listVersion++
+		}
+	}
+
+	override fun carryOut(choice: Choice, isOpenNow: Boolean) {
+		when {
+			// A point of a route is taken by its full name, home and work only by a tap
+			page.isChoosing -> if (state.routePoint != null && choice is Choice.Open) page.open(choice.result) else page.hideKeyboard()
+			choice is Choice.Open -> page.open(choice.result)
+			choice is Choice.ShowAll -> page.showOnMap(choice.title, choice.results, choice.name, isOpenNow)
+			else -> page.hideKeyboard()
+		}
+	}
+
+	override fun report(told: String) = EngineReport.onSearch(told)
+
+	private companion object {
+		const val PLACE_ZOOM = 16
+	}
+}
