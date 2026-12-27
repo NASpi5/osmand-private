@@ -86,7 +86,7 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] A tap on a pin opens its place. `chip: a tap on a pin opens its place`, chip-place.png
 - [x] What is typed is looked for around the phone first, also on a map that was moved away from it; where the phone has not found itself, around where it last was. `nearby: places near the phone come first on a map that was moved away`, nearby.png
 - [x] Several misspelt words are corrected in one go, also while the last is still being typed, and the page says which spelling it searched. `typos: two misspelt words find the place`, `typos: the page tells which spelling it searched`, `typos: a search tells how long it took`, typos.png
-- [x] Misspelt names find their place while they are typed. Step "search lab" (asked for by name): 15 of 16 misspelt names and both short names that are right, in run 52064077184 on build 52062404403; "lester square" (a name of its own) does not. Half the searches showed their first results within 1.6 s and ended within 2.4 s on the emulator.
+- [x] Misspelt names find their place while they are typed. Step "search lab" (asked for by name): all 16 misspelt names and both short names that are right, in run 52090995495 on trial build 52089361651; "lester square", three letters from its name, is tried as the town it is said as. Half the searches showed their first results within 1.2 s and ended within 2.4 s on the emulator.
 
 ## Place sheet
 - [x] Name, kind, opening hours, distance, and buttons for directions, saving, website and sharing. `place: its opening hours`, `place: buttons for directions, saving, website and sharing`, place.png
