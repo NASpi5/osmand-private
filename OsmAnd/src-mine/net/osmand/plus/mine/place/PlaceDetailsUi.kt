@@ -1,0 +1,257 @@
+package net.osmand.plus.mine.place
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import net.osmand.plus.R
+
+private val PHOTO_HEIGHT = 176.dp
+private val PHOTO_SHAPE = RoundedCornerShape(12.dp)
+/** How many lines of the text show until it is tapped. */
+private const val FEW_LINES = 3
+
+/** The details of a place, from its photos down to the way to OsmAnd's rows. */
+@Composable
+fun PlaceDetailsUi(sheet: PlaceSheet) {
+	val state = sheet.state
+	LaunchedEffect(Unit) { state.readHours() }
+	LaunchedEffect(state.seen) {
+		if (state.seen) {
+			state.load()
+			// Nothing came, and there is nothing else to say: OsmAnd's rows then
+			if (state.isEmpty && !state.more) {
+				sheet.toggleRows()
+			}
+		}
+	}
+	var height by remember { mutableIntStateOf(0) }
+	CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+		Details(sheet, Modifier.onSizeChanged {
+			// The sheet measures itself when it opens; from then on it wants to be told
+			if (height != 0 && height != it.height) {
+				sheet.onLaidOut()
+			}
+			height = it.height
+		})
+	}
+	val shown = state.article?.photos.orEmpty()
+	state.viewed?.takeIf { it in shown.indices }?.let { first ->
+		PhotoViewer(shown, first, state.wikipedia, sheet::openPage) { state.viewed = null }
+	}
+}
+
+@Composable
+private fun Details(sheet: PlaceSheet, modifier: Modifier) {
+	val state = sheet.state
+	Column(modifier.fillMaxWidth().padding(top = 4.dp)) {
+		val photos = state.article?.photos
+		if (!state.asked || !photos.isNullOrEmpty()) {
+			Photos(state, photos)
+		}
+		if (state.text.isNotEmpty()) {
+			About(sheet)
+		}
+		if (state.note.isNotEmpty()) {
+			DetailRow(R.drawable.ic_action_note_dark, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
+		}
+		if (state.address.isNotEmpty()) {
+			DetailRow(R.drawable.ic_action_marker_dark, { sheet.copy(state.address) }, { sheet.copy(state.address) }) {
+				Text(state.address)
+			}
+		}
+		if (state.hours.isNotEmpty()) {
+			Hours(state)
+		}
+		if (state.site.isNotEmpty()) {
+			DetailRow(R.drawable.ic_action_world_globe, { sheet.openPage(state.site) }, { sheet.copy(state.site) }) {
+				Text(state.site.substringAfter("://").removePrefix("www.").trimEnd('/'), maxLines = 1,
+					overflow = TextOverflow.Ellipsis)
+			}
+		}
+		if (state.phone.isNotEmpty()) {
+			DetailRow(R.drawable.ic_action_call_dark, sheet::call, { sheet.copy(state.phone) }) { Text(state.phone) }
+		}
+		if (state.facts.isNotEmpty()) {
+			Facts(state.facts)
+		}
+		HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+		DetailRow(R.drawable.ic_action_info_dark, sheet::toggleRows, unfolded = state.more) {
+			Text(stringResource(R.string.mine_place_more))
+		}
+	}
+}
+
+/** Photos side by side. [photos] is null until it is known which there are. */
+@Composable
+private fun Photos(state: PlaceState, photos: List<PlacePhoto>?) {
+	val back = MaterialTheme.colorScheme.surfaceVariant
+	LazyRow(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(PHOTO_HEIGHT),
+		contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+		if (photos == null) {
+			items(3) { Box(Modifier.size(PHOTO_HEIGHT).clip(PHOTO_SHAPE).background(back)) }
+			return@LazyRow
+		}
+		itemsIndexed(photos) { index, photo ->
+			Picture(state.wikipedia, photo.small, stringResource(R.string.mine_place_photo, index + 1),
+				Modifier.height(PHOTO_HEIGHT).width(PHOTO_HEIGHT * photo.shape.coerceIn(0.66f, 1.7f)).clip(PHOTO_SHAPE)
+					.background(back).clickable { state.viewed = index }, ContentScale.Crop)
+		}
+	}
+}
+
+/** A picture from the network, which comes up softly once it is there. */
+@Composable
+fun Picture(wikipedia: Wikipedia, address: String, says: String, modifier: Modifier, scale: ContentScale) {
+	var picture by remember(address) { mutableStateOf(wikipedia.knownPicture(address)) }
+	LaunchedEffect(address) {
+		if (picture == null) {
+			picture = wikipedia.picture(address)
+		}
+	}
+	val strength by animateFloatAsState(if (picture != null) 1f else 0f, tween(200), label = "picture")
+	Box(modifier) {
+		picture?.let { Image(it, says, Modifier.matchParentSize().alpha(strength), contentScale = scale) }
+	}
+}
+
+/** What the place is, and where that is from. */
+@Composable
+private fun About(sheet: PlaceSheet) {
+	val state = sheet.state
+	val colors = MaterialTheme.colorScheme
+	var whole by remember { mutableStateOf(false) }
+	Text(state.text, Modifier.fillMaxWidth().clickable { whole = !whole }.padding(horizontal = 16.dp, vertical = 6.dp),
+		style = MaterialTheme.typography.bodyMedium, maxLines = if (whole) Int.MAX_VALUE else FEW_LINES,
+		overflow = TextOverflow.Ellipsis)
+	if (state.article?.address != null && state.article?.text?.isNotEmpty() == true) {
+		// The licence of its articles asks for the source
+		Text(stringResource(R.string.mine_place_wikipedia), Modifier.clickable(onClick = sheet::openArticle)
+			.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.primary, style = MaterialTheme.typography.labelLarge)
+	}
+}
+
+/** Whether it is open and until when; a tap opens the week. */
+@Composable
+private fun Hours(state: PlaceState) {
+	val week = state.week
+	if (week == null) {
+		// The rules themselves where OsmAnd cannot read them: "sunrise-sunset"
+		DetailRow(R.drawable.ic_action_time) { Text(if (state.hoursRead) state.hours else "") }
+		return
+	}
+	val good = colorResource(R.color.text_color_positive)
+	val bad = colorResource(R.color.text_color_negative)
+	val word = stringResource(if (week.isOpen) R.string.mine_place_open else R.string.mine_place_closed)
+	val allDay = stringResource(R.string.mine_place_open_all_day)
+	DetailRow(R.drawable.ic_action_time, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
+		Text(buildAnnotatedString {
+			withStyle(SpanStyle(if (week.isOpen) good else bad, fontWeight = FontWeight.Medium)) {
+				append(if (week.next == allDay) allDay else word)
+			}
+			if (week.next.isNotEmpty() && week.next != allDay) {
+				append(" · " + week.next)
+			}
+		})
+	}
+	if (state.weekOpen) {
+		Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, bottom = 8.dp)) {
+			week.days.forEachIndexed { index, day ->
+				val weight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal
+				Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+					Text(day.name, Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+					Text(day.hours, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+				}
+			}
+		}
+	}
+}
+
+/** What the place offers and what it lacks, one after the other as the width allows. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Facts(facts: List<PlaceFact>) {
+	val colors = MaterialTheme.colorScheme
+	FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+		horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+		for (fact in facts) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				val (iconId, tint) = when (fact.mark) {
+					PlaceFact.Mark.HAS -> R.drawable.ic_action_done to colorResource(R.color.text_color_positive)
+					PlaceFact.Mark.LACKS -> R.drawable.ic_action_close to colors.onSurfaceVariant
+					PlaceFact.Mark.SAYS -> R.drawable.ic_action_info_dark to colors.onSurfaceVariant
+				}
+				Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = tint)
+				Spacer(Modifier.width(6.dp))
+				Text(fact.text, style = MaterialTheme.typography.bodyMedium)
+			}
+		}
+	}
+}
+
+/** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy: (() -> Unit)? = null,
+	unfolded: Boolean? = null, text: @Composable () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = onCopy, onClick = onClick).heightIn(min = 52.dp)
+		.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+		Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = colors.primary)
+		Spacer(Modifier.width(24.dp))
+		Box(Modifier.weight(1f)) { text() }
+		if (unfolded != null) {
+			Icon(painterResource(if (unfolded) R.drawable.ic_action_arrow_up else R.drawable.ic_action_arrow_down), null,
+				Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+		}
+	}
+}

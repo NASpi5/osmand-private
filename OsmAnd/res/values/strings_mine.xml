@@ -42,6 +42,8 @@
 	<string name="mine_settings_voice_detail" translatable="false">Speaks the turns of a trip</string>
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
 	<string name="mine_settings_engine_detail" translatable="false">Smoother. Turn it off for OsmAnd\'s own map</string>
+	<string name="mine_settings_photos" translatable="false">Photos of places</string>
+	<string name="mine_settings_photos_detail" translatable="false">With a few words on the place, from Wikipedia. Loaded when you pull up its sheet, so Wikipedia learns which place that was.</string>
 	<string name="mine_settings_online" translatable="false">Online search</string>
 	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. OpenStreetMap is asked only when you tap “Search online”, or press search and nothing on the phone has that name. A postcode you type goes to postcodes.io.</string>
 	<string name="mine_settings_online_server" translatable="false">Search server</string>
@@ -182,6 +184,67 @@
 	<string name="mine_choose_on_map" translatable="false">Choose on map</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_download_map" translatable="false">Download offline map</string>
+	<string name="mine_place_more" translatable="false">More details</string>
+	<string name="mine_place_open" translatable="false">Open</string>
+	<string name="mine_place_closed" translatable="false">Closed</string>
+	<string name="mine_place_open_all_day" translatable="false">Open 24 hours</string>
+	<string name="mine_place_closes" translatable="false">Closes %1$s</string>
+	<string name="mine_place_closes_soon" translatable="false">Closes soon, %1$s</string>
+	<string name="mine_place_opens" translatable="false">Opens %1$s</string>
+	<string name="mine_place_wikipedia" translatable="false">From Wikipedia, CC BY-SA</string>
+	<string name="mine_place_commons" translatable="false">Wikimedia Commons</string>
+	<string name="mine_place_photo" translatable="false">Photo %1$d</string>
+	<plurals name="mine_fact_spaces" translatable="false">
+		<item quantity="one">%1$d space</item>
+		<item quantity="other">%1$d spaces</item>
+	</plurals>
+	<string name="mine_fact_free" translatable="false">Free</string>
+	<string name="mine_fact_free_entry" translatable="false">Free entry</string>
+	<string name="mine_fact_fee" translatable="false">Costs money</string>
+	<string name="mine_fact_fee_entry" translatable="false">Entry fee</string>
+	<string name="mine_fact_customers" translatable="false">For customers</string>
+	<string name="mine_fact_private" translatable="false">Private</string>
+	<string name="mine_fact_permit" translatable="false">Permit needed</string>
+	<string name="mine_fact_covered" translatable="false">Covered</string>
+	<string name="mine_fact_covered_no" translatable="false">Not covered</string>
+	<string name="mine_fact_stands" translatable="false">Stands</string>
+	<string name="mine_fact_wheel_loops" translatable="false">Holds the wheel only</string>
+	<string name="mine_fact_two_tier" translatable="false">Two levels</string>
+	<string name="mine_fact_lockers" translatable="false">Lockers</string>
+	<string name="mine_fact_shed" translatable="false">In a shed</string>
+	<string name="mine_fact_building" translatable="false">In a building</string>
+	<string name="mine_fact_anchors" translatable="false">Rings to lock to</string>
+	<string name="mine_fact_takeaway" translatable="false">Takeaway</string>
+	<string name="mine_fact_takeaway_only" translatable="false">Takeaway only</string>
+	<string name="mine_fact_takeaway_no" translatable="false">No takeaway</string>
+	<string name="mine_fact_delivery" translatable="false">Delivery</string>
+	<string name="mine_fact_delivery_no" translatable="false">No delivery</string>
+	<string name="mine_fact_outdoor" translatable="false">Outdoor seating</string>
+	<string name="mine_fact_booking" translatable="false">Takes bookings</string>
+	<string name="mine_fact_booking_needed" translatable="false">Booking needed</string>
+	<string name="mine_fact_vegetarian" translatable="false">Vegetarian options</string>
+	<string name="mine_fact_vegetarian_only" translatable="false">Vegetarian</string>
+	<string name="mine_fact_vegan" translatable="false">Vegan options</string>
+	<string name="mine_fact_vegan_only" translatable="false">Vegan</string>
+	<string name="mine_fact_halal" translatable="false">Halal</string>
+	<string name="mine_fact_kosher" translatable="false">Kosher</string>
+	<string name="mine_fact_gluten_free" translatable="false">Gluten-free options</string>
+	<string name="mine_fact_music" translatable="false">Live music</string>
+	<string name="mine_fact_cash_no" translatable="false">No cash</string>
+	<string name="mine_fact_cards_no" translatable="false">No credit cards</string>
+	<string name="mine_fact_contactless" translatable="false">Contactless</string>
+	<string name="mine_fact_dogs" translatable="false">Dogs allowed</string>
+	<string name="mine_fact_dogs_lead" translatable="false">Dogs on a lead</string>
+	<string name="mine_fact_dogs_no" translatable="false">No dogs</string>
+	<string name="mine_fact_toilets" translatable="false">Toilets</string>
+	<string name="mine_fact_changing_table" translatable="false">Changing table</string>
+	<string name="mine_fact_wheelchair" translatable="false">Wheelchair accessible</string>
+	<string name="mine_fact_wheelchair_partly" translatable="false">Partly wheelchair accessible</string>
+	<string name="mine_fact_wheelchair_no" translatable="false">Not wheelchair accessible</string>
+	<string name="mine_fact_wheelchair_toilets" translatable="false">Wheelchair-accessible toilets</string>
+	<string name="mine_fact_air_conditioning" translatable="false">Air conditioning</string>
+	<string name="mine_fact_wifi" translatable="false">Wi-Fi</string>
+	<string name="mine_fact_wifi_free" translatable="false">Free Wi-Fi</string>
 	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>

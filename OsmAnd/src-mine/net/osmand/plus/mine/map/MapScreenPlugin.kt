@@ -12,6 +12,7 @@ import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
@@ -41,6 +42,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val otherRoutes = OtherRoutes(app)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes)
+
+	/** Photos of places and what they are. */
+	val wikipedia = Wikipedia(app)
 
 	private val enginePlaces = EnginePlacesLayer(app)
 
@@ -147,16 +151,16 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		}
 	}
 
-	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
-	val isNavigating: Boolean get() = screen?.isNavigating == true
-
-	/** The ways to go for OsmAnd's directions sheet, in place of its card; null on a trip along a track. */
 	/** Directions to the place whose sheet is open, by what [open] does. Its sheet is there again when they are left. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) {
 		val screen = screen.takeIf { isActive } ?: return open()
 		screen.openDirectionsTo(menu, open)
 	}
 
+	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
+	val isNavigating: Boolean get() = screen?.isNavigating == true
+
+	/** The ways to go for OsmAnd's directions sheet, in place of its card; null on a trip along a track. */
 	fun routeCard(activity: MapActivity, night: Boolean): BaseCard? =
 		screen?.takeIf { it.activity === activity }?.routeCard(night)
 

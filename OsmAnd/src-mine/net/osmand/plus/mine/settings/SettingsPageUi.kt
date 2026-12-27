@@ -116,6 +116,8 @@ fun SettingsPageUi(page: SettingsPage) {
 							stringResource(R.string.mine_settings_voice_detail), state.voice, page::setVoice)
 						SwitchRow(R.drawable.ic_map, stringResource(R.string.mine_settings_engine),
 							stringResource(R.string.mine_settings_engine_detail), state.engine, page::setEngine)
+						SwitchRow(R.drawable.ic_action_photo_dark, stringResource(R.string.mine_settings_photos),
+							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos)
 						SwitchRow(R.drawable.ic_action_search_dark, stringResource(R.string.mine_settings_online),
 							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline)
 						if (state.online) {

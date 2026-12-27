@@ -1,0 +1,229 @@
+package net.osmand.plus.mine.place
+
+import android.content.Context
+import android.graphics.Rect
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
+import android.widget.LinearLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.osmand.data.Amenity
+import net.osmand.data.BaseDetailsObject
+import net.osmand.data.FavouritePoint
+import net.osmand.data.LatLon
+import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.other.ShareMenu
+import net.osmand.plus.mine.map.MapScreenPlugin
+import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.plugins.PluginsHelper
+import net.osmand.plus.utils.AndroidUtils
+import net.osmand.plus.views.layers.PlaceDetailsObject
+import net.osmand.plus.wikipedia.WikiArticleHelper
+import java.util.Locale
+
+/**
+ * What stands under the buttons on the sheet of a place, once that is pulled up, as in Google Maps: photos, a few
+ * words on the place, its address, hours, website and telephone number, and what it offers.
+ *
+ * OsmAnd has a row there for every fact that the map knows ("Leisure: Art gallery", "Fee: No"). Those come after
+ * "More details", and are not even built before that is tapped: the sheet of a place opens sooner without them.
+ */
+class PlaceDetails {
+
+	/** The place that the sheet shows, or showed last. */
+	private var state: PlaceState? = null
+
+	/** Called each time the sheet builds what is under its buttons. False for a place that keeps OsmAnd's rows alone. */
+	fun show(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean {
+		val context = bottom.context
+		val wikipedia = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.wikipedia ?: return false
+		val place = amenityOf(menu) ?: return false
+		val latLon = menu.latLon ?: return false
+		val name = menu.titleStr.orEmpty()
+		// The sheet builds itself anew now and then: what has been loaded and opened stays
+		val state = state?.takeIf { it.latLon == latLon && it.name == name }
+			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia)
+		if (state.isEmpty) {
+			return false
+		}
+		this.state = state
+		state.address = addressOf(place, menu)
+		val sheet = PlaceSheet(context, menu, state, nightMode)
+		val view = ComposeView(context).apply {
+			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
+		}
+		view.addOnAttachStateChangeListener(Watch(view) {
+			// By now OsmAnd has found the street as well
+			state.address = addressOf(place, menu)
+			state.seen = true
+		})
+		bottom.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+		bottom.addView(sheet.rows, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+		sheet.showRows()
+		return true
+	}
+
+	private fun amenityOf(menu: MapContextMenu): Amenity? {
+		val place = menu.`object`
+		return place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
+			?: if (place is FavouritePoint) menu.menuController?.builder?.amenity else null
+	}
+
+	/** What the user wrote about a saved place. */
+	private fun noteOf(menu: MapContextMenu): String {
+		val place = menu.`object`
+		val saved = place as? FavouritePoint ?: (place as? PlaceDetailsObject)?.favouritePoint
+		return saved?.description?.trim().orEmpty()
+	}
+
+	/** "221B Baker Street, London NW1 6XE", or the street that OsmAnd found at the place. */
+	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
+		// OsmAnd says so while it looks for one
+		val found = menu.streetStr?.takeIf { !it.endsWith("…") && !it.endsWith("...") }.orEmpty()
+		val street = place.streetName?.trim().orEmpty()
+		val number = place.housenumber?.trim().orEmpty()
+		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
+		if (street.isEmpty() || number.isEmpty()) {
+			return if (code.isEmpty() || found.isEmpty() || code in found) found else "$found $code"
+		}
+		val town = place.getCityFromTagGroups(Locale.getDefault().language)?.trim().orEmpty()
+			.ifEmpty { found.substringAfterLast(", ", "") }
+		return listOf("$number $street", listOf(town, code).filter { it.isNotEmpty() }.joinToString(" "))
+			.filter { it.isNotEmpty() }.joinToString(", ")
+	}
+
+	/** Tells once that some of the view is on the screen: the sheet builds all it has while only its title shows. */
+	private class Watch(private val view: View, private val onSeen: () -> Unit) :
+		View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
+
+		private val part = Rect()
+		private val enough = AndroidUtils.dpToPx(view.context, SEEN_DP)
+		private var told = false
+
+		override fun onViewAttachedToWindow(v: View) {
+			if (!told) {
+				view.viewTreeObserver.addOnPreDrawListener(this)
+			}
+		}
+
+		override fun onViewDetachedFromWindow(v: View) = view.viewTreeObserver.removeOnPreDrawListener(this)
+
+		override fun onPreDraw(): Boolean {
+			if (!told && view.height > 0 && view.getGlobalVisibleRect(part) && part.height() >= minOf(enough, view.height)) {
+				told = true
+				view.post {
+					view.viewTreeObserver.removeOnPreDrawListener(this)
+					onSeen()
+				}
+			}
+			return true
+		}
+	}
+
+	private companion object {
+		/** More than lies behind the phone's own buttons at the foot of the screen. */
+		const val SEEN_DP = 72f
+	}
+}
+
+/** What there is to say about a place, and what of it is open. */
+class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String,
+	/** What the user wrote about it. */
+	val note: String, val wikipedia: Wikipedia) {
+
+	/** The hours as OpenStreetMap writes them, and as the sheet tells them once they are read. */
+	val hours = place.openingHours?.trim().orEmpty()
+	var week by mutableStateOf<OpenWeek?>(null)
+	var hoursRead by mutableStateOf(hours.isEmpty())
+
+	val facts = placeFacts(context, place)
+	val phone = first(place.phone)
+	val site = first(place.site)
+	var address by mutableStateOf("")
+
+	/** The sheet has been pulled up so far that some of this is on the screen. */
+	var seen by mutableStateOf(false)
+	var article by mutableStateOf(wikipedia.known(place))
+	/** Wikipedia has been asked, or need not be. */
+	var asked by mutableStateOf(article != null || !wikipedia.knows(place))
+
+	/** The photo that fills the screen. */
+	var viewed by mutableStateOf<Int?>(null)
+	var weekOpen by mutableStateOf(false)
+	/** OsmAnd's rows are open. */
+	var more by mutableStateOf(false)
+
+	/** What the place is, in the words of its article, or else in those of the map. */
+	val text: String get() = article?.text?.ifEmpty { null } ?: ownText
+
+	private val ownText: String = Locale.getDefault().language.let { language ->
+		(place.getTagContent(Amenity.SHORT_DESCRIPTION, language) ?: place.getDescription(language)).orEmpty().trim()
+	}
+
+	/** Nothing here that OsmAnd's rows do not say better: a bench, a tree. */
+	val isEmpty: Boolean get() = asked && article?.isEmpty != false && ownText.isEmpty() && hours.isEmpty() &&
+		facts.isEmpty() && phone.isEmpty() && site.isEmpty()
+
+	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. */
+	suspend fun readHours() {
+		if (!hoursRead) {
+			week = withContext(Dispatchers.Default) { openWeek(context, hours) }
+			hoursRead = true
+		}
+	}
+
+	/** Fetches photos and text. Once: what did not come is asked for when the sheet is opened again. */
+	suspend fun load() {
+		if (!asked) {
+			article = wikipedia.articleOn(place, Locale.getDefault().language)
+			asked = true
+		}
+	}
+
+	private fun first(list: String?): String = list?.split(';')?.first()?.trim().orEmpty()
+}
+
+/** One sheet with the details of a place, and what a tap on them does. */
+class PlaceSheet(private val context: Context, private val menu: MapContextMenu, val state: PlaceState,
+	val night: Boolean) {
+
+	/** Where OsmAnd's rows go. */
+	val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+	/** The details have become higher or lower. */
+	fun onLaidOut() = menu.updateLayout()
+
+	fun toggleRows() {
+		state.more = !state.more
+		showRows()
+		menu.updateLayout()
+	}
+
+	fun showRows() {
+		if (state.more && rows.childCount == 0) {
+			menu.build(rows)
+		}
+		rows.visibility = if (state.more) View.VISIBLE else View.GONE
+	}
+
+	fun openArticle() {
+		val address = state.article?.address ?: return
+		// OsmAnd's reader, which has the article offline where its Wikipedia maps are on the phone
+		menu.mapActivity?.let { WikiArticleHelper.askShowArticle(it, night, state.latLon, address) }
+	}
+
+	fun openPage(address: String) =
+		AndroidUtils.openUrl(context, Uri.parse(if ("://" in address) address else "https://$address"), night)
+
+	fun call() = dial(context, state.phone)
+
+	fun copy(text: String) = ShareMenu.copyToClipboardWithToast(context, text, false)
+}

@@ -56,6 +56,7 @@ class PlaceActions {
 	private var actions by mutableStateOf(emptyList<Action>())
 	private var night by mutableStateOf(false)
 	private val departures = Departures()
+	private val details = PlaceDetails()
 
 	/** Called each time the sheet refreshes its buttons. */
 	fun show(sheet: View, menu: MapContextMenu, nightMode: Boolean) {
@@ -82,9 +83,16 @@ class PlaceActions {
 		}
 	}
 
-	/** Called each time the sheet builds its details: live departures go on top for London stations and stops. */
-	fun showDetails(details: ViewGroup, menu: MapContextMenu, nightMode: Boolean) =
-		departures.show(details, menu, nightMode)
+	/**
+	 * Called each time the sheet builds what is under its buttons: our details of a place, or OsmAnd's rows for all
+	 * else, with live departures on top for London stations and stops.
+	 */
+	fun showDetails(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
+		if (!details.show(bottom, menu, nightMode)) {
+			menu.build(bottom)
+		}
+		departures.show(bottom, menu, nightMode)
+	}
 
 	/**
 	 * Called when the sheet lays out its title: a London station or stop lists its lines there by name. False
@@ -138,14 +146,6 @@ class PlaceActions {
 		})
 	}
 
-	private fun dial(context: Context, phone: String) {
-		try {
-			context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
-		} catch (e: ActivityNotFoundException) {
-			ShareMenu.copyToClipboardWithToast(context, phone, false)
-		}
-	}
-
 	@Composable
 	private fun Actions() {
 		MineTheme(night) {
@@ -178,5 +178,14 @@ class PlaceActions {
 
 	private companion object {
 		const val HEIGHT_DP = 56f
+	}
+}
+
+/** The number in the phone's own dialler; copied where there is none. */
+internal fun dial(context: Context, phone: String) {
+	try {
+		context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+	} catch (e: ActivityNotFoundException) {
+		ShareMenu.copyToClipboardWithToast(context, phone, false)
 	}
 }

@@ -1360,8 +1360,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		if (view != null) {
 			ViewGroup bottomView = view.findViewById(R.id.context_menu_bottom_view);
 			if (menu.isExtended()) {
-				menu.build(bottomView);
-				// Mapsand: live departures for London stations and stops
+				// Mapsand: our own details of a place, with OsmAnd's rows behind "More details" (menu.build), and
+				// live departures for London stations and stops
 				placeActions.showDetails(bottomView, menu, nightMode);
 			}
 		}
@@ -1878,7 +1878,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 			TextView line3 = view.findViewById(R.id.context_menu_line3);
 			CharSequence subtypeStr = menu.getSubtypeStr();
-			if (TextUtils.isEmpty(subtypeStr)) {
+			// Mapsand: with opening hours beside it, the address of a saved place took two lines. It is in the details
+			if (TextUtils.isEmpty(subtypeStr) || menu.getObject() instanceof net.osmand.data.FavouritePoint
+					&& menu.getAdditionalInfoIconRes() == R.drawable.ic_action_opening_hour_16) {
 				line3.setVisibility(View.GONE);
 			} else {
 				line3.setVisibility(View.VISIBLE);

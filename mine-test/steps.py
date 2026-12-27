@@ -1412,8 +1412,9 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
-@step("place", 135, "place place-located place-full")
+@step("place", 270, "place place-located place-full place-week place-photo place-more")
 def _():
+    since = now()
     opened = open_gallery()
     wait_map(ABOVE_SHEET)
     shot("place")
@@ -1444,12 +1445,43 @@ def _():
     check("and takes the map to the location with the sheet still open",
           near(there, centre, 60) and not near(away, centre, 60) and find("National Gallery.*"),
           f"the location at {away}, then at {there}")
+    # A sheet that shows its title only asks nobody for photos
+    article = r"Place: Wikipedia has (\d+) letters and (\d+) photos"
+    early = logged(article, since)
     # From the title: lower down the swipe can start on the map above a short sheet
     up = pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    told = until(lambda: logged(article, since), 40) or []
+    wait_for("Photo 1", 20)
+    time.sleep(3)
     shot("place-full")
     found = dump("place-full")
     check("the sheet comes up with the finger", *up)
-    check("more about the place", shown(found, ".*Wikipedia.*"))
+    check("photos of the place and what it is, from Wikipedia, once the sheet is pulled up",
+          not early and told and int(told[-1][0]) >= 100 and int(told[-1][1]) >= 3 and shown(found, "Photo 1")
+          and shown(found, ".*art museum.*") and shown(found, "From Wikipedia.*"), told and told[-1])
+    check("its address, its hours, its website and what it offers",
+          all(shown(found, p, text_only=True) for p in (r"Trafalgar Square.*", r"(Open|Closed)( · .*)?",
+              r"nationalgallery\.org\.uk.*", "Free entry")))
+    tap(r"(Open|Closed)( · .*)?", 2, text_only=True)
+    shot("place-week")
+    found = dump("place-week")
+    days = [d for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday") if shown(found, d)]
+    check("the hours open to the week", len(days) >= 5 and shown(found, r"\d+(:\d\d)? ?[ap]m – \d+(:\d\d)? ?[ap]m"), days)
+    tap(r"(Open|Closed)( · .*)?", 1, text_only=True)
+    tap("Photo 1", 4)
+    shot("place-photo")
+    found = dump("place-photo")
+    check("a tap on a photo fills the screen with it, and says who took it",
+          shown(found, r"1 / \d+") and shown(found, ".*Wikimedia Commons"))
+    back()
+    # OsmAnd's rows, one for each fact that the map knows
+    finger.move((540, 1900, 540, 500), ms=400, hold=150)
+    time.sleep(2)
+    tap("More details", 3)
+    shot("place-more")
+    found = dump("place-more")
+    check("all that the map knows of the place is behind More details", shown(found, "Leisure"))
+    at_map()
 
 @step("directions", 270, "directions directions-full navigation navigation-later navigation-stopped")
 def _():

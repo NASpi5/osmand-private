@@ -13,7 +13,9 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.Version
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.search.OnlineSearch
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.backend.OsmandSettings
 import net.osmand.plus.settings.enums.ThemeUsageContext
@@ -34,6 +36,7 @@ class SettingsState {
 	var voice by mutableStateOf(true)
 	var engine by mutableStateOf(true)
 	var online by mutableStateOf(true)
+	var photos by mutableStateOf(true)
 	/** The server that is asked for places, and whether another is being typed. */
 	var onlineServer by mutableStateOf("")
 	var editingServer by mutableStateOf(false)
@@ -51,6 +54,7 @@ class SettingsPage(private val activity: MapActivity) {
 
 	private val app = activity.getApp()
 	private val onlineSearch = OnlineSearch(activity)
+	private val wikipedia get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.wikipedia
 
 	// The page draws in a dialog window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
@@ -71,6 +75,7 @@ class SettingsPage(private val activity: MapActivity) {
 		state.engine = MapEngine.isOn(activity)
 		state.online = onlineSearch.isOn
 		state.onlineServer = onlineSearch.server
+		state.photos = wikipedia?.isOn == true
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
@@ -129,6 +134,13 @@ class SettingsPage(private val activity: MapActivity) {
 		onlineSearch.isOn = on
 		state.online = on
 		LOG.info("Settings: online search ${if (on) "on" else "off"}")
+	}
+
+	/** Photos and a few words on a place, from Wikipedia: see [net.osmand.plus.mine.place.Wikipedia]. */
+	fun setPhotos(on: Boolean) {
+		wikipedia?.isOn = on
+		state.photos = wikipedia?.isOn == true
+		LOG.info("Settings: photos of places ${if (on) "on" else "off"}")
 	}
 
 	fun setOnlineServer(address: String) {
