@@ -1983,6 +1983,115 @@ def _():
           f"median {alls[len(alls) // 2] if alls else None} ms to the end, "
           f"{firsts[len(firsts) // 2] if firsts else None} ms to the first results")
 
+# Searches as people type them into Google Maps: the text, what one of the first three rows then has to say, and what
+# the search key is to bring: a list of places whose bar says so, one place, or either
+PLAIN = [
+    ("coffee", "Coffee", "list"),
+    ("coffee near me", "Coffee near me", "list"),
+    ("cof", "Coffee", "list"),
+    ("pizza", "Pizza", "list"),
+    ("best pizza nearby", "Pizza near me", "list"),
+    ("restaurants", "Restaurants", "list"),
+    ("resturants", "Restaurants", "list"),
+    ("restaurants in soho", "Restaurants near Soho.*", "list"),
+    ("pubs near kings cross", "Pubs near (London )?King.s Cross.*", "list"),
+    ("petrol station", "Petrol stations", "list"),
+    ("gas", "Petrol stations", "list"),
+    ("cash machine", "Cash machines", "list"),
+    ("atm near me", "Cash machines near me", "list"),
+    ("chemist", "Pharmacies", "list"),
+    ("pharmacy open now", "Pharmacies open now", "list"),
+    ("supermarket", "Supermarkets", "list"),
+    ("groceries", "Groceries", "list"),
+    ("nearest toilet", "Toilets near me", "list"),
+    ("gym", "Gyms", "list"),
+    ("hotels near victoria station", "Hotels near .*Victoria.*", "list"),
+    ("things to do", "Attractions", "list"),
+    ("sushi", "Sushi", "list"),
+    ("indian restaurant", "Indian restaurants", "list"),
+    ("fish and chips", "Fish and chips", "list"),
+    ("vegan", "Vegan.*", "list"),
+    ("tube station", "Tube stations", "list"),
+    ("train station", "Train stations", "list"),
+    ("bus stop", "Bus stops", "list"),
+    ("bike parking", "Bike parking", "list"),
+    ("car park", "Car parks", "list"),
+    ("ev charger", "EV charging", "list"),
+    ("post office", "Post offices", "list"),
+    ("barber", "Hairdressers", "list"),
+    ("bookshop", "Bookshops", "list"),
+    ("starbucks", "Starbucks.*", "list"),
+    ("nearest tesco", "Tesco.*", "list"),
+    # A name that has the word for a kind in it is a name first
+    ("pizza express", "Pizza ?Express.*", "list|place"),
+    ("bar italia", "Bar Italia.*", "place"),
+    ("park lane", "Park Lane.*", "list|place"),
+    ("10 downing street", "10 Downing Street.*|10", "place"),
+    ("trafalgar sq", "Trafalgar Sq.*", "list|place"),
+    ("st pauls", "St.? Paul.*", "list|place"),
+    ("leicester sq station", "Leicester Square.*", "list|place"),
+    ("directions to british museum", "British Museum", "place"),
+    ("where is the national gallery", "(The )?National Gallery", "place"),
+    ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
+    ("barcelona", "Barcelona", "place"),
+]
+
+def result_rows(found):
+    """The rows of the search page from the top: the name, and what and where it is."""
+    texts = sorted((bounds(n)[1], n.get("text")) for n in shown(found, ".+", text_only=True)
+                   if 185 <= bounds(n)[0] <= 215 and bounds(n)[1] > 230 and n.get("class") != "android.widget.EditText")
+    rows_ = []
+    for y, text in texts:
+        if rows_ and y - rows_[-1][0] <= 80 and len(rows_[-1]) == 2:
+            rows_[-1] += (text,)
+        else:
+            rows_.append((y, text))
+    return [row[1:] for row in rows_]
+
+def brought():
+    """What the search key has brought: a list of so many places, a place, or nothing yet."""
+    found = nodes()
+    if any(n.get("class") == "android.widget.EditText" for n in found):
+        return None
+    bar = [n.get("text") for n in found if n.get("text") and 60 <= bounds(n)[1] <= 260 and bounds(n)[0] >= 120]
+    listed = shown(found, r"\d+ places?")
+    if listed:
+        return "list", listed[0].get("text"), bar[:1]
+    return ("place", bar[:1]) if shown(found, SHEET, text_only=True) else None
+
+@step("plain words", 1500, "", extra=True)
+def _():
+    """Searches as somebody would type them into Google Maps: kinds of places by their many names, "near me", "in
+    Soho", "open now", names with words around them. What stands in the first three rows, after how long, and what the
+    search key brings. Asked for by name."""
+    hits, brings, firsts = 0, 0, []
+    for typed, wanted, key in PLAIN:
+        at_map()
+        tap_for(SEARCH_BAR, "More search options")
+        since = now()
+        type_text(typed)
+        good = lambda: any(re.fullmatch(wanted, row[0], re.I) for row in result_rows(nodes())[:3])
+        until(lambda: good() or logged(r"Search page: \d+ letters searched in", since), 25)
+        time.sleep(1)
+        listed = result_rows(nodes())
+        hit = any(re.fullmatch(wanted, row[0], re.I) for row in listed[:3])
+        took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found(?:.*?, the first after (\d+) ms)?", since)
+        first_ = int(took[-1][2]) if took and took[-1][2] else None
+        enter()
+        got = until(brought, 25)
+        right = bool(got) and got[0] in key.split("|")
+        hits += hit
+        brings += right
+        if first_ is not None:
+            firsts.append(first_)
+        check(f"plain words: \"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
+              f"first after {first_} ms; rows: {listed[:5]}")
+        back(2)
+    at_map()
+    firsts.sort()
+    check("plain words: most of them are understood", min(hits, brings) >= len(PLAIN) * 0.85, f"rows {hits}, search key {brings}, "
+          f"of {len(PLAIN)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
+
 @step("online search", 510, "online-offered online-results online-place online-place-full online-postcode online-key online-alone "
       "online-settings", extra=True)
 def _():
