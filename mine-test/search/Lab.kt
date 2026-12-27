@@ -11,8 +11,8 @@ import kotlin.system.exitProcess
 /** A text of texts.txt, with what is to come of it. */
 private class Wanted(val typed: String, val name: Regex, val keys: Set<String>, val at: LatLon?, val metres: Double)
 
-/** The search lab: what the search page of the app makes of a list of texts. See README.md. */
-private class Lab(private val host: LabHost, private val out: File) {
+/** The search lab: what the search page of the app makes of a list of texts. See README.md. [part] of so many [parts] of them. */
+private class Lab(private val host: LabHost, private val out: File, private val part: Int, private val parts: Int) {
 
 	private var section = ""
 	private var good = 0
@@ -21,12 +21,14 @@ private class Lab(private val host: LabHost, private val out: File) {
 	private val wrong = ArrayList<String>()
 
 	fun run(texts: List<String>, only: String) {
+		var count = 0
 		for (line in texts) {
 			when {
 				line.isBlank() || line[0] == '#' -> Unit
 				line[0] == '[' -> section = line.trim('[', ']')
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
+				count++ % parts != part - 1 -> Unit
 				line[0] == '+' -> typeOut(line.drop(1).trim())
 				else -> try_(read(line))
 			}
@@ -131,7 +133,7 @@ private class Lab(private val host: LabHost, private val out: File) {
 	}
 }
 
-/** Maps, the folder of the repo, where to write, and which texts, if not all. */
+/** Maps, the folder of the repo, where to write, which texts, if not all, and which part of them: "2/4". */
 fun main(args: Array<String>) {
 	val (maps, repo, out) = args.take(3).map(::File)
 	val here = File(repo, "mine-test/search")
@@ -141,7 +143,8 @@ fun main(args: Array<String>) {
 		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), answers)
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
-	Lab(host, results).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
+	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }
+	Lab(host, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
 	File(out, "missing.txt").writeText(answers.missing().joinToString("") { "$it\n" })
 	host.close()
 	exitProcess(0)
