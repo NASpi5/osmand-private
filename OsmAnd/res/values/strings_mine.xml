@@ -33,6 +33,8 @@
 	<string name="mine_settings_voice_detail" translatable="false">Speaks the turns of a trip</string>
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
 	<string name="mine_settings_engine_detail" translatable="false">Off: OsmAnd\'s own map, as before</string>
+	<string name="mine_settings_online" translatable="false">Online search</string>
+	<string name="mine_settings_online_detail" translatable="false">Finds more places and postcodes. Sends what you type and a rough area to photon.komoot.io and postcodes.io</string>
 	<string name="mine_settings_navigation" translatable="false">Navigation settings</string>
 	<string name="mine_settings_general" translatable="false">Theme, language and units</string>
 	<string name="mine_settings_history" translatable="false">History</string>

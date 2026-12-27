@@ -7,8 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import net.osmand.PlatformUtil
 import net.osmand.plus.Version
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.search.OnlineSearch
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.settings.fragments.BaseSettingsFragment
 import net.osmand.plus.settings.fragments.SettingsScreenType
@@ -21,6 +23,7 @@ class SettingsState {
 	var units by mutableStateOf(MetricsConstants.KILOMETERS_AND_METERS)
 	var voice by mutableStateOf(true)
 	var engine by mutableStateOf(true)
+	var online by mutableStateOf(false)
 	var version by mutableStateOf("")
 }
 
@@ -50,6 +53,7 @@ class SettingsPage(private val activity: MapActivity) {
 		state.units = settings.METRIC_SYSTEM.get()
 		state.voice = !settings.VOICE_MUTE.get()
 		state.engine = MapEngine.isOn(activity)
+		state.online = OnlineSearch.isOn(activity)
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
@@ -74,6 +78,13 @@ class SettingsPage(private val activity: MapActivity) {
 	fun setEngine(on: Boolean) {
 		MapEngine.setOn(activity, on)
 		state.engine = MapEngine.isOn(activity)
+	}
+
+	/** The search also asks online: see [OnlineSearch] for what is sent, and where. */
+	fun setOnline(on: Boolean) {
+		OnlineSearch.setOn(activity, on)
+		state.online = on
+		PlatformUtil.getLog(SettingsPage::class.java).info("Settings: online search ${if (on) "on" else "off"}")
 	}
 
 	/** One of OsmAnd's own settings screens, for the way of travel that is chosen now where it has one. */

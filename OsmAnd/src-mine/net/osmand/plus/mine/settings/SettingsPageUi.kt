@@ -74,6 +74,8 @@ fun SettingsPageUi(page: SettingsPage) {
 							stringResource(R.string.mine_settings_voice_detail), state.voice, page::setVoice)
 						SwitchRow(R.drawable.ic_map, stringResource(R.string.mine_settings_engine),
 							stringResource(R.string.mine_settings_engine_detail), state.engine, page::setEngine)
+						SwitchRow(R.drawable.ic_action_search_dark, stringResource(R.string.mine_settings_online),
+							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline)
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
 						LinkRow(R.drawable.ic_action_gdirections_dark, R.string.mine_settings_navigation, page,
 							SettingsScreenType.NAVIGATION)
