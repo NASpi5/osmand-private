@@ -62,6 +62,8 @@ object EngineOverlays {
 		private set
 	internal var stopsCount = 0
 		private set
+	internal var stopsWithSign = 0
+		private set
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
@@ -127,6 +129,7 @@ object EngineOverlays {
 		if (stops != all) {
 			stops = all
 			stopsCount = places.count
+			stopsWithSign = places.withSign
 			listener?.onStops()
 		}
 	}
@@ -247,8 +250,8 @@ object EngineOverlays {
 	}
 
 	/**
-	 * The single stops of public transport as GeoJSON features: each a dot. The sign of a stop is the map's own,
-	 * from its tiles.
+	 * The single stops of public transport as GeoJSON features: each a dot, and a small sign where the map has
+	 * room for one and the stop has an icon.
 	 */
 	class Stops {
 		private val out = StringBuilder()
@@ -256,11 +259,23 @@ object EngineOverlays {
 		var count = 0
 			private set
 
-		fun stop(latitude: Double, longitude: Double) {
+		/** How many of them have an icon, and so a sign. */
+		var withSign = 0
+			private set
+
+		/** [icon]: the name of OsmAnd's picture for the sign of the stop, or null for a stop that is a dot only. */
+		fun stop(latitude: Double, longitude: Double, icon: String?) {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
-			out.append("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+			out.append("{\"type\":\"Feature\",\"properties\":{")
+			val picture = icon?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
+			if (picture.isNotEmpty()) {
+				// The style makes the name of the sign's image of it, in the colour of its signs of stations
+				out.append("\"icon\":\"").append(picture).append('"')
+				withSign++
+			}
+			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
 		}

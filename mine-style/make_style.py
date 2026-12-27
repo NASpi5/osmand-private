@@ -472,8 +472,8 @@ def make(night, satellite=False):
                "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 16, 1.2]})
 
     # ---- The single stops of public transport that OsmAnd's layer of them shows (from close up, or those of
-    # a line chosen at a stop): each a dot in the colour of the map's own signs of stops ("poi-stops"), which
-    # stand over them where there is room ----
+    # a line chosen at a stop): each a dot in the colour of the map's own signs of stations. A stop of buses
+    # is a small sign as well where there is room ("mapsand-stop", among the names) ----
     add("mapsand-stop-dot", "circle", source="mapsand-stops",
         paint={"circle-color": "#" + KINDS["transit"][0],
                "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2, 16, 3, 18, 4.5],
@@ -496,6 +496,13 @@ def make(night, satellite=False):
                 "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
                 "text-justify": "left", "text-max-width": 8, "text-optional": True},
         paint=paint)
+    # The stops that have an icon (those of buses) as small signs, in the colour and the shape of the map's own
+    # signs of stations: they take their room before the chosen kinds of places and after all the map's own
+    # names. The app names the icon, and the image is one of the signs it draws (EngineImages)
+    add("mapsand-stop", "symbol", source="mapsand-stops", minzoom=16, filter=["has", "icon"],
+        layout={"icon-image": ["concat", "poi/s/" + KINDS["transit"][0] + "/", ["get", "icon"], "/chosen"],
+                "icon-padding": 2,
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.7, 18, 0.9]})
 
     layout, paint = text(["interpolate", ["linear"], ["zoom"], 10, 11, 16, 13], "water_text", ITALIC)
     add("waterway-name", "symbol", "waterway", minzoom=12, filter=LINE,

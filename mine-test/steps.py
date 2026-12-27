@@ -2018,9 +2018,9 @@ def _():
 
 @step("stops", 260, "stops stop-open", extra=True)
 def _():
-    """With Public transport chosen, the single stops are part of the engine's map from close up: a dot each,
-    under the map's own signs of stops, and a tap opens one. OsmAnd painted them over the map a frame late, so
-    that they swayed on it while fingers moved it."""
+    """With Public transport chosen, the single stops are part of the engine's map from close up: a dot each, a
+    small sign for a stop of buses where there is room, and a tap opens one. OsmAnd painted them over the map
+    a frame late, so that they swayed on it while fingers moved it."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
@@ -2040,12 +2040,19 @@ def _():
     time.sleep(2)
     shot("stops")
     check("the engine's map draws the single stops", opened and told, told and told[-1][0])
+    # A sign is larger than a dot, and than two dots side by side: some hundred sampled points of the colour of
+    # the signs of stations
+    seen = screen()
+    signs = [at for at in (seen.dot_of((TRANSIT_SIGN,), box, near=8, radius=26, least=85) for box in CHOSEN_BOXES)
+             if at]
+    buses = told and re.search(r"(\d+) of them of buses", told[-1].string)
+    check("stops of buses with their small signs", buses and int(buses[1]) > 0 and signs,
+          f"{buses and buses[0]}, signs at {signs}")
     # OsmAnd's own were squares in a blue of their own
     painted = coloured([STOP], near=14)
     check("and OsmAnd paints none over it", told and painted < 300, painted)
     # A tap on one opens it, with what leaves from there. Not near the middle of the screen, where the
     # location's dot is
-    seen = screen()
     spot = None
     for box in CHOSEN_BOXES:
         spot = seen.dot_of((TRANSIT_SIGN,), box, near=8, radius=24, least=8)

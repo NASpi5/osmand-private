@@ -1891,7 +1891,8 @@ internal class EngineHost private constructor(
 	override fun onStops() {
 		val source = source(STOPS_SOURCE) ?: return
 		source.setGeoJson(EngineOverlays.stops)
-		LOG.info("Map engine: stops of public transport on the map, ${EngineOverlays.stopsCount}")
+		LOG.info("Map engine: stops of public transport on the map, ${EngineOverlays.stopsCount}, " +
+				"${EngineOverlays.stopsWithSign} of them of buses, with a sign")
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */

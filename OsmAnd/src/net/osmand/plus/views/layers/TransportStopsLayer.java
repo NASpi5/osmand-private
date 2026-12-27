@@ -448,11 +448,26 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 			for (TransportStop stop : stops) {
 				LatLon latLon = stop.getLocation();
 				if (latLon != null) {
-					out.stop(latLon.getLatitude(), latLon.getLongitude());
+					out.stop(latLon.getLatitude(), latLon.getLongitude(), isBusStop(stop) ? "highway_bus_stop" : null);
 				}
 			}
 		}
 		net.osmand.plus.mine.engine.MapEngine.showStops(out);
+	}
+
+	// Mapsand: a stop of buses gets a sign on the new map engine's map. The stations of trains and trams have
+	// theirs from the map itself, and a stop whose lines are not known is a dot
+	private static boolean isBusStop(TransportStop stop) {
+		List<net.osmand.data.TransportRoute> routes = stop.getRoutes();
+		if (routes != null) {
+			for (net.osmand.data.TransportRoute route : routes) {
+				String type = route == null ? null : route.getType();
+				if ("bus".equals(type) || "trolleybus".equals(type) || "share_taxi".equals(type)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	@Override
