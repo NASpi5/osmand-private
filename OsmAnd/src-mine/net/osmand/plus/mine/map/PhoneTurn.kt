@@ -28,14 +28,22 @@ internal class PhoneTurn(private val activity: MapActivity) {
 	private var before = CompassMode.MANUALLY_ROTATED
 
 	// A drag takes the map from the location, or OsmAnd puts it somewhere else
-	private val taken = IMapLocationListener { _, _, _ -> end(keepTurn = true) }
-	private val turned: () -> Unit = { end(keepTurn = true) }
+	private val taken = IMapLocationListener { _, _, _ -> byHand() }
+	private val turned: () -> Unit = { byHand() }
+
+	private val onRoute: Boolean
+		get() = app.routingHelper.isFollowingMode || app.routingHelper.isRoutePlanningMode
 
 	/** Whether the map turns with the phone now. */
 	val isOn: Boolean
 		get() = settings.isCompassMode(CompassMode.COMPASS_DIRECTION)
 
 	fun attach() {
+		// A map found turning with the phone and no route: taken as the button's, which a map screen made anew
+		// (or the app, started again) no longer knows of, so that a route ends it as it says
+		if (profile == null && isOn && !onRoute) {
+			profile = settings.applicationMode
+		}
 		activity.mapView.addMapLocationListener(taken)
 		MapEngine.onTurnedByHand = turned
 	}
@@ -44,6 +52,13 @@ internal class PhoneTurn(private val activity: MapActivity) {
 		activity.mapView.removeMapLocationListener(taken)
 		if (MapEngine.onTurnedByHand === turned) {
 			MapEngine.onTurnedByHand = null
+		}
+	}
+
+	/** Fingers took or turned the map. On a route whose profile turns its map by the compass, that is not ours to end. */
+	private fun byHand() {
+		if (profile != null || !onRoute) {
+			end(keepTurn = true)
 		}
 	}
 
@@ -79,7 +94,10 @@ internal class PhoneTurn(private val activity: MapActivity) {
 			return
 		}
 		val view = activity.mapView
-		if (keepTurn) {
+		if (keepTurn && before == CompassMode.MOVEMENT_DIRECTION) {
+			// The profile turned its map the way of travel before the button: it does so again
+			settings.setCompassMode(before, mode)
+		} else if (keepTurn) {
 			settings.setCompassMode(CompassMode.MANUALLY_ROTATED, mode)
 			settings.setManuallyMapRotation(mode, view.rotate)
 		} else {
