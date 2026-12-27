@@ -97,7 +97,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		val ends = ends() ?: return null
 		val start = from ?: return null
 		val end = to ?: return null
-		if (MapUtils.getDistance(start, ends.first) > MOVED_M || MapUtils.getDistance(end, ends.second) > MOVED_M) {
+		if (state.loading || MapUtils.getDistance(start, ends.first) > MOVED_M
+			|| MapUtils.getDistance(end, ends.second) > MOVED_M) {
 			return null
 		}
 		return state.journeys.minOfOrNull { it.minutes }
