@@ -1960,6 +1960,47 @@ def _():
     back()
     at_map()
 
+@step("names", 150, "town-name glide-stopped", extra=True)
+def _():
+    """The name of a town answers a tap, and a finger that stops a gliding map is no tap."""
+    at_map()
+    wait_map()
+    # Croydon's name stands on the town's place (OpenStreetMap node 51.3728, -0.1009): the middle of this map
+    follow("geo:51.3728,-0.1009?z=11")
+    time.sleep(5)
+    wait_map()
+    opened = False
+    for dy in (0, -30, 30, -60):
+        finger.move((540, 1180 + dy, 540, 1180 + dy), ms=40)
+        if wait_for("Croydon.*", 8):
+            opened = bool(wait_for(SHEET, 10, text_only=True))
+            break
+    shot("town-name")
+    dump("town-name")
+    check("a tap on a town's name opens the town", opened)
+
+    # A sheet is open. The map is thrown, and a finger comes down and lifts while it glides: before, that was a
+    # tap on the map, which closed the open place
+    if not opened:
+        finger.move((400, 900, 400, 900), ms=100, hold=2000)
+        opened = bool(wait_for(SHEET, 30, text_only=True))
+    glided = False
+    kept = False
+    for _ in range(3):
+        since = now()
+        finger.move((540, 900, 540, 560), ms=110)
+        finger.move((540, 700, 540, 700), ms=30)
+        time.sleep(2)
+        glided = engine_said(r"glides on from (\d+) px a second", since)
+        kept = bool(shown(nodes(), SHEET, text_only=True))
+        if glided:
+            break
+    shot("glide-stopped")
+    check("a finger that stops the gliding map does not close the open place", bool(opened and glided and kept),
+          f"{glided and glided[-1][0]}; the sheet {'stays' if kept else 'is gone'}")
+    back(3)
+    at_map()
+
 @step("rest", 200, "rest", extra=True)
 def _():
     """What keeps the app drawing when nothing happens: the location, the compass, or itself."""
