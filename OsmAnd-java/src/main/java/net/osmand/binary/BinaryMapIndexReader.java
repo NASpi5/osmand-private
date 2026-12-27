@@ -582,6 +582,25 @@ public class BinaryMapIndexReader {
 		loadTransportRoutes(filePointers, result);
 		return result;
 	}
+
+	// Mapsand: the kind of each route at these places in the file ("bus", "subway"...), read without the route's
+	// stops and ways. The new map engine draws the lines on rails of a whole town: with this it need not read
+	// the town's bus routes whole only to leave them out (mine.engine.EngineTransit)
+	public TLongObjectHashMap<String> getTransportRouteTypes(long[] filePointers) throws IOException {
+		TLongObjectHashMap<String> result = new TLongObjectHashMap<String>();
+		for (long filePointer : filePointers) {
+			TransportIndex ind = getTransportIndex(filePointer);
+			if (ind == null) {
+				continue;
+			}
+			TIntObjectHashMap<String> requested = new TIntObjectHashMap<String>();
+			TransportRoute route = transportAdapter.getTransportRoute(filePointer, requested, true);
+			TIntObjectHashMap<String> names = transportAdapter.initializeStringTable(ind, requested);
+			String type = route.getType();
+			result.put(filePointer, type != null && type.length() > 0 ? names.get(type.charAt(0)) : null);
+		}
+		return result;
+	}
 	/**
 	 * Transport public methods
 	 */

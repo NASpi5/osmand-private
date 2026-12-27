@@ -840,7 +840,9 @@ public class ResourceManager {
 		return res;
 	}
 
-	private List<BinaryMapIndexReader> getTransportRepositories(double topLat, double leftLon,
+	// Mapsand: public, for the new map engine, which reads the lines on rails of a town with a reader of its own
+	// that leaves the town's bus routes unread (mine.engine.EngineTransit)
+	public List<BinaryMapIndexReader> getTransportRepositories(double topLat, double leftLon,
 			double bottomLat, double rightLon) {
 		List<String> fileNames = new ArrayList<>(transportRepositories.keySet());
 		Collections.sort(fileNames, Algorithms.getStringVersionComparator());

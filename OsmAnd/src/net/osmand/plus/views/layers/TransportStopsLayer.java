@@ -121,6 +121,13 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 
 			@Override
 			protected Pair<List<TransportStop>, List<TransportStop>> calculateResult(@NonNull QuadRect latLonBounds, int zoom) {
+				// Mapsand: a part that is further out than the stops show on the new map engine's map was asked for
+				// its lines (see onPrepareBufferImage): the engine reads and draws them. No stops come of it, and
+				// the stops that are shown stay
+				if (view.hasForeignEngine() && zoom < START_ZOOM_STOPS_ON_ENGINE) {
+					net.osmand.plus.mine.engine.MapEngine.readTransit(view.getApplication(), latLonBounds);
+					return null;
+				}
 				try {
 					List<TransportStop> res = view.getApplication().getResourceManager().searchTransportSync(latLonBounds.top, latLonBounds.left,
 							latLonBounds.bottom, latLonBounds.right, new ResultMatcher<TransportStop>() {
@@ -137,11 +144,6 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 							});
 					Collections.sort(res, (lhs, rhs) -> lhs.getId() < rhs.getId()
 							? -1 : (lhs.getId().longValue() == rhs.getId().longValue() ? 0 : 1));
-					// Mapsand: the new map engine draws the lines of these stops, each in its colour
-					if (view.hasForeignEngine()) {
-						net.osmand.plus.mine.engine.MapEngine.showTransit(view.getApplication(), res,
-								isInterrupted() ? null : latLonBounds);
-					}
 					return new Pair<>(res, res);
 				} catch (IOException e) {
 					return new Pair<>(Collections.emptyList(), Collections.emptyList());
@@ -300,17 +302,24 @@ public class TransportStopsLayer extends OsmandMapLayer implements IContextMenuP
 			}
 		}
 
-		if (isShowTransportStops() && tb.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && objects == null) {
-			// Mapsand: on the new map engine's map the stops are read from as far out as ever, for their lines, but
-			// once for a part of the map and not anew at each zoom (MapEngine.hasTransit); they show from
-			// startZoomStops()
-			boolean shown = tb.getZoom() >= startZoomStops();
-			if (shown || !net.osmand.plus.mine.engine.MapEngine.hasTransit(tb.getLatLonBounds())) {
+		if (objects == null && view.hasForeignEngine()) {
+			// Mapsand: the new map engine draws the lines, and has them read here for all that the map shows, part
+			// by part and from further out than OsmAnd reads stops (MapEngine.transitToRead: the part to ask the
+			// reader for next, as a map of it, or null). Also where lines are chosen to show and stops are not.
+			// The stops themselves are read and shown from startZoomStops() on
+			boolean shown = isShowTransportStops() && tb.getZoom() >= startZoomStops();
+			RotatedTileBox part = net.osmand.plus.mine.engine.MapEngine.transitToRead(tb);
+			if (part != null) {
+				data.queryNewData(part);
+			} else if (shown) {
 				data.queryNewData(tb);
 			}
 			if (shown) {
 				objects = data.getResults();
 			}
+		} else if (isShowTransportStops() && tb.getZoom() >= START_ZOOM_ALL_TRANSPORT_STOPS && objects == null) {
+			data.queryNewData(tb);
+			objects = data.getResults();
 		}
 
 		if (objects != null) {

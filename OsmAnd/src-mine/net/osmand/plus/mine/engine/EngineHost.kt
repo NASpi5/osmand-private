@@ -339,7 +339,14 @@ internal class EngineHost private constructor(
 
 	private var detailsAt = 0L
 	private var detailsKnown = false
+
+	// OsmAnd's layers ask for it from the thread they are drawn on
+	@Volatile
 	private var transitShown = false
+
+	/** Public transport is chosen to show: its lines are read for what the map shows ([EngineTransit]). */
+	val showsTransit: Boolean
+		get() = transitShown
 	private var cyclingShown = false
 	private var quietShown = false
 

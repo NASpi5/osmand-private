@@ -10,7 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.QuadRect
-import net.osmand.data.TransportStop
+import net.osmand.data.RotatedTileBox
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -29,7 +29,7 @@ import net.osmand.plus.views.layers.RouteActionPoint
  * the map is and the engine's camera are kept the same in both directions. OsmAnd's own renderer stays in
  * the app: with the engine off, or after a start it did not get through, the map is drawn as before.
  *
- * On the main thread, but for [isOn], [showTransit] and [hasTransit].
+ * On the main thread, but for [isOn], [transitToRead] and [readTransit].
  */
 object MapEngine {
 
@@ -357,17 +357,18 @@ object MapEngine {
 		current?.showRouteEnds(start, stops, end, scale) ?: false
 
 	/**
-	 * OsmAnd's layer of public transport stops hands over the stops it has read for a part of the map, with
-	 * the lines that call at them: the engine draws those lines, each in its colour ([EngineTransit]). [read]
-	 * is that part, null if the reading was cut short. From the layer's own thread.
+	 * The engine draws the lines of public transport, each in its colour ([EngineTransit]), and OsmAnd's layer
+	 * of stops reads them for it. This is the part of the map that the layer is to read now, as a map to ask
+	 * its reader for: see [EngineTransit.toRead]. Null if the lines of all that [shown] shows are there, or if
+	 * no public transport is chosen to show. Asked at every frame.
 	 */
 	@JvmStatic
-	fun showTransit(app: OsmandApplication, stops: List<TransportStop>, read: QuadRect?) =
-		EngineTransit.take(app, stops, read)
+	fun transitToRead(shown: RotatedTileBox): RotatedTileBox? =
+		if (current?.showsTransit == true) EngineTransit.toRead(shown) else null
 
-	/** Whether the lines of this part of the map are there already: its stops need not be read for them again. */
+	/** Reads and draws the lines of that part: see [EngineTransit.readPart]. From the layer's reader thread. */
 	@JvmStatic
-	fun hasTransit(part: QuadRect): Boolean = EngineTransit.has(part)
+	fun readTransit(app: OsmandApplication, part: QuadRect) = EngineTransit.readPart(app, part)
 
 	/**
 	 * Whether OsmAnd's layer of favourites has to hand the saved places over again ([showSaved]). It asks each

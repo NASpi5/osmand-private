@@ -1801,7 +1801,7 @@ def _():
     wait_map()
     engine = on_engine()
     if engine:
-        # The lines come with the stops that OsmAnd reads, from a map of a town on: close up for sure
+        # The lines are read for all that the map shows: close up that is one part, and the same at each run
         close_up()
     # On the engine's map London's lines are in TfL's own colours
     palette = LINES + TFL if engine else LINES
@@ -1939,6 +1939,76 @@ def _():
     back(3)
     gone = until(lambda: engine_said(r"places of the chosen kinds on the map, 0\b", since), 30)
     check("and takes them off when none is chosen", gone)
+
+@step("transit far", 330, "transit-far transit-far-close", extra=True)
+def _():
+    """Public transport chosen over a map of the whole town, from a cold start: the lines are there without a look
+    at each part of the town from close up first, as in Google Maps. The engine reads the lines on rails for all
+    that the map shows, part by part, and none of the bus routes."""
+    fresh()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    bars()
+    # Out to the town whole: some miles to the bar of the scale. Not further, where the lines are no longer read
+    far = scale()
+    for _ in range(10):
+        if far and far >= 3000:
+            break
+        finger.move((540, 870, 540, 1020), (540, 1470, 540, 1320), ms=500, hold=150)
+        time.sleep(3)
+        far = scale()
+    wait_map()
+    palette = LINES + TFL
+    before = coloured(palette)
+    since = now()
+    opened = tap_for("Map layers", "Map details")
+    tap("Public transport", 4)
+    back(3)
+
+    def read():
+        return engine_said(r"lines of public transport read for (\d+) tiles of the map, (\d+) stops, "
+                           r"(\d+) of (\d+) routes on rails, (\d+) ms", since)
+    # Part by part, the middle of the map first: until no part has come for a while
+    until(read, 60)
+    parts = read()
+    for _ in range(25):
+        time.sleep(5)
+        more = read()
+        if len(more) == len(parts):
+            break
+        parts = more
+    told = engine_said(r"lines of public transport in their colours, (\d+) of (\d+) on rails", since)
+    wait_map()
+    time.sleep(3)
+    shot("transit-far")
+    after = coloured(palette)
+    stops = sum(int(m[2]) for m in parts)
+    rails = sum(int(m[3]) for m in parts)
+    named = sum(int(m[4]) for m in parts)
+    slowest = max([int(m[5]) for m in parts] or [0])
+    check("the map shows the town whole", opened and far and 3000 <= far <= 17000, far)
+    check("the lines on rails of all the town are read, and no bus route",
+          stops >= 2000 and rails >= 10 and named >= 2 * rails,
+          f"{len(parts)} parts: {stops} stops, {rails} of {named} routes on rails")
+    check("each part within some seconds", parts and slowest < 15000, f"{slowest} ms the slowest")
+    check("Tube and rail lines in their colours over the whole town", told and after >= before + 1500,
+          f"{before} to {after}, {told and told[-1][0]}")
+    # Closer by, the lines are there already: nothing is read again
+    since = now()
+    for _ in range(2):
+        finger.move((540, 1020, 540, 870), (540, 1320, 540, 1470), ms=500, hold=150)
+        time.sleep(3)
+    wait_map()
+    time.sleep(3)
+    shot("transit-far-close")
+    closer = scale()
+    again = read()
+    close = coloured(palette)
+    check("nothing is read again for a closer look", parts and closer and far and closer < far and not again
+          and close >= before + 1500, f"{far} to {closer} m, {before} to {close}, {again and again[-1][0]}")
+    tap_for("Map layers", "Map details")
+    tap("Public transport", 4)
+    back()
 
 def frames(seconds):
     """How many frames each of the app's threads draws in that time, by the emulator's own log of them."""
