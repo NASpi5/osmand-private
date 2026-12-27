@@ -92,6 +92,7 @@ public class GeoIntentActivity extends OsmandListActivity {
 				// opened while the app was not running waited behind this screen's dialog for the whole of the
 				// app's start: seconds, the last of them for OsmAnd's own renderer, which the new map engine
 				// does not use. The rest of the start goes on behind the map, as after a start from the launcher
+				boolean starting = app.isApplicationInitializing();
 				while (app.isApplicationInitializing() && !app.getResourceManager().isIndexesLoadedOnStart()) {
 					Thread.sleep(50);
 				}
@@ -114,6 +115,11 @@ public class GeoIntentActivity extends OsmandListActivity {
 						net.osmand.plus.mine.place.SharedPlace shared = new net.osmand.plus.mine.place.SharedPlace(app);
 						placeName = Algorithms.isEmpty(first.getLabel()) ? shared.nameIn(url) : first.getLabel();
 						place = shared.find(placeName, first.getLatitude(), first.getLongitude());
+						// OsmAnd opens its maps once more right after the start, and has none of them for a moment
+						for (int again = 0; starting && place == null && placeName != null && again < 4; again++) {
+							Thread.sleep(400);
+							place = shared.find(placeName, first.getLatitude(), first.getLongitude());
+						}
 					}
 					return points;
 				}
