@@ -2,6 +2,8 @@ package net.osmand.plus.mine.search
 
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.search.QuickSearchHelper
+import net.osmand.search.core.spatial.SpatialTextSearchAPI
 
 /**
  * Searches the offline maps, starting at once: OsmAnd's own search page first waits 0.7 s after
@@ -9,7 +11,20 @@ import net.osmand.plus.OsmandApplication
  */
 class PlaceFinder(private val app: OsmandApplication) {
 
-	private val search = PlaceSearch { block -> app.runInUIThread { block() } }
+	private val search = PlaceSearch { block -> app.runInUIThread { block() } }.apply {
+		nameOf = { part ->
+			when (part) {
+				is QuickSearchHelper.SearchIndexItemApi -> "regions"
+				is QuickSearchHelper.SearchFavoriteAPI -> "favourites"
+				is QuickSearchHelper.SearchFavoriteCategoryAPI -> "favourite groups"
+				is QuickSearchHelper.SearchWptAPI -> "waypoints"
+				is QuickSearchHelper.SearchGpxAPI -> "tracks"
+				is QuickSearchHelper.SearchHistoryAPI -> "history"
+				is SpatialTextSearchAPI -> "maps"
+				else -> null
+			}
+		}
+	}
 
 	// The search that waits for the maps to be opened
 	private var waiting: Any? = null

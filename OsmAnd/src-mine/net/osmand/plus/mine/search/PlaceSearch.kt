@@ -35,6 +35,9 @@ class NameLanguages(val app: String, val map: String, val transliterate: Boolean
  */
 internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
+	/** What a part of the engine's searches is called in the timings: the app knows its own parts by name. */
+	var nameOf: (Any?) -> String? = { null }
+
 	private var current: Run? = null
 
 	// The last correction, by the text that was asked for
@@ -116,7 +119,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 						show(withFresh(result), false)
 					}
 					ObjectType.SEARCH_API_FINISHED -> {
-						parts.append(result.`object`?.javaClass?.simpleName ?: "part").append(' ')
+						parts.append(nameOf(result.`object`) ?: result.`object`?.javaClass?.simpleName ?: "part").append(' ')
 							.append(fresh.size).append(" at ").append(millis()).append(", ")
 						if (fresh.isNotEmpty()) {
 							found = withFresh(result)
