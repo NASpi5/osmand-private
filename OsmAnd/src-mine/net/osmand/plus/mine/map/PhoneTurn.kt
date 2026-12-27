@@ -31,7 +31,7 @@ internal class PhoneTurn(private val activity: MapActivity) {
 	private val taken = IMapLocationListener { _, _, _ -> byHand() }
 	private val turned: () -> Unit = { byHand() }
 
-	private val onRoute: Boolean
+	private val routed: Boolean
 		get() = app.routingHelper.isFollowingMode || app.routingHelper.isRoutePlanningMode
 
 	/** Whether the map turns with the phone now. */
@@ -41,7 +41,7 @@ internal class PhoneTurn(private val activity: MapActivity) {
 	fun attach() {
 		// A map found turning with the phone and no route: taken as the button's, which a map screen made anew
 		// (or the app, started again) no longer knows of, so that a route ends it as it says
-		if (profile == null && isOn && !onRoute) {
+		if (profile == null && isOn && !routed) {
 			profile = settings.applicationMode
 		}
 		activity.mapView.addMapLocationListener(taken)
@@ -57,7 +57,7 @@ internal class PhoneTurn(private val activity: MapActivity) {
 
 	/** Fingers took or turned the map. On a route whose profile turns its map by the compass, that is not ours to end. */
 	private fun byHand() {
-		if (profile != null || !onRoute) {
+		if (profile != null || !routed) {
 			end(keepTurn = true)
 		}
 	}
