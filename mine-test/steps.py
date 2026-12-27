@@ -1640,6 +1640,49 @@ def _():
           f"median {alls[len(alls) // 2] if alls else None} ms to the end, "
           f"{firsts[len(firsts) // 2] if firsts else None} ms to the first results")
 
+@step("online search", 300, "online-off online-settings online-results online-place online-postcode", extra=True)
+def _():
+    """The online search: off until its switch in the settings is on, then it finds what the phone's maps do not
+    have, a landmark of another country and a postcode. Asked for by name; it needs the services to answer."""
+    def search(typed, wanted, seconds):
+        at_map()
+        tap_for(SEARCH_BAR, "More search options")
+        since = now()
+        type_text(typed)
+        return bool(until(lambda: rows(nodes(), wanted) >= 1, seconds)), since
+    far = ".*Sagrada Fam.*"
+    hit, since = search("sagrada familia", far, 8)
+    time.sleep(2)
+    asked = logged(r"Search page: online search", since)
+    shot("online-off")
+    check("online: nothing is asked before the switch is on", not asked and not hit,
+          f"{len(asked)} questions, the place {'shows' if hit else 'does not show'}")
+    back(3)
+    at_map()
+    tap_for("Menu", "All tools")
+    opened = tap_for("Settings", "Distance units")
+    since = now()
+    tap("Online search", 2)
+    on = until(lambda: logged(r"Settings: online search on", since), 10)
+    shot("online-settings")
+    check("online: the settings switch it on", bool(opened and on))
+    back()
+    hit, since = search("sagrada familia", far, 30)
+    told = until(lambda: logged(r"Search page: online search, (\d+) found in (\d+) ms", since), 15)
+    shot("online-results")
+    check("online: a landmark that the phone's maps do not have is found", hit, told and told[-1][0])
+    place = hit and tap_for(far, "Directions", 30) and wait_for(far, 20)
+    time.sleep(3)
+    shot("online-place")
+    check("online: the place opens on the map with Directions", bool(place))
+    back(3)
+    hit, since = search("SW1A 1AA", "Postcode.*", 30)
+    told = until(lambda: logged(r"Search page: online search, (\d+) found in (\d+) ms", since), 15)
+    shot("online-postcode")
+    check("online: a postcode typed in full is found", hit, told and told[-1][0])
+    back(3)
+    at_map()
+
 @step("google link", 215, "google-link google-short-link google-link-cold")
 def _():
     global started, launched

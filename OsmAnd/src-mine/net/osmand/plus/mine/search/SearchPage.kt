@@ -3,6 +3,7 @@ package net.osmand.plus.mine.search
 import android.Manifest
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +21,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
+import net.osmand.data.PointDescription
 import net.osmand.data.SpecialPointType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
@@ -39,6 +41,7 @@ import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
+import java.io.IOException
 
 /** What the search page shows. */
 class SearchPageState {
@@ -81,6 +84,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val app = activity.getApp()
 	private val finder = PlaceFinder(app)
 	private val lastFix = LastFix(app)
+	// The search that is under way: what an online answer that comes late is told by
+	@Volatile
+	private var searching: Any? = null
 	private val handler = Handler(Looper.getMainLooper())
 
 	private val query: String get() = state.text.text
@@ -135,7 +141,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun detach() {
 		lastFix.detach()
 		releaseKeys()
-		finder.cancel()
+		stopSearch()
 		handler.removeCallbacksAndMessages(null)
 		closeOnBack.remove()
 		(view.parent as? ViewGroup)?.removeView(view)
@@ -190,7 +196,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun close() {
 		releaseKeys()
-		finder.cancel()
+		stopSearch()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
 		state.open = false
@@ -228,7 +234,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun onQueryChanged() {
 		handler.removeCallbacks(searchTyped)
 		if (query.isBlank()) {
-			finder.cancel()
+			stopSearch()
 			state.results = emptyList()
 			state.corrected = null
 			state.searching = false
@@ -254,36 +260,59 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || state.routePoint != null
 
+	private fun stopSearch() {
+		searching = null
+		finder.cancel()
+	}
+
+	/**
+	 * The maps on the phone are searched, and with the online search switched on the world as well: what
+	 * the phone finds shows at once, and what comes from online joins it, see [merged].
+	 */
 	private fun search(text: String, submitted: Boolean) {
 		state.searching = true
 		var first = true
 		var firstMillis = -1L
-		finder.find(text, origin(), typing = !submitted) { found ->
-			val results = found.results
-			val searched = found.searched.trim()
+		val ticket = Any()
+		searching = ticket
+		val began = SystemClock.elapsedRealtime()
+		val around = origin()
+		var found: Found? = null
+		// Null while the online search is out
+		var online: List<SearchResult>? =
+			if (OnlineSearch.isOn(app) && text.trim().length >= OnlineSearch.LEAST_LETTERS) null else emptyList()
+		var told = false
+		fun show() {
+			val offline = found
+			val searched = (offline?.searched ?: text).trim()
+			val finished = offline?.finished == true && online != null
+			val results = merged(searched, offline?.results.orEmpty(), online.orEmpty())
 			// The old list stays until there is something to put in its place
-			if (results.isNotEmpty() || found.finished) {
+			if (results.isNotEmpty() || finished) {
 				// "Cafes" cannot be anyone's home, nor where a route ends
 				state.results = if (isChoosing) results.filter(::isPlaceOrSuggestion) else results
-				state.corrected = searched.takeIf { found.corrected && state.results.isNotEmpty() }
+				state.corrected = searched.takeIf { offline?.corrected == true && state.results.isNotEmpty() }
 				if (first) {
 					first = false
 					state.listVersion++
 				}
 				if (firstMillis < 0 && results.isNotEmpty()) {
-					firstMillis = found.millis
+					firstMillis = SystemClock.elapsedRealtime() - began
 				}
 			}
-			if (found.finished) {
-				state.searching = false
+			if (offline != null && offline.finished && !told) {
+				told = true
 				// Never the text itself: the log may be handed on
-				val told = "${text.trim().length} letters searched in ${found.millis} ms, ${results.size} found" +
-					(if (found.corrected) ", spelling corrected" else "") +
+				val line = "${text.trim().length} letters searched in ${offline.millis} ms, ${offline.results.size} found" +
+					(if (offline.corrected) ", spelling corrected" else "") +
 					// What the wait felt like: when the list first had something in it
 					if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
-				LOG.info("Search page: $told")
-				LOG.info("Search page: parts ${found.parts}")
-				EngineReport.onSearch(told)
+				LOG.info("Search page: $line")
+				LOG.info("Search page: parts ${offline.parts}")
+				EngineReport.onSearch(line)
+			}
+			if (finished) {
+				state.searching = false
 				if (submitted && !isChoosing) {
 					showOnMap(searched, results)
 				} else if (submitted && state.routePoint != null) {
@@ -292,6 +321,81 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				}
 			}
 		}
+		finder.find(text, around, typing = !submitted) {
+			found = it
+			show()
+		}
+		if (online == null) {
+			findOnline(text, around, ticket, wait = !submitted) {
+				online = it
+				show()
+			}
+		}
+	}
+
+	/**
+	 * Asks the online search on a thread of its own, and hands what it found to [onFound] on the UI thread,
+	 * unless another search has begun by then. While a text is typed it waits a moment first: a key that
+	 * follows makes the question idle, and it is not sent. Without an answer the list is the phone's own.
+	 */
+	private fun findOnline(text: String, around: LatLon, ticket: Any, wait: Boolean, onFound: (List<SearchResult>) -> Unit) {
+		val language = app.language.orEmpty()
+		Thread({
+			val began = SystemClock.elapsedRealtime()
+			var places = emptyList<OnlinePlace>()
+			var outcome = "nothing asked, the text went on"
+			try {
+				if (wait) {
+					Thread.sleep(ONLINE_WAIT_MILLIS)
+				}
+				if (searching === ticket) {
+					places = OnlineSearch.find(text, around, language)
+					outcome = "${places.size} found"
+				}
+			} catch (e: IOException) {
+				outcome = "no answer (${e.javaClass.simpleName})"
+			} catch (e: InterruptedException) {
+				outcome = "stopped"
+			}
+			val millis = SystemClock.elapsedRealtime() - began
+			app.runInUIThread {
+				if (searching === ticket) {
+					// Never the text itself: the log may be handed on
+					LOG.info("Search page: online search, $outcome in $millis ms")
+					onFound(places.map(::toResult))
+				}
+			}
+		}, "MapsandOnlineSearch").start()
+	}
+
+	private fun toResult(place: OnlinePlace): SearchResult = SearchResult().apply {
+		objectType = ObjectType.LOCATION
+		`object` = place
+		localeName = place.name
+		location = place.location
+		preferredZoom = place.zoom
+	}
+
+	/**
+	 * The phone's results and the online ones in one list. A postcode typed in full goes first. Then what the
+	 * phone found by its name, which is there at once and has all that OsmAnd's maps know of a place; then the
+	 * online places that the phone has not found itself; then the rest of the phone's.
+	 */
+	private fun merged(text: String, offline: List<SearchResult>, online: List<SearchResult>): List<SearchResult> {
+		if (online.isEmpty()) {
+			return offline
+		}
+		val ranking = NameRanking(text)
+		val (fitting, rest) = offline.partition { it.objectType == ObjectType.SUGGESTION || ranking.fits(it) }
+		val fresh = online.filter { place ->
+			offline.none { known ->
+				val at = known.location
+				at != null && isPlace(known) && MapUtils.getDistance(at, place.location) <= SAME_PLACE_M
+					&& known.localeName.orEmpty().trim().equals(place.localeName.trim(), ignoreCase = true)
+			}
+		}
+		val (exact, others) = fresh.partition { (it.`object` as? OnlinePlace)?.exact == true }
+		return exact + fitting + others + rest
 	}
 
 	private fun showOnMap(text: String, results: List<SearchResult>) {
@@ -351,7 +455,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** Makes the place home or work. */
 	private fun choose(shortcut: Shortcut, result: SearchResult) {
-		val name = QuickSearchListItem.getPointDescriptionObject(app, result).first?.name
+		val name = (result.`object` as? OnlinePlace)?.name
+			?: QuickSearchListItem.getPointDescriptionObject(app, result).first?.name
 			?: QuickSearchListItem.getName(app, result)
 		app.favoritesHelper.setSpecialPoint(result.location, shortcut.type, name)
 		state.choosing = null
@@ -364,7 +469,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	 * route's sheet is under it.
 	 */
 	private fun choose(point: PointType, result: SearchResult) {
-		val description = QuickSearchListItem.getPointDescriptionObject(app, result).first
+		val online = result.`object` as? OnlinePlace
+		val description = if (online != null) PointDescription(PointDescription.POINT_TYPE_ADDRESS, online.kind, online.name)
+		else QuickSearchListItem.getPointDescriptionObject(app, result).first
 		// As OsmAnd names a point that its own search found: the place, and what it is
 		val place = description?.name ?: QuickSearchListItem.getName(app, result)
 		val kind = description?.typeName
@@ -443,6 +550,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun openPlace(result: SearchResult) {
+		val online = result.`object` as? OnlinePlace
+		if (online != null) {
+			// A place of the online search is a spot with a name: the maps on the phone may not have it at all
+			close()
+			mapSearch.clear()
+			app.settings.setMapLocationToShow(online.location.latitude, online.location.longitude, online.zoom,
+				PointDescription(PointDescription.POINT_TYPE_ADDRESS, online.kind, online.name), true, null)
+			activity.readLocationToShow()
+			return
+		}
 		val description = QuickSearchListItem.getPointDescriptionObject(app, result)
 		val history = SearchHistoryHelper.createHistoryObject(description.second, result)
 		close()
@@ -485,15 +602,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun describe(result: SearchResult): ResultText {
-		val item = QuickSearchListItem(app, result)
-		val detail = listOf(item.typeName, item.address)
+		val online = result.`object` as? OnlinePlace
+		val item = if (online == null) QuickSearchListItem(app, result) else null
+		val detail = (if (online != null) listOf(online.kind, online.detail) else listOf(item?.typeName, item?.address))
 			.filter { !it.isNullOrBlank() }
 			.joinToString(" · ")
 		val from = lastFix.get() ?: mapCenter()
 		val distance = result.location
 			?.takeIf { isPlace(result) }
 			?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, it).toFloat(), app) }
-		return ResultText(item.name.orEmpty(), detail, distance.orEmpty())
+		return ResultText(online?.name ?: item?.name.orEmpty(), detail, distance.orEmpty())
 	}
 
 	fun icon(result: SearchResult) = QuickSearchListItem.getIcon(app, result)
@@ -537,6 +655,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// The map is "where the phone is" up to here from it
 		const val NEAR_HERE_M = 50_000.0
 		const val TYPING_MILLIS = 120L
+		// A question goes online when no key has followed for this long
+		const val ONLINE_WAIT_MILLIS = 300L
+		// An online place this near a place of the same name on the phone is that place
+		const val SAME_PLACE_M = 300.0
 		const val EXIT_MILLIS = 250L
 		const val MAX_RECENTS = 30
 		const val PLACE_ZOOM = 16
