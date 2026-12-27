@@ -4,6 +4,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.Street
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.utils.OsmAndFormatter
@@ -24,6 +25,7 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 		val found = result.`object`
 		val (title, detail) = when {
 			found is KindSearch -> found.title to found.detail
+			found is PlaceLink -> app.getString(R.string.mine_open_link) to found.site
 			found is OnlinePlace -> found.name to line(found.kind, found.detail)
 			found is Amenity -> describe(found, result)
 			result.objectType == ObjectType.HOUSE -> describeHouse(result)

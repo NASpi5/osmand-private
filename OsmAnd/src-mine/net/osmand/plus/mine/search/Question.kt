@@ -33,6 +33,10 @@ class Question(
 class Questions(private val kinds: PlaceKinds) {
 
 	fun read(text: String): Question {
+		if ("://" in text) {
+			// A link has commas and numbers in it, and none of them says where
+			return Question(text.trim())
+		}
 		var words = text.trim().split(' ').filter { it.isNotEmpty() }
 		var isNearMe = false
 		var isOpenNow = false

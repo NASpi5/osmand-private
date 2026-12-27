@@ -1905,15 +1905,21 @@ def _():
     else:
         back()
 
+AHEAD = r"([\d.,]+) (yd|mi) ahead · (on your route|[\d.,]+ (yd|mi) off your route)"
+
+def ahead(found):
+    """How far ahead the rows tell that their places are, in yards, from the top."""
+    lines = [re.fullmatch(AHEAD, n.get("text") or "") for n in found]
+    return [float(m[1].replace(",", "")) * (1760 if m[2] == "mi" else 1) for m in lines if m]
+
+def in_order(far):
+    """What is rounded to a tenth of a mile can come out of order by half of that."""
+    return len(far) >= 3 and all(b >= a - 100 for a, b in zip(far, far[1:]))
+
 @step("along route", 480, "along-button along-kinds along-list along-stop along-typed along-place along-over", extra=True)
 def _():
     """What Google Maps has behind the magnifier of a trip: places along what is left of the route, in the order in which
     the trip comes by them, each with how far ahead it is and how far off the route, and a button that makes it a stop."""
-    AHEAD = r"([\d.,]+) (yd|mi) ahead · (on your route|[\d.,]+ (yd|mi) off your route)"
-    def ahead(found):
-        """How far ahead the rows tell that their places are, in yards, from the top."""
-        lines = [re.fullmatch(AHEAD, n.get("text") or "") for n in found]
-        return [float(m[1].replace(",", "")) * (1760 if m[2] == "mi" else 1) for m in lines if m]
     follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
     # The trip begins from the sheet of the place, as soon as the route is there
     ready = wait_for(r".*King.s Cross.*", 60) and wait_for("Start", 20, text_only=True)
@@ -1938,10 +1944,8 @@ def _():
     shot("along-list")
     found = dump("along-list")
     far = ahead(found)
-    # What is rounded to a tenth of a mile can come out of order by half of that
     check("places along the route are listed in the order in which the trip comes by them",
-          listed and len(far) >= 3 and all(b >= a - 100 for a, b in zip(far, far[1:])) and pinned and pinned[3] >= 3,
-          (far, pinned))
+          listed and in_order(far) and pinned and pinned[3] >= 3, (far, pinned))
     check("over the map with the route, below the next turn", coloured(ROUTE_LINE, ABOVE_LIST) >= 300
           and not shown(found, "Stop navigation") and shown(found, "Coffee", text_only=True), coloured(ROUTE_LINE, ABOVE_LIST))
     # The first of them becomes a stop, and the map is that of the trip again
@@ -1984,6 +1988,57 @@ def _():
     dump("along-over")
     check("Back leaves the place, then the list, and the trip goes on", listed and over and not find(AHEAD), (listed, over))
     tap_for("Stop navigation", SEARCH_BAR, 30)
+
+@step("planned stop", 300, "stop-kinds stop-list stop-added stop-second", extra=True)
+def _():
+    """A stop of a trip that is only planned: what one stops for is offered, its places are those along the route in the order
+    in which the trip comes by them, and each stop takes its place among those that are there."""
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    def add(kind, shots):
+        """Adds a stop from the list for the kind: the last of those in view, or the first."""
+        since = now()
+        page = tap_for("Add stop", "Choose on map", 20)
+        time.sleep(1)
+        if shots:
+            shot("stop-kinds")
+        offered = dump("stop-kinds")
+        tap(kind, 1, text_only=True)
+        listed = wait_for(AHEAD, 60)
+        time.sleep(2)
+        back(1)
+        if not find(AHEAD):
+            # There was no keyboard to put away
+            tap_for("Add stop", "Choose on map", 20)
+            tap(kind, 1, text_only=True)
+            wait_for(AHEAD, 60)
+        found = dump("stop-list")
+        if shots:
+            shot("stop-list")
+        rows_ = [n for n in found if re.fullmatch(AHEAD, n.get("text") or "")]
+        if rows_:
+            sh("input tap {} {}".format(*middle(rows_[-1 if shots else 0])))
+        chosen = until(lambda: logged(r"a place is chosen as a point of the route, INTERMEDIATE, number (\d+)", since), 20)
+        until(closed, 20)
+        wait_for(ROUTE, 90)
+        return page, offered, ahead(found) if listed else [], chosen[-1][1] if chosen else None
+    page, offered, far, number = add("Coffee", True)
+    wait_map(ABOVE_SHEET, 40)
+    shot("stop-added")
+    found = dump("stop-added")
+    check("a stop is asked for with what one stops for on the way", page and shown(offered, "Petrol stations")
+          and shown(offered, "Coffee"))
+    check("its places are those along the planned route, in the order in which the trip comes by them", in_order(far), far)
+    check("the one that is tapped becomes a stop of the route", number == "1" and shown(found, "1 stop: .*|1: .*"), number)
+    # One before it goes before it: OsmAnd puts each behind the others
+    _, _, far, number = add("Toilets", False)
+    wait_map(ABOVE_SHEET, 40)
+    shot("stop-second")
+    dump("stop-second")
+    check("a stop that the trip comes by earlier goes before the first", far and number == "1", (far, number))
+    at_map()
 
 @step("other routes", 360, "other-routes other-route-taken way-taken time-taken whole-route route-steps route-step")
 def _():
@@ -2580,7 +2635,7 @@ def _():
     back()
     at_map()
 
-@step("google link", 215, "google-link google-short-link google-link-cold")
+@step("google link", 290, "google-link google-short-link link-pasted link-followed google-link-cold")
 def _():
     global started, launched
     # What a link shared from Google Maps (maps.app.goo.gl) leads to: a name, an address and Google's ID
@@ -2601,6 +2656,21 @@ def _():
     shot("google-short-link")
     found = dump("google-short-link")
     check("a short Google Maps link opens its place", opened and shown(found, "Museum.*"))
+    # The same link among the words that come with it when a place is shared, in the search field
+    at_map()
+    if not find(SEARCH_BAR):
+        tap_for("Clear", SEARCH_BAR)
+    page = tap_for(SEARCH_BAR, "More search options")
+    type_text("Charles Dickens Museum https://goo.gl/maps/gupDXFcqNxS2")
+    offered = wait_for("Open the place of this link", 20)
+    shot("link-pasted")
+    dump("link-pasted")
+    enter()
+    opened = wait_for(SHEET, 60, text_only=True) and wait_for(".*Dickens.*", 20)
+    wait_map(ABOVE_SHEET)
+    shot("link-followed")
+    found = dump("link-followed")
+    check("a link pasted into the search field opens its place", page and offered and opened and shown(found, "Museum.*"))
     # The first link once more, with the app not running. The place of a link is read as soon as the maps are
     # open, and the map comes while the rest of the app's start goes on behind it. The link waited for the
     # whole start before, OsmAnd's own renderer included, which the new engine does not use

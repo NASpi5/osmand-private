@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -124,6 +125,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val routeSearch = RouteSearch(app)
 	internal val foundPlaces = FoundPlaces(app)
 	internal val questions = Questions(kinds)
+	private val links = PastedLink(activity)
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
 	private val kindIcons = KindIcons(app)
@@ -337,12 +339,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		searching = null
 		state.online = offerOnline(query)
 		state.chain = null
-		if (query.isBlank()) {
+		val link = pastedLink(query)
+		if (query.isBlank() || link != null) {
 			stopSearch()
 			state.quick = emptyList()
-			state.results = emptyList()
+			state.results = listOfNotNull(link?.let(::toResult))
 			state.corrected = null
 			state.searching = false
+			if (link != null) {
+				state.online = Online.OFF
+			}
 		} else {
 			// The list follows the typing at once. What was found before stays while it has the name that is typed now, and
 			// all of it where there would be nothing else, until the search has its say
@@ -357,6 +363,21 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
 		}
+	}
+
+	/** A point of a route, home and work are chosen from this page: a link would lead out of it. */
+	private fun pastedLink(text: String): PlaceLink? = if (isChoosing) null else links.find(text)
+
+	private fun toResult(link: PlaceLink): SearchResult = SearchResult().apply {
+		`object` = link
+		localeName = link.site
+	}
+
+	private fun follow(link: PlaceLink) {
+		close()
+		mapSearch.clear()
+		LOG.info("Search page: a link is followed")
+		links.follow(link)
 	}
 
 	/** The search key of the keyboard: everything found goes on the map. */
@@ -378,6 +399,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			return
 		}
 		handler.removeCallbacks(searchTyped)
+		pastedLink(text)?.let { link ->
+			follow(link)
+			return
+		}
 		val question = questions.read(text)
 		val kind = question.kind
 		val shortcut = state.quick.firstNotNullOfOrNull { row ->
@@ -474,10 +499,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			}
 			return
 		}
-		val kind = result.`object` as? KindSearch
-		if (kind != null) {
-			open(kind)
-			return
+		when (val thing = result.`object`) {
+			is KindSearch -> return open(thing)
+			is PlaceLink -> return follow(thing)
 		}
 		when (result.objectType) {
 			ObjectType.SUGGESTION -> {
@@ -742,8 +766,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return ResultText(text.title, where, text.distance)
 	}
 
-	fun icon(result: SearchResult): Drawable? =
-		(result.`object` as? KindSearch)?.let { kindIcons.of(it.kind) } ?: QuickSearchListItem.getIcon(app, result)
+	fun icon(result: SearchResult): Drawable? = when (val thing = result.`object`) {
+		is KindSearch -> kindIcons.of(thing.kind)
+		is PlaceLink -> AppCompatResources.getDrawable(app, R.drawable.ic_action_link)
+		else -> null
+	} ?: QuickSearchListItem.getIcon(app, result)
 
 	/** Who has named the places from online that are in the list. */
 	fun showsOnlinePlaces(): Boolean = state.results.any { result ->

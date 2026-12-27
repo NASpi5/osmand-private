@@ -194,6 +194,7 @@
 	</plurals>
 	<string name="mine_choose_on_map" translatable="false">Choose on map</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
+	<string name="mine_open_link" translatable="false">Open the place of this link</string>
 	<string name="mine_download_map" translatable="false">Download offline map</string>
 	<string name="mine_place_more" translatable="false">More details</string>
 	<string name="mine_place_hours" translatable="false">Opening hours</string>
