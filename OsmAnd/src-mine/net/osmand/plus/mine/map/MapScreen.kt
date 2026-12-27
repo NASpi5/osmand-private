@@ -242,7 +242,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
-		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating
+		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating || wholeRoute
 		else -> false
 	}
 

@@ -164,8 +164,10 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	/** What the place is, in the words of its article, or else in those of the map. */
 	val text: String get() = article?.text?.ifEmpty { null } ?: ownText
 
+	// Not Amenity.getDescription, which gives a whole article as a web page where the phone has OsmAnd's Wikipedia maps
 	private val ownText: String = Locale.getDefault().language.let { language ->
-		(place.getTagContent(Amenity.SHORT_DESCRIPTION, language) ?: place.getDescription(language)).orEmpty().trim()
+		(place.getTagContent(Amenity.SHORT_DESCRIPTION, language) ?: place.getTagContent(Amenity.DESCRIPTION, language))
+			.orEmpty().trim()
 	}
 
 	/** Nothing here that OsmAnd's rows do not say better: a bench, a tree. */

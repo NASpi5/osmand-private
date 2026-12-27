@@ -1635,8 +1635,8 @@ def _():
     until(lambda: coloured(OTHER_ROUTE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40)
     shot("other-routes")
     seen, found = screen(), dump("other-routes")
-    # Between the card with the start and the destination and the sheet
-    map_above = (0, CARD_FOOT, 1080, (top_of(found, "Driving") or 1060) - 60)
+    # Between the card with the start and the destination and the sheet, whose shadow turns a road into a grey route
+    map_above = (0, CARD_FOOT, 1080, (top_of(found, "Driving") or 1060) - 110)
     grey, blue = spots(seen, OTHER_ROUTE, map_above), spots(seen, ROUTE_LINE, map_above)
     check("grey routes beside the best one", count and int(count[-1][1]) >= 1 and len(grey) >= 30 and blue,
           f"{count[-1][0] if count else 'none logged'}, {len(grey)} spots")
@@ -1695,7 +1695,7 @@ def _():
         time.sleep(2)
         found = dump("whole-route")
         shot("whole-route")
-        bare = (not shown(found, SEARCH_BAR) and not shown(found, SWAP)
+        bare = (not any(shown(found, name) for name in (SEARCH_BAR, SWAP, "Zoom in", "Zoom out"))
                 and coloured(ROUTE_LINE, (0, 330, 1080, 2200)) >= 300)
         bring()
         whole.append(bool(gone and bare and wait_for("Cancel", 20, text_only=True)))
