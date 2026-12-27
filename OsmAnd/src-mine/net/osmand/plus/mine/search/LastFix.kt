@@ -41,9 +41,13 @@ class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
 		val map = app.osmandMap.mapView
 		val centre = LatLon(map.latitude, map.longitude)
 		val here = get() ?: return centre
-		return if (map.currentRotatedTileBox.containsLatLon(here) || MapUtils.getDistance(here, centre) <= NEAR_HERE_M) here
-			else centre
+		return if (map.currentRotatedTileBox.containsLatLon(here) || isNear(here, centre)) here else centre
 	}
+
+	/** Where the phone is, for how far it is from there to that spot. Null in another part of the country: nobody walks there. */
+	fun near(spot: LatLon): LatLon? = get()?.takeIf { isNear(it, spot) }
+
+	private fun isNear(here: LatLon, spot: LatLon): Boolean = MapUtils.getDistance(here, spot) <= NEAR_HERE_M
 
 	override fun updateLocation(location: Location?) {
 		if (location == null || isPlayed()) {

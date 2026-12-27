@@ -37,6 +37,9 @@ class PlaceKind internal constructor(
 	/** Whether all places of that type are of this kind, and no others. */
 	internal fun isJust(type: String): Boolean = maybe.isEmpty() && types.size == 1 && types[0] == type
 
+	/** Whether some places of that type are of this kind. */
+	fun mayBe(type: String): Boolean = type in types || type in maybe
+
 	/** Whether a place that OsmAnd has under one of the types is one. */
 	fun accepts(place: Amenity): Boolean {
 		val kinds = place.subType.orEmpty().split(';')

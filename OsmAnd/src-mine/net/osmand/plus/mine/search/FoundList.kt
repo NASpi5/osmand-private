@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.data.LatLon
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.map.RisingSheet
@@ -113,10 +114,11 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	/**
-	 * Puts the places that a search has found on the map and in the list, best first. [byDistance]: the list has the
-	 * nearest first; without it, it keeps their order. [onPins] is called once the pins are there.
+	 * Puts the places that a search has found on the map and in the list, best first. [byDistance]: the list has those
+	 * first that are nearest to the spot [around] which they were looked for; without it, it keeps their order. [onPins] is
+	 * called once the pins are there.
 	 */
-	fun show(places: List<Amenity>, byDistance: Boolean, onPins: () -> Unit) {
+	fun show(places: List<Amenity>, byDistance: Boolean, around: LatLon? = null, onPins: () -> Unit) {
 		// The pins need not wait for what the list tells of the places, unless they go by that
 		val atOnce = state.chosen.isEmpty()
 		if (atOnce) {
@@ -124,22 +126,30 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 			onPins()
 		}
 		reading?.cancel()
-		val origin = lastFix.origin()
-		val isHere = origin == lastFix.get()
+		val origin = around ?: lastFix.origin()
+		val here = lastFix.near(origin)
 		reading = scope?.launch {
 			val began = System.nanoTime()
 			val read = withContext(Dispatchers.Default) {
-				reader.read(places.filter { it.location != null }, origin, isHere)
+				reader.read(places.filter { it.location != null }, origin, here)
 			}
 			isWaiting = false
 			found = read
 			listed = if (byDistance) read.sortedBy { it.metres } else read
+			if (openNow in state.chosen && read.isNotEmpty() && read.none { it.isOpen != null }) {
+				// The tiles of the map have no hours: all of the places are better than none
+				state.chosen -= openNow
+				app.showShortToastMessage(R.string.mine_found_no_hours)
+			}
 			state.filters = filters(read)
 			LOG.info("Found list: ${read.size} places read in ${(System.nanoTime() - began) / 1_000_000} ms, " +
 				"${read.count { it.isOpen == true }} open and ${read.count { it.isOpen == false }} closed now, " +
 				"${state.filters.size} filters")
 			narrow()
 			if (!atOnce) {
+				if (state.chosen.isEmpty()) {
+					pins.show(places)
+				}
 				onPins()
 			}
 			follow(hasRoom, state.night)

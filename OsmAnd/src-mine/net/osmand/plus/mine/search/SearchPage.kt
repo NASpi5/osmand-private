@@ -27,7 +27,9 @@ import net.osmand.data.SpecialPointType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
+import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
@@ -42,7 +44,6 @@ import net.osmand.plus.settings.enums.HistorySource
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
-import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -105,13 +106,14 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
-	internal val lastFix: LastFix, private val onDirections: (LatLon, PointDescription) -> Unit) {
+	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix,
+	private val onDirections: (LatLon, PointDescription) -> Unit) {
 
 	val state = SearchPageState()
 
 	internal val app = activity.getApp()
 	internal val finder = PlaceFinder(app)
-	internal val nearby = NearestPlaces(app)
+	internal val nearby = NearestPlaces(app, tiles)
 	internal val foundPlaces = FoundPlaces(app)
 	internal val questions = Questions(kinds)
 	internal val texts = RowTexts(app, lastFix)
@@ -121,6 +123,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers)
 	private val onlinePlaces = OnlinePlaces(app)
+	private val details = OnlineDetails(activity, services, onlinePlaces, ::language)
 	private val recentSearches = RecentSearches(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches)
 	internal val asker: Executor get() = askerThread
@@ -597,6 +600,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			return
 		}
 		val description = QuickSearchListItem.getPointDescriptionObject(app, result)
+		(result.`object` as? TileAmenity)?.let(onlinePlaces::remember)
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
 		val history = SearchHistoryHelper.createHistoryObject(known ?: description.second, result)
@@ -626,25 +630,23 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
-			if (known == null && place.isFromWikipedia && !isTown && services.isOn) {
-				val details = try {
-					services.details(place, language())
-				} catch (e: IOException) {
-					null
-				}
-				LOG.info("Search page: ${if (details == null) "no " else ""}details of a sight from online")
-				details?.let { app.runInUIThread { addDetails(place.with(it), shared) } }
+			if (known == null && place.isFromWikipedia && !isTown) {
+				details.find(place)
 			}
 		}, "Online place").start()
 	}
 
-	/** The sheet of the place, if that is still open, tells the rest as well. */
-	private fun addDetails(place: OnlinePlace, shared: SharedPlace) {
-		val menu = activity.contextMenu
-		val at = menu.latLon ?: return
-		if (menu.isVisible && at == place.location) {
-			val told = onlinePlaces.open(place)
-			menu.update(at, shared.describe(told), told)
+	/** A place of those found on the map was chosen: it is one that was looked for, as in Google Maps. */
+	fun onChosen(place: Amenity) {
+		(place as? TileAmenity)?.let(onlinePlaces::remember)
+		app.searchHistoryHelper.addNewItemToHistory(place.location.latitude, place.location.longitude,
+			PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) }), HistorySource.SEARCH, place)
+	}
+
+	/** The sheet of that place is open: one that only the tiles of the map know has more to tell once OpenStreetMap is asked. */
+	fun onOpened(place: Any?) {
+		if (place is TileAmenity) {
+			details.ask(place)
 		}
 	}
 

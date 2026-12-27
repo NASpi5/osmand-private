@@ -8,14 +8,16 @@ import net.osmand.data.RotatedTileBox
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.util.MapUtils
+import java.io.IOException
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /**
  * Finds the places of one type (cafes, cash machines) in a part of the map: every one of them close up, and a
- * spread of them further out. A new search stops the one before it.
+ * spread of them further out. Where no map on the phone has any, the [tiles] of the map may know them. A new search
+ * stops the one before it.
  */
-class TypeFinder(private val app: OsmandApplication) {
+class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlaces) {
 
 	private class Search : ResultMatcher<Amenity> {
 		@Volatile
@@ -30,9 +32,9 @@ class TypeFinder(private val app: OsmandApplication) {
 
 	/**
 	 * Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has fewer than [least]
-	 * of them.
+	 * of them; and whether there may be others, which only a connection would have told.
 	 */
-	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, onFound: (List<Amenity>) -> Unit) {
+	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		cancel()
 		val search = Search()
 		current = search
@@ -51,12 +53,21 @@ class TypeFinder(private val app: OsmandApplication) {
 		current = null
 	}
 
-	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, onFound: (List<Amenity>) -> Unit) {
+	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int,
+		onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		thread(name = "TypeFinder") {
 			var places = emptyList<Amenity>()
+			var isUnsure = false
 			for (widening in WIDENINGS) {
 				// Further out there is only a spread of them: those close by stay
 				places = (places + read(search, type, box, widening)).distinctBy { (it.id ?: it.location) to it.type?.keyName }
+				if (widening === WIDENINGS.first() && type is KindFilter && !search.cancelled && tiles.isFor(box.centerLatLon)) {
+					try {
+						places = (places + readTiles(search, type.kind, box, least)).distinctBy { it.id ?: it.location }
+					} catch (e: IOException) {
+						isUnsure = true
+					}
+				}
 				if (places.size >= least || search.cancelled) {
 					break
 				}
@@ -65,7 +76,7 @@ class TypeFinder(private val app: OsmandApplication) {
 			LOG.info("Found ${ranked.size} places of the type ${type.filterId}")
 			app.runInUIThread {
 				if (!search.cancelled) {
-					onFound(ranked)
+					onFound(ranked, isUnsure)
 				}
 			}
 		}
@@ -79,6 +90,20 @@ class TypeFinder(private val app: OsmandApplication) {
 		// Below zoom 16 the map files give one place per tile three zooms further in: every 16 dp here
 		val zoom = (box.zoom + 1 - widening.zoomsOut).coerceAtLeast(1)
 		return type.searchAmenities(bounds.top, bounds.left, bounds.bottom, bounds.right, zoom, search, true)
+	}
+
+	/** The tiles have a city's restaurants by the thousand: further out one of them stands for those next to it, as above. */
+	private fun readTiles(search: Search, kind: PlaceKind, box: RotatedTileBox, least: Int): List<Amenity> {
+		val places = tiles.ofKind(kind, box.centerLatLon, if (least > 1) least else ENOUGH_IN_TILES, search::isCancelled)
+		if (box.zoom >= CLOSE_ZOOM) {
+			return places
+		}
+		val taken = HashSet<Pair<Int, Int>>()
+		val zoom = (box.zoom + 4).toFloat()
+		return places.filter { place ->
+			taken.add(MapUtils.getTileNumberX(zoom, place.location.longitude).toInt() to
+				MapUtils.getTileNumberY(zoom, place.location.latitude).toInt())
+		}
 	}
 
 	/** Places with a name first, and of those the ones known well enough for Wikidata; then the nearest. */
@@ -96,5 +121,7 @@ class TypeFinder(private val app: OsmandApplication) {
 
 		// A little more than the screen, so a small move shows pins too; further only if there are none
 		val WIDENINGS = listOf(Widening(0.25, 0), Widening(1.5, 2), Widening(5.5, 4))
+		const val CLOSE_ZOOM = 16
+		const val ENOUGH_IN_TILES = 40
 	}
 }

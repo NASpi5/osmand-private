@@ -49,15 +49,16 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
 	fun search(kind: PlaceKind, isNearMe: Boolean, isOpenNow: Boolean, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
 		val text = place?.let(texts::describe)
-		val town = place?.`object` as? City
+		val found = place?.`object`
+		val isTown = found is City || found is OnlinePlace && found.zoom < SAVED_ZOOM
 		val where = when {
-			text != null -> app.getString(if (isInside && town != null) R.string.mine_kind_in else R.string.mine_kind_near, kind.title, text.title)
+			text != null -> app.getString(if (isInside && isTown) R.string.mine_kind_in else R.string.mine_kind_near, kind.title, text.title)
 			isNearMe -> app.getString(R.string.mine_kind_near_me, kind.title)
 			else -> kind.title
 		}
 		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where, text?.detail.orEmpty(),
 			place?.location ?: if (isNearMe) lastFix.get() else null,
-			if (town != null && town.type in TOWNS) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
+			if (isTown && (found !is City || found.type in TOWNS)) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
 	}
 
 	/** The same as a result of the search. */
@@ -108,6 +109,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 		const val MOST_SAVED = 2
 		const val MOST_KINDS = 2
 		const val SAME_METRES = 200.0
+		/** Of what is no town. */
 		const val SAVED_ZOOM = 16
 		/** A town, not its streets. */
 		const val TOWN_ZOOM = 13

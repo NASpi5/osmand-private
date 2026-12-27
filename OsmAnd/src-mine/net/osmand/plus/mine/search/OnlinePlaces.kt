@@ -38,10 +38,15 @@ class OnlinePlaces(private val app: OsmandApplication) {
 		if (place.address.isNotEmpty()) {
 			amenity.setAdditionalInfo(ADDRESS, place.address)
 		}
-		if (app.settings.SEARCH_HISTORY.get()) {
-			store.edit().putString(key(place.id, place.location.latitude, place.location.longitude), amenity.toJSON().toString()).apply()
-		}
+		remember(amenity)
 		return amenity
+	}
+
+	/** What is told of a place that no map on the phone has, for the search history. */
+	fun remember(place: Amenity) {
+		if (app.settings.SEARCH_HISTORY.get()) {
+			store.edit().putString(key(place.id, place.location.latitude, place.location.longitude), place.toJSON().toString()).apply()
+		}
 	}
 
 	/** The place of the search history as it was when it was opened. Null for one that is not from online. */

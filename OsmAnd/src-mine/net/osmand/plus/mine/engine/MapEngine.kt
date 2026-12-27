@@ -247,7 +247,7 @@ object MapEngine {
 	internal fun tapOnAttribution(point: PointF): Boolean = current?.tapOnAttribution(point.x, point.y) ?: false
 
 	/** The place of the map's own that shows at a spot on the screen, if the engine draws the map. */
-	internal fun placeAt(point: PointF): EnginePlace? = current?.placeAt(point)
+	internal fun placeAt(point: PointF): TilePlace? = current?.placeAt(point)
 
 	/**
 	 * OsmAnd's location layer tells what it would paint over the map now, and the engine draws that with its

@@ -14,6 +14,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 
 /** A place that the online search found. */
@@ -42,7 +44,7 @@ class OnlinePlace(
 	val isFromWikipedia: Boolean get() = articleLength > 0
 
 	/** The same place with what OpenStreetMap knows of it. */
-	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, details.kind, detail, location, zoom, address = details.address,
+	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, details.kind, detail, location, zoom, id = id, address = details.address,
 		tags = details.tags + tags, articleLength = articleLength)
 }
 
@@ -55,19 +57,19 @@ class OnlinePlace(
  *   request a second at most, and want to be told which app asks. So it is asked for what somebody sends off: by a
  *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
  *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: never the phone's
- *   own place. And it is asked for the address and the hours of a sight that [WorldPlaces] has named, once that is
- *   opened. The rules also want an app to be able to go to another server without an update: see [server].
+ *   own place. And it is asked for the address and the hours of a place that [WorldPlaces] or [TilePlaces] have named,
+ *   once that is opened. The rules also want an app to be able to go to another server without an update: see [server].
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
- * Its switch is on our settings page, and turns [WorldPlaces] off as well.
+ * Its switch is on our settings page, and turns [WorldPlaces] and [TilePlaces] off as well.
  */
 class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
 	private val preferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-	/** When Nominatim was last asked. */
+	/** When Nominatim was last asked, or will be. */
 	private var askedAt = -GAP_MILLIS
 
 	var isOn: Boolean
@@ -103,26 +105,31 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	}
 
 	/**
-	 * What OpenStreetMap has on a sight that Wikipedia has named: its address, its hours, its website. Null if it has none
-	 * there. Waits for the answer; an IOException if none comes.
+	 * What OpenStreetMap has on a place that the phone knows only by its [name]: its address, its hours, its website. Null if
+	 * it has none of that name within so many [metres]. Waits for the answer; an IOException if none comes.
 	 */
 	@WorkerThread
-	fun details(place: OnlinePlace, language: String): OnlinePlace? {
-		val address = placesAddress(place.name, place.location, SIGHT_REACH, language) + "&bounded=1"
-		val found = readPlaces(askForPlaces(address) ?: return null, place.name)
+	fun details(place: OnlinePlace, name: String, metres: Double, language: String): OnlinePlace? {
+		val reach = metres / METRES_OF_A_DEGREE / cos(place.location.latitude * PI / 180).coerceAtLeast(0.1)
+		val address = placesAddress(name, place.location, reach, language) + "&bounded=1"
+		val found = readPlaces(askForPlaces(address) ?: return null, name)
 		val names = (listOf(place.name) + place.otherNames).map(::wordsOf)
-		return found.firstOrNull { it.tags[Amenity.WIKIDATA].let { number -> number != null && number == place.tags[Amenity.WIKIDATA] } }
-			?: found.firstOrNull { other -> MapUtils.getDistance(other.location, place.location) < SIGHT_METRES
+		return found.firstOrNull { it.id != null && it.id == place.id }
+			?: found.firstOrNull { it.tags[Amenity.WIKIDATA].let { number -> number != null && number == place.tags[Amenity.WIKIDATA] } }
+			?: found.firstOrNull { other -> MapUtils.getDistance(other.location, place.location) < metres
 				&& (listOf(other.name) + other.otherNames).any { wordsOf(it) in names } }
 	}
 
 	private fun askForPlaces(address: String): String? {
 		if (!answers.knows(address)) {
-			val wait = askedAt + GAP_MILLIS - SystemClock.elapsedRealtime()
+			val wait = synchronized(this) {
+				val now = SystemClock.elapsedRealtime()
+				askedAt = maxOf(now, askedAt + GAP_MILLIS)
+				askedAt - now
+			}
 			if (wait > 0) {
 				Thread.sleep(wait)
 			}
-			askedAt = SystemClock.elapsedRealtime()
 		}
 		return answers.ask(address, TIMEOUT_MILLIS)
 	}
@@ -139,7 +146,7 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		val server = server
 		return server + (if ('?' in server) '&' else '?') +
 			"format=jsonv2&addressdetails=1&namedetails=1&extratags=1&limit=$MOST_PLACES&q=" + URLEncoder.encode(text, "UTF-8") +
-			String.format(Locale.US, "&viewbox=%.2f,%.2f,%.2f,%.2f", around.longitude - reach, around.latitude - reach,
+			String.format(Locale.US, "&viewbox=%.3f,%.3f,%.3f,%.3f", around.longitude - reach, around.latitude - reach,
 				around.longitude + reach, around.latitude + reach) +
 			"&accept-language=" + URLEncoder.encode(language, "UTF-8")
 	}
@@ -305,8 +312,7 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		private const val MOST_PLACES = 10
 		/** How far the part of the map that is looked in first goes to each side, in degrees. */
 		private const val REACH = 0.2
-		private const val SIGHT_REACH = 0.02
-		private const val SIGHT_METRES = 500.0
+		private const val METRES_OF_A_DEGREE = 111_000.0
 		private const val SAME_PLACE_METRES = 150.0
 		/** How well known a place is, from 0 to 1, and how much of what the first one has another needs. */
 		private const val WEIGHT = "importance"

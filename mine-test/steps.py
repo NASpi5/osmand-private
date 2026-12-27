@@ -1507,21 +1507,6 @@ def _():
     """Kinds of places in plain words, as in Google Maps: by any name they have, near to another place, open now. Their
     rows are there with the keys that are typed, and a tap or the search key puts the places on the map and in the list.
     The words stand among what was looked for before. "Directions to" leads to the directions."""
-    def typed(text):
-        at_map()
-        tap_for(SEARCH_BAR, "More search options")
-        since = now()
-        type_text(text)
-        return since
-    def row(wanted, seconds=20, first=3):
-        """The row of that name among the first ones: what and where it says it is."""
-        got = until(lambda: [r for r in result_rows(nodes())[:first] if re.fullmatch(wanted, r[0], re.I)], seconds)
-        return got and got[0]
-    def tap_row(wanted):
-        at = [middle(n) for n in shown(nodes(), wanted, text_only=True) if n.get("class") != "android.widget.EditText"]
-        if at:
-            sh("input tap {} {}".format(*at[0]))
-        return bool(at)
     since = typed("chemis")
     known = row("Pharmacies")
     shot("kinds-typed")
@@ -1592,6 +1577,105 @@ def _():
     check("More at the end of the chips has all kinds of places, and a tap finds those of one", got and got[0] == "list"
           and got[2] == ["Bakeries"], got)
     tap_for("Clear", SEARCH_BAR)
+
+# What the app's log says once OpenStreetMap was asked for more on the open place
+TOLD = r"Search page: (no )?details of a place from online"
+
+@step("abroad", 540, "abroad-typed abroad-list abroad-place abroad-name abroad-name-place abroad-chain abroad-sign abroad-off", extra=True)
+def _():
+    """Where the phone has no map, places come from the tiles that the new engine's map is drawn from: by their kind and
+    by their name, as anywhere else. Their address and their hours come from OpenStreetMap once one of them is open. With
+    the search online switched off nothing of that goes out. Asked for by name: it needs the services to answer."""
+    TILES = r"Tile places: (\d+) in (\d+) tiles after (\d+) ms"
+    CENTRE = "geo:48.8566,2.3522?z=15"
+    def address():
+        """What the open sheet tells of where the place is and when it is open, once it is pulled up."""
+        pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+        until(lambda: find(".*Paris, France"), 20)
+        found = nodes()
+        return [p for p in (".*Paris, France", "Opening hours") if shown(found, p, text_only=True)]
+    # From the map of London
+    since = typed("restaurants in paris")
+    there = row("Restaurants in Paris", 40)
+    shot("abroad-typed")
+    dump("abroad-typed")
+    got = there and tap_row("Restaurants in Paris") and until(brought, 60)
+    told = until(lambda: logged(TILES, since), 20)
+    pinned = pins_drawn(since)
+    wait_map(ABOVE_LIST, 60)
+    shot("abroad-list")
+    found = dump("abroad-list")
+    many = got and got[0] == "list" and int(re.sub(r"\D", "", got[1]))
+    check("restaurants in Paris are found there, where the phone has no map", many and many >= 20 and pinned and pinned[3] >= 20
+          and not row_distances(found, (600, 1200, 1080, 2330)), (there, got, told and told[-1][0], pinned))
+    first = sorted((bounds(n)[1], n.get("text"), middle(n)) for n in found
+                   if n.get("text") and bounds(n)[0] == 42 and bounds(n)[1] > 1400)
+    since = now()
+    if first:
+        sh("input tap {} {}".format(*first[0][2]))
+    opened = first and wait_for(SHEET, 30, text_only=True)
+    more = until(lambda: logged(TOLD, since), 30)
+    rows_ = opened and address()
+    shot("abroad-place")
+    dump("abroad-place")
+    check("a place there has its address once it is open", more and not more[-1][1] and rows_, (first and first[0][1], rows_))
+    # By its name, with the map there
+    follow(CENTRE)
+    wait_map()
+    since = typed("cafe de flore")
+    there = row("Caf. de Flore", 40)
+    shot("abroad-name")
+    dump("abroad-name")
+    enter()
+    opened = wait_for(SHEET, 40, text_only=True) and wait_for("Caf. de Flore", 20)
+    more = until(lambda: logged(TOLD, since), 30)
+    rows_ = opened and address()
+    shot("abroad-name-place")
+    dump("abroad-name-place")
+    check("a café there is found by its name, and has its address and its hours", there and more and not more[-1][1]
+          and rows_ and len(rows_) == 2, (there, rows_))
+    follow(CENTRE)
+    wait_map()
+    since = typed("monoprix")
+    listed = wait_for("See all on the map", 40, text_only=True)
+    got = listed and tap("See all on the map", 1, text_only=True) and until(brought, 40)
+    wait_map(ABOVE_LIST, 40)
+    shot("abroad-chain")
+    dump("abroad-chain")
+    check("all shops of a chain there are shown on the map", got and got[0] == "list" and int(re.sub(r"\D", "", got[1])) >= 3, got)
+    # A sign of the map
+    at_map()
+    follow("geo:48.85826,2.2945?z=17")
+    wait_map()
+    since = now()
+    for x, y in ((540, 1200), (540, 1160), (540, 1240)):
+        sh(f"input tap {x} {y}")
+        opened = wait_for(SHEET, 15, text_only=True)
+        if opened:
+            break
+    more = opened and until(lambda: logged(TOLD, since), 30)
+    rows_ = opened and address()
+    shot("abroad-sign")
+    found = dump("abroad-sign")
+    check("a sign of the map there opens with its address", more and not more[-1][1] and rows_,
+          (rows_, [n.get("text") for n in found if n.get("text")][:3]))
+    off = set_online(False)
+    follow(CENTRE)
+    wait_map()
+    since = typed("cafe de flore")
+    until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
+    time.sleep(4)
+    shot("abroad-off")
+    dump("abroad-off")
+    quiet = not row("Caf. de Flore", 2)
+    at_map()
+    tap("Coffee", 8)
+    quiet = quiet and not find(PLACES) and not logged(TILES, since) and not logged(r"Search page: (online search|world places)", since)
+    check("with the search online switched off nothing of that is asked for", off and quiet)
+    tap("Coffee", 2)
+    set_online(True)
+    back()
+    at_map()
 
 def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
@@ -2152,6 +2236,35 @@ def result_rows(found):
             rows_.append((y, text))
     return [row[1:] for row in rows_]
 
+def typed(text):
+    """The search page with that text in its field. Returns when the typing began."""
+    at_map()
+    tap_for(SEARCH_BAR, "More search options")
+    since = now()
+    type_text(text)
+    return since
+
+def row(wanted, seconds=20, first=3):
+    """The row of that name among the first ones: what and where it says it is."""
+    got = until(lambda: [r for r in result_rows(nodes())[:first] if re.fullmatch(wanted, r[0], re.I)], seconds)
+    return got and got[0]
+
+def tap_row(wanted):
+    at = [middle(n) for n in shown(nodes(), wanted, text_only=True) if n.get("class") != "android.widget.EditText"]
+    if at:
+        sh("input tap {} {}".format(*at[0]))
+    return bool(at)
+
+def set_online(on):
+    """The settings page, with the switch of the search online as asked for."""
+    at_map()
+    tap_for("Menu", "All tools")
+    if not tap_for("Settings", "Distance units"):
+        return False
+    if switch(nodes(), "Online search") != on:
+        tap("Online search", 2)
+    return until(lambda: switch(nodes(), "Online search") == on, 10)
+
 def brought():
     """What the search key has brought: a list of so many places, a place, or nothing yet."""
     found = nodes()
@@ -2226,7 +2339,7 @@ def _():
     if tower:
         sh("input tap {} {}".format(*middle(tower[0])))
     opened = tower and wait_for(SHEET, 40, text_only=True) and wait_for("Eiffel Tower", 20)
-    more = until(lambda: logged(r"Search page: (no )?details of a sight from online", since), 30)
+    more = until(lambda: logged(TOLD, since), 30)
     wait_map(ABOVE_SHEET, 40)
     pull_up((540, 2050, 540, 700), SHEET, text_only=True)
     seen = wait_for("Photo 1", 40)
@@ -2311,15 +2424,6 @@ def _():
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(5)
-    def set_online(on):
-        """The settings page, with the switch as asked for."""
-        at_map()
-        tap_for("Menu", "All tools")
-        if not tap_for("Settings", "Distance units"):
-            return False
-        if switch(nodes(), "Online search") != on:
-            tap("Online search", 2)
-        return until(lambda: switch(nodes(), "Online search") == on, 10)
     off = set_online(False)
     shot("online-settings")
     dump("online-settings")

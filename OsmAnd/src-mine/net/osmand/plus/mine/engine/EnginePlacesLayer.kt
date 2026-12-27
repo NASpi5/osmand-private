@@ -4,13 +4,11 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.PointF
 import net.osmand.PlatformUtil
-import net.osmand.binary.ObfConstants
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.RotatedTileBox
-import net.osmand.osm.edit.Entity.EntityType
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
 import net.osmand.plus.views.layers.MapSelectionResult
 import net.osmand.plus.views.layers.MapSelectionRules
@@ -29,30 +27,22 @@ import net.osmand.search.AmenitySearcher
  */
 class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMenuProvider {
 
+	private val words by lazy { TileWords(application.poiTypes) }
+
 	override fun collectObjectsFromPoint(result: MapSelectionResult, rules: MapSelectionRules) {
 		if (rules.isOnlyTouchableObjects || !result.isEmpty) {
 			return
 		}
 		val place = MapEngine.placeAt(result.point) ?: return
 		val location = LatLon(place.latitude, place.longitude)
-		val asked = Amenity()
-		val type = when (place.osmType) {
-			NODE -> EntityType.NODE
-			WAY -> EntityType.WAY
-			RELATION -> EntityType.RELATION
-			else -> null
-		}
-		if (type != null && place.osmId > 0) {
-			asked.id = ObfConstants.createMapObjectIdFromCleanOsmId(place.osmId, type)
-		}
-		asked.location = location
-		val known = find(asked, place.names)
+		val told = describe(place)
+		val known = find(told, place.names)
 		// OsmAnd's layer knows how to open a place
 		val places = application.osmandMap.mapLayers.poiMapLayer
 		if (known != null) {
 			result.collect(known, places)
 		} else {
-			result.collect(describe(asked, place), places)
+			result.collect(told, places)
 		}
 		result.objectLatLon = location
 		LOG.info("Map engine: tap on a place of the map, "
@@ -71,20 +61,15 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 		}
 	}
 
-	/** What the tiles tell of a place: its name, where it is, and its kind in OpenStreetMap's words. */
-	private fun describe(asked: Amenity, place: EnginePlace): Amenity {
-		val kinds = application.poiTypes
-		val kind = kinds.getPoiTypeByKey(place.subclass) ?: kinds.getPoiTypeByKey(place.kind)
-		// A sign without a name (a car park, a cash machine) is called what it is
-		asked.name = place.names.firstOrNull() ?: kind?.translation ?: place.subclass.ifEmpty { place.kind }
-		if (kind != null) {
-			asked.type = kind.category
-			asked.subType = kind.keyName
-		} else {
-			asked.type = kinds.otherPoiCategory
-			asked.subType = place.subclass.ifEmpty { place.kind }
+	/** What the tiles tell of a place: its name, where it is, and what it is. */
+	private fun describe(place: TilePlace): Amenity {
+		val type = words.typeOf(place)
+		return words.toAmenity(place, type).apply {
+			// A sign without a name (a car park, a cash machine) is called what it is
+			if (name.isNullOrEmpty()) {
+				name = type?.translation ?: place.word
+			}
 		}
-		return asked
 	}
 
 	/** The line at the foot of the engine's map that names where it comes from. */
@@ -101,10 +86,5 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(EnginePlacesLayer::class.java)
-
-		/** What a thing is in OpenStreetMap, as the tiles number it. */
-		const val NODE = 1
-		const val WAY = 2
-		const val RELATION = 3
 	}
 }

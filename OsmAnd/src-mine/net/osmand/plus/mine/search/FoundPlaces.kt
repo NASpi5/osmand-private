@@ -27,6 +27,7 @@ class FoundPlace(
 	val detail: String,
 	/** From the phone. Empty where that is not near. */
 	val distance: String,
+	/** From what the search was near to. */
 	val metres: Double,
 	/** Null where the map does not know when it is open, or the phone's clock cannot tell. */
 	val isOpen: Boolean?,
@@ -43,21 +44,21 @@ class FoundPlaces(private val app: OsmandApplication) {
 	private val types = app.poiTypes
 
 	/**
-	 * [origin]: what the search was near to, and [isHere] whether that is the phone: nobody asks how far it is to a café
-	 * from the middle of the map. There can be a thousand places, which take a moment.
+	 * [origin]: what the search was near to. [here]: where the phone is, if that is not far from there: nobody asks how far
+	 * it is to a café from the middle of the map. There can be a thousand places, which take a moment.
 	 */
 	@WorkerThread
-	fun read(places: List<Amenity>, origin: LatLon, isHere: Boolean): List<FoundPlace> {
+	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?): List<FoundPlace> {
 		val now = Calendar.getInstance()
 		return places.map { place ->
 			val kind = placeKind(place)
 			val cuisines = cuisines(place)
 			val name = shownName(app, place)
-			val metres = MapUtils.getDistance(origin, place.location)
 			FoundPlace(place, name.ifEmpty { kind },
 				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place))
 					.filter { it.isNotEmpty() }.joinToString(" · "),
-				if (isHere) OsmAndFormatter.getFormattedDistance(metres.toFloat(), app) else "", metres, isOpen(place, now),
+				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
+				MapUtils.getDistance(origin, place.location), isOpen(place, now),
 				placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text } + cuisines)
 		}
 	}

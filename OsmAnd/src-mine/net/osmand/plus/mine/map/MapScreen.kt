@@ -34,9 +34,11 @@ import net.osmand.plus.mine.search.KindIcons
 import net.osmand.plus.mine.search.KindSearch
 import net.osmand.plus.mine.search.KindsSheet
 import net.osmand.plus.mine.search.LastFix
+import net.osmand.plus.mine.search.MapCover
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
+import net.osmand.plus.mine.search.TilePlaces
 import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -72,9 +74,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo)
 	private val placeKinds = PlaceKinds(app)
-	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, lastFix, state)
+	private val mapCover = MapCover(app)
+	private val tilePlaces = TilePlaces(app, mapCover)
+	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, lastFix, ::findWay)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, mapCover, tilePlaces, lastFix, ::findWay)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -108,6 +112,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private var rideShift = 0f
 	private var rideGlides = false
 	private var sheetLow = false
+
+	/** What the open sheet is of. */
+	private var openPlace: Any? = null
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
@@ -434,9 +441,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 */
 	private fun namePlace() {
 		val menu = activity.contextMenu
-		val name = if (menu.isActive && menu.isVisible) menu.titleStr?.ifBlank { null } else null
+		val isOpen = menu.isActive && menu.isVisible
+		val name = if (isOpen) menu.titleStr?.ifBlank { null } else null
 		if (name != state.placeTitle) {
 			state.placeTitle = name
+		}
+		val place = if (isOpen) menu.`object` else null
+		if (place !== openPlace) {
+			openPlace = place
+			searchPage.onOpened(place)
 		}
 	}
 
@@ -560,6 +573,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** A place of the list opens as by a tap on its pin. */
 	private fun openFound(place: Amenity) {
+		searchPage.onChosen(place)
 		val layers = activity.mapLayers
 		layers.contextMenuLayer.showContextMenu(place.location, layers.poiMapLayer.getObjectName(place), place, layers.poiMapLayer)
 	}

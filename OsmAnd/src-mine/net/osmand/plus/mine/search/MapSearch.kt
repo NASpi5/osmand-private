@@ -16,18 +16,21 @@ import net.osmand.plus.mine.map.MapCategory
 import net.osmand.plus.mine.map.MapScreenState
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.views.corenative.NativeCoreContext
+import net.osmand.util.MapUtils
+import java.io.IOException
+import kotlin.concurrent.thread
 
 /**
  * The search that is shown on the map: pins for the places found by name, or for those of one type, and a list of them
  * over the lower half. Meanwhile the map itself only shows the icons of bike parking and stations.
  */
 class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val list: FoundList,
-	private val kinds: PlaceKinds, private val lastFix: LastFix, private val state: MapScreenState) {
+	private val kinds: PlaceKinds, private val tiles: TilePlaces, private val lastFix: LastFix, private val state: MapScreenState) {
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
 	private val finder = PlaceFinder(app)
-	private val typeFinder = TypeFinder(app)
+	private val typeFinder = TypeFinder(app, tiles)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Whether the map shows only bike parking and stations, for the pins. */
@@ -128,7 +131,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 		waitForMap()
 		handler.postDelayed(showSearching, QUICK_MILLIS)
-		findType(type, box) { places ->
+		findType(type, box, around) { places ->
 			// On its way to that area, the map has nothing to fit
 			if (around == null || places.none { box.containsLatLon(it.location) }) {
 				fitPins()
@@ -167,13 +170,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		state.searchingArea = true
 	}
 
-	private fun findType(type: PoiUIFilter, box: RotatedTileBox, onShown: (List<Amenity>) -> Unit) {
-		typeFinder.find(type, box) { places ->
+	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, onShown: (List<Amenity>) -> Unit) {
+		typeFinder.find(type, box) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
-			list.show(places, byDistance = true) {
+			list.show(places, byDistance = true, around) {
 				if (places.isEmpty()) {
-					app.showShortToastMessage(R.string.mine_nothing_found)
+					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
 				} else {
 					onShown(places)
 				}
@@ -182,7 +185,35 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
+	/** By the name: in the tiles of the map first, where no map on the phone has that part of the world. */
 	private fun findPlaces(text: String, box: RotatedTileBox) {
+		thread(name = "Tile places") {
+			val centre = box.centerLatLon
+			val places = try {
+				if (tiles.isFor(centre)) tiles.named(text, centre) { query != text } else emptyList()
+			} catch (e: IOException) {
+				emptyList()
+			}
+			app.runInUIThread {
+				if (query != text) {
+					return@runInUIThread
+				}
+				if (places.isEmpty()) {
+					findOnPhone(text, box)
+				} else {
+					state.searchingArea = false
+					list.show(places.sortedBy { MapUtils.getDistance(it.location, centre) }, byDistance = false) {
+						if (places.none { box.containsLatLon(it.location) }) {
+							fitPins()
+						}
+						activity.refreshMap()
+					}
+				}
+			}
+		}
+	}
+
+	private fun findOnPhone(text: String, box: RotatedTileBox) {
 		// The space tells the engine that the last word is complete
 		finder.find("$text ", box.centerLatLon) { found ->
 			val finished = found.finished

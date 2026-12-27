@@ -122,7 +122,9 @@ def copy_maps():
     stop()
     say("data dirs", sh(f"ls -d /sdcard/Android/data/{PKG}/files /sdcard/Android/obb/{PKG} 2>/dev/null").split())
     for m in MAPS.glob("*.obf"):
-        adb("push", str(m), f"/sdcard/Android/data/{PKG}/files/{m.name}")
+        # Named as by the app's own download, which knows by the name which parts of the world it has
+        name = m.name if m.name.startswith("World") else m.name.replace("_2.obf", ".obf")
+        adb("push", str(m), f"/sdcard/Android/data/{PKG}/files/{name}")
     uid = sh(f"stat -c %u /data/data/{PKG}").strip()
     real = f"/data/media/0/Android/data/{PKG}/files"
     sh(f"chown {uid}:1078 {real}/*.obf; chmod 660 {real}/*.obf; ls -l {real}")

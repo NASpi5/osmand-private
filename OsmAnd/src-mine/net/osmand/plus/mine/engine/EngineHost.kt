@@ -2131,7 +2131,7 @@ internal class EngineHost private constructor(
 	 * The place of the map's own that shows nearest to a spot on the screen, within a fingertip: a sign with
 	 * or without a name (a car park, a cash machine), or the name of a town, a part of one, a country or a lake.
 	 */
-	fun placeAt(tapped: PointF): EnginePlace? {
+	fun placeAt(tapped: PointF): TilePlace? {
 		val map = map
 		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
 			return null
@@ -2148,12 +2148,10 @@ internal class EngineHost private constructor(
 			LOG.warn("Map engine: could not ask the map what is at a tap", e)
 			return null
 		}
-		var nearest: EnginePlace? = null
+		var nearest: TilePlace? = null
 		var nearestDistance = Float.MAX_VALUE
 		for (feature in features) {
 			val at = feature.geometry() as? Point ?: continue
-			val keys = if (textOf(feature, "class") in PLACE_CLASSES) PLACE_NAME_KEYS else NAME_KEYS
-			val names = keys.mapNotNull { textOf(feature, it) }.distinct()
 			if (abs(at.latitude()) > 90.0) {
 				continue
 			}
@@ -2164,8 +2162,9 @@ internal class EngineHost private constructor(
 				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation
 				val number = feature.id()
 				val id = number?.toLongOrNull() ?: number?.toDoubleOrNull()?.toLong() ?: 0L
-				nearest = EnginePlace(names, at.latitude(), at.longitude(), id / 10, (id % 10).toInt(),
-					textOf(feature, "class").orEmpty(), textOf(feature, "subclass").orEmpty())
+				val group = textOf(feature, "class").orEmpty()
+				nearest = TilePlace(id, textOf(feature, "subclass") ?: group, group, textOf(feature, "name").orEmpty(),
+					textOf(feature, "name:latin").orEmpty(), textOf(feature, "name_en").orEmpty(), at.latitude(), at.longitude())
 			}
 		}
 		return nearest
@@ -2311,14 +2310,6 @@ internal class EngineHost private constructor(
 		private const val WATER_LAYER = "water-name"
 		private const val TRANSIT_LAYERS = "transit-"
 		private const val CYCLING_LAYERS = "cycle-"
-
-		/** The names the tiles have of a place: its own, in English, in Latin letters. */
-		// The name the map shows goes first (mine-style/make_style.py, NAME and PLACE_NAME): the sheet of
-		// Deutschland opens as Germany, as its label says
-		private val NAME_KEYS = arrayOf("name:latin", "name", "name_en")
-		private val PLACE_NAME_KEYS = arrayOf("name_en", "name:latin", "name")
-		private val PLACE_CLASSES = setOf("continent", "country", "state", "province", "city", "town", "village",
-			"hamlet", "suburb", "quarter", "neighbourhood", "isolated_dwelling", "island", "islet")
 
 		/** The grounds of the two styles, for when a style does not tell. */
 		private const val GROUND_LIGHT = 0xFFF7F6F4.toInt()
@@ -2497,17 +2488,3 @@ internal class EngineHost private constructor(
 		}
 	}
 }
-
-/** A place of the map's own under a tap, as the map's tiles tell of it. */
-internal class EnginePlace(
-	/** Its names, the local one first. */
-	val names: List<String>,
-	val latitude: Double,
-	val longitude: Double,
-	/** OpenStreetMap's number of it, and what it is there: 1 a node, 2 a way, 3 a relation. 0 when the tiles do not tell. */
-	val osmId: Long,
-	val osmType: Int,
-	/** What kind of place, in the tiles' words: the group (class) and the kind in it. */
-	val kind: String,
-	val subclass: String
-)
