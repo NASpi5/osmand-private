@@ -18,7 +18,15 @@ class Question(
 	/** The way there is asked for: "directions to the British Museum", "take me home". */
 	val isRoute: Boolean = false,
 	/** What is looked for there, if that is no kind of places but a name: "Tesco". The text is [isMaybeName] then: "The Inn in the Park". */
-	val what: String = ""
+	val what: String = "",
+	/** A comma stands between the two: "Nando's, Camden". */
+	val isByComma: Boolean = false,
+	/**
+	 * The text is an address as on a letter, with a postcode of the United Kingdom: then that is [where], and [what] the first of
+	 * these lines, each of which may be the name or the address of the place: "The Shard", "32 London Bridge Street".
+	 */
+	val isAddress: Boolean = false,
+	val lines: List<String> = listOf(what)
 )
 
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
@@ -60,7 +68,12 @@ class Questions(private val kinds: PlaceKinds) {
 				else -> isStripped = false
 			}
 		} while (isStripped)
-		val name = words.joinToString(" ")
+		val typed = words.joinToString(" ")
+		address(typed, isRoute)?.let { return it }
+		val lines = lines(typed)
+		// "London, UK" is London
+		val name = if (lines.size == 1) lines[0] else typed
+		words = name.split(' ')
 		named(words)?.let { return Question(name, it, isNearMe = isNearMe, isOpenNow = isOpenNow) }
 		for (i in 1 until words.size) {
 			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
@@ -79,7 +92,36 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(name, where = words.drop(i + joint.first.size).joinToString(" "), isInside = words[i].equals(IN, ignoreCase = true),
 				isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute, what = words.take(i).joinToString(" "))
 		}
+		// "The Shard, 32 London Bridge Street, London", but not "51.5007, -0.1246"
+		if (lines.size > 1 && lines[0].any { it.isLetter() }) {
+			return Question(name, where = lines.last(), isInside = true, isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow,
+				isRoute = isRoute, what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
+		}
 		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute)
+	}
+
+	/** Null for a text without a postcode, or with nothing else. */
+	private fun address(text: String, isRoute: Boolean): Question? {
+		val code = POSTCODE.findAll(text).lastOrNull() ?: return null
+		val lines = lines(text.removeRange(code.range))
+		if (lines.isEmpty()) {
+			return null
+		}
+		// The last of several is the town
+		val asked = withNumbers(if (lines.size > 1) lines.dropLast(1) else lines)
+		return Question(text, where = code.value, isMaybeName = true, isRoute = isRoute, what = asked[0], isAddress = true, lines = asked)
+	}
+
+	/** What stands between the commas, without the country, and without the number of a flat: no map has that. */
+	private fun lines(text: String): List<String> =
+		text.split(',').map { line -> line.split(' ').filter { it.isNotEmpty() }.joinToString(" ") }
+			.filter { it.isNotEmpty() && it.lowercase() !in HOME_COUNTRIES && !FLAT.matches(it) }
+
+	/** An address copied without its commas is one line: from the number of the house on, it is an address all the same. */
+	private fun withNumbers(lines: List<String>): List<String> = lines.flatMap { line ->
+		val words = line.split(' ')
+		val number = words.dropLast(1).indexOfLast { it[0].isDigit() }
+		if (number > 0) listOf(line, words.drop(number).joinToString(" ")) else listOf(line)
 	}
 
 	/** What a text on its way to one of these may become: "coffee n" is "coffee near me", "pharmacy op" is "pharmacy open now". */
@@ -126,6 +168,9 @@ class Questions(private val kinds: PlaceKinds) {
 		const val OPEN = "open"
 		const val OPEN_NOW = "open now"
 		const val NEAR_ME = "near me"
+		val POSTCODE = Regex("\\b[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}\\b", RegexOption.IGNORE_CASE)
+		val FLAT = Regex("(flat|apartment|apt\\.?|unit|suite|studio|room|floor) \\w+|\\w+ floor", RegexOption.IGNORE_CASE)
+		val HOME_COUNTRIES = setOf("uk", "united kingdom", "great britain", "gb", "england", "scotland", "wales")
 		val PRAISE = setOf("a", "an", "any", "best", "cheap", "good", "great", "local", "nice", "some", "the", "top")
 
 		/** What stands between a kind and where it is to be, and whether that is found in names as well. */

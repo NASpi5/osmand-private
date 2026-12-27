@@ -1924,9 +1924,13 @@ def _():
         check("each way has its time on the map", said and int(said[-1][1]) == len(listed) and bubble >= 1500,
               f"{said[-1][0] if said else 'not logged'}, {bubble} of the route's own")
     taken = False
-    if grey and blue:
+    # The line of a route is thick: a road or a sign of the map that has its colour somewhere is not
+    all_grey = set(grey)
+    thick = [(x, y) for x, y in grey
+             if sum((x + dx, y + dy) in all_grey for dx in range(-12, 13, 6) for dy in range(-12, 13, 6)) >= 10]
+    if thick and blue:
         # Where it is furthest from the route
-        x, y = max(grey[::3], key=lambda g: min((g[0] - b[0]) ** 2 + (g[1] - b[1]) ** 2 for b in blue[::3]))
+        x, y = max(thick[::3], key=lambda g: min((g[0] - b[0]) ** 2 + (g[1] - b[1]) ** 2 for b in blue[::3]))
         sh(f"input tap {x} {y}")
         taken = until(lambda: logged("Other route chosen", since), 20) and until(
             lambda: any(abs(a - x) <= 12 and abs(b - y) <= 12 for a, b in spots(screen(), ROUTE_LINE, map_above)), 40)
@@ -2231,6 +2235,32 @@ PLAIN = [
     ("barcelona", "Barcelona", "place"),
 ]
 
+# Addresses of public places, as somebody would type or paste them
+ADDRESSES = [
+    ("10 downing st", "10 Downing Street.*|10", "place"),
+    ("10 downing street london", "10 Downing Street.*|10", "place"),
+    ("10 downing street, london", "10 Downing Street.*|10", "place"),
+    ("10 Downing Street, London SW1A 2AA", "10 Downing Street.*|10", "place"),
+    ("221b baker street", "221B Baker Street.*|221B|.*Sherlock Holmes.*", "place"),
+    ("221b Baker St, London NW1 6XE", "221B Baker Street.*|221B|.*Sherlock Holmes.*", "place"),
+    ("The Shard, 32 London Bridge St, London SE1 9SG, UK", "The Shard.*|32 London Bridge Street.*", "place"),
+    ("the shard, london", "The Shard.*", "place"),
+    ("30 st mary axe", "30 St.? Mary Axe.*|.*Gherkin.*", "place"),
+    ("30 St Mary Axe, London EC3A 8BF", "30 St.? Mary Axe.*|.*Gherkin.*", "place"),
+    ("British Museum, Great Russell St, London WC1B 3DG, United Kingdom", "(The )?British Museum", "place"),
+    ("48 doughty street", "48 Doughty Street.*|.*Dickens.*", "place"),
+    ("1 canada square", "(1|One) Canada Square.*", "place"),
+    ("SW1A 1AA London", "SW1A 1AA", "place"),
+    ("great russell street", "Great Russell Street.*", "list|place"),
+    ("great russel st", "Great Russell Street.*", "list|place"),
+    ("kings rd", "King.s Road.*", "list|place"),
+    ("tottenham ct rd", "Tottenham Court Road.*", "list|place"),
+    ("piccadilly circus", "Piccadilly Circus.*", "place|list"),
+    ("nando's, soho", "Nando.s.*", "list|place"),
+    ("paris, france", "Paris", "place"),
+    ("london, uk", "London", "place"),
+]
+
 def result_rows(found):
     """The rows of the search page from the top: the name, and what and where it is."""
     texts = sorted((bounds(n)[1], n.get("text")) for n in shown(found, ".+", text_only=True)
@@ -2286,10 +2316,18 @@ def brought():
 @step("plain words", 1500, "", extra=True)
 def _():
     """Searches as somebody would type them into Google Maps: kinds of places by their many names, "near me", "in
-    Soho", "open now", names with words around them. What stands in the first three rows, after how long, and what the
-    search key brings. Asked for by name."""
+    Soho", "open now", names with words around them. Asked for by name."""
+    understood("plain words", PLAIN)
+
+@step("addresses", 700, "", extra=True)
+def _():
+    """The same with addresses: short forms, the town, the postcode and the country after them. Asked for by name."""
+    understood("addresses", ADDRESSES)
+
+def understood(step_, texts):
+    """What stands in the first three rows for each of the texts, after how long, and what the search key brings."""
     hits, brings, firsts = 0, 0, []
-    for typed, wanted, key in PLAIN:
+    for typed, wanted, key in texts:
         at_map()
         tap_for(SEARCH_BAR, "More search options")
         since = now()
@@ -2308,13 +2346,13 @@ def _():
         brings += right
         if first_ is not None:
             firsts.append(first_)
-        check(f"plain words: \"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
+        check(f"{step_}: \"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
               f"first after {first_} ms; rows: {listed[:5]}")
         back(2)
     at_map()
     firsts.sort()
-    check("plain words: most of them are understood", min(hits, brings) >= len(PLAIN) * 0.85, f"rows {hits}, search key {brings}, "
-          f"of {len(PLAIN)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
+    check(f"{step_}: most of them are understood", min(hits, brings) >= len(texts) * 0.85, f"rows {hits}, search key {brings}, "
+          f"of {len(texts)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
 
 @step("online search", 640, "online-world online-world-place online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)

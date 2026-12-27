@@ -1,5 +1,5 @@
 """The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
-import json, math, re, struct, subprocess, time, urllib.request
+import json, math, re, shlex, struct, subprocess, time, urllib.request
 import xml.etree.ElementTree as ET
 
 PKG = "net.osmand.mapsand"
@@ -153,7 +153,7 @@ def type_text(t, tries=3):
     for _ in range(tries):
         words = t.split(" ")
         for i, word in enumerate(words):
-            sh("input text '" + ("%s" if i else "") + word + "'")
+            sh("input text " + shlex.quote(("%s" if i else "") + word))
             until(lambda: plain(field_text()) == plain(" ".join(words[:i + 1])), 15)
         got = read_field()
         if got is None:

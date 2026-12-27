@@ -5,6 +5,7 @@ import androidx.annotation.WorkerThread
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.City
+import net.osmand.data.City.CityType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.mine.engine.EngineReport
 import net.osmand.search.core.ObjectType
@@ -23,11 +24,11 @@ import kotlin.concurrent.thread
  *
  * The phone looks at once, and shows what it finds as it finds it: places of the name that was typed, or, for a kind of
  * places, the nearest ones, and the places that these are to be near to ("pubs near King's Cross"). A name can have such a
- * place after it as well ("Tesco in Camden"), if the whole of it is none. With the map in a part of the world that no map
- * on the phone has, the places there come from the tiles of the map. Once the typing has paused,
- * a postcode is asked for online, and so are the well-known places of the world that a name may be the beginning of.
- * Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when the text was sent
- * off with the search key and nothing else has that name. A search [forMap] is one of what is around there.
+ * place after it as well ("Tesco in Camden"), if the whole of it is none, and an address is looked for around its postcode.
+ * With the map in a part of the world that no map on the phone has, the places there come from the tiles of the map. Once
+ * the typing has paused, a postcode is asked for online, and so are the well-known places of the world that a name may be
+ * the beginning of. Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when
+ * the text was sent off with the search key and nothing else has that name. A search [forMap] is one of what is around there.
  */
 internal class TypedSearch(private val page: SearchPage, private val text: String, private val submitted: Boolean,
 	private val forMap: Boolean) {
@@ -57,7 +58,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	/** The place that a name was typed with, and what has the name around it: Camden, and each Tesco there. */
 	private var spot: SearchResult? = null
 	private var atSpot = emptyList<SearchResult>()
-	private var isAtSpotKnown = true
+	private var isAtSpotKnown = !question.isAddress
 	private var online = emptyList<SearchResult>()
 	private var world = emptyList<SearchResult>()
 
@@ -79,6 +80,14 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	fun start() {
 		state.searching = true
 		state.online = page.offerOnline(text)
+		if (question.isAddress) {
+			if (services.isOn) {
+				ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(question.where) }
+			} else {
+				findLine(0)
+			}
+			return
+		}
 		if (question.where.isNotEmpty() && !question.isMaybeName) findSpots() else findNames()
 		if (question.where.isEmpty() && question.kind != null) {
 			findNearest(question.kind)
@@ -95,7 +104,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		// "Eiffel", or "Paris" of the restaurants in Paris. But "pizza exp" is on its way to a name, and so may "inn in the pa" be
 		when {
-			question.where.isEmpty() -> askForWorld(question.name)
+			question.where.isEmpty() || question.isByComma -> askForWorld(question.name)
 			submitted || !question.isMaybeName -> askForWorld(question.where)
 		}
 	}
@@ -122,17 +131,25 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 				if (news.corrected && tiled.isEmpty() && services.isOn) {
 					findInTiles(news.searched.trim())
 				}
-				// "Pizza Soho" is no name: then it is pizza in Soho
-				if (question.where.length >= LEAST_SPOT && spots == null && news.beginning == 0) findSpots() else end()
+				// "Pizza Soho" is no name: then it is pizza in Soho. "10 Downing Street, London" is none either, but all of it was found
+				val isAnswered = news.beginning > 0 || question.isByComma && question.what.any { it.isDigit() }
+					&& news.results.any(NameRanking(news.searched)::answers)
+				if (question.where.length >= LEAST_SPOT && spots == null && !isAnswered) findSpots() else end()
 			}
 		}
 	}
 
 	private fun findSpots() {
-		if (question.what.isNotEmpty() && !submitted) {
+		if (question.isByComma && world.any(NameRanking(question.name)::fits)) {
+			// "Paris, France"
+			end()
+			return
+		}
+		if (question.what.isNotEmpty() && (question.isByComma || !submitted)) {
 			askForWorld(question.where)
 		}
-		page.finder.find(question.where + if (submitted) " " else "", around, typing = !submitted) { news ->
+		// Soho of "Soho, London"
+		page.finder.find(question.where.substringBefore(',') + if (submitted) " " else "", around, typing = !submitted) { news ->
 			spots = news
 			show()
 			if (news.finished) {
@@ -151,20 +168,45 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (question.what.isEmpty() || spots?.finished != true) {
 			return
 		}
-		val place = spotPlaces().firstOrNull()?.takeIf { it !== spot } ?: return
-		val at = place.location
-		spot = place
+		spot = spotPlaces().firstOrNull()?.takeIf { it !== spot } ?: return
 		isAtSpotKnown = false
+		findLine(0)
+	}
+
+	/**
+	 * What has the name around the [spot], or, of an address, what has the first of its lines for its name or its address:
+	 * "The Shard", "32 London Bridge Street". Without a spot (nobody could tell where the postcode is) that is around here.
+	 */
+	private fun findLine(index: Int) {
+		val line = question.lines[index]
+		val place = spot
+		val at = place?.location ?: around
+		// Of a line that stands before an address, only what is there is meant
+		val reach = if (place == null) null else if (question.isAddress) POSTCODE_METRES else if (question.lines.size > 1) TOWN_METRES else null
+		// The next one in London, from where somebody is in London
+		val from = if ((place?.`object` as? City)?.type == CityType.CITY && MapUtils.getDistance(at, around) <= TOWN_METRES) around else at
 		fun tell(places: List<SearchResult>, name: String, finished: Boolean) {
 			val ranking = NameRanking(name)
-			atSpot = places.filter { page.isPlace(it) && ranking.fits(it) }.sortedBy { MapUtils.getDistance(it.location, at) }.take(MOST_AT_SPOT)
+			atSpot = places.filter { result -> page.isPlace(result)
+				// "10 Downing Street London": the town is no part of the name, and is not what is meant
+				&& (if (question.isAddress) result.`object` !is City && (ranking.fits(result) || ranking.answers(result)) else ranking.fits(result))
+				&& (reach == null || MapUtils.getDistance(result.location, at) <= reach) }
+				.sortedBy { MapUtils.getDistance(it.location, from) }.take(MOST_AT_SPOT)
+			if (finished && atSpot.isEmpty() && index < question.lines.lastIndex) {
+				findLine(index + 1)
+				return
+			}
 			isAtSpotKnown = finished
-			show()
-			finish()
+			if (question.isAddress && finished) {
+				end()
+			} else {
+				show()
+				finish()
+			}
 		}
 		thread(name = "Tile places") {
 			val places = try {
-				if (page.tiles.isFor(at)) page.tiles.named(question.what, at) { !isCurrent() } else null
+				if (page.tiles.isFor(at)) page.tiles.named(line, at) { !isCurrent() } else null
 			} catch (e: IOException) {
 				emptyList()
 			}
@@ -172,9 +214,9 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 				// The answer from online may have told of a better one meanwhile
 				if (isCurrent() && spot === place) {
 					if (places != null) {
-						tell(places.map(::toResult), question.what, true)
+						tell(places.map(::toResult), line, true)
 					} else {
-						page.finder.find(question.what + " ", at) { tell(it.results, it.searched, it.finished) }
+						page.finder.find("$line ", from) { tell(it.results, it.searched, it.finished) }
 					}
 				}
 			}
@@ -222,7 +264,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	@WorkerThread
 	private fun askWorld(name: String): List<OnlinePlace> {
 		val places = page.world.begunBy(name, page.language())
-		known = places.filterTo(HashSet()) { page.cover.has(it.location) }
+		known = known + places.filter { page.cover.has(it.location) }
 		return places
 	}
 
@@ -270,7 +312,8 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	private fun onAnswer(places: List<OnlinePlace>, service: Service, outcome: Online) {
 		asking--
 		if (service == Service.WORLD) {
-			world = places.map(::toResult)
+			// "Paris, France": both were asked for, the whole of it and the last of it
+			world = world + places.map(::toResult)
 			findAtSpot()
 		} else {
 			online = online + places.map(::toResult)
@@ -278,15 +321,20 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (service == Service.NAMES) {
 			state.online = if (outcome == Online.ANSWERED && places.isEmpty()) Online.NOTHING else outcome
 		}
+		if (service == Service.POSTCODES && question.isAddress) {
+			spot = online.firstOrNull()
+			findLine(0)
+		}
 		show()
 		finish()
 	}
 
 	/**
-	 * All of it in one list, each place once. A postcode goes first; then the kind of places that was meant, near to what was
-	 * said; then a town or a sight of the world that goes by the very name; the nearest of the kind; what has the name around
-	 * there, and what the phone found by it, which has all that OsmAnd's maps know of a place; what else there is in the
-	 * world and online. What the phone found without the name is only for a list that would be empty.
+	 * All of it in one list, each place once. A postcode goes first, after what is at an address with one; then the kind of
+	 * places that was meant, near to what was said; then a town or a sight of the world that goes by the very name; the nearest
+	 * of the kind; what has the name around there, and what the phone found by it, which has all that OsmAnd's maps know of a
+	 * place; what else there is in the world and online. What the phone found without the name is only for a list that would be
+	 * empty.
 	 */
 	private fun show() {
 		val news = own
@@ -296,6 +344,9 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		val (codes, places) = online.partition { (it.`object` as OnlinePlace).isPostcode }
 		val lead = lead(fitting, ranking)
 		val rows = Rows()
+		if (question.isAddress) {
+			atSpot.take(MOST_AT_ADDRESS).forEach(rows::add)
+		}
 		codes.forEach(rows::add)
 		if (!page.isChoosing) {
 			guessedKind()?.let { rows.add(kindRow(it)) }
@@ -303,10 +354,13 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		lead?.let(rows::add)
 		nearest.forEach(rows::add)
-		atSpot.forEach(rows::add)
+		if (!question.isAddress) {
+			atSpot.forEach(rows::add)
+		}
 		fitting.forEach(rows::add)
-		if (question.where.isEmpty()) {
-			world.filter { it !== lead && !(it.`object` in known && fitting.isNotEmpty()) }.take(MOST_OF_WORLD).forEach(rows::add)
+		if (question.where.isEmpty() || question.isByComma) {
+			world.filter { it !== lead && !(it.`object` in known && fitting.isNotEmpty()) && (!question.isByComma || ranking.fits(it)) }
+				.take(MOST_OF_WORLD).forEach(rows::add)
 		}
 		places.forEach(rows::add)
 		val named = rows.all.size
@@ -322,7 +376,8 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		state.results = rows.all
 		state.onlineAt = named
-		state.chain = if (page.isChoosing || question.kind != null) null else chainAtSpot() ?: chain(fitting, ranking)
+		state.chain = if (page.isChoosing || question.kind != null || question.isByComma && lead != null) null
+			else chainAtSpot() ?: chain(fitting, ranking)
 		state.corrected = searched.takeIf { news?.corrected == true && rows.all.isNotEmpty() }
 		if (!listed) {
 			listed = true
@@ -404,7 +459,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	 * the tower. Unless the phone knows of one that is as well known: "victoria" is the station, not a state of Australia.
 	 */
 	private fun lead(fitting: List<SearchResult>, ranking: NameRanking): SearchResult? {
-		if (question.where.isNotEmpty()) {
+		if (question.where.isNotEmpty() && !question.isByComma) {
 			return null
 		}
 		val best = world.firstOrNull { ranking.begins(it) && it.`object` !in known } ?: return null
@@ -468,7 +523,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	/** The same for the places of a name around another place. */
 	private fun chainAtSpot(): Chain? {
 		val place = spot ?: return null
-		if (atSpot.size < 2) {
+		if (atSpot.size < 2 || question.isAddress || question.lines.size > 1) {
 			return null
 		}
 		val name = commonName(atSpot.asSequence(), 2) ?: question.what.replaceFirstChar { it.titlecase() }
@@ -503,7 +558,8 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		isSearched = true
 		val all = listOfNotNull(spots, found)
 		// Never the text itself: the log may be handed on
-		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, ${all.sumOf { it.results.size }} found" +
+		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, " +
+			"${all.sumOf { it.results.size } + if (question.isAddress) atSpot.size else 0} found" +
 			(if (all.any { it.corrected }) ", spelling corrected" else "") +
 			// What the wait felt like: when the list first had something in it
 			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
@@ -539,12 +595,20 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		isDone = true
 		val postcode = online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
-		val byName = postcode ?: ranking.onlyMatch(all + online) ?: lead
+		val atAddress = atSpot.firstOrNull().takeIf { question.isAddress }
+		val byName = atAddress ?: postcode ?: ranking.onlyMatch(all + online) ?: lead
 		when {
 			// The search key takes the place that was typed by its full name; of several, one is tapped
 			page.isChoosing -> if (state.routePoint != null && byName != null) page.open(byName) else page.hideKeyboard()
-			atSpot.isNotEmpty() && fitting.none(ranking::isNamed) ->
-				page.showOnMap(chainAtSpot()?.title ?: typed, atSpot, question.what, question.isOpenNow)
+			atAddress != null -> page.open(atAddress)
+			// "Paris, France"
+			question.isByComma && lead != null && fitting.none(ranking::isNamed) -> page.open(lead)
+			atSpot.isNotEmpty() && fitting.none(ranking::isNamed) -> {
+				// "The Shard, London" is one place, "Tesco in Camden" is several
+				val place = NameRanking(question.what).onlyMatch(atSpot) ?: atSpot.first().takeIf { question.lines.size > 1 }
+				if (place != null) page.open(place)
+				else page.showOnMap(chainAtSpot()?.title ?: typed, atSpot, question.what, question.isOpenNow)
+			}
 			forMap -> page.showOnMap(searched, all)
 			postcode != null -> page.open(postcode)
 			// Of the kind that was meant rather than what has all of its letters somewhere
@@ -571,6 +635,10 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		const val LEAST_SPOT = 3
 		const val MOST_SPOTS = 4
 		const val MOST_AT_SPOT = 50
+		const val MOST_AT_ADDRESS = 5
+		/** How far from the middle of a postcode a place of it is, in the country at most, and from that of a town. */
+		const val POSTCODE_METRES = 1500.0
+		const val TOWN_METRES = 12_000.0
 		const val MOST_NEAREST = 6
 		const val MOST_OF_WORLD = 3
 		const val MOST_OTHERS = 5

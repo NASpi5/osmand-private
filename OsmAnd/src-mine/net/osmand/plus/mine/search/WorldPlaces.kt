@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.annotation.WorkerThread
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -66,14 +67,22 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 
 	private fun read(json: String): List<OnlinePlace> {
 		try {
-			val pages = JSONObject(json).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
-			return List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }.mapNotNull(::readPlace)
+			val told = JSONObject(json).optJSONObject("query") ?: return emptyList()
+			val pages = told.optJSONArray("pages") ?: return emptyList()
+			val names = namesOf(told.optJSONArray("redirects") ?: JSONArray())
+			return List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }
+				.mapNotNull { readPlace(it, names[it.optString("title")].orEmpty()) }
 		} catch (e: JSONException) {
 			throw IOException("no answer that can be read", e)
 		}
 	}
 
-	private fun readPlace(page: JSONObject): OnlinePlace? {
+	/** What else leads to an article: "NYC", or "Paris, France". Not what leads to a part of one, which is about more than that. */
+	private fun namesOf(ways: JSONArray): Map<String, List<String>> =
+		List(ways.length()) { ways.getJSONObject(it) }.filter { !it.has("tofragment") }
+			.groupBy({ it.optString("to") }, { it.optString("from") })
+
+	private fun readPlace(page: JSONObject, otherNames: List<String>): OnlinePlace? {
 		val at = page.optJSONArray("coordinates")?.optJSONObject(0) ?: return null
 		val properties = page.optJSONObject("pageprops") ?: JSONObject()
 		val about = page.optString("description")
@@ -90,7 +99,7 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 		val number = properties.optString("wikibase_item")
 		// "Victoria (state)", "Victoria, British Columbia": the line under the name tells which
 		val name = title.substringBefore(" (").let { if (about.isEmpty()) it else it.substringBefore(", ") }.trim()
-		return OnlinePlace(name.ifEmpty { title }, if (name == title) emptyList() else listOf(title), "",
+		return OnlinePlace(name.ifEmpty { title }, (if (name == title) emptyList() else listOf(title)) + otherNames, "",
 			about.replaceFirstChar { it.titlecase() }, LatLon(latitude, longitude), zoom(at.optDouble("dim", 0.0), latitude),
 			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"))
 	}
