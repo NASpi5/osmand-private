@@ -24,14 +24,29 @@ internal class NameRanking(query: String) {
 	/** True for a result whose name holds every typed word, at the start of a word of its own. */
 	fun fits(result: SearchResult): Boolean = typed.isNotEmpty() && group(result) != REST
 
+	/** The same for a name alone. */
+	fun fits(name: String): Boolean = typed.isNotEmpty() && group(words(name)) != REST
+
+	/**
+	 * True for a result that is what was typed: its name holds every word, or the engine took each word for
+	 * something, as a type and a part of town in "cafes in camden". A map to download is no place yet.
+	 */
+	fun answers(result: SearchResult): Boolean = when (result.objectType) {
+		ObjectType.SUGGESTION, ObjectType.INDEX_ITEM -> false
+		else -> fits(result) || result.spatialResult?.let { it.matchedTokens() >= typed.count { word -> word !in JOINING } }
+			?: (result.objectType == ObjectType.POI_TYPE)
+	}
+
+	/** True for a result called just what was typed. */
+	fun isNamed(result: SearchResult): Boolean = names(result).any { words(it) == typed }
+
 	/**
 	 * The place whose full name was typed ("10 Downing Street"), or null if there is none, or if there are
 	 * several in different spots ("Starbucks").
 	 */
 	fun onlyMatch(results: List<SearchResult>): SearchResult? {
 		val matches = results.filter { result ->
-			result.objectType != ObjectType.SUGGESTION && result.location != null
-				&& names(result).any { words(it) == typed }
+			result.objectType != ObjectType.SUGGESTION && result.location != null && isNamed(result)
 		}
 		return matches.firstOrNull()?.takeIf { first ->
 			matches.all { MapUtils.getDistance(it.location, first.location) <= SAME_SPOT_M }
@@ -66,6 +81,7 @@ internal class NameRanking(query: String) {
 		val MARKS = Regex("\\p{M}+")
 		val APOSTROPHES = Regex("['’ʼ]")
 		val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+		val JOINING = setOf("a", "an", "and", "around", "at", "by", "in", "me", "near", "nearby", "of", "on", "the", "to")
 
 		/** "King's Cross St. Pancras" and "kings cross st pancras" give the same words. */
 		fun words(text: String): List<String> =

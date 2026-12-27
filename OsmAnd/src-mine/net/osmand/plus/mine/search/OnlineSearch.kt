@@ -1,7 +1,11 @@
 package net.osmand.plus.mine.search
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.annotation.WorkerThread
 import net.osmand.data.LatLon
+import net.osmand.util.MapUtils
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -9,10 +13,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** A place that the online search found. */
 class OnlinePlace(
+	/** As it is called where the phone's language is spoken, or in its own country if that fits what was typed. */
 	val name: String,
+	val otherNames: List<String>,
 	/** What it is, in plain words: "Restaurant", "Postcode". Empty where the service does not say. */
 	val kind: String,
 	/** Where it is: street, town, country. */
@@ -20,166 +27,237 @@ class OnlinePlace(
 	val location: LatLon,
 	/** The zoom that shows a place of its size. */
 	val zoom: Int,
-	/** A postcode typed in full: nothing else was meant. */
-	val exact: Boolean = false
+	/** Of a postcode that was typed: nothing else was meant. */
+	val isPostcode: Boolean = false
 )
 
+/** A service answers, but not with what was asked for. */
+class RefusedException(code: Int) : IOException("answer $code")
+
 /**
- * Searches the world online, for what the maps on the phone do not know or do not find: places outside
- * them, names spelt far from how they are written, postcodes. Off until its switch in the settings is turned
- * on, as it sends what is typed to a service: Photon (photon.komoot.io, OpenStreetMap's data) for names, and
- * postcodes.io for a postcode of the United Kingdom. With the text goes where to look first, rounded to a
- * hundredth of a degree, which is about a kilometre: never the phone's own spot. Nothing else is sent, and
- * neither service is given a name or a key of the phone.
+ * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
+ * written, postcodes. Two services, and neither asks for a key:
+ *
+ * - Nominatim knows the names and addresses of all of OpenStreetMap. Its rules
+ *   (https://operations.osmfoundation.org/policies/nominatim/) allow no search while a text is being typed and a
+ *   request a second at most, and want to be told which app asks. So it is asked for what somebody sends off: by a
+ *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
+ *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: never the phone's
+ *   own place. The rules also want an app to be able to go to another server without an update: see [server].
+ * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
+ *   soon as that is typed, and gets nothing else.
+ *
+ * Its switch is on our settings page. What was answered is kept while the app runs, so that the same question does
+ * not go out twice.
  */
-internal object OnlineSearch {
+class OnlineSearch(context: Context) {
 
-	private const val PREFERENCES = "mapsand_search"
-	private const val ON = "online"
-	private const val PHOTON = "https://photon.komoot.io/api/"
-	private const val POSTCODES = "https://api.postcodes.io/"
-	private const val TIMEOUT_MS = 4000
-	private const val LIMIT = 8
-	// A shorter text is the beginning of anything
-	const val LEAST_LETTERS = 3
-	// The languages Photon has names in, besides each place's own
-	private val LANGUAGES = setOf("en", "de", "fr")
-
-	private val POSTCODE = Regex("^([A-Za-z]{1,2}\\d[A-Za-z\\d]?)\\s*(\\d[A-Za-z]{2})$")
-	private val OUTCODE = Regex("^[A-Za-z]{1,2}\\d[A-Za-z\\d]?$")
-
-	fun isOn(context: Context): Boolean = preferences(context).getBoolean(ON, false)
-
-	fun setOn(context: Context, on: Boolean) = preferences(context).edit().putBoolean(ON, on).apply()
-
-	private fun preferences(context: Context) =
+	private val preferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-	/**
-	 * What the services find for [text], best first, looking around [around] first. Waits for the answer.
-	 * Throws an IOException without a connection or where a service does not answer in time.
-	 */
-	fun find(text: String, around: LatLon?, language: String): List<OnlinePlace> {
-		val typed = text.trim()
-		val code = postcode(typed)
-		val byCode = if (code != null) {
-			try {
-				parsePostcode(get(POSTCODES + code))
-			} catch (e: IOException) {
-				// No such postcode, as a rule: the text is searched as a name
-				null
-			}
-		} else null
-		if (byCode?.exact == true) {
-			return listOf(byCode)
-		}
-		return listOfNotNull(byCode) + parsePhoton(get(photonUrl(typed, around, language)))
+	/** The last answers, by what was asked. */
+	private val answers = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: Map.Entry<String, String>) = size > MOST_ANSWERS
 	}
 
-	/** The path at postcodes.io for a text that is a postcode or the first half of one, else null. */
-	fun postcode(text: String): String? {
-		POSTCODE.matchEntire(text)?.let { return "postcodes/" + (it.groupValues[1] + it.groupValues[2]).uppercase(Locale.ROOT) }
+	/** When Nominatim was last asked. */
+	private var askedAt = -GAP_MILLIS
+
+	var isOn: Boolean
+		get() = preferences.getBoolean(ON, true)
+		set(on) = preferences.edit().putBoolean(ON, on).apply()
+
+	/** The address of the server that is asked for names: Nominatim's own, or another one that speaks its language. */
+	var server: String
+		get() = preferences.getString(SERVER, null) ?: NOMINATIM
+		set(address) {
+			val given = address.trim()
+			preferences.edit().apply {
+				if (given.isEmpty() || given == NOMINATIM) remove(SERVER) else putString(SERVER, given)
+			}.apply()
+		}
+
+	/** Whether the text is a postcode of the United Kingdom, or the first half of one. */
+	fun isPostcode(text: String): Boolean = postcodePath(text) != null
+
+	/** The postcode, if there is one of that name. Waits for the answer; an IOException if none comes. */
+	@WorkerThread
+	fun postcode(text: String): List<OnlinePlace> {
+		val path = postcodePath(text.trim()) ?: return emptyList()
+		val answer = ask(POSTCODES + path) ?: return emptyList()
+		return listOfNotNull(readPostcode(answer))
+	}
+
+	/** Places of that name or address, those [around] first. Waits for the answer; an IOException if none comes. */
+	@WorkerThread
+	fun places(text: String, around: LatLon, language: String): List<OnlinePlace> {
+		val address = placesAddress(text.trim(), around, language)
+		if (address !in answers) {
+			val wait = askedAt + GAP_MILLIS - SystemClock.elapsedRealtime()
+			if (wait > 0) {
+				Thread.sleep(wait)
+			}
+			askedAt = SystemClock.elapsedRealtime()
+		}
+		return readPlaces(ask(address) ?: return emptyList(), text)
+	}
+
+	private fun postcodePath(text: String): String? {
+		POSTCODE.matchEntire(text)?.let {
+			return "postcodes/" + (it.groupValues[1] + it.groupValues[2]).uppercase(Locale.ROOT)
+		}
 		return if (OUTCODE.matches(text)) "outcodes/" + text.uppercase(Locale.ROOT) else null
 	}
 
-	fun photonUrl(text: String, around: LatLon?, language: String): String {
-		val url = StringBuilder(PHOTON).append("?q=").append(URLEncoder.encode(text, "UTF-8")).append("&limit=").append(LIMIT)
-		if (around != null) {
-			url.append(String.format(Locale.US, "&lat=%.2f&lon=%.2f", around.latitude, around.longitude))
-		}
-		val short = language.substringBefore('-').substringBefore('_').lowercase(Locale.ROOT)
-		if (short in LANGUAGES) {
-			url.append("&lang=").append(short)
-		}
-		return url.toString()
+	private fun placesAddress(text: String, around: LatLon, language: String): String {
+		val latitude = (around.latitude * 10).roundToInt() / 10.0
+		val longitude = (around.longitude * 10).roundToInt() / 10.0
+		val server = server
+		return server + (if ('?' in server) '&' else '?') +
+			"format=jsonv2&addressdetails=1&namedetails=1&limit=$MOST_PLACES&q=" + URLEncoder.encode(text, "UTF-8") +
+			String.format(Locale.US, "&viewbox=%.1f,%.1f,%.1f,%.1f", longitude - REACH, latitude - REACH,
+				longitude + REACH, latitude + REACH) +
+			"&accept-language=" + URLEncoder.encode(language, "UTF-8")
 	}
 
-	/** Photon answers in GeoJSON: a feature a place, its coordinates longitude first. */
-	fun parsePhoton(json: String): List<OnlinePlace> {
+	/** What the address answers; null when it knows nothing of the kind. */
+	private fun ask(address: String): String? {
+		answers[address]?.let { return it }
+		val connection = URL(address).openConnection() as HttpURLConnection
+		try {
+			connection.connectTimeout = TIMEOUT_MILLIS
+			connection.readTimeout = TIMEOUT_MILLIS
+			connection.setRequestProperty("Accept", "application/json")
+			// Which app asks, and the same for every phone
+			connection.setRequestProperty("User-Agent", "Mapsand, a map app for Android")
+			val code = connection.responseCode
+			if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+				return null
+			}
+			if (code != HttpURLConnection.HTTP_OK) {
+				throw RefusedException(code)
+			}
+			return connection.inputStream.bufferedReader().use { it.readText() }.also { answers[address] = it }
+		} finally {
+			connection.disconnect()
+		}
+	}
+
+	private fun readPlaces(json: String, asked: String): List<OnlinePlace> {
+		val ranking = NameRanking(asked)
 		val places = ArrayList<OnlinePlace>()
 		try {
-			val features = JSONObject(json).optJSONArray("features") ?: return places
-			for (i in 0 until features.length()) {
-				val feature = features.optJSONObject(i) ?: continue
-				val at = feature.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-				val about = feature.optJSONObject("properties") ?: continue
-				if (at.length() < 2) {
-					continue
+			val found = JSONArray(json)
+			for (i in 0 until found.length()) {
+				val place = found.optJSONObject(i)?.let { readPlace(it, ranking) } ?: continue
+				// A place can be on the map twice, as a point and as a building
+				if (places.none { it.name == place.name && MapUtils.getDistance(it.location, place.location) < SAME_PLACE_METRES }) {
+					places.add(place)
 				}
-				val street = listOf(text(about, "housenumber"), text(about, "street")).filter { it.isNotEmpty() }.joinToString(" ")
-				val name = text(about, "name").ifEmpty { street }
-				if (name.isEmpty()) {
-					continue
-				}
-				val town = text(about, "city").ifEmpty { text(about, "county") }
-				val detail = listOf(street, text(about, "district"), town, text(about, "country"))
-					.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(", ")
-				places.add(OnlinePlace(name, kind(text(about, "osm_key"), text(about, "osm_value")), detail,
-					LatLon(at.getDouble(1), at.getDouble(0)), zoom(text(about, "type"))))
 			}
 		} catch (e: JSONException) {
-			// Half an answer: the places read so far
+			throw IOException("no answer that can be read", e)
 		}
 		return places
 	}
 
-	/** One postcode or the first half of one, as postcodes.io answers, or null. */
-	fun parsePostcode(json: String): OnlinePlace? {
+	private fun readPlace(found: JSONObject, ranking: NameRanking): OnlinePlace? {
+		val latitude = text(found, "lat").toDoubleOrNull() ?: return null
+		val longitude = text(found, "lon").toDoubleOrNull() ?: return null
+		val address = found.optJSONObject("address") ?: JSONObject()
+		val street = listOf(text(address, "house_number"), first(address, STREETS)).filter { it.isNotEmpty() }.joinToString(" ")
+		val names = LinkedHashSet<String>()
+		names.add(text(found, "name"))
+		found.optJSONObject("namedetails")?.let { all -> NAMES.forEach { names.add(text(all, it)) } }
+		names.remove("")
+		// The Sagrada Família is the Basilica of the Holy Family in English, but that is not what was typed
+		val name = names.firstOrNull { ranking.fits(it) } ?: names.firstOrNull()
+			?: street.ifEmpty { text(found, "display_name").substringBefore(',') }
+		if (name.isEmpty()) {
+			return null
+		}
+		val where = listOf(street.ifEmpty { first(address, PARTS) }, first(address, TOWNS), text(address, "country"))
+			.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(", ")
+		return OnlinePlace(name, names.filter { it != name }, kind(found), where, LatLon(latitude, longitude),
+			zoom(found.optInt("place_rank", HOUSE_RANK)))
+	}
+
+	/** One postcode, or the first half of one. */
+	private fun readPostcode(json: String): OnlinePlace? {
 		try {
 			val result = JSONObject(json).optJSONObject("result") ?: return null
-			if (result.isNull("latitude") || result.isNull("longitude")) {
-				return null
-			}
-			val whole = text(result, "postcode")
-			val name = whole.ifEmpty { text(result, "outcode") }
-			if (name.isEmpty()) {
+			val name = text(result, "postcode").ifEmpty { text(result, "outcode") }
+			if (name.isEmpty() || result.isNull("latitude") || result.isNull("longitude")) {
 				return null
 			}
 			// A whole postcode lies in one district, the first half of one in several
-			val district = result.optJSONArray("admin_district")?.optString(0) ?: text(result, "admin_district")
-			val country = result.optJSONArray("country")?.optString(0) ?: text(result, "country")
-			return OnlinePlace(name, "Postcode", listOf(district, country).filter { it.isNotEmpty() }.joinToString(", "),
+			val where = listOf("admin_district", "country").map { key ->
+				result.optJSONArray(key)?.let { all -> List(minOf(all.length(), 3)) { all.optString(it) }.joinToString(", ") }
+					?: text(result, key)
+			}
+			return OnlinePlace(name, emptyList(), "Postcode", where.filter { it.isNotEmpty() }.joinToString(", "),
 				LatLon(result.getDouble("latitude"), result.getDouble("longitude")),
-				if (whole.isEmpty()) 14 else 17, whole.isNotEmpty())
+				if (result.isNull("postcode")) 14 else 17, true)
 		} catch (e: JSONException) {
-			return null
+			throw IOException("no answer that can be read", e)
 		}
 	}
 
-	// OpenStreetMap's word for what a place is, as a person would write it: "bus_stop" is "Bus stop"
-	private fun kind(key: String, value: String): String = when {
-		value.isEmpty() || value == "yes" -> ""
-		key == "highway" && value != "bus_stop" -> "Street"
-		else -> value.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+	/** OpenStreetMap's word for what a place is, as a person would write it: "bus_stop" is "Bus stop". */
+	private fun kind(found: JSONObject): String {
+		val category = text(found, "category")
+		val type = text(found, "type")
+		val word = when {
+			category == "highway" && type != "bus_stop" -> "street"
+			category == "boundary" || category == "place" -> text(found, "addresstype")
+			type == "yes" -> if (category == "building") "" else category
+			else -> type
+		}
+		return if (word == "house" || word == "house_number") ""
+			else word.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 	}
 
-	private fun zoom(type: String): Int = when (type) {
-		"country" -> 5
-		"state" -> 7
-		"county" -> 10
-		"city" -> 12
-		"district", "locality" -> 14
-		"street" -> 16
+	/** By Nominatim's ranks: 4 is a country, 8 a state, 12 a county, 16 a town, 19 a part of one, 26 a street, 30 a house. */
+	private fun zoom(rank: Int): Int = when {
+		rank <= 5 -> 5
+		rank <= 9 -> 7
+		rank <= 13 -> 10
+		rank <= 16 -> 12
+		rank <= 21 -> 14
+		rank <= 25 -> 15
+		rank <= 27 -> 16
 		else -> 17
 	}
 
-	private fun text(o: JSONObject, name: String): String = if (o.isNull(name)) "" else o.optString(name).trim()
+	private fun first(o: JSONObject, keys: Array<String>): String =
+		keys.firstNotNullOfOrNull { key -> text(o, key).takeIf { it.isNotEmpty() } }.orEmpty()
 
-	private fun get(url: String): String {
-		val connection = URL(url).openConnection() as HttpURLConnection
-		try {
-			connection.connectTimeout = TIMEOUT_MS
-			connection.readTimeout = TIMEOUT_MS
-			connection.setRequestProperty("Accept", "application/json")
-			// The same for every phone
-			connection.setRequestProperty("User-Agent", "Mapsand")
-			val code = connection.responseCode
-			if (code != HttpURLConnection.HTTP_OK) {
-				throw IOException("answer $code")
-			}
-			return connection.inputStream.bufferedReader().use { it.readText() }
-		} finally {
-			connection.disconnect()
-		}
+	private fun text(o: JSONObject, key: String): String = if (o.isNull(key)) "" else o.optString(key).trim()
+
+	companion object {
+		/** A shorter text is the beginning of anything. */
+		const val LEAST_LETTERS = 3
+
+		private const val PREFERENCES = "mapsand_search"
+		private const val ON = "online"
+		private const val SERVER = "server"
+		private const val NOMINATIM = "https://nominatim.openstreetmap.org/search"
+		private const val POSTCODES = "https://api.postcodes.io/"
+		private const val TIMEOUT_MILLIS = 6000
+		/** Between two requests to Nominatim, which allows one a second. */
+		private const val GAP_MILLIS = 1100L
+		private const val MOST_PLACES = 10
+		private const val MOST_ANSWERS = 40
+		/** How far the part of the map that is looked in first goes to each side, in degrees. */
+		private const val REACH = 0.2
+		private const val SAME_PLACE_METRES = 150.0
+		private const val HOUSE_RANK = 30
+
+		private val POSTCODE = Regex("^([A-Za-z]{1,2}\\d[A-Za-z\\d]?)\\s*(\\d[A-Za-z]{2})$")
+		private val OUTCODE = Regex("^[A-Za-z]{1,2}\\d[A-Za-z\\d]?$")
+		private val NAMES = arrayOf("name", "name:en", "alt_name", "short_name", "official_name", "loc_name")
+		private val STREETS = arrayOf("road", "pedestrian", "footway", "square")
+		private val PARTS = arrayOf("suburb", "quarter", "neighbourhood", "borough")
+		private val TOWNS = arrayOf("city", "town", "village", "hamlet", "municipality", "county", "state")
 	}
 }

@@ -34,7 +34,10 @@
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
 	<string name="mine_settings_engine_detail" translatable="false">Off: OsmAnd\'s own map, as before</string>
 	<string name="mine_settings_online" translatable="false">Online search</string>
-	<string name="mine_settings_online_detail" translatable="false">Finds more places and postcodes. Sends what you type and a rough area to photon.komoot.io and postcodes.io</string>
+	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. OpenStreetMap is asked only when you tap “Search online”, or press search and nothing on the phone has that name. A postcode you type goes to postcodes.io.</string>
+	<string name="mine_settings_online_server" translatable="false">Search server</string>
+	<string name="mine_settings_online_server_about" translatable="false">Online search asks this server for places. It can be any that works like Nominatim, OpenStreetMap\'s own. Leave it empty for that one.</string>
+	<string name="mine_settings_online_server_address" translatable="false">Address</string>
 	<string name="mine_settings_navigation" translatable="false">Navigation settings</string>
 	<string name="mine_settings_general" translatable="false">Theme, language and units</string>
 	<string name="mine_settings_history" translatable="false">History</string>
@@ -118,6 +121,12 @@
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
+	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
+	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
+	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>
+	<string name="mine_online_no_answer" translatable="false">Online search does not answer. Try again later</string>
+	<string name="mine_online_credit" translatable="false">Online results © OpenStreetMap contributors</string>
+	<string name="mine_online_credit_postcode" translatable="false">Postcode from postcodes.io. Contains OS, Royal Mail and National Statistics data © Crown copyright and database right</string>
 	<string name="mine_results_for" translatable="false">Showing results for “%1$s”</string>
 	<string name="mine_search_area" translatable="false">Search this area</string>
 	<string name="mine_searching" translatable="false">Searching</string>

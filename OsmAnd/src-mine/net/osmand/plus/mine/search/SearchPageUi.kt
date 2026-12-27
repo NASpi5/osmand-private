@@ -272,8 +272,24 @@ private fun Results(page: SearchPage) {
 					stringResource(R.string.mine_show_on_map, state.corrected ?: state.text.text.trim())) { page.submit() }
 			}
 		}
-		items(state.results) { ResultRow(it, page, recent = false) }
-		if (state.results.isEmpty() && !state.searching) {
+		// Where the names that were typed end, what the search online has to say
+		val named = state.results.take(state.onlineAt)
+		items(named) { ResultRow(it, page, recent = false) }
+		if (state.online.canAsk) {
+			item {
+				ActionRow(R.drawable.ic_world_globe_dark,
+					stringResource(R.string.mine_search_online, state.text.text.trim())) { page.searchOnline() }
+			}
+		}
+		OUTCOMES[state.online]?.let { outcome -> item { Note(stringResource(outcome)) } }
+		items(state.results.drop(named.size)) { ResultRow(it, page, recent = false) }
+		if (page.showsOnlinePlaces()) {
+			item { Note(stringResource(R.string.mine_online_credit)) }
+		}
+		if (page.showsPostcode()) {
+			item { Note(stringResource(R.string.mine_online_credit_postcode)) }
+		}
+		if (state.results.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
 				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.padding(16.dp))
@@ -287,6 +303,12 @@ private fun Results(page: SearchPage) {
 			}
 		}
 	}
+}
+
+@Composable
+private fun Note(text: String) {
+	Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+		modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
 }
 
 @Composable
@@ -357,5 +379,11 @@ private fun ResultIcon(result: SearchResult, page: SearchPage) {
 	})
 }
 
+/** What is said when the search online came to nothing. */
+private val OUTCOMES = mapOf(
+	Online.NOTHING to R.string.mine_online_nothing,
+	Online.NO_CONNECTION to R.string.mine_online_no_connection,
+	Online.NO_ANSWER to R.string.mine_online_no_answer
+)
 private const val FOCUS_TRIES = 5
 private const val FOCUS_CHECK_MS = 120L

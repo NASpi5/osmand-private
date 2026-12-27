@@ -1740,47 +1740,95 @@ def _():
           f"median {alls[len(alls) // 2] if alls else None} ms to the end, "
           f"{firsts[len(firsts) // 2] if firsts else None} ms to the first results")
 
-@step("online search", 300, "online-off online-settings online-results online-place online-postcode", extra=True)
+@step("online search", 420, "online-offered online-results online-place online-postcode online-key online-alone "
+      "online-settings", extra=True)
 def _():
-    """The online search: off until its switch in the settings is on, then it finds what the phone's maps do not
-    have, a landmark of another country and a postcode. Asked for by name; it needs the services to answer."""
-    def search(typed, wanted, seconds):
+    """The search online, for what the phone's maps do not have. Its services allow no search as somebody types, so
+    nothing goes out before the row for it is tapped, or before the search key is pressed on a name that the phone
+    does not know. A postcode is looked up as it is typed. The settings switch it all off. Asked for by name: it needs
+    the services to answer, and is not to bother them at each run."""
+    ASKED = r"Search page: online search, (\d+) found in (\d+) ms"
+    def search(typed):
         at_map()
         tap_for(SEARCH_BAR, "More search options")
         since = now()
         type_text(typed)
-        return bool(until(lambda: rows(nodes(), wanted) >= 1, seconds)), since
-    far = ".*Sagrada Fam.*"
-    hit, since = search("sagrada familia", far, 8)
-    time.sleep(2)
+        until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
+        return since
+    far, row = ".*Sagrada Fam.*", "Search online for .*"
+    since = search("sagrada familia")
+    offered = wait_for(row, 20)
+    time.sleep(3)
     asked = logged(r"Search page: online search", since)
-    shot("online-off")
-    check("online: nothing is asked before the switch is on", not asked and not hit,
-          f"{len(asked)} questions, the place {'shows' if hit else 'does not show'}")
+    shot("online-offered")
+    dump("online-offered")
+    check("a search online is offered, and nothing goes out before that is tapped", offered and not asked,
+          f"{len(asked)} questions")
+    tap(row, 1)
+    told = until(lambda: logged(ASKED, since), 30)
+    listed = until(lambda: [n for n in shown(nodes(), far, text_only=True) if n.get("class") != "android.widget.EditText"
+                            and not re.fullmatch(row, n.get("text"))], 20)
+    time.sleep(1)
+    shot("online-results")
+    found = dump("online-results")
+    check("a tap on it finds a landmark that the phone's maps do not have", told and int(told[-1][1]) > 0 and listed,
+          told and told[-1][0])
+    check("the page says whose places these are", shown(found, ".*OpenStreetMap contributors"))
+    if listed:
+        sh("input tap {} {}".format(*middle(listed[0])))
+    opened = listed and wait_for(SHEET, 40, text_only=True) and wait_for(far, 20)
+    wait_map(ABOVE_SHEET, 40)
+    shot("online-place")
+    dump("online-place")
+    check("the place opens on the map with Directions", opened)
     back(3)
+    since = search("SW1A 1AA")
+    told = until(lambda: logged(ASKED + ", a postcode", since), 30)
+    code = wait_for("Postcode.*", 20)
+    shot("online-postcode")
+    dump("online-postcode")
+    check("a postcode is found as it is typed", told and int(told[-1][1]) == 1 and code, told and told[-1][0])
+    back(3)
+    # The search key asks by itself where the phone knows nothing of that name
+    since = search("eiffel tower paris")
+    before = logged(r"Search page: online search", since)
+    enter()
+    told = until(lambda: logged(ASKED, since), 60)
+    time.sleep(3)
+    shot("online-key")
+    dump("online-key")
+    check("the search key looks online for a name that the phone does not have",
+          not before and told and int(told[-1][1]) > 0, told and told[-1][0])
+    # Without a connection the page says so
+    sh("svc wifi disable; svc data disable")
+    try:
+        search("atomium brussels")
+        tap(row, 1)
+        check("without a connection the page says so", wait_for("Online search needs a connection", 40))
+        shot("online-alone")
+    finally:
+        sh("svc wifi enable; svc data enable")
+        time.sleep(5)
     at_map()
     tap_for("Menu", "All tools")
     opened = tap_for("Settings", "Distance units")
     since = now()
     tap("Online search", 2)
-    on = until(lambda: logged(r"Settings: online search on", since), 10)
+    off = until(lambda: logged(r"Settings: online search off", since), 10)
     shot("online-settings")
-    check("online: the settings switch it on", bool(opened and on))
+    dump("online-settings")
     back()
-    hit, since = search("sagrada familia", far, 30)
-    told = until(lambda: logged(r"Search page: online search, (\d+) found in (\d+) ms", since), 15)
-    shot("online-results")
-    check("online: a landmark that the phone's maps do not have is found", hit, told and told[-1][0])
-    place = hit and tap_for(far, "Directions", 30) and wait_for(far, 20)
-    time.sleep(3)
-    shot("online-place")
-    check("online: the place opens on the map with Directions", bool(place))
+    since = search("SW1A 1AA")
+    time.sleep(4)
+    quiet = not find(row) and not logged(r"Search page: online search", since)
+    check("the settings switch it off, and nothing goes out any more", opened and off and quiet)
     back(3)
-    hit, since = search("SW1A 1AA", "Postcode.*", 30)
-    told = until(lambda: logged(r"Search page: online search, (\d+) found in (\d+) ms", since), 15)
-    shot("online-postcode")
-    check("online: a postcode typed in full is found", hit, told and told[-1][0])
-    back(3)
+    # On again for the steps after this one
+    at_map()
+    tap_for("Menu", "All tools")
+    tap_for("Settings", "Distance units")
+    tap("Online search", 2)
+    back()
     at_map()
 
 @step("google link", 215, "google-link google-short-link google-link-cold")

@@ -23,7 +23,10 @@ class SettingsState {
 	var units by mutableStateOf(MetricsConstants.KILOMETERS_AND_METERS)
 	var voice by mutableStateOf(true)
 	var engine by mutableStateOf(true)
-	var online by mutableStateOf(false)
+	var online by mutableStateOf(true)
+	/** The server that is asked for places, and whether another is being typed. */
+	var onlineServer by mutableStateOf("")
+	var editingServer by mutableStateOf(false)
 	var version by mutableStateOf("")
 }
 
@@ -37,6 +40,7 @@ class SettingsPage(private val activity: MapActivity) {
 	val state = SettingsState()
 
 	private val app = activity.getApp()
+	private val onlineSearch = OnlineSearch(activity)
 
 	// The page draws in a dialog window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
@@ -53,7 +57,8 @@ class SettingsPage(private val activity: MapActivity) {
 		state.units = settings.METRIC_SYSTEM.get()
 		state.voice = !settings.VOICE_MUTE.get()
 		state.engine = MapEngine.isOn(activity)
-		state.online = OnlineSearch.isOn(activity)
+		state.online = onlineSearch.isOn
+		state.onlineServer = onlineSearch.server
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
@@ -80,11 +85,17 @@ class SettingsPage(private val activity: MapActivity) {
 		state.engine = MapEngine.isOn(activity)
 	}
 
-	/** The search also asks online: see [OnlineSearch] for what is sent, and where. */
+	/** Places can be searched online too: see [OnlineSearch] for what is sent, when and where. */
 	fun setOnline(on: Boolean) {
-		OnlineSearch.setOn(activity, on)
+		onlineSearch.isOn = on
 		state.online = on
 		PlatformUtil.getLog(SettingsPage::class.java).info("Settings: online search ${if (on) "on" else "off"}")
+	}
+
+	fun setOnlineServer(address: String) {
+		onlineSearch.server = address
+		state.onlineServer = onlineSearch.server
+		state.editingServer = false
 	}
 
 	/** One of OsmAnd's own settings screens, for the way of travel that is chosen now where it has one. */
