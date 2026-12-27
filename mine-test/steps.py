@@ -2001,6 +2001,62 @@ def _():
     back(3)
     at_map()
 
+@step("country", 120, "country-name", extra=True)
+def _():
+    """The name of a country answers a tap, as a town's does."""
+    at_map()
+    wait_map()
+    # Ireland's name stands on the country's place (OpenStreetMap node 53.1754, -8.1459), far from any city's
+    follow("geo:53.1754,-8.1459?z=6")
+    time.sleep(8)
+    wait_map()
+    opened = False
+    for dx, dy in ((0, 0), (0, -30), (0, 30), (-40, 0), (40, 0), (0, -60)):
+        finger.move((540 + dx, 1180 + dy, 540 + dx, 1180 + dy), ms=40)
+        if wait_for("Ireland.*", 8):
+            opened = bool(wait_for(SHEET, 10, text_only=True))
+            break
+    shot("country-name")
+    seen = [n.get("text") for n in dump("country-name") if n.get("text")][:8]
+    check("a tap on a country's name opens the country", opened, None if opened else seen)
+    back(3)
+    at_map()
+
+@step("trip look", 300, "trip-look", extra=True)
+def _():
+    """A finger looks around on a trip: the map keeps its lean under it. A drag used to set the map level, and
+    it leant back again when the map went back to the location."""
+    at_map()
+    wait_map()
+    opened = tap_for("Map layers", ENGINE)
+    armed = opened and tap_for("Trial drive at the next Start", "Trial drive at the next Start: on")
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    open_gallery()
+    locate(True)
+    tap_for(SHEET, "Driving.*", text_only=True)
+    found_route = wait_for(ROUTE, 90)
+    since = now()
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    begun = until(lambda: engine_said(r"trial drive begins, (\d+) fixes", since), 30)
+    leant = until(lambda: engine_said(r"the lean has come to (4\d|5\d) degrees", since), 60)
+    check("a trial drive is under way with the map leant back", bool(armed and found_route and going and begun and leant),
+          leant and leant[-1][0])
+    dragged = now()
+    finger.move((540, 1300, 700, 1000), ms=500)
+    time.sleep(5)
+    shot("trip-look")
+    moved = engine_said(r"moved by hand", dragged)
+    level = engine_said(r"(level again|leans as it did before the trip|the lean has come to \d degrees)", dragged)
+    still = bool(find("Stop navigation"))
+    check("the map keeps its lean while a finger looks around on a trip", bool(leant and moved and still and not level),
+          f"{'moved by hand' if moved else 'not moved'}; {level[-1][0] if level else 'no word of a level map'}")
+    if find("Stop navigation"):
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+    else:
+        back()
+    at_map()
+
 @step("rest", 200, "rest", extra=True)
 def _():
     """What keeps the app drawing when nothing happens: the location, the compass, or itself."""
