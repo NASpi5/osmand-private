@@ -54,6 +54,8 @@ class SpatialTypoSuggestions {
 	// a word this long may also be two edits away ("restaraunt"), from a name this common
 	static final int TWO_EDITS_MIN_LETTERS = 7;
 	static final int TWO_EDITS_MIN_OBJECTS = 20;
+	// Mapsand: see suggestion()
+	static final int OMITTED_WEIGHT = 8;
 
 	private final SpatialSearchContext ctx;
 	// words one edit away from a token and the number of objects they name, counted while its atoms are read
@@ -223,6 +225,7 @@ class SpatialTypoSuggestions {
 			String typed = typoKey(t.wordNoDot);
 			String best = null;
 			int bestCount = 0;
+			long bestWeight = 0;
 			boolean bestWhole = false;
 			for (Entry<String, int[]> e : near.entrySet()) {
 				int c = e.getValue()[0];
@@ -233,11 +236,16 @@ class SpatialTypoSuggestions {
 						continue;
 					}
 				}
+				// Mapsand: a letter left out is the commonest slip of a thumb, so a word that is the typed one with
+				// one letter more counts OMITTED_WEIGHT times when the best is chosen: "towr" is "tower" before
+				// it is "town". Whether the best is common enough is still asked of its own count
+				long w = isOmitted(typed, e.getKey()) ? (long) c * OMITTED_WEIGHT : c;
 				boolean whole = isOneEdit(typed, e.getKey());
-				if (best == null || c > bestCount || (c == bestCount && ((whole && !bestWhole)
+				if (best == null || w > bestWeight || (w == bestWeight && ((whole && !bestWhole)
 						|| (whole == bestWhole && e.getKey().compareTo(best) < 0)))) {
 					best = e.getKey();
 					bestCount = c;
+					bestWeight = w;
 					bestWhole = whole;
 				}
 			}
@@ -249,6 +257,18 @@ class SpatialTypoSuggestions {
 			}
 		}
 		return corrected;
+	}
+
+	// Mapsand: name is typed with one letter put in
+	static boolean isOmitted(String typed, String name) {
+		if (name.length() != typed.length() + 1) {
+			return false;
+		}
+		int i = 0;
+		while (i < typed.length() && typed.charAt(i) == name.charAt(i)) {
+			i++;
+		}
+		return typed.regionMatches(i, name, i + 1, typed.length() - i);
 	}
 
 	// the word replaced in the input; a capital letter of the word stays

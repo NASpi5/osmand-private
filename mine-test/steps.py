@@ -1583,6 +1583,10 @@ LAB = [
     ("kings cross", "king.s cross.*"),
     ("lester square", "leicester square.*"),
     ("hyde prk", "hyde park.*"),
+    ("oxferd street", "oxford street.*"),
+    ("regant street", "regent street.*"),
+    ("padington station", ".*paddington.*"),
+    ("wesminster bridge", "westminster bridge.*"),
     # Short names that are right as they are
     ("the ivy", "the ivy.*"),
     ("bar italia", "bar italia.*"),
