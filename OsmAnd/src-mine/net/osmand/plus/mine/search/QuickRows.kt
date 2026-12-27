@@ -48,18 +48,23 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
 	fun search(kind: PlaceKind, isNearMe: Boolean, isOpenNow: Boolean, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
-		val text = place?.let(texts::describe)
-		val found = place?.`object`
-		val isTown = found is City || found is OnlinePlace && found.zoom < SAVED_ZOOM
 		val where = when {
-			text != null -> app.getString(if (isInside && isTown) R.string.mine_kind_in else R.string.mine_kind_near, kind.title, text.title)
+			place != null -> titleAt(kind.title, place, isInside)
 			isNearMe -> app.getString(R.string.mine_kind_near_me, kind.title)
 			else -> kind.title
 		}
-		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where, text?.detail.orEmpty(),
-			place?.location ?: if (isNearMe) lastFix.get() else null,
-			if (isTown && (found !is City || found.type in TOWNS)) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
+		val town = place?.`object`
+		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where,
+			place?.let(texts::describe)?.detail.orEmpty(), place?.location ?: if (isNearMe) lastFix.get() else null,
+			if (isTown(place) && (town !is City || town.type in TOWNS)) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
 	}
+
+	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */
+	fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
+		app.getString(if (isInside && isTown(place)) R.string.mine_kind_in else R.string.mine_kind_near, title, texts.describe(place).title)
+
+	private fun isTown(place: SearchResult?): Boolean =
+		place?.`object`.let { it is City || it is OnlinePlace && it.zoom < SAVED_ZOOM }
 
 	/** The same as a result of the search. */
 	fun result(search: KindSearch): SearchResult = SearchResult().apply {

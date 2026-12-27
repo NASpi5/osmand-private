@@ -58,8 +58,8 @@ class SearchPageState {
 	var quick by mutableStateOf(emptyList<QuickRow>())
 	var results by mutableStateOf(emptyList<SearchResult>())
 
-	/** The name of a chain that was typed: a row shows all of its places on the map. */
-	var chain by mutableStateOf<String?>(null)
+	/** The places of a chain that was typed: a row shows all of them on the map. */
+	var chain by mutableStateOf<Chain?>(null)
 	var searching by mutableStateOf(false)
 
 	/** How it stands with the search online for the text in the field. */
@@ -104,12 +104,16 @@ enum class Online {
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
 	val point: FavouritePoint?)
 
+/** Places of one name, as one row. Without [places] these are looked for once the row is tapped. */
+class Chain(val name: String, val title: String = name, val places: List<SearchResult> = emptyList())
+
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix,
 	private val onDirections: (LatLon, PointDescription) -> Unit) {
 
 	val state = SearchPageState()
+	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
 
 	internal val app = activity.getApp()
 	internal val finder = PlaceFinder(app)
@@ -191,9 +195,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			.addView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 		activity.onBackPressedDispatcher.addCallback(activity, closeOnBack)
 		app.searchHistoryHelper.addListener(historyChanged)
+		voice.attach()
 	}
 
 	fun detach() {
+		voice.detach()
 		app.searchHistoryHelper.removeListener(historyChanged)
 		releaseKeys()
 		stopSearch()
@@ -233,6 +239,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** As it was left, with what it had found. */
 	fun reopen(night: Boolean) = open(query.trim(), night)
+
+	/** What was said is searched for at once, as if it had been typed and sent off. */
+	fun searchFor(said: String, night: Boolean) {
+		if (!state.open) {
+			open("", night)
+		}
+		setText(said)
+		submit()
+	}
 
 	/** Whether the open place was opened from here. */
 	fun hasOpened(menu: MapContextMenu): Boolean = menu.latLon.let { it != null && it == openedAt }
@@ -340,9 +355,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun submit() = sendOff(forMap = false)
 
 	/** The row for the places of a chain: all that the phone has found of it goes on the map. */
-	fun showChain(name: String) {
-		setText(name)
-		sendOff(forMap = true)
+	fun showChain(chain: Chain) {
+		if (chain.places.isEmpty()) {
+			setText(chain.title)
+			sendOff(forMap = true)
+		} else {
+			showOnMap(chain.title, chain.places, chain.name)
+		}
 	}
 
 	private fun sendOff(forMap: Boolean) {
@@ -400,7 +419,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal fun offerOnline(text: String): Online =
 		if (services.isOn && text.trim().length >= OnlineSearch.LEAST_LETTERS) Online.OFFERED else Online.OFF
 
-	internal fun showOnMap(text: String, results: List<SearchResult>) {
+	/** [name]: what to look for in another part of the map, if that is not all of the text. */
+	internal fun showOnMap(text: String, results: List<SearchResult>, name: String = text, isOpenNow: Boolean = false) {
 		// A map to download takes a tap: the search key was pressed for a place
 		val best = results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }
 			?: return hideKeyboard()
@@ -416,7 +436,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
 				close()
 				recentSearches.add(text)
-				mapSearch.showPlaces(text, places)
+				mapSearch.showPlaces(text, places, name, isOpenNow)
 			}
 			// Not the type itself: without a filter, opening it would search for its name again
 			isType -> results.firstOrNull { it.`object` is Amenity }?.let { open(it) }

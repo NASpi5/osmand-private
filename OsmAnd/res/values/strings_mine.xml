@@ -251,6 +251,7 @@
 	<string name="mine_fact_wifi_free" translatable="false">Free Wi-Fi</string>
 	<string name="mine_fill" translatable="false">Put “%1$s” into the search bar</string>
 	<string name="mine_see_all" translatable="false">See all on the map</string>
+	<string name="mine_voice_search" translatable="false">Search by voice</string>
 	<string name="mine_kind_near_me" translatable="false">%1$s near me</string>
 	<string name="mine_kind_near" translatable="false">%1$s near %2$s</string>
 	<string name="mine_kind_in" translatable="false">%1$s in %2$s</string>

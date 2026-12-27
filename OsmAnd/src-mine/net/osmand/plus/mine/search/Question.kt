@@ -1,12 +1,12 @@
 package net.osmand.plus.mine.search
 
-/** What somebody asks for in plain words: "nearest petrol station", "pubs near King's Cross", "coffee open now". */
+/** What somebody asks for in plain words: "nearest petrol station", "pubs near King's Cross", "Tesco in Camden", "coffee open now". */
 class Question(
 	/** What is left of the text without the words around it: "where is the British Museum" is "the British Museum". */
 	val name: String,
 	/** The kind of places that is meant, if the words are for one. */
 	val kind: PlaceKind? = null,
-	/** Where the places of that kind are to be, if that is said: "King's Cross". */
+	/** Where the places of that kind, or of the name [what], are to be, if that is said: "King's Cross". */
 	val where: String = "",
 	/** They are to be in there, and not near to it: "in Soho". */
 	val isInside: Boolean = false,
@@ -16,7 +16,9 @@ class Question(
 	val isNearMe: Boolean = false,
 	val isOpenNow: Boolean = false,
 	/** The way there is asked for: "directions to the British Museum", "take me home". */
-	val isRoute: Boolean = false
+	val isRoute: Boolean = false,
+	/** What is looked for there, if that is no kind of places but a name: "Tesco". The text is [isMaybeName] then: "The Inn in the Park". */
+	val what: String = ""
 )
 
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
@@ -70,6 +72,12 @@ class Questions(private val kinds: PlaceKinds) {
 		for (i in words.size - 1 downTo 1) {
 			val kind = named(words.take(i)) ?: continue
 			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow)
+		}
+		// The last of these words, as a name may have one as well
+		for (i in words.size - 2 downTo 1) {
+			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
+			return Question(name, where = words.drop(i + joint.first.size).joinToString(" "), isInside = words[i].equals(IN, ignoreCase = true),
+				isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute, what = words.take(i).joinToString(" "))
 		}
 		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute)
 	}

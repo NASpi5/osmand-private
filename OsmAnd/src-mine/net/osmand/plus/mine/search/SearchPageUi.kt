@@ -172,6 +172,11 @@ private fun SearchField(page: SearchPage) {
 					cursorBrush = SolidColor(colors.primary)
 				)
 			}
+			if (text.text.isEmpty() && page.voice.isThere) {
+				IconButton(onClick = page.voice::listen) {
+					Icon(painterResource(R.drawable.ic_action_micro_dark), stringResource(R.string.mine_voice_search), tint = colors.primary)
+				}
+			}
 			if (text.text.isNotEmpty()) {
 				IconButton(onClick = {
 					page.setText("")
@@ -298,7 +303,7 @@ private fun Results(page: SearchPage) {
 			}
 		}
 		state.chain?.let { chain ->
-			item { ResultRow(ResultText(chain, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
+			item { ResultRow(ResultText(chain.title, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
 		}
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)

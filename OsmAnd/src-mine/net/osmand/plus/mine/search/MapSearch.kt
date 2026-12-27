@@ -36,7 +36,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	/** Whether the map shows only bike parking and stations, for the pins. */
 	private var fewIcons = false
 
-	/** What the pins are the results of, or null if there are none or they show a type. */
+	/** The name that the pins are the results of, or null if there are none or they show a type. */
 	@Volatile
 	var query: String? = null
 		private set
@@ -139,10 +139,11 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	fun showPlaces(title: String, places: List<Amenity>) {
+	/** Pins on places that were found. [name]: what is looked for in another part of the map. */
+	fun showPlaces(title: String, places: List<Amenity>, name: String = title, isOpenNow: Boolean = false) {
 		drop()
-		list.begin()
-		query = title
+		list.begin(isOpenNow)
+		query = name
 		list.show(places, byDistance = false) { fitPins() }
 		begin(title)
 	}

@@ -4,6 +4,13 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Mapsand: whether the phone has an app for the search by voice (mine/search/VoiceSearch.kt) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application>
         <!-- Mapsand: short Google Maps links, merged into the activity's own filters.
              GeoIntentActivity follows their redirect to the long link it can read. -->

@@ -22,8 +22,9 @@ import kotlin.concurrent.thread
  * with the best first.
  *
  * The phone looks at once, and shows what it finds as it finds it: places of the name that was typed, or, for a kind of
- * places, the nearest ones, and the places that these are to be near to ("pubs near King's Cross"). With the map in a part
- * of the world that no map on the phone has, the places there come from the tiles of the map. Once the typing has paused,
+ * places, the nearest ones, and the places that these are to be near to ("pubs near King's Cross"). A name can have such a
+ * place after it as well ("Tesco in Camden"), if the whole of it is none. With the map in a part of the world that no map
+ * on the phone has, the places there come from the tiles of the map. Once the typing has paused,
  * a postcode is asked for online, and so are the well-known places of the world that a name may be the beginning of.
  * Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when the text was sent
  * off with the search key and nothing else has that name. A search [forMap] is one of what is around there.
@@ -52,6 +53,11 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	/** What has that name around there, where no map on the phone knows it: the name as it was typed, or corrected. */
 	private var tiled = emptyList<SearchResult>()
 	private var tiledName = ""
+
+	/** The place that a name was typed with, and what has the name around it: Camden, and each Tesco there. */
+	private var spot: SearchResult? = null
+	private var atSpot = emptyList<SearchResult>()
+	private var isAtSpotKnown = true
 	private var online = emptyList<SearchResult>()
 	private var world = emptyList<SearchResult>()
 
@@ -87,14 +93,16 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		if (question.kind == null && question.name.length >= LEAST_IN_TILES) {
 			findInTiles(question.name)
 		}
-		// "Eiffel", or "Paris" of the restaurants in Paris. But "pizza exp" is on its way to a name
-		val place = when {
-			question.kind == null -> question.name
-			question.isMaybeName && !submitted -> ""
-			else -> question.where
+		// "Eiffel", or "Paris" of the restaurants in Paris. But "pizza exp" is on its way to a name, and so may "inn in the pa" be
+		when {
+			question.where.isEmpty() -> askForWorld(question.name)
+			submitted || !question.isMaybeName -> askForWorld(question.where)
 		}
-		if (!forMap && page.world.takes(place)) {
-			ask(if (submitted) 0 else WORLD_PAUSE_MILLIS, Service.WORLD) { askWorld(place) }
+	}
+
+	private fun askForWorld(name: String) {
+		if (services.isOn && !forMap && page.world.takes(name)) {
+			ask(if (submitted) 0 else WORLD_PAUSE_MILLIS, Service.WORLD) { askWorld(name) }
 		}
 	}
 
@@ -121,11 +129,54 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	}
 
 	private fun findSpots() {
+		if (question.what.isNotEmpty() && !submitted) {
+			askForWorld(question.where)
+		}
 		page.finder.find(question.where + if (submitted) " " else "", around, typing = !submitted) { news ->
 			spots = news
 			show()
 			if (news.finished) {
-				if (found == null && spotRows().isEmpty()) findNames() else end()
+				if (found == null && spotPlaces().isEmpty()) {
+					findNames()
+				} else {
+					findAtSpot()
+					end()
+				}
+			}
+		}
+	}
+
+	/** "Tesco in Camden": once it is known where Camden is, what has the name around there. */
+	private fun findAtSpot() {
+		if (question.what.isEmpty() || spots?.finished != true) {
+			return
+		}
+		val place = spotPlaces().firstOrNull()?.takeIf { it !== spot } ?: return
+		val at = place.location
+		spot = place
+		isAtSpotKnown = false
+		fun tell(places: List<SearchResult>, name: String, finished: Boolean) {
+			val ranking = NameRanking(name)
+			atSpot = places.filter { page.isPlace(it) && ranking.fits(it) }.sortedBy { MapUtils.getDistance(it.location, at) }.take(MOST_AT_SPOT)
+			isAtSpotKnown = finished
+			show()
+			finish()
+		}
+		thread(name = "Tile places") {
+			val places = try {
+				if (page.tiles.isFor(at)) page.tiles.named(question.what, at) { !isCurrent() } else null
+			} catch (e: IOException) {
+				emptyList()
+			}
+			app.runInUIThread {
+				// The answer from online may have told of a better one meanwhile
+				if (isCurrent() && spot === place) {
+					if (places != null) {
+						tell(places.map(::toResult), question.what, true)
+					} else {
+						page.finder.find(question.what + " ", at) { tell(it.results, it.searched, it.finished) }
+					}
+				}
 			}
 		}
 	}
@@ -220,6 +271,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		asking--
 		if (service == Service.WORLD) {
 			world = places.map(::toResult)
+			findAtSpot()
 		} else {
 			online = online + places.map(::toResult)
 		}
@@ -251,8 +303,9 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		lead?.let(rows::add)
 		nearest.forEach(rows::add)
+		atSpot.forEach(rows::add)
 		fitting.forEach(rows::add)
-		if (question.kind == null) {
+		if (question.where.isEmpty()) {
 			world.filter { it !== lead && !(it.`object` in known && fitting.isNotEmpty()) }.take(MOST_OF_WORLD).forEach(rows::add)
 		}
 		places.forEach(rows::add)
@@ -269,7 +322,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		}
 		state.results = rows.all
 		state.onlineAt = named
-		state.chain = if (page.isChoosing || question.kind != null) null else chain(fitting, ranking)
+		state.chain = if (page.isChoosing || question.kind != null) null else chainAtSpot() ?: chain(fitting, ranking)
 		state.corrected = searched.takeIf { news?.corrected == true && rows.all.isNotEmpty() }
 		if (!listed) {
 			listed = true
@@ -351,7 +404,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	 * the tower. Unless the phone knows of one that is as well known: "victoria" is the station, not a state of Australia.
 	 */
 	private fun lead(fitting: List<SearchResult>, ranking: NameRanking): SearchResult? {
-		if (question.kind != null) {
+		if (question.where.isNotEmpty()) {
 			return null
 		}
 		val best = world.firstOrNull { ranking.begins(it) && it.`object` !in known } ?: return null
@@ -381,12 +434,17 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		return if (news.finished && news.beginning == 0) page.kinds.misspelt(question.name) else null
 	}
 
-	/**
-	 * "Pubs near King's Cross": a row for each place that this may be. The station and the bus stop are one. A town or a
-	 * sight of the world by that name goes first where the phone knows of nothing as well known: "restaurants in Paris".
-	 */
+	/** "Pubs near King's Cross": a row for each place that this may be. */
 	private fun spotRows(): List<SearchResult> {
 		val kind = question.kind ?: return emptyList()
+		return spotPlaces().map { page.quickRows.result(page.quickRows.search(kind, false, question.isOpenNow, it, question.isInside)) }
+	}
+
+	/**
+	 * The places that may be meant with where the others are to be. The station and the bus stop are one. A town or a sight of
+	 * the world by that name goes first where the phone knows of nothing as well known: "restaurants in Paris".
+	 */
+	private fun spotPlaces(): List<SearchResult> {
 		val news = spots
 		val ranking = NameRanking(news?.searched?.trim() ?: question.where)
 		val candidates = news?.results.orEmpty().filter { page.isPlace(it) && ranking.fits(it) }
@@ -400,15 +458,27 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 				taken.add(place)
 			}
 		}
-		return taken.map { page.quickRows.result(page.quickRows.search(kind, false, question.isOpenNow, it, question.isInside)) }
+		return taken
 	}
 
 	/** The name of a chain that was typed, or its beginning: a row of its own shows all of them on the map. */
-	private fun chain(fitting: List<SearchResult>, ranking: NameRanking): String? {
-		val names = fitting.asSequence().take(MOST_OF_CHAIN).filter(ranking::begins)
-			.mapNotNull { (it.`object` as? Amenity)?.name?.trim() }.groupBy { it.lowercase() }
-		return names.values.maxByOrNull { it.size }?.takeIf { it.size >= LEAST_CHAIN }?.first()
+	private fun chain(fitting: List<SearchResult>, ranking: NameRanking): Chain? =
+		commonName(fitting.asSequence().take(MOST_OF_CHAIN).filter(ranking::begins), LEAST_CHAIN)?.let(::Chain)
+
+	/** The same for the places of a name around another place. */
+	private fun chainAtSpot(): Chain? {
+		val place = spot ?: return null
+		if (atSpot.size < 2) {
+			return null
+		}
+		val name = commonName(atSpot.asSequence(), 2) ?: question.what.replaceFirstChar { it.titlecase() }
+		return Chain(question.what, page.quickRows.titleAt(name, place, question.isInside), atSpot)
 	}
+
+	/** What most of the places are called, if that many are. */
+	private fun commonName(places: Sequence<SearchResult>, least: Int): String? =
+		places.mapNotNull { (it.`object` as? Amenity)?.name?.trim() }.groupBy { it.lowercase() }
+			.values.maxByOrNull { it.size }?.takeIf { it.size >= least }?.first()
 
 	private fun toResult(place: OnlinePlace): SearchResult = SearchResult().apply {
 		objectType = ObjectType.LOCATION
@@ -447,7 +517,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 	/** Once the phone and the services have both had their say. The search key goes on from there. */
 	private fun finish() {
 		// With another text in the field by now, there is nothing to go on with
-		if (asking > 0 || !isSearched || !isCurrent()) {
+		if (asking > 0 || !isAtSpotKnown || !isSearched || !isCurrent()) {
 			return
 		}
 		val ranking = NameRanking(searched)
@@ -459,7 +529,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 			?: page.kinds.nearly(question.name).takeIf { !page.isChoosing && question.where.isEmpty() }?.let(::kindRow)
 		val lead = lead(fitting, ranking) ?: world.firstOrNull { ranking.isNamed(it) }
 		if (submitted && !forMap && state.online == Online.OFFERED && online.isEmpty() && kind == null && lead == null
-			&& all.none(ranking::answers)) {
+			&& atSpot.isEmpty() && all.none(ranking::answers)) {
 			askForNames()
 			return
 		}
@@ -473,12 +543,14 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		when {
 			// The search key takes the place that was typed by its full name; of several, one is tapped
 			page.isChoosing -> if (state.routePoint != null && byName != null) page.open(byName) else page.hideKeyboard()
+			atSpot.isNotEmpty() && fitting.none(ranking::isNamed) ->
+				page.showOnMap(chainAtSpot()?.title ?: typed, atSpot, question.what, question.isOpenNow)
 			forMap -> page.showOnMap(searched, all)
 			postcode != null -> page.open(postcode)
 			// Of the kind that was meant rather than what has all of its letters somewhere
 			kind != null && fitting.none(ranking::isNamed) -> page.open(kind)
 			lead != null && fitting.none(ranking::isNamed) -> page.open(lead)
-			!state.online.isAsked && all.isNotEmpty() -> page.showOnMap(searched, all)
+			!state.online.isAsked && all.isNotEmpty() -> page.showOnMap(searched, all, isOpenNow = question.isOpenNow)
 			// The phone had no answer: what it found all the same is not for the map
 			else -> (byName ?: online.singleOrNull())?.let { page.open(it) } ?: page.hideKeyboard()
 		}
@@ -498,6 +570,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		const val PLACE_ZOOM = 16
 		const val LEAST_SPOT = 3
 		const val MOST_SPOTS = 4
+		const val MOST_AT_SPOT = 50
 		const val MOST_NEAREST = 6
 		const val MOST_OF_WORLD = 3
 		const val MOST_OTHERS = 5

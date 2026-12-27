@@ -2210,6 +2210,10 @@ PLAIN = [
     ("bookshop", "Bookshops", "list"),
     ("starbucks", "Starbucks.*", "list"),
     ("nearest tesco", "Tesco.*", "list"),
+    # A name and where
+    ("tesco in camden", "Tesco.* (in|near) .*Camden.*", "list"),
+    ("starbucks near victoria station", "Starbucks near .*Victoria.*", "list"),
+    ("waterstones near trafalgar square", "Waterstones.*", "list|place"),
     # A name that has the word for a kind in it is a name first
     ("pizza express", "Pizza ?Express.*", "list|place"),
     ("bar italia", "Bar Italia.*", "place"),
@@ -2220,6 +2224,9 @@ PLAIN = [
     ("leicester sq station", "Leicester Square.*", "list|place"),
     ("find british museum", "(The )?British Museum", "place"),
     ("where is the national gallery", "(The )?National Gallery", "place"),
+    # A spot by its numbers, and by its plus code: both are the clock tower of the Palace of Westminster
+    ("51.5007, -0.1246", "51.50.*", "place"),
+    ("9C3XGV2G+75", ".*", "place"),
     ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
     ("barcelona", "Barcelona", "place"),
 ]

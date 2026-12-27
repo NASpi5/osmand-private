@@ -39,6 +39,7 @@ import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.TilePlaces
+import net.osmand.plus.mine.search.VoiceSearch
 import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -118,6 +119,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
+
+	/** The microphone of the search bar. */
+	val voice: VoiceSearch get() = searchPage.voice
 
 	private val topBar = ComposeView(activity).apply {
 		setContent { MapTopBar(state, this@MapScreen) }
