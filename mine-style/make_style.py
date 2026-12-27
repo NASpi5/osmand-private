@@ -254,6 +254,8 @@ def make(night, satellite=False):
                 return
             if kind == "line" and source_layer == "transportation" and not layer_id.startswith(("transit-", "cycle-")):
                 parts["paint"] = {**parts.get("paint", {}), "line-opacity": 0.4}
+                # Round ends that lie over each other would show as dots along a line one can see through
+                parts["layout"] = {**parts.get("layout", {}), "line-cap": "butt"}
         layer = {"id": layer_id, "type": kind}
         if source_layer:
             layer["source"] = "openmaptiles"

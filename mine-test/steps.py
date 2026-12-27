@@ -1835,7 +1835,8 @@ def _():
     back()
 
 LAND = (0xF7, 0xF6, 0xF4)
-CHOSEN = (0xFF, 0x8F, 0x00)
+# The colour OsmAnd gives the places of the chosen kinds, which is the fork's blue
+CHOSEN = (0x1B, 0x6F, 0xE4)
 
 @step("map types", 300, "layers-types satellite satellite-back chosen-kinds chosen-places", extra=True)
 def _():
@@ -1871,7 +1872,7 @@ def _():
     check("Default has the map of streets again", said and again > land / 2, f"{again} of {land}")
 
     # A kind of place chosen to show on the map
-    before = coloured([CHOSEN], near=10)
+    before = coloured([CHOSEN])
     since = now()
     tap_for("Map layers", "Map details")
     tap_for("More map settings", "Configure map")
@@ -1889,7 +1890,7 @@ def _():
     wait_map()
     time.sleep(3)
     shot("chosen-places")
-    after = coloured([CHOSEN], near=10)
+    after = coloured([CHOSEN])
     check("a kind of place is chosen in OsmAnd's map settings", chosen)
     check("the engine's map draws the chosen places", told, told and told[-1][0])
     check("as small signs on the map", after >= before + 150, f"{before} to {after}")
