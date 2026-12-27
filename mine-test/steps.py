@@ -2050,7 +2050,8 @@ def _():
     wait_for(ROUTE, 90)
     # The app looks for them once the route is there
     count = until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
-    until(lambda: coloured(OTHER_ROUTE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40)
+    # OsmAnd's own renderer brings them, and the arrows on the route, once the tabs' times are worked out (run 52177532178)
+    until(lambda: coloured(OTHER_ROUTE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40 if on_engine() else 110)
     shot("other-routes")
     seen, found = screen(), dump("other-routes")
     # Between the card with the start and the destination and the sheet, whose shadow turns a road into a grey route
