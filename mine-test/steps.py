@@ -49,6 +49,9 @@ ENGINE = "New map engine"
 TRANSIT_SIGN = (0x3F, 0x7E, 0xE8)
 # Where the chosen kinds of places are looked for: clear of the bars and buttons, and of the location's dot in
 # the middle of the screen, which is in a blue like theirs
+# Above the list of the places found, which covers the lower half of the map, and the line that says how many there are
+ABOVE_LIST = (0, 480, 1080, 1100)
+PLACES = r"\d+ places?"
 CHOSEN_BOXES = [(x, y, x + 290, y + 230) for y in (620, 850, 1260, 1490) for x in (40, 330, 620)]
 
 # When the app last started: its log from there on tells about the map that shows
@@ -1231,19 +1234,20 @@ def _():
     dump("search-pins")
     check("pins with names on the map", count and count[0] >= 3 and red() >= PINS, count)
     # The quiet map (bike parking and stations only) once the emulator has drawn it
-    wait_map()
+    wait_map(ABOVE_LIST)
     shot("search-pins-later")
     check("pins still there with the map's labels", red() >= PINS, red())
     start = dot()
     # Not so far that the dot is at the edge of the screen after it. And the finger rests well before it lifts:
     # a busy emulator hears of its last moves late, takes the finger for one that left at speed, and the map
     # glides on with the dot
-    finger.move((800, 1400, 400, 1100), ms=400, hold=500)
+    finger.move((800, 1000, 400, 700), ms=400, hold=500)
     time.sleep(3)
     shot("search-moved")
     found = dump("search-moved")
     way = moved(start, dot())
     check("the map moves with the finger under the pins", near(way, (-400, -300), 60), way)
+    check("the list of the places makes room for a map that is moved", (top_of(found, PLACES) or 0) > 2000)
     check("offer to search this area", shown(found, "Search this area"))
     since = now()
     tap("Search this area", 0.5)
@@ -1386,17 +1390,20 @@ def _():
     since = now()
     tap("Coffee", 1)
     count = pins_drawn(since)
-    wait_map(seconds=40)
+    wait_map(ABOVE_LIST, 40)
     shot("chip")
     dump("chip")
     check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= PINS, count)
+    here = dot()
+    check("the map makes room for the list: the location is in the middle of what is left of it",
+          here and 550 <= here[1] <= 850, here)
     if on_engine():
         # The map follows the location here. A tap with two fingers shows a level more of the town: a move by
         # hand that is no drag, of which OsmAnd's listeners of the map's place hear nothing. The new area is
         # offered all the same. A tap that the emulator tears apart is none: three goes
         before, offered = find("Search this area"), None
         for _ in range(3):
-            finger.tap_together((390, 1300), (690, 1300))
+            finger.tap_together((390, 800), (690, 800))
             offered = wait_for("Search this area", 8)
             if offered:
                 break
@@ -1417,6 +1424,72 @@ def _():
     check("a tap on a pin opens its place", opened)
     back(3)
     tap_for("Clear", SEARCH_BAR)
+
+@step("list", 300, "list list-later list-open-now list-full list-place list-back")
+def _():
+    """The places that a search has put on the map, as a list in a sheet over the lower half of it: what each is, how
+    far, and until when it is open, the nearest first. "Open now" and what some of the places have narrow the list down,
+    and the pins with it."""
+    fresh()
+    wait_map()
+    finger.move((540, 1500, 540, 1350), ms=300, hold=150)
+    time.sleep(2)
+    tap("My location", 4)
+    wait_map()
+    since = now()
+    tap("Coffee", 1)
+    pins_drawn(since)
+    count = lambda found: next((int(re.sub(r"\D", "", n.get("text"))) for n in shown(found, PLACES)), None)
+    says = re.compile(r"(Open|Closed)( · .*)?|Open 24 hours")
+    shot("list")
+    until(lambda: len([n for n in nodes() if says.fullmatch(n.get("text") or "") and "·" in n.get("text")]) >= 2, 20)
+    shot("list-later")
+    found = dump("list")
+    top, before = top_of(found, PLACES), count(found)
+    near_ = row_distances(found, (600, 1200, 1080, 2330))
+    check("the places found are listed over the lower half of the map", top and 1100 <= top <= 1350 and before and before >= 5,
+          (top, before))
+    check("the nearest first, with how far each is", len(near_) >= 3 and near_ == sorted(near_), near_)
+    hours = [n.get("text") for n in found if says.fullmatch(n.get("text") or "")]
+    check("each says whether it is open, and until when", len(hours) >= 2 and any("·" in h for h in hours), hours)
+    # Narrowed down to those that are open, on the map as in the list
+    since = now()
+    tap("Open now", 2, text_only=True)
+    fewer = until(lambda: [c for c in [count(nodes())] if c is not None and c != before], 20)
+    pinned = until(lambda: pins(since), 30)
+    time.sleep(1)
+    shot("list-open-now")
+    found = dump("list-open-now")
+    shut = [n.get("text") for n in found if re.match("Closed", n.get("text") or "")]
+    check("Open now leaves those that are open, in the list and on the map",
+          fewer and fewer[0] < before and not shut and pinned and pinned[3] == fewer[0], (before, fewer, pinned, shut))
+    tap("Open now", 2, text_only=True)
+    check("and gives the others back", until(lambda: count(nodes()) == before, 20))
+    # Up to the search bar with the finger: the list moves by itself from there on
+    finger.move((540, 1900, 540, 700), ms=400, hold=150)
+    up = until(lambda: (top_of(nodes(), PLACES) or 9999) < 400, 20)
+    time.sleep(1)
+    shot("list-full")
+    found = dump("list-full")
+    check("a finger pulls the list up to the search bar", up and not shown(found, "Restaurants"), top_of(found, PLACES))
+    back(2)
+    check("Back takes it down to half of the screen", until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 20))
+    # The first of them: its row begins with its name
+    first = sorted((bounds(n)[1], n.get("text"), middle(n)) for n in nodes()
+                   if n.get("text") and bounds(n)[0] == 42 and bounds(n)[1] > 1400)
+    sh("input tap {} {}".format(*first[0][2]))
+    opened = wait_for(SHEET, 30, text_only=True)
+    time.sleep(2)
+    shot("list-place")
+    found = dump("list-place")
+    check("a tap on a row opens its place", opened and shown(found, re.escape(first[0][1])) and not shown(found, PLACES),
+          first[0][1])
+    back(3)
+    again = until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 20)
+    shot("list-back")
+    check("Back from the place shows the list again, where it was", again)
+    tap_for("Clear", SEARCH_BAR)
+    check("the cross takes the list away with the pins", not find(PLACES) and until(lambda: red() < 1000, 20))
 
 def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
@@ -1804,13 +1877,13 @@ def _():
     tap("Cancel", 3)
     at_map()
 
-def row_distances(found):
+def row_distances(found, box=(0, 0, 1080, 1400)):
     """How far the places on the search page are, by their rows from the top, in metres. Not the map's scale
     bar, which stays in the screen's dump under the page."""
     rows_ = []
     for n in found:
         told = re.fullmatch(r"([\d.,]+) ?(mi|yd|ft)", n.get("text", ""))
-        if told and bounds(n)[1] < 1400:
+        if told and box[0] <= bounds(n)[0] < box[2] and box[1] <= bounds(n)[1] < box[3]:
             rows_.append((bounds(n)[1], float(told.group(1).replace(",", "")) * {"mi": 1609, "yd": 0.914, "ft": 0.305}[
                 told.group(2)]))
     return [round(metres) for _, metres in sorted(rows_)]

@@ -9,6 +9,7 @@ import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
 import androidx.compose.ui.platform.ComposeView
+import net.osmand.data.Amenity
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -22,6 +23,8 @@ import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.search.FoundList
+import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.transit.TransitPlanner
@@ -55,8 +58,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val state = MapScreenState()
 	private val hudContainer: View = activity.findViewById(R.id.map_hud_container)
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
-	private val mapSearch = MapSearch(activity, plugin.searchPins, state)
-	private val searchPage = SearchPage(activity, mapSearch)
+	private val lastFix = LastFix(app)
+	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound)
+	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, state)
+	private val searchPage = SearchPage(activity, mapSearch, lastFix)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -113,6 +118,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (topBar.alpha != hudContainer.alpha) {
 			topBar.alpha = hudContainer.alpha
 		}
+		foundList.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		rideOnSheet()
 		namePlace()
 		routePoints.follow()
@@ -121,7 +127,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private val clearOnBack = object : OnBackPressedCallback(false) {
-		override fun handleOnBackPressed() = clearSearch()
+		override fun handleOnBackPressed() {
+			if (!foundList.stepDown()) {
+				clearSearch()
+			}
+		}
 	}
 
 	// The directions sheet is away and the whole map shows the route, see showWholeRoute. The sheet goes a
@@ -137,9 +147,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
 		val index = parent.indexOfChild(hudContainer) + 1
-		parent.addView(topBar, index, FrameLayout.LayoutParams(
+		foundList.attach(parent, index)
+		parent.addView(topBar, index + 1, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-		navigation.attach(parent, index + 1)
+		navigation.attach(parent, index + 2)
 		routePoints.attach()
 		layersSheet.attach(parent)
 		areasSheet.attach(parent)
@@ -152,6 +163,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		tidyMap.attach()
 		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
+		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
 		phoneTurn.attach()
@@ -179,6 +191,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tidyMap.detach()
 		searchPage.detach()
 		mapSearch.detach()
+		foundList.detach()
+		lastFix.detach()
 	}
 
 	fun routeCard(night: Boolean): BaseCard? = routeList.card(night)
@@ -302,6 +316,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			mapSearch.clear()
 		}
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
+		foundList.follow(state.layersVisible && state.searchTitle != null, state.night)
 
 		button.setShown(state.locationVisible || state.directionsVisible)
 		layersButton.setShown(state.layersVisible)
@@ -362,7 +377,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/**
 	 * The round buttons stand on the top edge of a place's sheet and go with it, as in Google Maps: their own
 	 * place is the bottom of the screen, which the sheet covers. A sheet that a finger moves takes them along
-	 * at each frame, one that comes or goes in a glide. Called before each frame of the window.
+	 * at each frame, one that comes or goes in a glide. The list of the places found is such a sheet as well, up to
+	 * half of the screen. Called before each frame of the window.
 	 */
 	private fun rideOnSheet() {
 		val sheet = sheet()
@@ -374,9 +390,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			activity.refreshMap()
 		}
 		var shift = 0f
-		if (sheet != null) {
+		val top = if (sheet != null) {
 			sheet.getLocationInWindow(spot)
-			val top = spot[1]
+			spot[1]
+		} else {
+			foundList.edge(spot)
+		}
+		if (top != null) {
 			hud.getLocationInWindow(spot)
 			shift = minOf(0, top - (spot[1] + roundButtons.bottom)).toFloat()
 		}
@@ -463,6 +483,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 * does nothing either (it is not on the screen then): the map goes to the location, and the sheet stays.
 	 */
 	fun goToMyLocation() {
+		foundList.makeRoom()
 		val tracking = app.mapViewTrackingUtilities
 		val routing = app.routingHelper
 		// A location must be known to turn the turning with the phone on, not to turn it off: OsmAnd forgets
@@ -504,6 +525,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val menu = activity.contextMenu
 		val fromPage = searchPage.hasOpened(menu)
 		when {
+			// A place of those found: the list has the others
+			state.searchTitle != null && menu.isVisible -> menu.close()
 			state.searchTitle != null -> openSearch()
 			fromPage -> {
 				menu.close()
@@ -517,6 +540,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun choosePoint(point: PointType) = searchPage.open("", state.night, point)
 
 	fun searchArea() = mapSearch.searchArea()
+
+	/** The list of the places found leaves no more of the map than the search bar. */
+	val isListFull: Boolean get() = foundList.isFull
+
+	/** A place of the list opens as by a tap on its pin. */
+	private fun openFound(place: Amenity) {
+		val layers = activity.mapLayers
+		layers.contextMenuLayer.showContextMenu(place.location, layers.poiMapLayer.getObjectName(place), place, layers.poiMapLayer)
+	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */
 	fun clearSearch() {

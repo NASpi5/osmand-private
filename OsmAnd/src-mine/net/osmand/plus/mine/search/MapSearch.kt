@@ -18,10 +18,11 @@ import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.views.corenative.NativeCoreContext
 
 /**
- * The search that is shown on the map: pins for the places found by name, or for those of one type.
- * Meanwhile the map itself only shows the icons of bike parking and stations.
+ * The search that is shown on the map: pins for the places found by name, or for those of one type, and a list of them
+ * over the lower half. Meanwhile the map itself only shows the icons of bike parking and stations.
  */
-class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val state: MapScreenState) {
+class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val list: FoundList,
+	private val state: MapScreenState) {
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
@@ -58,8 +59,17 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val movedByHand: () -> Unit = { offer() }
 
 	private fun offer() {
-		if (isOnMap && !state.areaOffered && !state.searchingArea && SystemClock.uptimeMillis() > settledAt) {
-			app.runInUIThread { state.areaOffered = isOnMap && !state.searchingArea }
+		if (isOnMap && SystemClock.uptimeMillis() > settledAt
+			&& (list.isInTheWay || !state.areaOffered && !state.searchingArea)) {
+			app.runInUIThread {
+				if (isOnMap) {
+					// Not for a map that goes to the place whose sheet opens: the list is there again after it
+					if (!activity.contextMenu.isVisible) {
+						list.makeRoom()
+					}
+					state.areaOffered = !state.searchingArea
+				}
+			}
 		}
 	}
 
@@ -88,13 +98,17 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to. */
 	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null) {
 		drop()
+		list.begin()
 		this.type = type
 		begin(title)
 		val box = mapView.rotatedTileBox
 		if (around != null) {
 			box.setLatLonCenter(around.latitude, around.longitude)
 			box.setZoom(AREA_ZOOM)
-			mapView.animatedDraggingThread.startMoving(around.latitude, around.longitude, AREA_ZOOM)
+			// Its middle comes to the middle of what the list leaves of the map
+			val centre = box.getLatLonFromPixel(box.centerPixelX.toFloat(),
+				box.centerPixelY + (list.covered - covered()) / 2f)
+			mapView.animatedDraggingThread.startMoving(centre.latitude, centre.longitude, AREA_ZOOM)
 		}
 		waitForMap()
 		handler.postDelayed(showSearching, QUICK_MILLIS)
@@ -108,9 +122,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	fun showPlaces(title: String, places: List<Amenity>) {
 		drop()
+		list.begin()
 		query = title
-		pins.show(places)
-		fitPins()
+		list.show(places, byDistance = false) { fitPins() }
 		begin(title)
 	}
 
@@ -141,13 +155,14 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		typeFinder.find(type, box) { places ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
-			pins.show(places)
-			if (places.isEmpty()) {
-				app.showShortToastMessage(R.string.mine_nothing_found)
-			} else {
-				onShown(places)
+			list.show(places, byDistance = true) {
+				if (places.isEmpty()) {
+					app.showShortToastMessage(R.string.mine_nothing_found)
+				} else {
+					onShown(places)
+				}
+				activity.refreshMap()
 			}
-			activity.refreshMap()
 		}
 	}
 
@@ -158,22 +173,24 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 			val places = found.results.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
 			val (inside, outside) = places.partition { box.containsLatLon(it.location) }
 			if (inside.isNotEmpty() || finished) {
-				pins.show(inside + outside)
-			}
-			if (finished) {
-				state.searchingArea = false
-				if (places.isEmpty()) {
-					app.showShortToastMessage(R.string.mine_nothing_found)
-				} else if (inside.isEmpty()) {
-					fitPins()
+				list.show(inside + outside, byDistance = false) {
+					if (finished) {
+						state.searchingArea = false
+						if (places.isEmpty()) {
+							app.showShortToastMessage(R.string.mine_nothing_found)
+						} else if (inside.isEmpty()) {
+							fitPins()
+						}
+					}
+					activity.refreshMap()
 				}
 			}
-			activity.refreshMap()
 		}
 	}
 
 	fun clear() {
 		drop()
+		list.clear()
 		state.searchTitle = null
 		showFewIcons(false)
 		activity.refreshMap()
@@ -181,7 +198,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun fitPins() {
 		waitForMap()
-		pins.fit(covered())
+		pins.fit(covered(), list.covered)
 	}
 
 	/** No offer to search another area while the search itself moves the map. */
@@ -201,7 +218,6 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		handler.removeCallbacks(showSearching)
 		query = null
 		type = null
-		pins.clear()
 		state.category = null
 		state.areaOffered = false
 		state.searchingArea = false

@@ -47,11 +47,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 
@@ -189,23 +186,12 @@ private fun Hours(state: PlaceState) {
 		DetailRow(R.drawable.ic_action_time) { Text(if (state.hoursRead) state.hours else "") }
 		return
 	}
-	val good = colorResource(R.color.text_color_positive)
-	val bad = colorResource(R.color.text_color_negative)
-	val word = stringResource(if (week.isOpen) R.string.mine_place_open else R.string.mine_place_closed)
-	val allDay = stringResource(R.string.mine_place_open_all_day)
 	DetailRow(R.drawable.ic_action_time, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
-		if (!state.hasOurTime) {
+		if (state.hasOurTime) {
+			Text(hoursText(week.isOpen, week.next))
+		} else {
 			Text(stringResource(R.string.mine_place_hours))
-			return@DetailRow
 		}
-		Text(buildAnnotatedString {
-			withStyle(SpanStyle(if (week.isOpen) good else bad, fontWeight = FontWeight.Medium)) {
-				append(if (week.next == allDay) allDay else word)
-			}
-			if (week.next.isNotEmpty() && week.next != allDay) {
-				append(" · " + week.next)
-			}
-		})
 	}
 	if (state.weekOpen) {
 		Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, bottom = 8.dp)) {

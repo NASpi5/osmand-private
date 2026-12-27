@@ -1,0 +1,190 @@
+package net.osmand.plus.mine.map
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/** Where a [RisingSheet] comes to rest: at the foot of the screen, at half of it, or under the search bar. */
+enum class SheetHeight { LOW, HALF, FULL }
+
+/**
+ * A sheet that comes up over the map, and leaves the map that it does not cover free to be moved and tapped. Material has
+ * none of that kind: its modal sheet takes every touch, and its standard one wants the map inside of it.
+ *
+ * A finger moves it by its head, or by the list in it: that list moves by itself only once the sheet is all the way
+ * up, and takes the sheet down again when it is pulled down at its beginning.
+ *
+ * [onGone]: it has left the screen.
+ */
+class RisingSheet(private val onGone: () -> Unit) {
+
+	/** Where it rests, or is on its way to. */
+	var height by mutableStateOf(SheetHeight.HALF)
+		private set
+
+	/** False when it is out of the screen, or on its way there. */
+	var isShown by mutableStateOf(false)
+		private set
+
+	/** How far down the screen its upper edge is, in pixels. */
+	var top by mutableFloatStateOf(Float.MAX_VALUE)
+		private set
+
+	/** How much of the way from the half of the screen up to the search bar it has gone. */
+	val fullness: Float
+		get() = if (room == 0f) 0f else ((half - top) / (half - full).coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+	/** For the views that stand on its edge: they stay below when it goes higher than half of the screen. */
+	val edge: Float get() = top.coerceAtLeast(half)
+
+	/** Moves the sheet by what the list in it does not take of a finger's way. */
+	val scrolling: NestedScrollConnection = Scrolling()
+
+	/** Runs its movements, from the composition that it is in. */
+	var scope: CoroutineScope? = null
+
+	private var room = 0f
+	private var low = 0f
+	private var half = 0f
+	private var full = 0f
+	private var glide: Job? = null
+
+	private val stop: Float
+		get() = if (!isShown) room else stopOf(height)
+
+	private fun stopOf(height: SheetHeight): Float = when (height) {
+		SheetHeight.LOW -> low
+		SheetHeight.HALF -> half
+		SheetHeight.FULL -> full
+	}
+
+	private val isAtRest: Boolean get() = SheetHeight.entries.any { abs(top - stopOf(it)) < 1f }
+
+	/** Tells it the height of the screen, how much of it shows when it is low, and where the search bar ends. In pixels. */
+	fun measure(room: Float, foot: Float, bar: Float) {
+		val first = this.room == 0f
+		this.room = room
+		low = room - foot
+		half = room * (1 - HALF_SHARE)
+		full = bar.coerceAtMost(half)
+		if (first) {
+			top = room
+			glide()
+		} else if (glide?.isActive != true || top > room) {
+			// The phone was turned
+			top = stop
+		} else {
+			glide()
+		}
+	}
+
+	/** Up from the foot of the screen, to where it was or was told to go meanwhile. */
+	fun show() {
+		if (!isShown) {
+			isShown = true
+			glide()
+		}
+	}
+
+	fun hide() {
+		if (isShown) {
+			isShown = false
+			glide()
+		}
+	}
+
+	fun moveTo(height: SheetHeight) {
+		if (this.height != height) {
+			this.height = height
+			if (isShown) {
+				glide()
+			}
+		}
+	}
+
+	/** Moves it with the finger. Tells how much of the way it has gone along. */
+	fun drag(by: Float): Float {
+		if (!isShown) {
+			return 0f
+		}
+		glide?.cancel()
+		val before = top
+		top = (before + by).coerceIn(full, low)
+		return top - before
+	}
+
+	/** The finger has let go at that speed, in pixels a second: it goes where it was thrown, or to the nearest place. */
+	fun release(speed: Float) {
+		if (!isShown) {
+			return
+		}
+		val aim = top + speed * THROW_SECONDS
+		val reachable = SheetHeight.entries.filter {
+			when {
+				speed < -THROW_LEAST -> stopOf(it) <= top
+				speed > THROW_LEAST -> stopOf(it) >= top
+				else -> true
+			}
+		}
+		height = reachable.minByOrNull { abs(stopOf(it) - aim) } ?: height
+		glide(speed)
+	}
+
+	private fun glide(speed: Float = 0f) {
+		glide?.cancel()
+		val scope = scope
+		if (scope == null || room == 0f) {
+			return
+		}
+		val target = stop
+		glide = scope.launch {
+			if (top != target) {
+				animate(top, target, speed, spring(stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+					// Thrown hard, it would go past the bar and come back
+					top = value.coerceIn(full, room)
+				}
+			}
+			if (!isShown) {
+				onGone()
+			}
+		}
+	}
+
+	private inner class Scrolling : NestedScrollConnection {
+
+		override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+			if (source == NestedScrollSource.UserInput && available.y < 0) Offset(0f, drag(available.y)) else Offset.Zero
+
+		override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+			if (source == NestedScrollSource.UserInput && available.y > 0) Offset(0f, drag(available.y)) else Offset.Zero
+
+		override suspend fun onPreFling(available: Velocity): Velocity {
+			if (isAtRest) {
+				return Velocity.Zero
+			}
+			release(available.y)
+			return available
+		}
+	}
+
+	companion object {
+		/** Of the height of the screen, what it covers at half. */
+		const val HALF_SHARE = 0.5f
+
+		// A finger that lets go at a speed sends it as far as it would go in this time
+		private const val THROW_SECONDS = 0.15f
+		private const val THROW_LEAST = 300f
+	}
+}

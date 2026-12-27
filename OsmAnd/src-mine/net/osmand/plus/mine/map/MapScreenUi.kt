@@ -91,11 +91,11 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 		) {
 			Column(Modifier.fillMaxWidth().windowInsetsPadding(insets)) {
 				SearchBar(state, screen)
-				AnimatedVisibility(visible = state.chipsVisible, enter = fadeIn(), exit = fadeOut()) {
+				AnimatedVisibility(visible = state.chipsVisible && !screen.isListFull, enter = fadeIn(), exit = fadeOut()) {
 					Chips(state, screen)
 				}
 				AnimatedVisibility(
-					visible = state.layersVisible && (state.areaOffered || state.searchingArea),
+					visible = state.layersVisible && !screen.isListFull && (state.areaOffered || state.searchingArea),
 					modifier = Modifier.align(Alignment.CenterHorizontally),
 					enter = fadeIn() + slideInVertically { -it / 2 },
 					exit = fadeOut()

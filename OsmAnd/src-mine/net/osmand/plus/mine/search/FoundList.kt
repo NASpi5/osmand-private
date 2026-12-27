@@ -1,0 +1,248 @@
+package net.osmand.plus.mine.search
+
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.osmand.PlatformUtil
+import net.osmand.data.Amenity
+import net.osmand.plus.R
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.map.RisingSheet
+import net.osmand.plus.mine.map.SheetHeight
+
+/** What the list shows. */
+class FoundListState {
+	var night by mutableStateOf(false)
+
+	/** The places that pass all that is [chosen]. */
+	var places by mutableStateOf(emptyList<FoundPlace>())
+
+	/** What the places can be narrowed down to: "Open now", and what some of them have and others do not. */
+	var filters by mutableStateOf(emptyList<String>())
+	var chosen by mutableStateOf(emptySet<String>())
+
+	/** Goes up with each new list: that one begins at its top. */
+	var version by mutableIntStateOf(0)
+}
+
+/**
+ * The places that a search has put on the map as a list, in a sheet over the lower half of it, as in Google Maps: each
+ * with what it is, how far, and whether it is open, the nearest first. Above the list is what the places can be narrowed
+ * down to, and the pins on the map go by that.
+ *
+ * It makes room for a map that is moved by hand, and for the sheet of a place that is opened.
+ */
+class FoundList(private val activity: MapActivity, private val pins: SearchPinsLayer, private val lastFix: LastFix,
+	private val onOpen: (Amenity) -> Unit) {
+
+	val state = FoundListState()
+	val sheet = RisingSheet { view.visibility = View.GONE }
+
+	private val app = activity.getApp()
+	private val reader = FoundPlaces(app)
+	private val openNow = app.getString(R.string.mine_found_open_now)
+	private var scope: CoroutineScope? = null
+	private var reading: Job? = null
+
+	/** All that were found: in the order in which they get their pins, and in that of the list. */
+	private var found = emptyList<FoundPlace>()
+	private var listed = emptyList<FoundPlace>()
+
+	/** A search is under way: what the one before it had found stays in the list until then. */
+	private var isWaiting = false
+
+	/** Whether the map has the room for it: no place, no page and no route is open. */
+	private var hasRoom = false
+
+	private val view: ComposeView = ComposeView(activity).apply {
+		visibility = View.GONE
+		setContent { FoundListUi(this@FoundList) }
+	}
+
+	/** Whether it is all the way up, and only the search bar is left of the map. */
+	val isFull: Boolean get() = sheet.isShown && sheet.height == SheetHeight.FULL
+
+	/** Whether it covers more of the map than its foot. */
+	val isInTheWay: Boolean get() = sheet.isShown && sheet.height != SheetHeight.LOW
+
+	/** How much of the foot of the map it covers, or will once it is there. In pixels. */
+	val covered: Int
+		get() = if (sheet.height == SheetHeight.LOW) 0
+			else (((view.parent as? View)?.height ?: 0) * RisingSheet.HALF_SHARE).toInt()
+
+	/** Where in the window its upper edge is, for the buttons that stand on it. Null while it is away. */
+	fun edge(spot: IntArray): Int? {
+		if (view.visibility != View.VISIBLE || view.height == 0) {
+			return null
+		}
+		view.getLocationInWindow(spot)
+		return spot[1] + minOf(sheet.edge, view.height.toFloat()).toInt()
+	}
+
+	fun attach(parent: ViewGroup, index: Int) {
+		scope = MainScope()
+		parent.addView(view, index, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+	}
+
+	fun detach() {
+		scope?.cancel()
+		scope = null
+	}
+
+	/** Another search begins: its places will come up at half of the screen. */
+	fun begin() {
+		reading?.cancel()
+		pins.clear()
+		found = emptyList()
+		listed = emptyList()
+		state.chosen = emptySet()
+		isWaiting = true
+		sheet.moveTo(SheetHeight.HALF)
+	}
+
+	/**
+	 * Puts the places that a search has found on the map and in the list, best first. [byDistance]: the list has the
+	 * nearest first; without it, it keeps their order. [onPins] is called once the pins are there.
+	 */
+	fun show(places: List<Amenity>, byDistance: Boolean, onPins: () -> Unit) {
+		// The pins need not wait for what the list tells of the places, unless they go by that
+		val atOnce = state.chosen.isEmpty()
+		if (atOnce) {
+			pins.show(places)
+			onPins()
+		}
+		reading?.cancel()
+		val origin = lastFix.origin()
+		val isHere = origin == lastFix.get()
+		reading = scope?.launch {
+			val began = System.nanoTime()
+			val read = withContext(Dispatchers.Default) {
+				reader.read(places.filter { it.location != null }, origin, isHere)
+			}
+			isWaiting = false
+			found = read
+			listed = if (byDistance) read.sortedBy { it.metres } else read
+			state.filters = filters(read)
+			LOG.info("Found list: ${read.size} places read in ${(System.nanoTime() - began) / 1_000_000} ms, " +
+				"${read.count { it.isOpen == true }} open and ${read.count { it.isOpen == false }} closed now, " +
+				"${state.filters.size} filters")
+			narrow()
+			if (!atOnce) {
+				onPins()
+			}
+			follow(hasRoom, state.night)
+		}
+	}
+
+	fun clear() {
+		reading?.cancel()
+		isWaiting = false
+		pins.clear()
+		found = emptyList()
+		listed = emptyList()
+		state.chosen = emptySet()
+		sheet.hide()
+	}
+
+	/** Called as the map's controls come and go. [hasRoom]: nothing but the search is on the map. */
+	fun follow(hasRoom: Boolean, night: Boolean) {
+		this.hasRoom = hasRoom
+		state.night = night
+		if (!hasRoom || found.isEmpty() && !isWaiting) {
+			sheet.hide()
+		} else if (found.isNotEmpty() && !sheet.isShown) {
+			view.visibility = View.VISIBLE
+			sheet.show()
+		}
+	}
+
+	/** A tap on the map takes all that is over it away, and the next one brings it back: so it does with the list. */
+	fun fade(alpha: Float, isAway: Boolean) {
+		if (view.visibility == View.GONE) {
+			return
+		}
+		val visibility = if (isAway) View.INVISIBLE else View.VISIBLE
+		if (view.visibility != visibility) {
+			view.visibility = visibility
+		}
+		if (view.alpha != alpha) {
+			view.alpha = alpha
+		}
+	}
+
+	/** The map is moved: the list goes down to its first line. */
+	fun makeRoom() {
+		if (sheet.isShown) {
+			sheet.moveTo(SheetHeight.LOW)
+		}
+	}
+
+	/** Back: a list that is all the way up comes down to half of the screen. False if there was nothing to do. */
+	fun stepDown(): Boolean {
+		if (!isFull) {
+			return false
+		}
+		sheet.moveTo(SheetHeight.HALF)
+		return true
+	}
+
+	fun open(place: FoundPlace) = onOpen(place.place)
+
+	fun toggle(filter: String) {
+		state.chosen = if (filter in state.chosen) state.chosen - filter else state.chosen + filter
+		narrow()
+		LOG.info("Found list: ${state.places.size} of ${found.size} places pass ${state.chosen.size} filters")
+		if (state.chosen.isEmpty()) {
+			pins.show(found.map { it.place })
+			activity.refreshMap()
+		}
+	}
+
+	/** Works out when a place closes or opens next, once its row is on the screen. */
+	suspend fun readNext(place: FoundPlace) {
+		if (place.isOpen != null && place.next == null) {
+			place.next = withContext(Dispatchers.Default) { reader.next(place.place) }
+		}
+	}
+
+	private fun narrow() {
+		state.places = listed.filter(::fits)
+		state.version++
+		if (state.chosen.isNotEmpty()) {
+			pins.show(found.filter(::fits).map { it.place })
+			activity.refreshMap()
+		}
+	}
+
+	private fun fits(place: FoundPlace): Boolean =
+		state.chosen.all { if (it == openNow) place.isOpen == true else it in place.offers }
+
+	/** Those that part the places, by how many of them have it. What all of them have, or one alone, parts nothing. */
+	private fun filters(places: List<FoundPlace>): List<String> {
+		val count = HashMap<String, Int>()
+		places.forEach { place -> place.offers.forEach { count[it] = (count[it] ?: 0) + 1 } }
+		val offers = count.entries.filter { it.value > 1 && it.value < places.size }
+			.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+			.take(MOST_FILTERS).map { it.key }
+		val hours = if (places.any { it.isOpen != null }) listOf(openNow) else emptyList()
+		// One that is on stays, so that it can be turned off
+		return (hours + offers + state.chosen).distinct()
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(FoundList::class.java)
+		const val MOST_FILTERS = 12
+	}
+}

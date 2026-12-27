@@ -100,13 +100,12 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 class ResultText(val title: String, val detail: String, val distance: String)
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
-class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch) {
+class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, private val lastFix: LastFix) {
 
 	val state = SearchPageState()
 
 	private val app = activity.getApp()
 	private val finder = PlaceFinder(app)
-	private val lastFix = LastFix(app)
 	private val services = OnlineSearch(activity)
 	private val onlinePlaces = OnlinePlaces(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces)
@@ -166,11 +165,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		activity.findViewById<ViewGroup>(android.R.id.content)
 			.addView(view, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 		activity.onBackPressedDispatcher.addCallback(activity, closeOnBack)
-		lastFix.attach()
 	}
 
 	fun detach() {
-		lastFix.detach()
 		releaseKeys()
 		stopSearch()
 		asker.shutdownNow()
@@ -349,7 +346,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private inner class Search(private val text: String, private val submitted: Boolean, private val forMap: Boolean) {
 
 		private val typed = text.trim()
-		private val around = origin()
+		private val around = lastFix.origin()
 		private val began = SystemClock.elapsedRealtime()
 		private var found: Found? = null
 		private var online = emptyList<SearchResult>()
@@ -787,22 +784,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun mapCenter(): LatLon = app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
 
-	/**
-	 * What a search is near to, and looks around first: where the phone is, or last was, as long as the map shows
-	 * that part of the country. With the map moved to another part, the middle of the map: what is typed there is
-	 * looked for there. As in Google Maps. OsmAnd's own page goes by the middle of the map alone.
-	 */
-	private fun origin(): LatLon {
-		val centre = mapCenter()
-		val here = lastFix.get() ?: return centre
-		val shown = app.osmandMap.mapView.currentRotatedTileBox.containsLatLon(here)
-		return if (shown || MapUtils.getDistance(here, centre) <= NEAR_HERE_M) here else centre
-	}
-
 	private companion object {
 		val LOG = PlatformUtil.getLog(SearchPage::class.java)
-		// The map is "where the phone is" up to here from it
-		const val NEAR_HERE_M = 50_000.0
 		const val TYPING_MILLIS = 120L
 		// A postcode is asked for online when no key has followed for this long
 		const val POSTCODE_PAUSE_MILLIS = 300L

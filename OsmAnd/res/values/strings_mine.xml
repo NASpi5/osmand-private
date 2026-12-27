@@ -256,6 +256,9 @@
 	<string name="mine_online_credit_postcode" translatable="false">Postcode from postcodes.io. Contains OS, Royal Mail and National Statistics data © Crown copyright and database right</string>
 	<string name="mine_results_for" translatable="false">Showing results for “%1$s”</string>
 	<string name="mine_search_area" translatable="false">Search this area</string>
+	<string name="mine_found_list" translatable="false">List of the places found</string>
+	<string name="mine_found_open_now" translatable="false">Open now</string>
+	<string name="mine_found_none" translatable="false">None of the places here has all of that</string>
 	<string name="mine_searching" translatable="false">Searching</string>
 	<string name="mine_map_details" translatable="false">Map details</string>
 	<string name="mine_layer_transit" translatable="false">Public transport</string>

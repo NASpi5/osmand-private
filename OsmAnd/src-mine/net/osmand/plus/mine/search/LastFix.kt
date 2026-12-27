@@ -6,13 +6,14 @@ import net.osmand.Location
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener
 import net.osmand.plus.OsmandApplication
+import net.osmand.util.MapUtils
 
 /**
  * Where the phone is, or was when it last knew: what a search is near to. OsmAnd forgets a location two minutes
  * old, and the last one it had after twenty; a phone indoors may not find itself for longer than that. So the
  * last fix is kept here, and written down for the next start of the app. It stays on the phone.
  */
-internal class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
+class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
 
 	private val store = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -29,6 +30,19 @@ internal class LastFix(private val app: OsmandApplication) : OsmAndLocationListe
 		val provider = app.locationProvider
 		val known = provider.lastKnownLocation ?: provider.lastStaleKnownLocation
 		return if (known != null && !isPlayed()) LatLon(known.latitude, known.longitude) else last
+	}
+
+	/**
+	 * What a search is near to, and looks around first: where the phone is, or last was, as long as the map shows
+	 * that part of the country. With the map moved to another part, the middle of the map: what is typed there is
+	 * looked for there. As in Google Maps. OsmAnd's own page goes by the middle of the map alone.
+	 */
+	fun origin(): LatLon {
+		val map = app.osmandMap.mapView
+		val centre = LatLon(map.latitude, map.longitude)
+		val here = get() ?: return centre
+		return if (map.currentRotatedTileBox.containsLatLon(here) || MapUtils.getDistance(here, centre) <= NEAR_HERE_M) here
+			else centre
 	}
 
 	override fun updateLocation(location: Location?) {
@@ -63,5 +77,7 @@ internal class LastFix(private val app: OsmandApplication) : OsmAndLocationListe
 		const val LATITUDE = "latitude"
 		const val LONGITUDE = "longitude"
 		const val SAVE_MILLIS = 60_000L
+		// The map is "where the phone is" up to here from it
+		const val NEAR_HERE_M = 50_000.0
 	}
 }
