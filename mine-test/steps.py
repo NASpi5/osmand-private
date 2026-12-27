@@ -2364,7 +2364,11 @@ PLAIN = [
     ("bookshop", "Bookshops", "list"),
     ("starbucks", "Starbucks.*", "list"),
     ("nearest tesco", "Tesco.*", "list"),
-    # A name and where
+    ("museums", "Museums", "list"),
+]
+
+# The same with names, some with where they are to be
+NAMES = [
     ("tesco in camden", "Tesco.* (in|near) .*Camden.*", "list"),
     ("starbucks near victoria station", "Starbucks near .*Victoria.*", "list"),
     ("waterstones near trafalgar square", "Waterstones.*", "list|place"),
@@ -2392,7 +2396,6 @@ PLAIN = [
     ("kings x station", ".*King.?s Cross.*", "list|place"),
     ("tesco", "Tesco", "list"),
     ("hilton hotel", ".*Hilton.*", "list|place"),
-    ("museums", "Museums", "list"),
 ]
 
 # Addresses of public places, as somebody would type or paste them
@@ -2476,8 +2479,14 @@ def brought():
 @step("plain words", 1500, "", extra=True)
 def _():
     """Searches as somebody would type them into Google Maps: kinds of places by their many names, "near me", "in
-    Soho", "open now", names with words around them. Asked for by name."""
+    Soho", "open now". Asked for by name, and with no other long step: a text takes more than a minute."""
     understood(PLAIN)
+
+@step("names", 1200, "", extra=True)
+def _():
+    """The same with names: what most people mean by one, with words around it, with where it is to be. Asked for by
+    name."""
+    understood(NAMES)
 
 @step("addresses", 700, "", extra=True)
 def _():
@@ -2542,7 +2551,9 @@ def _():
     shot("online-world")
     found = dump("online-world")
     check("a sight far away comes up as its name is begun, and the page says who has named it",
-          told and int(told[-1][1]) > 0 and tower and shown(found, ".*Paris.*") and shown(found, "Places beyond your.*Wikipedia"),
+          # The second time it is in the history, above the list, with all that was asked for it
+          told and int(told[-1][1]) > 0 and tower and shown(found, ".*Paris.*")
+          and (again or shown(found, "Places beyond your.*Wikipedia")),
           (told and told[-1][0], result_rows(found)[:4]))
     if tower:
         sh("input tap {} {}".format(*middle(tower[0])))
@@ -2556,7 +2567,7 @@ def _():
     found = dump("online-world-place")
     rows_ = [p for p in (r".*Paris, France", "Opening hours", r".*toureiffel\.paris.*") if shown(found, p, text_only=True)]
     check("it opens with photos, and has its address, its hours and its website from OpenStreetMap",
-          opened and seen and more and not more[-1][1] and len(rows_) == 3, (more and more[-1][0], rows_))
+          opened and seen and (again or more and not more[-1][1]) and len(rows_) == 3, (more and more[-1][0], rows_))
     far, row = ".*Sagrada Fam.*", "Search online for .*"
     since = search("sagrada familia")
     offered = wait_for(row, 20)
@@ -2599,9 +2610,9 @@ def _():
     # The history has it as it was
     at_map()
     tap_for(SEARCH_BAR, "More search options")
-    again = tap_for(far, SHEET, 30, text_only=True)
+    kept_ = tap_for(far, SHEET, 30, text_only=True)
     pull_up((540, 2050, 540, 700), SHEET, text_only=True)
-    told = again and wait_for("Photo 1", 40)
+    told = kept_ and wait_for("Photo 1", 40)
     time.sleep(2)
     found = nodes()
     rows_ = [p for p in (r".*Barcelona, Spain", "Opening hours", r"sagradafamilia\.org.*") if shown(found, p, text_only=True)]
