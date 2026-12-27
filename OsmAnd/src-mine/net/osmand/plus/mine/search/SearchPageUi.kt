@@ -266,15 +266,23 @@ private fun Results(page: SearchPage) {
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
 		}
-		if (pins > 1 && !page.isChoosing) {
+		// Not with places from online, which are what was looked for then, and have no pins
+		if (pins > 1 && !page.isChoosing && !page.showsOnlinePlaces()) {
 			item {
 				ActionRow(R.drawable.ic_action_search_dark,
-					stringResource(R.string.mine_show_on_map, state.corrected ?: state.text.text.trim())) { page.submit() }
+					stringResource(R.string.mine_show_on_map, state.corrected ?: state.text.text.trim())) { page.showAll() }
 			}
 		}
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
 		items(named) { ResultRow(it, page, recent = false) }
+		// Right under the places it is about
+		if (page.showsOnlinePlaces()) {
+			item { Note(stringResource(R.string.mine_online_credit)) }
+		}
+		if (page.showsPostcode()) {
+			item { Note(stringResource(R.string.mine_online_credit_postcode)) }
+		}
 		if (state.online.canAsk) {
 			item {
 				ActionRow(R.drawable.ic_world_globe_dark,
@@ -283,12 +291,6 @@ private fun Results(page: SearchPage) {
 		}
 		OUTCOMES[state.online]?.let { outcome -> item { Note(stringResource(outcome)) } }
 		items(state.results.drop(named.size)) { ResultRow(it, page, recent = false) }
-		if (page.showsOnlinePlaces()) {
-			item { Note(stringResource(R.string.mine_online_credit)) }
-		}
-		if (page.showsPostcode()) {
-			item { Note(stringResource(R.string.mine_online_credit_postcode)) }
-		}
 		if (state.results.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
 				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,

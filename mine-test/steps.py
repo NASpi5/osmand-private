@@ -75,8 +75,10 @@ def at_map():
     """The map with nothing open on it, where the step before left it. From a cold start when that is not to be had, or
     when the step is done again: each start costs the emulator half a minute (it compiles the map's shaders anew)."""
     def bare():
+        # A page of ours over the map leaves the map's own bar and chips in the dump. It has a way back, which the
+        # bare map has not
         found = nodes()
-        return shown(found, SEARCH_BAR) and shown(found, "Restaurants")
+        return shown(found, SEARCH_BAR) and shown(found, "Restaurants") and not shown(found, "Back")
     # A screen that cannot be read says nothing about what is open: no Back on it
     if not again and until(nodes, 20):
         if bare():
@@ -360,7 +362,11 @@ def engine_said(pattern, since):
 
 def engine_switch(found):
     """Whether the new engine's switch in the open layers sheet is on. None where the screen does not tell."""
-    label = shown(found, ENGINE)
+    return switch(found, ENGINE)
+
+def switch(found, name):
+    """Whether the switch of that name is on. None where the screen does not tell."""
+    label = shown(found, name)
     if not label:
         return None
     x, y = middle(label[0])
@@ -1818,7 +1824,8 @@ def _():
         type_text(typed)
         until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
         return since
-    far, row = ".*Sagrada Fam.*", "Search online for .*"
+    # The row for the map has the name in it too
+    far, row = "(?!Show all).*Sagrada Fam.*", "Search online for .*"
     since = search("sagrada familia")
     offered = wait_for(row, 20)
     time.sleep(3)
@@ -1836,7 +1843,7 @@ def _():
     found = dump("online-results")
     check("a tap on it finds a landmark that the phone's maps do not have", told and int(told[-1][1]) > 0 and listed,
           told and told[-1][0])
-    check("the page says whose places these are", shown(found, ".*OpenStreetMap contributors"))
+    check("the page says whose places these are", shown(found, "Online results.*OpenStreetMap contributors"))
     if listed:
         sh("input tap {} {}".format(*middle(listed[0])))
     opened = listed and wait_for(SHEET, 40, text_only=True) and wait_for(far, 20)
@@ -1857,11 +1864,14 @@ def _():
     before = logged(r"Search page: online search", since)
     enter()
     told = until(lambda: logged(ASKED, since), 60)
+    wait_for(SHEET, 30, text_only=True)
     time.sleep(3)
     shot("online-key")
-    dump("online-key")
-    check("the search key looks online for a name that the phone does not have",
-          not before and told and int(told[-1][1]) > 0, told and told[-1][0])
+    # The one place of that name opens at once, in a part of the world that the phone has no map of
+    found = dump("online-key")
+    check("the search key looks online for a name that the phone does not have, and opens it",
+          not before and told and int(told[-1][1]) > 0 and shown(found, "Eiffel Tower") and shown(found, SHEET, text_only=True),
+          told and told[-1][0])
     # Without a connection the page says so
     sh("svc wifi disable; svc data disable")
     try:
@@ -1872,25 +1882,26 @@ def _():
     finally:
         sh("svc wifi enable; svc data enable")
         time.sleep(5)
-    at_map()
-    tap_for("Menu", "All tools")
-    opened = tap_for("Settings", "Distance units")
-    since = now()
-    tap("Online search", 2)
-    off = until(lambda: logged(r"Settings: online search off", since), 10)
+    def set_online(on):
+        """The settings page, with the switch as asked for."""
+        at_map()
+        tap_for("Menu", "All tools")
+        if not tap_for("Settings", "Distance units"):
+            return False
+        if switch(nodes(), "Online search") != on:
+            tap("Online search", 2)
+        return until(lambda: switch(nodes(), "Online search") == on, 10)
+    off = set_online(False)
     shot("online-settings")
     dump("online-settings")
     back()
     since = search("SW1A 1AA")
     time.sleep(4)
     quiet = not find(row) and not logged(r"Search page: online search", since)
-    check("the settings switch it off, and nothing goes out any more", opened and off and quiet)
+    check("the settings switch it off, and nothing goes out any more", off and quiet)
     back(3)
-    # On again for the steps after this one
-    at_map()
-    tap_for("Menu", "All tools")
-    tap_for("Settings", "Distance units")
-    tap("Online search", 2)
+    # On again for the steps after this one, or for a second try
+    set_online(True)
     back()
     at_map()
 

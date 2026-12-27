@@ -1854,7 +1854,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 				StringBuilder line2Str = new StringBuilder();
 				if (!Algorithms.isEmpty(typeStr)) {
 					line2Str.append(typeStr);
-					Drawable icon = menu.getTypeIcon();
+					// Mapsand: no folder before the kind of a place, as in Google Maps; a saved place has its list there
+					Drawable icon = menu.getObject() instanceof net.osmand.data.FavouritePoint ? menu.getTypeIcon() : null;
 					AndroidUtils.setCompoundDrawablesWithIntrinsicBounds(
 							line2, icon, null, null, null);
 					line2.setCompoundDrawablePadding(dpToPx(5f));
@@ -1891,7 +1892,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			View additionalInfoLayout = view.findViewById(R.id.additional_info_layout);
 			ImageView additionalInfoImageView = view.findViewById(R.id.additional_info_image_view);
 			TextView additionalInfoTextView = view.findViewById(R.id.additional_info_text_view);
-			CharSequence additionalInfoStr = menu.getAdditionalInfo();
+			// Mapsand: on the sheet of a place not the size of a map to download (PlaceActions has a button for that)
+			boolean mapSize = menu.getAdditionalInfoIconRes() == R.drawable.ic_sdcard_16
+					&& !(menu.getMenuController() instanceof net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController);
+			CharSequence additionalInfoStr = mapSize ? null : menu.getAdditionalInfo();
 			boolean showAdditionalImage = false;
 			boolean showAdditionalInfo = !TextUtils.isEmpty(additionalInfoStr);
 			if (showAdditionalInfo) {

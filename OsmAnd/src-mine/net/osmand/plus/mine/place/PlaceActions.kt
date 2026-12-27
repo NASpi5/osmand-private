@@ -38,6 +38,7 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
@@ -70,6 +71,10 @@ class PlaceActions {
 			val height = AndroidUtils.dpToPx(sheet.context, HEIGHT_DP)
 			container.addView(ComposeView(sheet.context).apply { setContent { Actions() } },
 				LinearLayout.LayoutParams(MATCH_PARENT, height))
+		}
+		if (menu.menuController !is MapDataMenuController) {
+			// One of our buttons, in place of OsmAnd's on a line of its own. The sheet of a map to download keeps those
+			sheet.findViewById<View>(R.id.download_buttons_container)?.visibility = View.GONE
 		}
 		sheet.findViewById<View>(R.id.mine_place_close)?.apply {
 			visibility = if (menu.isClosable) View.VISIBLE else View.GONE
@@ -121,6 +126,11 @@ class PlaceActions {
 		add(Action(R.drawable.ic_action_gshare_dark, context.getString(R.string.mine_share)) {
 			menu.buttonSharePressed()
 		})
+		// Where the phone has no map of its own: routes there need one. While it loads, a bar shows how far it is
+		val download = menu.leftDownloadButtonController.takeIf { menu.menuController !is MapDataMenuController }
+		if (download != null && download.visible && menu.titleProgressController?.visible != true) {
+			add(Action(R.drawable.ic_action_import, context.getString(R.string.mine_download_map)) { download.buttonPressed() })
+		}
 		add(Action(R.drawable.ic_overflow_menu_white, context.getString(R.string.mine_more)) {
 			val adapter = menu.getActionsContextMenuAdapter(false)
 			menu.showAdditionalActionsFragment(adapter, menu.getContextMenuItemClickListener(adapter))

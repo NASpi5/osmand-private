@@ -148,8 +148,14 @@ class OnlineSearch(context: Context) {
 		val places = ArrayList<OnlinePlace>()
 		try {
 			val found = JSONArray(json)
+			val weight = found.optJSONObject(0)?.optDouble(WEIGHT, 0.0) ?: 0.0
 			for (i in 0 until found.length()) {
-				val place = found.optJSONObject(i)?.let { readPlace(it, ranking) } ?: continue
+				val told = found.optJSONObject(i) ?: continue
+				// Who types the name of a landmark does not mean the villages of that name around the world
+				if (told.optDouble(WEIGHT, 0.0) < weight * LEAST_SHARE) {
+					continue
+				}
+				val place = readPlace(told, ranking) ?: continue
 				// A place can be on the map twice, as a point and as a building
 				if (places.none { it.name == place.name && MapUtils.getDistance(it.location, place.location) < SAME_PLACE_METRES }) {
 					places.add(place)
@@ -251,6 +257,9 @@ class OnlineSearch(context: Context) {
 		/** How far the part of the map that is looked in first goes to each side, in degrees. */
 		private const val REACH = 0.2
 		private const val SAME_PLACE_METRES = 150.0
+		/** How well known a place is, from 0 to 1, and how much of what the first one has another needs. */
+		private const val WEIGHT = "importance"
+		private const val LEAST_SHARE = 0.4
 		private const val HOUSE_RANK = 30
 
 		private val POSTCODE = Regex("^([A-Za-z]{1,2}\\d[A-Za-z\\d]?)\\s*(\\d[A-Za-z]{2})$")

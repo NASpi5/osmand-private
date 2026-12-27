@@ -280,12 +280,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	/** The search key of the keyboard: everything found goes on the map. */
-	fun submit() {
+	fun submit() = sendOff(forMap = false)
+
+	/** The row for the map: what the phone has found goes there, also if none of it has the name that was typed. */
+	fun showAll() = sendOff(forMap = true)
+
+	private fun sendOff(forMap: Boolean) {
 		val text = query.trim()
 		if (text.isNotEmpty()) {
 			handler.removeCallbacks(searchTyped)
 			// The space tells the engine that the last word is complete
-			search("$text ", submitted = true)
+			search("$text ", submitted = true, forMap = forMap)
 		}
 	}
 
@@ -297,8 +302,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		finder.cancel()
 	}
 
-	private fun search(text: String, submitted: Boolean) {
-		val search = Search(text, submitted)
+	private fun search(text: String, submitted: Boolean, forMap: Boolean = false) {
+		val search = Search(text, submitted, forMap)
 		searching = search
 		search.start()
 	}
@@ -320,9 +325,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	 * One search: what the maps on the phone and the services online have found for a text so far. The phone looks
 	 * at once, and shows what it finds as it finds it. A postcode is asked for online as well, once the typing has
 	 * paused; places by their name only when somebody asks for them ([askForNames]), or when the text was sent off
-	 * with the search key and nothing on the phone has that name.
+	 * with the search key and nothing on the phone has that name. A search [forMap] is one of the phone alone.
 	 */
-	private inner class Search(private val text: String, private val submitted: Boolean) {
+	private inner class Search(private val text: String, private val submitted: Boolean, private val forMap: Boolean) {
 
 		private val typed = text.trim()
 		private val around = origin()
@@ -462,7 +467,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			}
 			val ranking = NameRanking(searched)
 			val own = found?.results.orEmpty()
-			if (submitted && state.online == Online.OFFERED && online.isEmpty() && own.none(ranking::answers)) {
+			if (submitted && !forMap && state.online == Online.OFFERED && online.isEmpty() && own.none(ranking::answers)) {
 				askForNames()
 				return
 			}
@@ -476,7 +481,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			when {
 				// The search key takes the place that was typed by its full name; of several, one is tapped
 				isChoosing -> if (state.routePoint != null) byName?.let { open(it) }
-				postcode == null && !state.online.isAsked -> showOnMap(searched, state.results)
+				forMap || postcode == null && !state.online.isAsked -> showOnMap(searched, state.results)
 				// The phone had no answer: what it found all the same is not for the map
 				else -> (byName ?: online.singleOrNull())?.let { open(it) } ?: AndroidUtils.hideSoftKeyboard(activity, view)
 			}
