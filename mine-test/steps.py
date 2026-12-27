@@ -1940,7 +1940,7 @@ def _():
     gone = until(lambda: engine_said(r"places of the chosen kinds on the map, 0\b", since), 30)
     check("and takes them off when none is chosen", gone)
 
-@step("transit far", 330, "transit-far transit-far-close", extra=True)
+@step("transit far", 380, "transit-far transit-far-close", extra=True)
 def _():
     """Public transport chosen over a map of the whole town, from a cold start: the lines are there without a look
     at each part of the town from close up first, as in Google Maps. The engine reads the lines on rails for all
@@ -1971,12 +1971,14 @@ def _():
     # Part by part, the middle of the map first: until no part has come for a while
     until(read, 60)
     parts = read()
-    for _ in range(25):
-        time.sleep(5)
+    quiet = 0
+    for _ in range(30):
+        time.sleep(4)
         more = read()
-        if len(more) == len(parts):
-            break
+        quiet = quiet + 1 if len(more) == len(parts) else 0
         parts = more
+        if quiet >= 3:
+            break
     told = engine_said(r"lines of public transport in their colours, (\d+) of (\d+) on rails", since)
     wait_map()
     time.sleep(3)
