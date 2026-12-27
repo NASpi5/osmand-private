@@ -66,9 +66,10 @@ On from the first start; its switch in the layers sheet goes back to OsmAnd's ow
 - [x] A tap on a spot of the map with nothing on it clears the bars and buttons away for a map that fills the screen, and the next tap brings them back. `map: a tap on an empty spot of the map clears the bars away`, `map: and the next tap brings them back`, map-bare.png
 - [ ] During a trip the map keeps its lean while a finger looks around, the location's icon points up the screen while the map turns under it, and the zoom of the speed drifts to its new level. 4b0ae7652a, 85b2a6c7a0, f85fa76346
 - [ ] A turn by two fingers ends where they leave the map, and with the compass the map follows the phone evenly. 5f0b5494d7, 930cfb2cdc
-- [ ] A finger that stops the map as it glides or flies is no tap on what lies under it. a73705cd5a
+- [x] A finger that stops the map as it glides is no tap on what lies under it. Step "names" (asked for by name), run 52077638310 on the build of v5.5.0-125: `names: a finger that stops the gliding map does not close the open place`, glide-stopped.png. A map that flies has no check. a73705cd5a
 - [ ] The compass answers a tap as the finger lifts. 717b285cc0
-- [ ] The names of towns and countries answer a tap, and so do signs without a name. f186a85fc3
+- [x] The name of a town answers a tap. Step "names", run 52077638310: `names: a tap on a town's name opens the town`, town-name.png.
+- [ ] The names of countries answer a tap, and so do signs without a name. f186a85fc3
 - [ ] A part of the map that waited for the connection comes as soon as the phone says that the connection works again. cd38558ab2
 
 ## Search
