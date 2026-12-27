@@ -796,6 +796,28 @@ public class POIMapLayer extends OsmandMapLayer implements IContextMenuProvider,
 			mapActivityInvalidated = false;
 			return;
 		}
+		if (view.hasForeignEngine() && customObjectsDelegate == null) {
+			// Mapsand: the new map engine draws the places of the chosen kinds with its map: small signs that
+			// stay on their places while fingers move it, and that take their room like the map's own. Here
+			// they are painted over the map, large and a frame late
+			List<Amenity> shown = null;
+			if (shouldDraw(zoom)) {
+				data.queryNewData(tileBox);
+				shown = data.getDisplayedResults();
+				updateVisiblePlaces(shown, tileBox.getLatLonBounds());
+			}
+			boolean names = isTextVisible();
+			if (shown != shownOnEngine || names != namesOnEngine) {
+				shownOnEngine = shown;
+				namesOnEngine = names;
+				showOnEngine(shown, names);
+			}
+			this.fullObjectsLatLon = new ArrayList<>();
+			this.smallObjectsLatLon = new ArrayList<>();
+			mapTextLayer.putData(this, new ArrayList<Amenity>());
+			mapActivityInvalidated = false;
+			return;
+		}
 		List<Amenity> fullObjects = new ArrayList<>();
 		List<LatLon> fullObjectsLatLon = new ArrayList<>();
 		List<LatLon> smallObjectsLatLon = new ArrayList<>();
@@ -853,6 +875,30 @@ public class POIMapLayer extends OsmandMapLayer implements IContextMenuProvider,
 		}
 		mapTextLayer.putData(this, fullObjects);
 		mapActivityInvalidated = false;
+	}
+
+	// Mapsand: what the new map engine was last given to draw
+	private List<Amenity> shownOnEngine;
+	private boolean namesOnEngine;
+
+	// Mapsand: hands the places of the chosen kinds to the new map engine (mine.engine.EngineOverlays)
+	private void showOnEngine(@Nullable List<Amenity> places, boolean names) {
+		net.osmand.plus.mine.engine.EngineOverlays.Places out = new net.osmand.plus.mine.engine.EngineOverlays.Places();
+		if (places != null) {
+			for (Amenity place : places) {
+				LatLon latLon = place.getLocation();
+				if (latLon == null) {
+					continue;
+				}
+				String icon = place.getGpxIcon();
+				if (icon == null) {
+					icon = RenderingIcons.getIconNameForAmenity(app, place);
+				}
+				out.place(latLon.getLatitude(), latLon.getLongitude(), getColor(place), icon,
+						names ? getText(place) : null);
+			}
+		}
+		net.osmand.plus.mine.engine.MapEngine.showPlaces(out);
 	}
 
 	private boolean updatePoiTileProvider(@NonNull MapRendererView mapRenderer, boolean dataChanged,

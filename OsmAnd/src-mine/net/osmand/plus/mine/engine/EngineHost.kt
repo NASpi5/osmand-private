@@ -165,6 +165,10 @@ internal class EngineHost private constructor(
 
 	/** The theme of the style that is set, or on its way. */
 	private var night = isNight()
+
+	/** The style that is set, or on its way, lies over pictures from above: its names are the dark map's. */
+	private var satellite = MapEngine.isSatellite(context)
+	private val dark: Boolean get() = night || satellite
 	private var styleText: String? = readStyle(night)
 
 	private val mapView = MapView(context, options())
@@ -714,9 +718,10 @@ internal class EngineHost private constructor(
 	}
 
 	private fun colourAttribution() {
-		attribution.setTextColor(if (night) ATTRIBUTION_ON_DARK else ATTRIBUTION_ON_LIGHT)
+		attribution.setText(if (satellite) R.string.mine_engine_attribution_satellite else R.string.mine_engine_attribution)
+		attribution.setTextColor(if (dark) ATTRIBUTION_ON_DARK else ATTRIBUTION_ON_LIGHT)
 		attribution.setShadowLayer(ATTRIBUTION_HALO_DP * density, 0f, 0f,
-			if (night) ATTRIBUTION_HALO_ON_DARK else ATTRIBUTION_HALO_ON_LIGHT)
+			if (dark) ATTRIBUTION_HALO_ON_DARK else ATTRIBUTION_HALO_ON_LIGHT)
 	}
 
 	private fun onMap(ready: MapLibreMap) {
@@ -885,8 +890,10 @@ internal class EngineHost private constructor(
 		})
 
 		val nightNow = isNight()
-		if (nightNow != night) {
+		val satelliteNow = MapEngine.isSatellite(context)
+		if (nightNow != night || satelliteNow != satellite) {
 			night = nightNow
+			satellite = satelliteNow
 			styleText = null
 		}
 		loadStyle(ready)
@@ -919,8 +926,10 @@ internal class EngineHost private constructor(
 			return
 		}
 		val nightNow = isNight()
-		if (nightNow != night) {
+		val satelliteNow = MapEngine.isSatellite(context)
+		if (nightNow != night || satelliteNow != satellite) {
 			night = nightNow
+			satellite = satelliteNow
 			loadStyle(map)
 		}
 		val now = SystemClock.uptimeMillis()
@@ -1769,7 +1778,8 @@ internal class EngineHost private constructor(
 	private fun isNight() = app.daynightHelper.isNightMode(app.settings.applicationMode, ThemeUsageContext.MAP)
 
 	private fun readStyle(night: Boolean): String =
-		context.resources.openRawResource(if (night) R.raw.mapsand_dark else R.raw.mapsand_light)
+		context.resources.openRawResource(
+			if (satellite) R.raw.mapsand_satellite else if (night) R.raw.mapsand_dark else R.raw.mapsand_light)
 			.bufferedReader().use { it.readText() }
 
 	/** The colour of the map's ground in a style: its first background. */
@@ -1792,6 +1802,7 @@ internal class EngineHost private constructor(
 
 	private fun loadStyle(map: MapLibreMap) {
 		val forNight = night
+		val forSatellite = satellite
 		val text = styleText ?: readStyle(forNight)
 		styleText = null
 		placeLayers = emptyArray()
@@ -1800,11 +1811,11 @@ internal class EngineHost private constructor(
 		route.forget()
 		marks.forget()
 		colourAttribution()
-		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight) })
+		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight, forSatellite) })
 	}
 
-	private fun onStyle(style: Style, forNight: Boolean) {
-		if (destroyed || forNight != night) {
+	private fun onStyle(style: Style, forNight: Boolean, forSatellite: Boolean) {
+		if (destroyed || forNight != night || forSatellite != satellite) {
 			return
 		}
 		val places = ArrayList<String>()
@@ -1827,6 +1838,7 @@ internal class EngineHost private constructor(
 		onLines()
 		onTransit()
 		onSaved()
+		onPois()
 		onPins()
 		showDetails(true)
 		// As the style has them, lying flat
@@ -1837,9 +1849,10 @@ internal class EngineHost private constructor(
 		puck.addTo(style)
 		marks.addTo(style)
 		// The signs this style asked for in earlier days are drawn for it before its tiles ask
-		EngineSigns.onStyle(app, style, forNight)
+		EngineSigns.onStyle(app, style, forNight || forSatellite)
 		layersView?.invalidate()
-		LOG.info("Map engine: style loaded, ${if (forNight) "dark" else "light"}, ${layers.size} layers, "
+		LOG.info("Map engine: style loaded, ${if (forSatellite) "satellite" else if (forNight) "dark" else "light"}, "
+				+ "${layers.size} layers, "
 				+ "${places.size} of places, after ${sinceCreated()} ms")
 	}
 
@@ -1860,6 +1873,15 @@ internal class EngineHost private constructor(
 	override fun onPins() {
 		source(PINS_SOURCE)?.setGeoJson(EngineOverlays.pins)
 	}
+
+	override fun onPois() {
+		val source = source(POIS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.pois)
+		LOG.info("Map engine: places of the chosen kinds on the map, ${EngineOverlays.poisCount}")
+	}
+
+	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
+	fun refresh() = onMapRefresh()
 
 	override fun onDetails() = showDetails(true)
 
@@ -2203,6 +2225,7 @@ internal class EngineHost private constructor(
 		private const val TRANSIT_SOURCE = "mapsand-transit"
 		private const val SAVED_SOURCE = "mapsand-saved"
 		private const val PINS_SOURCE = "mapsand-pins"
+		private const val POIS_SOURCE = "mapsand-pois"
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"

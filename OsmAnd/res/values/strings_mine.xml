@@ -83,6 +83,10 @@
 	<string name="mine_map_details" translatable="false">Map details</string>
 	<string name="mine_layer_transit" translatable="false">Public transport</string>
 	<string name="mine_layer_cycling" translatable="false">Cycling</string>
+	<string name="mine_map_type" translatable="false">Map type</string>
+	<string name="mine_map_type_default" translatable="false">Default</string>
+	<string name="mine_map_type_satellite" translatable="false">Satellite</string>
+	<string name="mine_engine_attribution_satellite" translatable="false">Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
 	<string name="mine_more_map_settings" translatable="false">More map settings</string>
 	<string name="mine_engine_switch" translatable="false">New map engine</string>
@@ -114,7 +118,7 @@
 	<string name="mine_areas_delete" translatable="false">Delete %1$s</string>
 	<string name="mine_engine_attribution" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
 	<string name="mine_engine_about_title" translatable="false">About this map</string>
-	<string name="mine_engine_about" translatable="false">Map tiles: OpenFreeMap (openfreemap.org).\nLayout of the tiles: © OpenMapTiles (openmaptiles.org).\nMap data: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database License.\nNames on the map: Noto Sans, SIL Open Font License.\n\nThe map is drawn by MapLibre Native. Its licence follows.</string>
+	<string name="mine_engine_about" translatable="false">Map tiles: OpenFreeMap (openfreemap.org).\nLayout of the tiles: © OpenMapTiles (openmaptiles.org).\nMap data: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database License.\nSatellite pictures: Esri World Imagery (Esri, Maxar, Earthstar Geographics and the GIS user community), loaded from arcgisonline.com while Satellite is chosen.\nNames on the map: Noto Sans, SIL Open Font License.\n\nThe map is drawn by MapLibre Native. Its licence follows.</string>
 	<string name="mine_engine_licence" translatable="false">MapLibre Native\n\nBSD 2-Clause License\n\nCopyright (c) 2021 MapLibre contributors\nCopyright (c) 2018-2021 MapTiler.com\nCopyright (c) 2014-2020 Mapbox\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</string>
 	<string name="mine_transit_loading" translatable="false">Finding journeys</string>
 	<string name="mine_transit_now" translatable="false">Leave now</string>

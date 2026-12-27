@@ -32,6 +32,9 @@ import sys
 TILES = "https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf"
 TILES_ZOOMS = (0, 14)
 GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
+# Pictures from above, for the satellite map: Esri's World Imagery, which asks for no key
+IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+IMAGERY_ZOOMS = (0, 19)
 REGULAR = ["Noto Sans Regular"]
 BOLD = ["Noto Sans Bold"]
 ITALIC = ["Noto Sans Italic"]
@@ -231,13 +234,26 @@ STREET = (14, 1.5, 16, 5, 18, 14, 20, 30)
 FOOTPATH = (14, 0.6, 16, 1.4, 18, 3, 20, 6)
 
 
-def make(night):
+def make(night, satellite=False):
+    """The style of the light map or of the dark one, or, [satellite], of the map over pictures from above: the
+    dark map's names and signs, its roads as faint lines, and no ground, water or houses of its own."""
     def colour(name):
+        # Over a picture the roads are faint white lines, whatever their rank
+        if satellite and name in ("motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service",
+                                  "pedestrian", "path", "rail"):
+            return "#ffffff"
         return COLOURS[name][1 if night else 0]
 
     layers = []
 
     def add(layer_id, kind, source_layer=None, **parts):
+        if satellite:
+            # The picture shows the ground, the water and the houses, and the edges of the roads
+            if kind in ("fill", "fill-extrusion") or layer_id.endswith("-edge") \
+                    or layer_id in ("waterway", "pier-line"):
+                return
+            if kind == "line" and source_layer == "transportation" and not layer_id.startswith(("transit-", "cycle-")):
+                parts["paint"] = {**parts.get("paint", {}), "line-opacity": 0.4}
         layer = {"id": layer_id, "type": kind}
         if source_layer:
             layer["source"] = "openmaptiles"
@@ -257,6 +273,8 @@ def make(night):
     round_line = {"line-cap": "round", "line-join": "round"}
 
     add("background", "background", paint={"background-color": colour("land")})
+    if satellite:
+        add("satellite", "raster", source="satellite")
 
     # ---- Land ----
     fill("landuse-residential", "landuse", "residential", ["==", ["get", "class"], "residential"], maxzoom=13)
@@ -597,6 +615,15 @@ def make(night):
     places("place-continent", ["==", ["get", "class"], "continent"], 0, 2, 13, "text_country", BOLD,
            **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
 
+    # ---- The kinds of places chosen to show on the map (OsmAnd's "POI overlay"): signs like the map's own, and
+    # as small. They take their room like those: in a crowd some wait for a closer look ----
+    layout, paint = text(11, "text_minor")
+    add("mapsand-poi", "symbol", source="mapsand-pois",
+        layout={**layout, "icon-image": ["get", "image"], "icon-padding": 1, "text-field": ["coalesce", ["get", "name"], ""],
+                "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
+                "text-justify": "left", "text-max-width": 8, "text-optional": True},
+        paint=paint)
+
     # ---- The saved places, each with the sign the app gives it, and its name if the app gives one. They all
     # show, one over the other where they are close; the map's own names make room for them ----
     layout, paint = text(12, "text_major")
@@ -620,12 +647,16 @@ def make(night):
         paint=paint)
 
     empty = {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
+    imagery = {"satellite": {"type": "raster", "tiles": [IMAGERY], "tileSize": 256, "minzoom": IMAGERY_ZOOMS[0],
+                             "maxzoom": IMAGERY_ZOOMS[1]}} if satellite else {}
     return {
         "version": 8,
-        "name": "Mapsand dark" if night else "Mapsand light",
+        "name": "Mapsand satellite" if satellite else "Mapsand dark" if night else "Mapsand light",
         "sources": {
             "openmaptiles": {"type": "vector", "tiles": [TILES], "minzoom": TILES_ZOOMS[0],
                              "maxzoom": TILES_ZOOMS[1]},
+            **imagery,
+            "mapsand-pois": empty,
             "mapsand-lines": empty,
             "mapsand-transit": empty,
             "mapsand-route": empty,
@@ -683,8 +714,9 @@ def main():
     if len(sys.argv) > 1:
         out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    for night, name in ((False, "mapsand_light.json"), (True, "mapsand_dark.json")):
-        style = make(night)
+    for night, satellite, name in ((False, False, "mapsand_light.json"), (True, False, "mapsand_dark.json"),
+                                   (True, True, "mapsand_satellite.json")):
+        style = make(night, satellite)
         check(style)
         with open(os.path.join(out, name), "w", encoding="utf-8") as file:
             json.dump(style, file, separators=(",", ":"), ensure_ascii=False)

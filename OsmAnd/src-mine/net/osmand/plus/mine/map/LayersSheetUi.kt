@@ -61,6 +61,20 @@ fun LayersSheetUi(sheet: LayersSheet) {
 			contentColor = colors.onSurface
 		) {
 			Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+				// The kind of map, which only the new engine has two of
+				if (state.engine) {
+					Text(stringResource(R.string.mine_map_type), style = MaterialTheme.typography.titleMedium)
+					Spacer(Modifier.height(16.dp))
+					Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+						LayerTile(R.drawable.ic_map, R.string.mine_map_type_default, !state.satellite) {
+							sheet.setSatellite(false)
+						}
+						LayerTile(R.drawable.ic_world_globe_dark, R.string.mine_map_type_satellite, state.satellite) {
+							sheet.setSatellite(true)
+						}
+					}
+					Spacer(Modifier.height(20.dp))
+				}
 				Text(stringResource(R.string.mine_map_details), style = MaterialTheme.typography.titleMedium)
 				Spacer(Modifier.height(16.dp))
 				Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

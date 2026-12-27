@@ -1834,6 +1834,83 @@ def _():
     check("OsmAnd's map settings", find("Configure map"))
     back()
 
+LAND = (0xF7, 0xF6, 0xF4)
+CHOSEN = (0xFF, 0x8F, 0x00)
+
+@step("map types", 300, "layers-types satellite satellite-back chosen-kinds chosen-places", extra=True)
+def _():
+    """The layers sheet has the kind of map: streets, or the same over pictures from above. And the kinds of
+    places chosen in OsmAnd's map settings (POI overlay) are signs of the engine's map, as small as its own:
+    OsmAnd painted them over the map, large and a frame late."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    close_up()
+    land = coloured([LAND])
+    since = now()
+    opened = tap_for("Map layers", "Map details")
+    shot("layers-types")
+    found = dump("layers-types")
+    check("the layers sheet has the kinds of map", opened and shown(found, "Satellite") and shown(found, "Default"))
+    tap("Satellite", 2)
+    back(3)
+    said = until(lambda: engine_said("style loaded, satellite", since), 30)
+    time.sleep(12)
+    shot("satellite")
+    over = coloured([LAND])
+    check("Satellite puts the map over pictures from above", said and over < land / 4, f"{land} of the land's colour, then {over}")
+    check("and says whose pictures they are", shown(dump("satellite"), ".*Esri.*"))
+    since = now()
+    tap_for("Map layers", "Map details")
+    tap("Default", 2)
+    back(3)
+    said = until(lambda: engine_said("style loaded, light", since), 30)
+    wait_map()
+    shot("satellite-back")
+    again = coloured([LAND])
+    check("Default has the map of streets again", said and again > land / 2, f"{again} of {land}")
+
+    # A kind of place chosen to show on the map
+    before = coloured([CHOSEN], near=10)
+    since = now()
+    tap_for("Map layers", "Map details")
+    tap_for("More map settings", "Configure map")
+    time.sleep(2)
+    tap("POI overlay.*", 3)
+    shot("chosen-kinds")
+    dump("chosen-kinds")
+    chosen = tap("Parking", 3) or tap("Cafe and restaurant|Fuel|Public transport", 3)
+    for _ in range(3):
+        if shown(nodes(), SEARCH_BAR):
+            break
+        back()
+    told = until(lambda: [m for m in engine_said(r"places of the chosen kinds on the map, (\d+)", since)
+                          if int(m[1]) > 0], 40)
+    wait_map()
+    time.sleep(3)
+    shot("chosen-places")
+    after = coloured([CHOSEN], near=10)
+    check("a kind of place is chosen in OsmAnd's map settings", chosen)
+    check("the engine's map draws the chosen places", told, told and told[-1][0])
+    check("as small signs on the map", after >= before + 150, f"{before} to {after}")
+    # And off again: a tap on the row's switch
+    since = now()
+    tap_for("Map layers", "Map details")
+    tap_for("More map settings", "Configure map")
+    time.sleep(2)
+    found = nodes()
+    row = shown(found, "POI overlay.*")
+    if row:
+        y = middle(row[0])[1]
+        sh(f"input tap 980 {y}")
+        time.sleep(2)
+    for _ in range(3):
+        if shown(nodes(), SEARCH_BAR):
+            break
+        back()
+    gone = until(lambda: engine_said(r"places of the chosen kinds on the map, 0\b", since), 30)
+    check("and takes them off when none is chosen", gone)
+
 def frames(seconds):
     """How many frames each of the app's threads draws in that time, by the emulator's own log of them."""
     since, pid = now(), sh(f"pidof {PKG}").strip()

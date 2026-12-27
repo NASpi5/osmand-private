@@ -17,6 +17,7 @@ object EngineOverlays {
 		fun onTransit()
 		fun onSaved()
 		fun onPins()
+		fun onPois()
 		fun onDetails()
 	}
 
@@ -47,6 +48,12 @@ object EngineOverlays {
 	private var savedStamp = 0L
 	private var savedNames = false
 	private var savedMoving: Any? = null
+
+	/** GeoJSON for the style's source of the kinds of places chosen to show, and how many they are. */
+	internal var pois = collection("")
+		private set
+	internal var poisCount = 0
+		private set
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
@@ -93,6 +100,16 @@ object EngineOverlays {
 			saved = all
 			savedCount = places.count
 			listener?.onSaved()
+		}
+	}
+
+	/** [places]: the places of the chosen kinds that are to show. */
+	fun setPois(places: Places) {
+		val all = collection(places.toString())
+		if (pois != all) {
+			pois = all
+			poisCount = places.count
+			listener?.onPois()
 		}
 	}
 
@@ -168,6 +185,34 @@ object EngineOverlays {
 			}
 			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.SAVED)
 				.append(Integer.toHexString(colour)).append('/').append(icon).append('/').append(shape).append('"')
+			if (!name.isNullOrEmpty()) {
+				out.append(",\"name\":").append(JSONObject.quote(name))
+			}
+			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/** Places of the kinds chosen to show, as GeoJSON features: each a sign like those of the map's own places. */
+	class Places {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		/** [icon]: the name of OsmAnd's picture for the place, or null; [colour]: of the sign. */
+		fun place(latitude: Double, longitude: Double, colour: Int, icon: String?, name: String?) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			// poi/shape/colour/subclass/class, as EngineImages reads the name of a sign
+			val picture = icon?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
+			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.POI).append("o/")
+				.append(String.format(Locale.US, "%06x", colour and 0xFFFFFF)).append('/').append(picture)
+				.append("/chosen\"")
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}

@@ -40,6 +40,7 @@ object MapEngine {
 	// switch was turned, and the engine would stay off where it was tried then and turned off again
 	private const val KEY_ON = "draws"
 	private const val KEY_STARTING = "starting"
+	private const val KEY_SATELLITE = "satellite"
 
 	/** On from the first start. Its switch in the layers sheet goes back to OsmAnd's own renderer. */
 	private const val ON_AT_FIRST = true
@@ -382,6 +383,25 @@ object MapEngine {
 	 */
 	@JvmStatic
 	fun showSaved(places: EngineOverlays.Saved) = EngineOverlays.setSaved(places)
+
+	/** OsmAnd's layer of the kinds of places chosen to show, whenever what it shows has changed. */
+	@JvmStatic
+	fun showPlaces(places: EngineOverlays.Places) = EngineOverlays.setPois(places)
+
+	// Whether the map lies over pictures from above. Null: not read yet
+	@Volatile
+	private var satellite: Boolean? = null
+
+	/** The engine's map lies over pictures from above (Esri's World Imagery), which need a connection. */
+	fun isSatellite(context: Context): Boolean =
+		satellite ?: preferences(context).getBoolean(KEY_SATELLITE, false).also { satellite = it }
+
+	/** The engine sees the change at its next frame. */
+	fun setSatellite(context: Context, on: Boolean) {
+		satellite = on
+		preferences(context).edit().putBoolean(KEY_SATELLITE, on).apply()
+		current?.refresh()
+	}
 
 	/** A setting of what the map shows (public transport, cycleways) has changed. */
 	fun detailsChanged() {

@@ -21,6 +21,8 @@ class LayersState {
 	var night by mutableStateOf(false)
 	var transit by mutableStateOf(false)
 	var cycling by mutableStateOf(false)
+	/** The engine's map lies over pictures from above. */
+	var satellite by mutableStateOf(false)
 	var buildings by mutableStateOf(false)
 	/** The new map engine draws the map. */
 	var engine by mutableStateOf(false)
@@ -55,6 +57,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		state.cycling = app.routeLayersHelper.isCycleRoutesEnabled
 		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
 		state.engine = MapEngine.isOn(activity)
+		state.satellite = state.engine && MapEngine.isSatellite(activity)
 		state.engineMove = if (state.engine) MapEngine.lastMove else null
 		state.engineReport = state.engine && MapEngine.hasReport
 		state.trial = state.engine && MapEngine.trial
@@ -82,6 +85,12 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		transport.toggleTransportLines(activity, on)
 		state.transit = on
 		MapEngine.detailsChanged()
+	}
+
+	/** The map of streets, or the same over pictures from above. */
+	fun setSatellite(on: Boolean) {
+		MapEngine.setSatellite(activity, on)
+		state.satellite = on
 	}
 
 	fun setCycling(on: Boolean) {
