@@ -12,6 +12,9 @@ class MapScreenState {
 	var chipsVisible by mutableStateOf(false)
 	var locationVisible by mutableStateOf(false)
 	var directionsVisible by mutableStateOf(false)
+
+	/** On a trip the search along its route has the place of the directions button. */
+	var routeSearchVisible by mutableStateOf(false)
 	var locationKnown by mutableStateOf(false)
 	var followingLocation by mutableStateOf(false)
 	var turnsWithPhone by mutableStateOf(false)

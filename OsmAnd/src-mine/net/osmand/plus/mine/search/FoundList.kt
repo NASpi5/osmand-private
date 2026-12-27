@@ -36,6 +36,18 @@ class FoundListState {
 
 	/** Goes up with each new list: that one begins at its top. */
 	var version by mutableIntStateOf(0)
+
+	/**
+	 * What was looked for on a trip, where no search bar tells it: the list has that at its head, with a cross, and its
+	 * places can be made stops. Null at all other times.
+	 */
+	var tripTitle by mutableStateOf<String?>(null)
+
+	/** On a trip the list is there before anything is found. */
+	var isWaiting by mutableStateOf(false)
+
+	/** How many pixels of the top of the screen are not for the list: those of the search bar, or of the next turn. */
+	var bar by mutableIntStateOf(0)
 }
 
 /**
@@ -44,9 +56,12 @@ class FoundListState {
  * down to, and the pins on the map go by that.
  *
  * It makes room for a map that is moved by hand, and for the sheet of a place that is opened.
+ *
+ * [onAddStop]: a place that was found on a trip is to be one of its stops.
  */
 class FoundList(private val activity: MapActivity, private val pins: SearchPinsLayer, private val lastFix: LastFix,
-	private val onOpen: (Amenity) -> Unit, private val onDirections: (Amenity) -> Unit) {
+	private val onOpen: (Amenity) -> Unit, private val onDirections: (Amenity) -> Unit, private val onAddStop: (Amenity) -> Unit,
+	private val onClose: () -> Unit) {
 
 	val state = FoundListState()
 	val sheet = RisingSheet { view.visibility = View.GONE }
@@ -62,7 +77,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private var listed = emptyList<FoundPlace>()
 
 	/** A search is under way: what the one before it had found stays in the list until then. */
-	private var isWaiting = false
+	private var isWaiting by state::isWaiting
 
 	/** Whether the map has the room for it: no place, no page and no route is open. */
 	private var hasRoom = false
@@ -102,9 +117,17 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		scope = null
 	}
 
-	/** Another search begins: its places will come up at half of the screen. [isOpenNow]: only those are asked for that are open. */
-	fun begin(isOpenNow: Boolean = false) {
+	/**
+	 * Another search begins: its places will come up at half of the screen. [isOpenNow]: only those are asked for that are
+	 * open. [tripTitle]: what a search on a trip is for.
+	 */
+	fun begin(isOpenNow: Boolean = false, tripTitle: String? = null) {
 		reading?.cancel()
+		state.tripTitle = tripTitle
+		if (tripTitle != null) {
+			state.places = emptyList()
+			state.filters = emptyList()
+		}
 		pins.clear()
 		found = emptyList()
 		listed = emptyList()
@@ -115,10 +138,11 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 
 	/**
 	 * Puts the places that a search has found on the map and in the list, best first. [byDistance]: the list has those
-	 * first that are nearest to the spot [around] which they were looked for; without it, it keeps their order. [onPins] is
-	 * called once the pins are there.
+	 * first that are nearest to the spot [around] which they were looked for; without it, it keeps their order. [onWay]:
+	 * where they are along the route of a trip. [onPins] is called once the pins are there.
 	 */
-	fun show(places: List<Amenity>, byDistance: Boolean, around: LatLon? = null, onPins: () -> Unit) {
+	fun show(places: List<Amenity>, byDistance: Boolean, around: LatLon? = null, onWay: List<PlaceOnWay> = emptyList(),
+		onPins: () -> Unit) {
 		// The pins need not wait for what the list tells of the places, unless they go by that
 		val atOnce = state.chosen.isEmpty()
 		if (atOnce) {
@@ -131,7 +155,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		reading = scope?.launch {
 			val began = System.nanoTime()
 			val read = withContext(Dispatchers.Default) {
-				reader.read(places.filter { it.location != null }, origin, here)
+				reader.read(places.filter { it.location != null }, origin, here, onWay.associateBy { it.place })
 			}
 			isWaiting = false
 			found = read
@@ -166,13 +190,16 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		sheet.hide()
 	}
 
+	/** The cross at the head of the list of a trip. */
+	fun close() = onClose()
+
 	/** Called as the map's controls come and go. [hasRoom]: nothing but the search is on the map. */
 	fun follow(hasRoom: Boolean, night: Boolean) {
 		this.hasRoom = hasRoom
 		state.night = night
 		if (!hasRoom || found.isEmpty() && !isWaiting) {
 			sheet.hide()
-		} else if (found.isNotEmpty() && !sheet.isShown) {
+		} else if ((found.isNotEmpty() || state.tripTitle != null) && !sheet.isShown) {
 			view.visibility = View.VISIBLE
 			sheet.show()
 		}
@@ -211,6 +238,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	fun open(place: FoundPlace) = onOpen(place.place)
 
 	fun openDirections(place: FoundPlace) = onDirections(place.place)
+
+	fun addStop(place: FoundPlace) = onAddStop(place.place)
 
 	fun toggle(filter: String) {
 		state.chosen = if (filter in state.chosen) state.chosen - filter else state.chosen + filter

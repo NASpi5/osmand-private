@@ -85,6 +85,9 @@ class SearchPageState {
 	 */
 	var routePoint by mutableStateOf<PointType?>(null)
 
+	/** A trip is under way: a kind of places, and a name that several have, are looked for along its route. */
+	var isOnTrip by mutableStateOf(false)
+
 	/** Goes up when the list should start from the top again. */
 	var listVersion by mutableIntStateOf(0)
 }
@@ -219,6 +222,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.night = night
 		state.choosing = null
 		state.routePoint = point
+		state.isOnTrip = app.routingHelper.isFollowingMode
 		if (text != query.trim()) {
 			state.results = emptyList()
 			state.chain = null
@@ -266,7 +270,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		PointType.INTERMEDIATE -> R.string.mine_add_stop
 		PointType.HOME -> R.string.mine_home_address
 		PointType.WORK -> R.string.mine_work_address
-		else -> R.string.mine_search_here
+		else -> if (state.isOnTrip) R.string.mine_way_search else R.string.mine_search_here
 	})
 
 	/** Whether more can be said after the words of the row: "Coffee" where, which house of a street. */

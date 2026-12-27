@@ -111,8 +111,13 @@ class PlaceActions {
 			?: if (place is FavouritePoint) menu.menuController?.builder?.amenity else null
 		val main = menu.mainActionButtonController
 		if (main != null && menu.navigateButtonVisible()) {
-			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), true) {
-				val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+			val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+			// On a trip a place is a stop on the way before it is another end of it
+			val onTrip = screen?.isNavigating == true
+			if (screen != null && onTrip) {
+				add(Action(R.drawable.ic_action_plus, context.getString(R.string.mine_add_stop), true) { screen.addStop(menu) })
+			}
+			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), !onTrip) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
 		}

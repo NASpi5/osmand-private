@@ -277,7 +277,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 				val tint by animateColorAsState(
 					if (state.locationKnown && state.followingLocation) colors.primary else colors.onSurfaceVariant,
 					label = "location")
-				Box(Modifier.padding(bottom = if (state.directionsVisible) 12.dp else 0.dp)) {
+				Box(Modifier.padding(bottom = if (state.directionsVisible || state.routeSearchVisible) 12.dp else 0.dp)) {
 					RoundButton(
 						when {
 							!state.locationKnown -> R.drawable.ic_action_location_off
@@ -292,6 +292,10 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 			Popping(state.directionsVisible) {
 				RoundButton(R.drawable.ic_action_gdirections_dark, stringResource(R.string.mine_directions),
 					56.dp, colors.primary, colors.onPrimary, onClick = { screen.openDirections() })
+			}
+			Popping(state.routeSearchVisible) {
+				RoundButton(R.drawable.ic_action_search_dark, stringResource(R.string.mine_way_search),
+					56.dp, colors.surface, colors.onSurfaceVariant, onClick = { screen.openRouteSearch() })
 			}
 		}
 	}

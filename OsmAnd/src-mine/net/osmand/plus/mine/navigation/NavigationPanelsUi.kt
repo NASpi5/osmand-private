@@ -212,7 +212,7 @@ fun TripPanel(panels: NavigationPanels) {
 		.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 	MineTheme(state.night) {
 		AnimatedVisibility(
-			visible = state.shown,
+			visible = state.shown && !state.searching,
 			enter = slideInVertically { it } + fadeIn(),
 			exit = slideOutVertically { it } + fadeOut()
 		) {

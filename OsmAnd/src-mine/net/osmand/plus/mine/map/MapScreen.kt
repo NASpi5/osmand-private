@@ -11,6 +11,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ActivityCompat
+import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
@@ -73,7 +74,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val hudContainer: View = activity.findViewById(R.id.map_hud_container)
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
 	private val lastFix = LastFix(app)
-	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo)
+	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo,
+		{ addStop(it.location, describe(it)) }, ::clearSearch)
 	private val placeKinds = PlaceKinds(app)
 	private val mapCover = MapCover(app)
 	private val tilePlaces = TilePlaces(app, mapCover)
@@ -187,7 +189,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		tidyMap.attach()
-		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
+		mapSearch.covered = {
+			if (isNavigating) navigation.covered else if (topBar.visibility == View.VISIBLE) topBar.height else 0
+		}
 		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
@@ -329,21 +333,29 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		state.turnsWithPhone = state.followingLocation && !routing.isFollowingMode && phoneTurn.isOn
 
-		clearOnBack.isEnabled = state.layersVisible && state.searchTitle != null
-		// The directions to one of the places found have the map to themselves, and with a trip the search is over
-		val pinsAway = routeDialog || routing.isRoutePlanningMode || following
+		// A search ends where a trip begins, and one that began on the trip with that
+		if (state.searchTitle != null && (if (mapSearch.isOnTrip) !routing.isFollowingMode else following)) {
+			mapSearch.clear()
+		}
+		val alongRoute = following && mapSearch.isOnTrip
+		navigation.state.searching = alongRoute
+		state.routeSearchVisible = active && following && !routeDialog && !alongRoute && routing.isRouteCalculated
+				&& !activity.contextMenu.isVisible
+		val hasRoom = state.searchTitle != null
+				&& (state.layersVisible || alongRoute && !routeDialog && !activity.contextMenu.isVisible)
+		clearOnBack.isEnabled = hasRoom
+		// The directions to one of the places found have the map to themselves
+		val pinsAway = routeDialog || routing.isRoutePlanningMode || following && !alongRoute
 		if (plugin.searchPins.isAway != pinsAway) {
 			plugin.searchPins.isAway = pinsAway
 			// The pins of this round may be drawn already
 			activity.refreshMap()
 		}
-		if (following && state.searchTitle != null) {
-			mapSearch.clear()
-		}
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
-		foundList.follow(state.layersVisible && state.searchTitle != null, state.night)
+		foundList.state.bar = if (alongRoute) navigation.covered else 0
+		foundList.follow(hasRoom, state.night)
 
-		button.setShown(state.locationVisible || state.directionsVisible)
+		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible)
 		updateHudPadding()
 
@@ -487,7 +499,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private fun roundButtonsPosition(): ButtonPositionSize {
-		val both = state.locationVisible && state.directionsVisible
+		val both = state.locationVisible && (state.directionsVisible || state.routeSearchVisible)
 		return ButtonPositionSize("mine_round_buttons", 10, ButtonPositionSize.POS_RIGHT, ButtonPositionSize.POS_BOTTOM)
 			.setSize(10, if (both) 19 else 10)
 			.setMoveVertical()
@@ -515,6 +527,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 */
 	fun goToMyLocation() {
 		foundList.makeRoom()
+		if (mapSearch.isOnTrip) {
+			mapSearch.followTrip()
+		}
 		val tracking = app.mapViewTrackingUtilities
 		val routing = app.routingHelper
 		// A location must be known to turn the turning with the phone on, not to turn it off: OsmAnd forgets
@@ -583,8 +598,24 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Directions to a place of the list, which is there again when they are left. */
-	private fun findWayTo(place: Amenity) =
-		findWay(place.location, PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) }))
+	private fun findWayTo(place: Amenity) = findWay(place.location, describe(place))
+
+	private fun describe(place: Amenity) =
+		PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) })
+
+	/** The search along the route of a trip: what one stops for first, or anything that is typed. */
+	fun openRouteSearch() = kindsSheet.openForTrip(state.night, app.routingHelper.appMode,
+		{ searchPage.open("", state.night) }, if (voice.isThere) voice::listen else null)
+
+	/** The trip goes by that place, after those of its stops that come before it. The map is that of the trip again. */
+	fun addStop(at: LatLon, description: PointDescription) {
+		val index = mapSearch.stopsBefore(at)
+		clearSearch()
+		app.targetPointsHelper.navigateToPoint(at, true, index, description)
+		app.mapViewTrackingUtilities.backToLocationImpl()
+		app.showShortToastMessage(app.getString(R.string.mine_stop_added, description.name))
+		LOG.info("Map screen: a stop is added to the trip, number ${index + 1}")
+	}
 
 	/** Directions to a place whose sheet is not open. */
 	private fun findWay(at: LatLon, description: PointDescription) {
@@ -643,6 +674,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(MapScreen::class.java)
 		const val BAR_HEIGHT_DP = 72
 		const val CHIPS_HEIGHT_DP = 44
 		const val TURN_PANEL_DP = 112

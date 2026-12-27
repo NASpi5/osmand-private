@@ -42,6 +42,9 @@ class NavigationState {
 	var limit by mutableStateOf<String?>(null)
 	var overLimit by mutableStateOf(false)
 	var americanSigns by mutableStateOf(false)
+
+	/** Places along the route are looked at: their list lies where the rest of the trip stands. */
+	var searching by mutableStateOf(false)
 }
 
 /** While a route is followed: the next turn at the top of the map, the rest of the trip at the bottom. */
@@ -57,6 +60,9 @@ class NavigationPanels(private val activity: MapActivity) {
 	private val tripPanel = ComposeView(activity).apply {
 		setContent { TripPanel(this@NavigationPanels) }
 	}
+
+	/** How much of the map's top the next turn covers, in pixels. */
+	val covered: Int get() = if (state.shown) turnPanel.height else 0
 
 	fun attach(parent: ViewGroup, index: Int) {
 		parent.addView(turnPanel, index, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +54,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -70,7 +73,7 @@ fun FoundListUi(list: FoundList) {
 	val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 	val below = insets.getBottom(density)
 	val foot = below + with(density) { HEAD.roundToPx() }
-	val bar = insets.getTop(density) + with(density) { SEARCH_BAR.roundToPx() }
+	val bar = maxOf(insets.getTop(density) + with(density) { SEARCH_BAR.roundToPx() }, list.state.bar)
 	var room by remember { mutableIntStateOf(0) }
 	val scope = rememberCoroutineScope()
 	SideEffect { sheet.scope = scope }
@@ -116,14 +119,33 @@ fun FoundListUi(list: FoundList) {
 private fun Head(list: FoundList) {
 	val sheet = list.sheet
 	val count = list.state.places.size
+	val places = pluralStringResource(R.plurals.mine_saved_places, count, count)
+	val title = list.state.tripTitle
 	Column(Modifier.fillMaxWidth().height(HEAD)
 		.clickable(remember { MutableInteractionSource() }, null, onClickLabel = stringResource(R.string.mine_found_list)) {
 			sheet.moveTo(if (sheet.height == SheetHeight.LOW) SheetHeight.HALF else SheetHeight.LOW)
 		}) {
 		Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp).size(32.dp, 4.dp)
 			.background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-		Text(pluralStringResource(R.plurals.mine_saved_places, count, count),
-			Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), style = MaterialTheme.typography.titleMedium)
+		if (title == null) {
+			Text(places, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), style = MaterialTheme.typography.titleMedium)
+		} else {
+			// On a trip there is no search bar to tell what the places are, and to take them away
+			Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+				Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+					Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1,
+						overflow = TextOverflow.Ellipsis)
+					if (count > 0) {
+						Text(places, Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+							style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+					}
+				}
+				IconButton(onClick = { list.close() }, modifier = Modifier.size(40.dp)) {
+					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear),
+						tint = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
+			}
+		}
 	}
 }
 
@@ -157,7 +179,7 @@ private fun Rows(list: FoundList, below: Dp) {
 	LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = below + 16.dp)) {
 		if (state.places.isEmpty()) {
 			item {
-				Text(stringResource(R.string.mine_found_none), Modifier.padding(16.dp),
+				Text(stringResource(if (state.isWaiting) R.string.mine_searching else R.string.mine_found_none), Modifier.padding(16.dp),
 					color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 			}
 		}
@@ -174,6 +196,9 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 		Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
 			Column(Modifier.weight(1f)) {
 				Text(found.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				if (found.onWay.isNotEmpty()) {
+					Text(found.onWay, Modifier.padding(top = 2.dp), style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				}
 				if (found.detail.isNotEmpty()) {
 					Text(found.detail, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium,
 						maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -183,22 +208,44 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 						style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 			}
-			// As high as three lines, which most of the rows have
-			Column(Modifier.padding(start = 12.dp).heightIn(min = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-				Surface(onClick = { list.openDirections(found) }, modifier = Modifier.size(40.dp), shape = CircleShape,
-					color = colors.secondaryContainer) {
-					Box(contentAlignment = Alignment.Center) {
-						Icon(painterResource(R.drawable.ic_action_gdirections_dark),
-							stringResource(R.string.mine_directions_to, found.name), Modifier.size(20.dp), tint = colors.primary)
-					}
-				}
-				if (found.distance.isNotEmpty()) {
-					Text(found.distance, Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, style = type.labelMedium,
-						maxLines = 1)
-				}
-			}
+			if (list.state.tripTitle != null) StopButton(found, list) else WayButton(found, list)
 		}
 		HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.outlineVariant)
+	}
+}
+
+/** The way to a place, and how far that is. */
+@Composable
+private fun WayButton(found: FoundPlace, list: FoundList) {
+	val colors = MaterialTheme.colorScheme
+	// As high as three lines, which most of the rows have
+	Column(Modifier.padding(start = 12.dp).heightIn(min = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+		Surface(onClick = { list.openDirections(found) }, modifier = Modifier.size(40.dp), shape = CircleShape,
+			color = colors.secondaryContainer) {
+			Box(contentAlignment = Alignment.Center) {
+				Icon(painterResource(R.drawable.ic_action_gdirections_dark),
+					stringResource(R.string.mine_directions_to, found.name), Modifier.size(20.dp), tint = colors.primary)
+			}
+		}
+		if (found.distance.isNotEmpty()) {
+			Text(found.distance, Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant,
+				style = MaterialTheme.typography.labelMedium, maxLines = 1)
+		}
+	}
+}
+
+/** On a trip a place is no longer where to go, but a stop on the way there. */
+@Composable
+private fun StopButton(found: FoundPlace, list: FoundList) {
+	val colors = MaterialTheme.colorScheme
+	val description = stringResource(R.string.mine_add_stop_at, found.name)
+	Surface(onClick = { list.addStop(found) }, modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = description },
+		shape = CircleShape, color = colors.secondaryContainer) {
+		Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+			Icon(painterResource(R.drawable.ic_action_plus), null, Modifier.size(18.dp), tint = colors.primary)
+			Text(stringResource(R.string.mine_add_stop), Modifier.padding(start = 6.dp), color = colors.primary,
+				style = MaterialTheme.typography.labelLarge, maxLines = 1)
+		}
 	}
 }
 

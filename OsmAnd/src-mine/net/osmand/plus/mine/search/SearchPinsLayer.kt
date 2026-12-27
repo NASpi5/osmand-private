@@ -96,10 +96,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	/**
 	 * Moves the map so that the best matches are seen between its top [above] pixels, where the search bar and the
 	 * chips are, and its lower [below], where the list of them is. Where some of them would be with the zoom as it is,
-	 * the map only makes room for the list: what was in its middle comes to the middle of the part that is left.
+	 * the map only makes room for the list: what was in its middle comes to the middle of the part that is left. Not
+	 * [from] a trip: that spot is seen as well, whatever the zoom.
 	 */
 	@JvmOverloads
-	fun fit(above: Int = 0, below: Int = 0) {
+	fun fit(above: Int = 0, below: Int = 0, from: LatLon? = null) {
 		val best = places.firstOrNull()?.location ?: return
 		val box = view.currentRotatedTileBox
 		val height = box.pixHeight
@@ -107,7 +108,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		val hasRoom = height - above - below >= height / LEAST_ROOM
 		val shift = if (hasRoom && below > 0) box.centerPixelY - (above + height - below) / 2 else 0
 		val seen = if (hasRoom) above + shift..height - below + shift else above..height
-		if (box.zoom >= MIN_USEFUL_ZOOM && places.any {
+		if (from == null && box.zoom >= MIN_USEFUL_ZOOM && places.any {
 				box.containsLatLon(it.location)
 					&& box.getPixYFromLatLon(it.location.latitude, it.location.longitude).toInt() in seen
 			}) {
@@ -118,12 +119,13 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			return
 		}
 		val near = places.take(FIT_PINS).map { it.location }
-			.filter { MapUtils.getDistance(it, best) <= FIT_RADIUS_M }
-		// The part of the map that shows, and how far its middle is below the map's own
+			.filter { MapUtils.getDistance(it, best) <= FIT_RADIUS_M } + listOfNotNull(from)
+		// The part of the map that shows, and how far its middle is below the map's own, which is further down on a trip
+		val middle = if (hasRoom) (above + height - below) / 2 else height / 2
 		view.fitRectToMap(
 			near.minOf { it.longitude } - FIT_PADDING_DEG, near.maxOf { it.longitude } + FIT_PADDING_DEG,
 			near.maxOf { it.latitude } + FIT_PADDING_DEG, near.minOf { it.latitude } - FIT_PADDING_DEG,
-			0, if (hasRoom) height - above - below else 0, if (hasRoom) (above - below) / 2 else 0)
+			0, if (hasRoom) height - above - below else 0, middle - box.centerPixelY)
 	}
 
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {

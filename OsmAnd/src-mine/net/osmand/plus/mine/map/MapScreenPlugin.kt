@@ -3,6 +3,7 @@ package net.osmand.plus.mine.map
 import android.content.Context
 import android.graphics.PointF
 import android.view.View
+import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
@@ -155,6 +156,13 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) {
 		val screen = screen.takeIf { isActive } ?: return open()
 		screen.openDirectionsTo(menu, open)
+	}
+
+	/** The place whose sheet is open is to be a stop of the trip that is under way. */
+	fun addStop(menu: MapContextMenu) {
+		val at = menu.latLon ?: return
+		val name = menu.titleStr.orEmpty().ifBlank { menu.pointDescription?.name.orEmpty() }
+		screen?.addStop(at, PointDescription(menu.pointDescription?.type ?: PointDescription.POINT_TYPE_LOCATION, name))
 	}
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */

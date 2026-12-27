@@ -175,6 +175,14 @@
 	<string name="mine_choose_start" translatable="false">Choose start point</string>
 	<string name="mine_choose_destination" translatable="false">Choose destination</string>
 	<string name="mine_add_stop" translatable="false">Add stop</string>
+	<string name="mine_add_stop_at" translatable="false">Add a stop at %1$s</string>
+	<string name="mine_stop_added" translatable="false">Stop added: %1$s</string>
+	<string name="mine_way_search" translatable="false">Search along the route</string>
+	<string name="mine_way_kinds" translatable="false">On the way</string>
+	<string name="mine_way_ahead" translatable="false">%1$s ahead</string>
+	<string name="mine_way_on" translatable="false">on your route</string>
+	<string name="mine_way_off" translatable="false">%1$s off your route</string>
+	<string name="mine_way_none" translatable="false">Nothing found along the route</string>
 	<string name="mine_your_location" translatable="false">Your location</string>
 	<string name="mine_route_change_start" translatable="false">Change the start</string>
 	<string name="mine_route_change_end" translatable="false">Change the destination</string>

@@ -31,6 +31,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val mapView = app.osmandMap.mapView
 	private val finder = PlaceFinder(app)
 	private val typeFinder = TypeFinder(app, tiles)
+	private val routeSearch = RouteSearch(app)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Whether the map shows only bike parking and stations, for the pins. */
@@ -45,7 +46,19 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	@Volatile
 	private var type: PoiUIFilter? = null
 
-	private val isOnMap: Boolean get() = query != null || type != null
+	/** The places found are along the route of a trip. */
+	@Volatile
+	private var isAlongRoute = false
+
+	/**
+	 * The search has begun on a trip: what it finds lies over the map of that, which does not follow the location
+	 * meanwhile, and goes when the trip is over.
+	 */
+	@Volatile
+	var isOnTrip = false
+		private set
+
+	private val isOnMap: Boolean get() = query != null || type != null || isAlongRoute
 
 	/** How many pixels of the map's top our bar and chips cover: the places found are shown below them. */
 	var covered: () -> Int = { 0 }
@@ -62,6 +75,10 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val movedByHand: () -> Unit = { offer() }
 
 	private fun offer() {
+		if (isOnTrip && app.mapViewTrackingUtilities.isMapLinkedToLocation) {
+			// The trip moves it
+			return
+		}
 		if (isOnMap && SystemClock.uptimeMillis() > settledAt
 			&& (list.isInTheWay || !state.areaOffered && !state.searchingArea)) {
 			app.runInUIThread {
@@ -92,6 +109,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		clear()
 	}
 
+	/** On a trip the map goes on with that, and what was found stays. */
+	fun followTrip() = app.mapViewTrackingUtilities.setTrackingPaused(false)
+
 	fun showCategory(category: MapCategory) {
 		val title = app.getString(category.titleId)
 		// The same places as for the word that is typed: groceries are more than supermarkets
@@ -104,8 +124,15 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		state.category = category
 	}
 
-	/** The places of a kind: in view, or around what it says. */
+	/** The places of a kind: in view, or around what it says. On a trip those along the route, if it says nothing. */
 	fun show(search: KindSearch) {
+		if (search.around == null && routeSearch.isOnTrip) {
+			showAlongRoute(search.title, search.isOpenNow, { routeSearch.ofKind(search.kind, it) }) {
+				app.showShortToastMessage(R.string.mine_way_none)
+				clear()
+			}
+			return
+		}
 		// A map of the whole country has no room for all of its cafés
 		val around = search.around ?: if (mapView.zoom < LEAST_ZOOM) lastFix.origin() else null
 		LOG.info("Map search: a kind of places" + (if (search.around != null) " around a spot" else if (around != null) ", closer up" else "") +
@@ -117,16 +144,15 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to, no further out than [zoom]. */
 	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null, zoom: Int = AREA_ZOOM, isOpenNow: Boolean = false) {
 		drop()
-		list.begin(isOpenNow)
+		begin(title, isOpenNow)
 		this.type = type
-		begin(title)
 		val box = mapView.rotatedTileBox
 		if (around != null) {
 			box.setLatLonCenter(around.latitude, around.longitude)
 			box.setZoom(zoom)
 			// Its middle comes to the middle of what the list leaves of the map
 			val centre = box.getLatLonFromPixel(box.centerPixelX.toFloat(),
-				box.centerPixelY + (list.covered - covered()) / 2f)
+				2f * box.centerPixelY - (covered() + box.pixHeight - list.covered) / 2f)
 			mapView.animatedDraggingThread.startMoving(centre.latitude, centre.longitude, zoom)
 		}
 		waitForMap()
@@ -139,14 +165,45 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	/** Pins on places that were found. [name]: what is looked for in another part of the map. */
+	/**
+	 * Pins on places that were found. [name]: what is looked for in another part of the map. On a trip those of that name
+	 * along the route are meant, if there are any and it is all that was asked for.
+	 */
 	fun showPlaces(title: String, places: List<Amenity>, name: String = title, isOpenNow: Boolean = false) {
+		if (name == title && routeSearch.isOnTrip) {
+			showAlongRoute(title, isOpenNow, { routeSearch.named(name, it) }) { showFound(title, places, name, isOpenNow) }
+		} else {
+			showFound(title, places, name, isOpenNow)
+		}
+	}
+
+	private fun showFound(title: String, places: List<Amenity>, name: String, isOpenNow: Boolean) {
 		drop()
-		list.begin(isOpenNow)
+		begin(title, isOpenNow)
 		query = name
 		list.show(places, byDistance = false) { fitPins() }
-		begin(title)
 	}
+
+	/** What [find] knows along the route of the trip, in the order in which that comes by. [onNone]: there is nothing. */
+	private fun showAlongRoute(title: String, isOpenNow: Boolean, find: (onFound: (List<PlaceOnWay>) -> Unit) -> Unit, onNone: () -> Unit) {
+		drop()
+		LOG.info("Map search: along the route" + if (isOpenNow) ", those open now" else "")
+		isAlongRoute = true
+		begin(title, isOpenNow)
+		find { found ->
+			if (found.isEmpty()) {
+				onNone()
+			} else {
+				list.show(found.map { it.place }, byDistance = false, onWay = found) {
+					fitPins()
+					activity.refreshMap()
+				}
+			}
+		}
+	}
+
+	/** After how many of its stops a trip comes to that place. */
+	fun stopsBefore(at: LatLon): Int = routeSearch.stopsBefore(at)
 
 	/** Repeats the search in the part of the map that is in view. */
 	fun searchArea() {
@@ -241,12 +298,21 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		list.clear()
 		state.searchTitle = null
 		showFewIcons(false)
+		if (isOnTrip) {
+			isOnTrip = false
+			val tracking = app.mapViewTrackingUtilities
+			tracking.setTrackingPaused(false)
+			if (app.routingHelper.isFollowingMode && !activity.isDestroyed) {
+				tracking.backToLocationImpl()
+			}
+		}
 		activity.refreshMap()
 	}
 
 	private fun fitPins() {
 		waitForMap()
-		pins.fit(covered(), list.covered)
+		pins.fit(covered(), list.covered,
+			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else null)
 	}
 
 	/** No offer to search another area while the search itself moves the map. */
@@ -254,7 +320,15 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		settledAt = SystemClock.uptimeMillis() + FIT_MILLIS
 	}
 
-	private fun begin(title: String) {
+	private fun begin(title: String, isOpenNow: Boolean) {
+		if (routeSearch.isOnTrip) {
+			isOnTrip = true
+			val tracking = app.mapViewTrackingUtilities
+			// Not back to the location after some seconds, as on a trip whose map was moved
+			tracking.setTrackingPaused(true)
+			tracking.isMapLinkedToLocation = false
+		}
+		list.begin(isOpenNow, title.takeIf { isOnTrip })
 		state.searchTitle = title
 		showFewIcons(true)
 		activity.refreshMap()
@@ -263,6 +337,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private fun drop() {
 		finder.cancel()
 		typeFinder.cancel()
+		routeSearch.cancel()
+		isAlongRoute = false
 		handler.removeCallbacks(showSearching)
 		query = null
 		type = null

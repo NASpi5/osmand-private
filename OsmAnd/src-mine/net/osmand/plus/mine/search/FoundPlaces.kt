@@ -8,6 +8,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.osm.PoiType
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.place.PlaceFact
 import net.osmand.plus.mine.place.isClockOurs
@@ -32,7 +33,9 @@ class FoundPlace(
 	/** Null where the map does not know when it is open, or the phone's clock cannot tell. */
 	val isOpen: Boolean?,
 	/** What it can be chosen by: "Outdoor seating", "Italian". */
-	val offers: Set<String>
+	val offers: Set<String>,
+	/** Of a place along the route of a trip: "3 mi ahead · 200 yd off your route". */
+	val onWay: String = ""
 ) {
 	/** "Closes 6 pm": worked out once the row is on the screen. */
 	var next by mutableStateOf<String?>(null)
@@ -48,7 +51,7 @@ class FoundPlaces(private val app: OsmandApplication) {
 	 * it is to a café from the middle of the map. There can be a thousand places, which take a moment.
 	 */
 	@WorkerThread
-	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?): List<FoundPlace> {
+	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?, onWay: Map<Amenity, PlaceOnWay> = emptyMap()): List<FoundPlace> {
 		val now = Calendar.getInstance()
 		return places.map { place ->
 			val kind = placeKind(place)
@@ -59,8 +62,16 @@ class FoundPlaces(private val app: OsmandApplication) {
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), isOpen(place, now),
-				placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text } + cuisines)
+				placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text } + cuisines,
+				onWay[place]?.let(::tell).orEmpty())
 		}
+	}
+
+	private fun tell(found: PlaceOnWay): String {
+		val ahead = app.getString(R.string.mine_way_ahead, OsmAndFormatter.getFormattedDistance(found.ahead.toFloat(), app))
+		val off = if (found.off <= BY_ROUTE_METRES) app.getString(R.string.mine_way_on)
+			else app.getString(R.string.mine_way_off, OsmAndFormatter.getFormattedDistance(found.off.toFloat(), app))
+		return "$ahead · $off"
 	}
 
 	/** Null where the map does not know, or the phone's clock is not the place's. */
@@ -86,6 +97,8 @@ class FoundPlaces(private val app: OsmandApplication) {
 
 	private companion object {
 		const val CUISINE = "cuisine"
+		/** The other side of a road, or the forecourt beside it. */
+		const val BY_ROUTE_METRES = 60
 		const val MOST_CUISINES = 2
 	}
 }

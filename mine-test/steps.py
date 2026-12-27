@@ -1719,6 +1719,10 @@ def _():
     early = logged(article, since)
     # From the title: lower down the swipe can start on the map above a short sheet
     up = pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    if (top_of(nodes(), SHEET, text_only=True) or 0) > 600:
+        # Half way is one of the sheet's places too, and a slow finger leaves it there
+        finger.move((540, 1000, 540, 200), ms=400, hold=150)
+        time.sleep(2)
     told = until(lambda: logged(article, since), 40) or []
     wait_for("Photo 1", 20)
     time.sleep(3)
@@ -1745,8 +1749,11 @@ def _():
     back()
     # OsmAnd's rows, one for each fact that the map knows. They come under the edge of the screen
     tap("More details", 3)
-    finger.move((540, 1900, 540, 700), ms=400, hold=150)
-    time.sleep(2)
+    for _ in range(3):
+        finger.move((540, 1900, 540, 700), ms=400, hold=150)
+        time.sleep(2)
+        if find("Leisure"):
+            break
     shot("place-more")
     found = dump("place-more")
     check("all that the map knows of the place is behind More details", shown(found, "Leisure"))
@@ -1890,6 +1897,86 @@ def _():
         tap_for("Stop navigation", SEARCH_BAR, 30)
     else:
         back()
+
+@step("along route", 480, "along-button along-kinds along-list along-stop along-typed along-place along-over", extra=True)
+def _():
+    """What Google Maps has behind the magnifier of a trip: places along what is left of the route, in the order in which
+    the trip comes by them, each with how far ahead it is and how far off the route, and a button that makes it a stop."""
+    AHEAD = r"([\d.,]+) (yd|mi) ahead · (on your route|[\d.,]+ (yd|mi) off your route)"
+    def ahead(found):
+        """How far ahead the rows tell that their places are, in yards, from the top."""
+        lines = [re.fullmatch(AHEAD, n.get("text") or "") for n in found]
+        return [float(m[1].replace(",", "")) * (1760 if m[2] == "mi" else 1) for m in lines if m]
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    ready = wait_for(ROUTE, 90)
+    locate(True)
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    there = wait_for("Search along the route", 30)
+    time.sleep(2)
+    shot("along-button")
+    dump("along-button")
+    check("a trip has a button for the search along its route", ready and going and there, (ready, going, there))
+    opened = tap_for("Search along the route", "On the way")
+    time.sleep(1)
+    shot("along-kinds")
+    found = dump("along-kinds")
+    check("it begins with what one stops for on the way", opened and shown(found, "Petrol stations") and shown(found, "Coffee"))
+    since = now()
+    tap("Coffee", 1, text_only=True)
+    listed = wait_for(AHEAD, 60)
+    pinned = pins_drawn(since)
+    wait_map(ABOVE_LIST, 40)
+    shot("along-list")
+    found = dump("along-list")
+    far = ahead(found)
+    # What is rounded to a tenth of a mile can come out of order by half of that
+    check("places along the route are listed in the order in which the trip comes by them",
+          listed and len(far) >= 3 and all(b >= a - 100 for a, b in zip(far, far[1:])) and pinned and pinned[3] >= 3,
+          (far, pinned))
+    check("over the map with the route, below the next turn", coloured(ROUTE_LINE, ABOVE_LIST) >= 300
+          and not shown(found, "Stop navigation") and shown(found, "Coffee", text_only=True), coloured(ROUTE_LINE, ABOVE_LIST))
+    # The first of them becomes a stop, and the map is that of the trip again
+    since = now()
+    tap("Add a stop at .*", 1)
+    added = until(lambda: logged(r"a stop is added to the trip, number (\d+)", since), 30)
+    again = wait_for("Stop navigation", 30)
+    time.sleep(8)
+    shot("along-stop")
+    dump("along-stop")
+    check("a place of the list becomes a stop, and the trip goes on", added and added[-1][1] == "1" and again
+          and not find(AHEAD), (added and added[-1][0], again))
+    # By a name that several have
+    tap_for("Search along the route", "On the way")
+    page = tap_for("Search along the route", "More search options", text_only=True)
+    written = type_text("tesco")
+    enter()
+    listed = wait_for(AHEAD, 60)
+    time.sleep(2)
+    shot("along-typed")
+    found = dump("along-typed")
+    names_ = [n.get("text") for n in found if n.get("text") and bounds(n)[0] == 42 and re.search("Tesco", n.get("text"))]
+    check("a name finds those that go by it along the route", page and written and listed and len(names_) >= 2, names_[:4])
+    # One of them, as a sheet: a stop before all else
+    spot_ = [middle(n) for n in found if n.get("text") in names_[1:2]]
+    if spot_:
+        sh("input tap {} {}".format(*spot_[-1]))
+    pill = wait_for("Add stop", 30, text_only=True) and wait_for(SHEET, 10, text_only=True)
+    time.sleep(2)
+    shot("along-place")
+    found = dump("along-place")
+    pills = sorted((bounds(n)[0], n.get("text")) for n in shown(found, "Add stop|Directions", text_only=True))
+    check("the sheet of a place offers it as a stop first", pill and [text for _, text in pills][:2] == ["Add stop", "Directions"], pills)
+    back(3)
+    listed = wait_for(AHEAD, 20)
+    back(2)
+    over = wait_for("Stop navigation", 30)
+    time.sleep(6)
+    shot("along-over")
+    dump("along-over")
+    check("Back leaves the place, then the list, and the trip goes on", listed and over and not find(AHEAD), (listed, over))
+    tap_for("Stop navigation", SEARCH_BAR, 30)
 
 @step("other routes", 360, "other-routes other-route-taken way-taken time-taken whole-route route-steps route-step")
 def _():
