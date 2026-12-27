@@ -201,6 +201,12 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 
 	private ContextMenuLayer contextMenuLayer;
 
+	// Mapsand: takes the tracks for the new map engine, which draws them with its map; null where OsmAnd draws them.
+	// And the waypoint that was being moved when the engine was last given the waypoints
+	@Nullable
+	private net.osmand.plus.mine.engine.EngineTracks engineTracks;
+	private Object movedCached;
+
 	@ColorInt
 	private int visitedColor;
 	@ColorInt
@@ -354,6 +360,10 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 		boolean trackMarkersChanged = this.trackMarkersChangedTime != trackMarkersChangedTime;
 		this.trackMarkersChangedTime = trackMarkersChangedTime;
 		MapRendererView mapRenderer = getMapRenderer();
+		// Mapsand: the new map engine draws the tracks with its map, so they stay on their places while fingers move
+		// it. Painted on the canvas they come a frame late, and are drawn anew at each frame
+		engineTracks = mapRenderer == null && view.hasForeignEngine() && customObjectsDelegate == null
+				? net.osmand.plus.mine.engine.MapEngine.getTracks() : null;
 		if (mapRenderer != null) {
 			boolean forceUpdate = updateBitmaps() || nightModeChanged || pointsModified || tmpVisibleTrackChanged || mapRendererChanged;
 			if (mapRendererChanged) {
@@ -374,8 +384,17 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 				drawXAxisPoints(trackChartPoints, canvas, tileBox);
 				drawDirectionArrows(canvas, tileBox, visibleGPXFiles, dashedPathsForArrows);
 				drawSelectedFilesSplits(canvas, tileBox, visibleGPXFiles);
-				drawSelectedFilesPoints(canvas, tileBox, visibleGPXFiles);
+				if (engineTracks == null) {
+					drawSelectedFilesPoints(canvas, tileBox, visibleGPXFiles);
+				} else if (trackChartPoints != null && trackChartPoints.getHighlightedPoint() != null) {
+					chartPointsHelper.drawHighlightedPoint(trackChartPoints.getHighlightedPoint(), canvas, tileBox);
+				}
 				drawSelectedFilesStartEndPoints(canvas, tileBox, visibleGPXFiles);
+			}
+			if (engineTracks != null) {
+				showPointsOnEngine(visibleGPXFiles, nightModeChanged || pointsModified || tmpVisibleTrackChanged
+						|| trackMarkersChanged);
+				engineTracks.drawn();
 			}
 			if (textLayer != null && isTextVisible()) {
 				textLayer.putData(this, pointsCache);
@@ -385,6 +404,62 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 
 		setInvalidated(false);
 		mapActivityInvalidated = false;
+	}
+
+	// Mapsand: hands the waypoints of the tracks to the new map engine (mine.engine.EngineOverlays), when something
+	// about them has changed, as drawSelectedFilesPointsOpenGl tells it
+	private void showPointsOnEngine(@NonNull List<SelectedGpxFile> selectedGPXFiles, boolean forceUpdate) {
+		int pointsCount = 0;
+		int hiddenGroupsCount = 0;
+		for (SelectedGpxFile g : selectedGPXFiles) {
+			pointsCount += getSelectedFilePointsSize(g);
+			hiddenGroupsCount += g.getHiddenGroupsCount();
+		}
+		boolean textVisible = isTextVisible();
+		Object moved = contextMenuLayer.getMoveableObject();
+		if (!forceUpdate && pointCountCached == pointsCount && hiddenGroupsCountCached == hiddenGroupsCount
+				&& textVisible == textVisibleCached && movedCached == moved && !mapActivityInvalidated && !invalidated) {
+			return;
+		}
+		pointCountCached = pointsCount;
+		hiddenGroupsCountCached = hiddenGroupsCount;
+		textVisibleCached = textVisible;
+		movedCached = moved;
+
+		net.osmand.plus.mine.engine.EngineOverlays.Saved places = new net.osmand.plus.mine.engine.EngineOverlays.Saved();
+		Map<WptPt, SelectedGpxFile> pointFileMap = new HashMap<>();
+		Map<WptPt, MapMarker> wptMarkers = null;
+		for (SelectedGpxFile g : selectedGPXFiles) {
+			int fileColor = getFileColor(g);
+			boolean synced = isSynced(g.getGpxFile());
+			boolean selected = isGpxFileSelected(g.getGpxFile());
+			for (WptPt wpt : getSelectedFilePoints(g)) {
+				if (isPointHidden(g, wpt) && wpt != moved) {
+					continue;
+				}
+				pointFileMap.put(wpt, g);
+				MapMarker marker = null;
+				if (synced) {
+					if (wptMarkers == null) {
+						wptMarkers = mapMarkersHelper.getWptPtMarkers();
+					}
+					marker = wptMarkers.get(wpt);
+					if (marker == null || marker.history && !settings.KEEP_PASSED_MARKERS_ON_MAP.get()) {
+						continue;
+					}
+				}
+				if (wpt != moved) {
+					int color = !selected ? disabledColor
+							: marker != null && marker.history ? grayColor : getPointColor(wpt, fileColor);
+					places.place(wpt.getLat(), wpt.getLon(), color,
+							PointImageUtils.getOverlayIconId(getContext(), wpt.getIconNameOrDefault()),
+							PointImageUtils.getBackgroundType(wpt.getBackgroundType()).name(),
+							textVisible ? wpt.getName() : null);
+				}
+			}
+		}
+		this.pointFileMap = pointFileMap;
+		net.osmand.plus.mine.engine.MapEngine.showTrackPoints(places);
 	}
 
 	public void onPaletteChanged(@NonNull PaletteChangeEvent event) {
@@ -886,6 +961,10 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 				ColoringType coloringType = ColoringType.Companion.requireValueOf(ColoringPurpose.TRACK, coloringTypeName);
 				String gradientColorPalette = appearanceHelper.getTrackGradientPalette(gpxFile, gpxItem, dirItem, selected);
 
+				if (engineTracks != null && coloringType.isTrackSolid()) {
+					// Mapsand: the new map engine draws them, with the track
+					continue;
+				}
 				if (!showArrows || coloringType.isRouteInfoAttribute()
 						|| !KQuadRect.Companion.trivialOverlap(kCorrectedQuadRect,
 						GpxUtilities.INSTANCE.calculateTrackBounds(selectedGpxFile.getPointsToDisplay()))) {
@@ -915,7 +994,8 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 	}
 
 	private void drawSelectedFilesStartEndPoints(Canvas canvas, RotatedTileBox tileBox, List<SelectedGpxFile> selectedGPXFiles) {
-		if (tileBox.getZoom() >= START_ZOOM) {
+		// Mapsand: the new map engine has them at every zoom, and its style says from which on they show
+		if (tileBox.getZoom() >= START_ZOOM || engineTracks != null) {
 			for (SelectedGpxFile selectedGpxFile : selectedGPXFiles) {
 				GpxFile gpxFile = selectedGpxFile.getGpxFile();
 				TrackDbItems trackItems = getTrackDbItems(gpxFile);
@@ -929,6 +1009,10 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 						if (segment.getPoints().size() >= 2) {
 							WptPt start = segment.getPoints().get(0);
 							WptPt end = segment.getPoints().get(segment.getPoints().size() - 1);
+							if (engineTracks != null) {
+								engineTracks.ends(start, selectedGpxFile.isShowCurrentTrack() ? null : end);
+								continue;
+							}
 							drawStartEndPoints(canvas, tileBox, start, selectedGpxFile.isShowCurrentTrack() ? null : end);
 						}
 					}
@@ -1321,7 +1405,8 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 		String gpxFilePath = gpxFile.getPath();
 
 		boolean visible = isGpxFileVisible(selectedGpxFile, tileBox);
-		if (!visible) {
+		// Mapsand: the new map engine has the tracks out of sight too, see below
+		if (!visible && engineTracks == null) {
 			removeSelectedFilesSegments(gpxFilePath);
 			return;
 		}
@@ -1352,6 +1437,13 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 				track3DStyle = new Track3DStyle(track3DStyle.getVisualizationType(), Gpx3DWallColorType.SOLID,
 						track3DStyle.getLinePositionType(), track3DStyle.getExaggeration(), track3DStyle.getElevation());
 			}
+		}
+
+		// Mapsand: a track in one colour is the new map engine's to draw
+		boolean onEngine = engineTracks != null && coloringType.isTrackSolid();
+		if (!visible && !onEngine) {
+			removeSelectedFilesSegments(gpxFilePath);
+			return;
 		}
 
 		boolean gradient = scaleType != null || hasMapRenderer && outlineScaleType != null;
@@ -1403,6 +1495,14 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 			String width = actualGpxWidth != null ? actualGpxWidth : ts.getWidth(defaultGpxWidth);
 			cachedTrackWidth.putIfAbsent(width, null);
 			int color = appearanceHelper.getTrackColor(gpxFile, ts.getColor(cachedColor), gpxItem, dirItem, selected);
+			if (onEngine) {
+				// The paint knows the colour of a track that has none of its own
+				updatePaints(color, width, selectedGpxFile.isRoutePoints(), currentTrack, settings, tileBox);
+				engineTracks.line(ts, paint.getColor(), width, selected && !track3DStyle.getVisualizationType().is3dType()
+								? appearanceHelper.getLineStyleTypeForTrack(gpxFile, gpxItem, dirItem) : GpxLineStyleType.SOLID,
+						appearanceHelper.isShowArrowsForTrack(gpxFile, gpxItem, dirItem, selected));
+				continue;
+			}
 
 			boolean newTsRenderer = false;
 			if (ts.getRenderer() == null && !ts.getPoints().isEmpty()) {

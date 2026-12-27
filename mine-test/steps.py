@@ -1304,6 +1304,12 @@ def _():
     check("buttons for directions, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Save", "Website", "Share")))
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
+    if on_engine():
+        # The engine's, in the red of the pin. OsmAnd painted it over the map in blue, a frame late
+        gallery = (380, 1000, 780, 1320)
+        outline, painted = coloured([OUTLINE], gallery, near=8), coloured([CHOSEN], gallery)
+        check("the outline of the place is part of the engine's map", outline >= 800 and painted < 200,
+              f"{outline}, and {painted} painted by OsmAnd")
     # The location button stands on the sheet's top edge, as in Google Maps, and takes the map to the location
     # with the sheet still open: OsmAnd has no such button while a sheet is open. The map's middle is where the
     # location's dot comes to lie, some pixels higher on the new engine's map than on OsmAnd's
@@ -1856,6 +1862,8 @@ def _():
     back()
 
 LAND = (0xF7, 0xF6, 0xF4)
+# The outline of the open place on the light map
+OUTLINE = (0xD9, 0x30, 0x25)
 # The colour OsmAnd gives the places of the chosen kinds, which is the fork's blue
 CHOSEN = (0x1B, 0x6F, 0xE4)
 
@@ -2077,6 +2085,60 @@ def _():
     tap_for("Map layers", "Map details")
     tap("Public transport", 4)
     back()
+
+# A track (GPX) round the fountains of Trafalgar Square, with a place on its way
+TRACK, TRACK_PLACE, FLAG = (0xC2, 0x18, 0xB8), (0x12, 0x8A, 0x3C), (0x21, 0x96, 0xF3)
+GPX = """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="check" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+<wpt lat="51.50865" lon="-0.12905"><name>Fountains</name><extensions><osmand:color>#128A3C</osmand:color>
+<osmand:background>circle</osmand:background></extensions></wpt>
+<trk><name>check</name><trkseg>
+<trkpt lat="51.50780" lon="-0.12950"/><trkpt lat="51.50870" lon="-0.12990"/><trkpt lat="51.50905" lon="-0.12860"/>
+<trkpt lat="51.50890" lon="-0.12700"/><trkpt lat="51.50800" lon="-0.12640"/><trkpt lat="51.50740" lon="-0.12700"/>
+</trkseg></trk><extensions><osmand:color>#C218B8</osmand:color><osmand:width>bold</osmand:width>
+<osmand:show_start_finish>true</osmand:show_start_finish></extensions></gpx>"""
+
+@step("tracks", 260, "tracks marker", extra=True)
+def _():
+    """Tracks (GPX) and map markers are part of the engine's map: OsmAnd painted them over it a frame late. The
+    app's interface for other apps shows one of each. A tap opens each, as OsmAnd's layers still find them."""
+    file = f"/sdcard/Android/data/{PKG}/files/tracks/check.gpx"
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    close_up()
+    try:
+        sh(f"mkdir -p {file.rsplit('/', 1)[0]}")
+        for i, line in enumerate(GPX.splitlines()):
+            sh(f"echo '{line}' {'>' if i == 0 else '>>'} {file}")
+        since = now()
+        view(f"osmand.api://show_gpx?path={file}")
+        lines = until(lambda: [m for m in engine_said(r"tracks on the map, (\d+) lines", since) if int(m[1]) > 0], 40)
+        places = until(lambda: [m for m in engine_said(r"places along tracks on the map, (\d+)", since)
+                                if int(m[1]) > 0], 10)
+        wait_map()
+        time.sleep(2)
+        shot("tracks")
+        dump("tracks")
+        line, place = coloured([TRACK], near=10), coloured([TRACK_PLACE], near=10)
+        check("the engine's map draws a track", lines and line >= 3000, f"{lines and lines[-1][0]}, {line}")
+        check("and the place along it", places and place >= 300, f"{places and places[-1][0]}, {place}")
+        since = now()
+        view("osmand.api://add_map_marker?lat=51.50700&lon=-0.12860&name=Check")
+        planted = until(lambda: [m for m in engine_said(r"markers on the map, (\d+)", since) if int(m[1]) > 0], 40)
+        opened = wait_for("Check", 20)
+        wait_map(ABOVE_SHEET)
+        time.sleep(2)
+        shot("marker")
+        dump("marker")
+        flag = coloured([FLAG], near=8)
+        check("the engine's map draws the flag of a map marker", planted and opened and flag >= 1000,
+              f"{planted and planted[-1][0]}, {flag}")
+    finally:
+        # Neither is to stay for the steps after this one
+        stop()
+        sh(f"rm -f {file} /data/data/{PKG}/databases/map_markers_db*")
+        launch(8)
 
 # The colours of traffic on the light map (EngineTraffic): as fast as can be, slower, slow, standing
 FREE, SLOWER, SLOW, STANDING = (0x3A, 0xAE, 0x6F), (0xF3, 0x9C, 0x1F), (0xE2, 0x3B, 0x30), (0x8F, 0x1D, 0x17)

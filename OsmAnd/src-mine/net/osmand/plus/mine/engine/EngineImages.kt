@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
 import net.osmand.data.BackgroundType
+import net.osmand.plus.R
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.views.PointImageUtils
@@ -18,9 +19,9 @@ import kotlin.math.roundToInt
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
  * icons on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
- * and dots of a search, the signs of saved places. The
- * names say what to draw, colours included; mine-style/make_style.py writes them, and [EngineOverlays.Saved]
- * those of saved places.
+ * and dots of a search, the signs of saved places, the flags of map markers. The
+ * names say what to draw, colours included; mine-style/make_style.py writes them, [EngineOverlays.Saved] those
+ * of saved places and [EngineOverlays.Markers] those of markers.
  */
 internal class EngineImages(private val context: Context) {
 
@@ -35,9 +36,11 @@ internal class EngineImages(private val context: Context) {
 			name == TURN_HEAD -> turnHead()
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
 			name.startsWith(SAVED) -> saved(name.split('/'))
+			name.startsWith(MARKER) -> flag(name.substring(MARKER.length))
+			name.startsWith(TRACK) -> trackEnd(name.substring(TRACK.length))
 			name.startsWith(POI) -> place(name.split('/'))
 			name.startsWith(SHIELD) || name.startsWith(JUNCTION) -> shield(name.split('/'))
-			name.startsWith(ONE_WAY) -> oneWay(name.split('/'))
+			name.startsWith(ONE_WAY) || name.startsWith(ARROW) -> oneWay(name.split('/'))
 			else -> null
 		// The engine reads from this how many pixels of the image make a point of the screen
 		}?.also { it.density = densityDpi }
@@ -145,6 +148,26 @@ internal class EngineImages(private val context: Context) {
 		return PointImageUtils.getOrCreate(context, colour, true, false, icon, shape).getBigMergedBitmap(1f, false)
 	}
 
+	/** marker/icon: the flag of a map marker, OsmAnd's picture of this number as it is. */
+	private fun flag(icon: String): Bitmap? = icon.toIntOrNull()?.let { picture(it) }
+
+	/** track/which: OsmAnd's sign for the start of a track, for its end, or for both in one place. */
+	private fun trackEnd(which: String): Bitmap? = when (which) {
+		"start" -> picture(R.drawable.map_track_point_start)
+		"finish" -> picture(R.drawable.map_track_point_finish)
+		"both" -> picture(R.drawable.map_track_point_start_finish)
+		else -> null
+	}
+
+	private fun picture(icon: Int): Bitmap? {
+		val picture = AppCompatResources.getDrawable(context, icon) ?: return null
+		val bitmap = Bitmap.createBitmap(picture.intrinsicWidth.coerceAtLeast(1),
+			picture.intrinsicHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+		picture.setBounds(0, 0, bitmap.width, bitmap.height)
+		picture.draw(Canvas(bitmap))
+		return bitmap
+	}
+
 	/** shield/fill/edge/letters, or junction/...: the sign behind a number, as wide as that is long. */
 	private fun shield(parts: List<String>): Bitmap? {
 		if (parts.size != 4) {
@@ -168,7 +191,10 @@ internal class EngineImages(private val context: Context) {
 		return bitmap
 	}
 
-	/** oneway/colour: the arrow of a one-way street. It points right: the style lays it along the street. */
+	/**
+	 * oneway/colour: the arrow of a one-way street. It points right: the style lays it along the street. The same
+	 * for arrow/colour, the arrows along a track.
+	 */
 	private fun oneWay(parts: List<String>): Bitmap? {
 		if (parts.size != 2) {
 			return null
@@ -217,6 +243,9 @@ internal class EngineImages(private val context: Context) {
 		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
 		const val SAVED = "saved/"
+		const val MARKER = "marker/"
+		const val TRACK = "track/"
+		const val ARROW = "arrow/"
 		const val POI = "poi/"
 
 		/** The class of a sign for a place of a kind chosen to show: its subclass is OsmAnd's name of its icon. */

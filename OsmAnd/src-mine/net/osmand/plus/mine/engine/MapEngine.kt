@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.view.MotionEvent
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.graphics.ColorUtils
+import gnu.trove.list.array.TIntArrayList
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.QuadRect
@@ -392,6 +393,32 @@ object MapEngine {
 	 */
 	@JvmStatic
 	fun showSaved(places: EngineOverlays.Saved) = EngineOverlays.setSaved(places)
+
+	/**
+	 * Whether OsmAnd's layer of map markers has to hand them over again ([showMarkers]). It asks each time it is
+	 * to draw: [EngineOverlays.markersChanged].
+	 */
+	@JvmStatic
+	fun markersChanged(state: Int): Boolean = EngineOverlays.markersChanged(state)
+
+	/** The map markers that are to show: the engine draws their flags with its map. */
+	@JvmStatic
+	fun showMarkers(markers: EngineOverlays.Markers) = EngineOverlays.setMarkers(markers)
+
+	/** What OsmAnd's layer of tracks tells which of them show, at each of its drawings: the engine draws them. */
+	@JvmStatic
+	val tracks = EngineTracks()
+
+	/** The places along those tracks, whenever they have changed. */
+	@JvmStatic
+	fun showTrackPoints(places: EngineOverlays.Saved) = EngineOverlays.setTrackPoints(places)
+
+	/**
+	 * OsmAnd's layer of the open place tells at each of its drawings which place it is and the corners of its
+	 * outline, and the engine draws that with its map: [EngineOverlays.setOutline].
+	 */
+	@JvmStatic
+	fun showOutline(place: Any?, x: TIntArrayList?, y: TIntArrayList?) = EngineOverlays.setOutline(place, x, y)
 
 	/** OsmAnd's layer of the kinds of places chosen to show, whenever what it shows has changed. */
 	@JvmStatic

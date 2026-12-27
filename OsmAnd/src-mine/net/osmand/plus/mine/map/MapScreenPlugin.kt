@@ -17,6 +17,7 @@ import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
+import net.osmand.plus.settings.backend.preferences.OsmandPreference
 import net.osmand.plus.settings.enums.DayNightMode
 import net.osmand.plus.views.AnimateDraggingMapThread
 import net.osmand.plus.views.controls.maphudbuttons.MapButton
@@ -52,6 +53,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
 		darkenWithPhone()
 		clearBarsOnTap()
+		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
+		// menu of the map's settings can turn them on again
+		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
 	}
 
 	/**
@@ -61,15 +65,17 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	 * says otherwise. Not on a trip, where OsmAnd leaves the screen as it is.
 	 */
 	private fun clearBarsOnTap() {
-		val settings = app.settings
-		val mode = settings.applicationMode
-		for ((preference, value) in listOf(settings.MAP_EMPTY_STATE_ALLOWED to true,
-			settings.FULLSCREEN_HIDE_NAVIGATION_BAR to false)) {
-			preference.overrideDefaultValue(value)
-			// OsmAnd may have read it by now, and would go on with the old default
-			if (!preference.isSetForMode(mode) && preference.get() != value) {
-				preference.resetModeToDefault(mode)
-			}
+		override(app.settings.MAP_EMPTY_STATE_ALLOWED, true)
+		override(app.settings.FULLSCREEN_HIDE_NAVIGATION_BAR, false)
+	}
+
+	/** Another default than OsmAnd's for one of its switches: what a profile says stays. */
+	private fun override(preference: OsmandPreference<Boolean>, value: Boolean) {
+		val mode = app.settings.applicationMode
+		preference.overrideDefaultValue(value)
+		// OsmAnd may have read it by now, and would go on with the old default
+		if (!preference.isSetForMode(mode) && preference.get() != value) {
+			preference.resetModeToDefault(mode)
 		}
 	}
 

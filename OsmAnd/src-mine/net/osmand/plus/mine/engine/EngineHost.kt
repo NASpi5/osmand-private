@@ -1858,6 +1858,10 @@ internal class EngineHost private constructor(
 		onSaved()
 		onPois()
 		onStops()
+		onMarkers()
+		onTracks()
+		onTrackPoints()
+		onOutline()
 		onPins()
 		traffic.addTo(style, forNight || forSatellite)
 		showDetails(true)
@@ -1905,6 +1909,28 @@ internal class EngineHost private constructor(
 		source.setGeoJson(EngineOverlays.stops)
 		LOG.info("Map engine: stops of public transport on the map, ${EngineOverlays.stopsCount}, " +
 				"${EngineOverlays.stopsWithSign} of them of buses, with a sign")
+	}
+
+	override fun onMarkers() {
+		val source = source(MARKERS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.markers)
+		LOG.info("Map engine: markers on the map, ${EngineOverlays.markersCount}")
+	}
+
+	override fun onTracks() {
+		val source = source(TRACKS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.tracks)
+		LOG.info("Map engine: tracks on the map, ${EngineOverlays.tracksCount} lines")
+	}
+
+	override fun onTrackPoints() {
+		val source = source(TRACK_POINTS_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.trackPoints)
+		LOG.info("Map engine: places along tracks on the map, ${EngineOverlays.trackPointsCount}")
+	}
+
+	override fun onOutline() {
+		source(OUTLINE_SOURCE)?.setGeoJson(EngineOverlays.outline)
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
@@ -2265,6 +2291,10 @@ internal class EngineHost private constructor(
 		private const val PINS_SOURCE = "mapsand-pins"
 		private const val POIS_SOURCE = "mapsand-pois"
 		private const val STOPS_SOURCE = "mapsand-stops"
+		private const val MARKERS_SOURCE = "mapsand-markers"
+		private const val TRACKS_SOURCE = "mapsand-tracks"
+		private const val TRACK_POINTS_SOURCE = "mapsand-track-points"
+		private const val OUTLINE_SOURCE = "mapsand-outline"
 		private const val PLACE_LAYERS = "poi-"
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"

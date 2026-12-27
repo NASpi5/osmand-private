@@ -426,6 +426,10 @@ public class MapMarkersLayer extends OsmandMapLayer implements IContextMenuProvi
 		if (customObjectsDelegate != null && Algorithms.isEmpty(customObjectsDelegate.getMapObjects())
 				|| customObjectsDelegate == null && (tileBox.getZoom() < 3 || !settings.SHOW_MAP_MARKERS.get())) {
 			clearVectorLinesCollections();
+			if (view.hasForeignEngine() && customObjectsDelegate == null) {
+				// Mapsand: none show, and the new map engine is to have none (see below)
+				showOnEngine(Collections.emptyList(), false);
+			}
 			return;
 		}
 
@@ -435,7 +439,11 @@ public class MapMarkersLayer extends OsmandMapLayer implements IContextMenuProvi
 		updateBitmaps(false);
 
 		List<MapMarker> markers = customObjectsDelegate != null ? customObjectsDelegate.getMapObjects() : markersHelper.getMapMarkers();
-		if (mapRenderer == null) {
+		if (mapRenderer == null && view.hasForeignEngine() && customObjectsDelegate == null) {
+			// Mapsand: the new map engine draws the flags with its map, so they stay on their places while fingers
+			// move it. Painted here they come a frame late
+			showOnEngine(markers, true);
+		} else if (mapRenderer == null) {
 			for (MapMarker marker : markers) {
 				if (isMarkerVisible(tileBox, marker) && !overlappedByWaypoint(marker)
 						&& !isInMotion(marker) && !isSynced(marker)) {
@@ -1237,6 +1245,37 @@ public class MapMarkersLayer extends OsmandMapLayer implements IContextMenuProvi
 				canvas.rotate(tileBox.getRotate(), tileBox.getCenterPixelX(), tileBox.getCenterPixelY());
 			}
 		}
+	}
+
+	// Mapsand: hands the markers that show to the new map engine (mine.engine.EngineOverlays), when what decides
+	// it has changed: the markers themselves, one that is being moved, the ends of a route that lie on one
+	private void showOnEngine(@NonNull List<MapMarker> markers, boolean show) {
+		OsmandApplication app = getApplication();
+		int state = java.util.Objects.hash(show, app.getMapMarkersHelper().getMarkersVersion(), markers.size(),
+				System.identityHashCode(contextMenuLayer.getMoveableObject()), app.getTargetPointsHelper().getAllPoints());
+		if (!net.osmand.plus.mine.engine.MapEngine.markersChanged(state)) {
+			return;
+		}
+		net.osmand.plus.mine.engine.EngineOverlays.Markers out = new net.osmand.plus.mine.engine.EngineOverlays.Markers();
+		for (MapMarker marker : new ArrayList<>(markers)) {
+			if (marker.point != null && !overlappedByWaypoint(marker) && !isInMotion(marker) && !isSynced(marker)) {
+				out.marker(marker.getLatitude(), marker.getLongitude(), getFlag(marker.colorIndex));
+			}
+		}
+		net.osmand.plus.mine.engine.MapEngine.showMarkers(out);
+	}
+
+	// Mapsand: the picture behind getMapMarkerBitmap
+	private static int getFlag(int colorIndex) {
+		return switch (colorIndex) {
+			case 1 -> R.drawable.map_marker_green;
+			case 2 -> R.drawable.map_marker_orange;
+			case 3 -> R.drawable.map_marker_red;
+			case 4 -> R.drawable.map_marker_yellow;
+			case 5 -> R.drawable.map_marker_teal;
+			case 6 -> R.drawable.map_marker_purple;
+			default -> R.drawable.map_marker_blue;
+		};
 	}
 
 	public void setCustomMapObjects(List<MapMarker> mapMarkers) {

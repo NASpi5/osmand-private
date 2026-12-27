@@ -8,17 +8,20 @@ The tiles are OpenFreeMap's, in the OpenMapTiles schema (https://openmaptiles.or
 those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.render.xml.
 
 What the app (mine/engine) expects of a style:
-- the sources "mapsand-lines", "mapsand-transit", "mapsand-route", "mapsand-route-near", "mapsand-turns",
-  "mapsand-saved", "mapsand-pois", "mapsand-stops" and "mapsand-pins", which it fills, and the layer
-  "mapsand-pin-dot", under which it puts the location;
+- the sources "mapsand-outline", "mapsand-lines", "mapsand-tracks", "mapsand-track-points", "mapsand-transit",
+  "mapsand-route", "mapsand-route-near", "mapsand-turns", "mapsand-saved", "mapsand-markers", "mapsand-pois",
+  "mapsand-stops" and "mapsand-pins", which it fills, and the layer "mapsand-pin-dot", under which it puts the
+  location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
   s a square; a summit has no subclass), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
   road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
-  "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up) and the
-  signs of saved places, which the app names itself in the "image" of each place of "mapsand-saved".
+  "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
+  "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
+  track and of its ends and the flags of map markers, which the app names itself in the "image" of each place
+  of "mapsand-saved", "mapsand-track-points", "mapsand-tracks" and "mapsand-markers".
 """
 
 import json
@@ -42,6 +45,7 @@ ITALIC = ["Noto Sans Italic"]
 # name: (day, night)
 COLOURS = {
     "land": ("#f7f6f4", "#212a33"),
+    "outline": ("#d93025", "#f28b82"),
     "water": ("#90daee", "#0d3b53"),
     "water_text": ("#3c7f9e", "#8fc3da"),
     "wood": ("#c5e8cc", "#1f3a33"),
@@ -414,6 +418,14 @@ def make(night, satellite=False):
                "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 15, 0,
                                        15.6, ["coalesce", ["get", "render_min_height"], 0]]})
 
+    # ---- The outline of the place that is open, where OsmAnd's maps know its shape, in the red of its pin: over
+    # the houses, and under every line and name. A shape that is not closed is a line without an inside ----
+    outline = {"source": "mapsand-outline"}
+    add("mapsand-outline-inside", "fill", filter=["==", ["geometry-type"], "Polygon"], **outline,
+        paint={"fill-color": colour("outline"), "fill-opacity": 0.08})
+    add("mapsand-outline", "line", filter=LINE, **outline, layout=round_line,
+        paint={"line-color": colour("outline"), "line-width": widths(12, 1, 16, 1.8)})
+
     # ---- Public transport lines each in its own colour, when chosen in the layers sheet. The tiles know the
     # rails (the grey lines further up), not whose they are: the app tells these from OsmAnd's maps, each with
     # a colour for the day and one for the night ----
@@ -424,6 +436,26 @@ def make(night, satellite=False):
     add("transit-lines", "line", source="mapsand-transit", layout={**round_line, "visibility": "none"},
         paint={"line-color": ["to-color", ["get", "night" if night else "colour"]],
                "line-width": widths(*transit), "line-offset": beside(*transit)})
+
+    # ---- The tracks (GPX) that show, each in the colour and width that OsmAnd's layer of tracks tells
+    # ("width": from close up), solid, dashed or dotted, under the routes and the names. With arrows along them
+    # where the track asks for some ----
+    width = ["get", "width"]
+    track = {"source": "mapsand-tracks", "layout": round_line}
+    track_line = {"line-color": ["to-color", ["get", "colour"]],
+                  "line-width": ["interpolate", ["linear"], ["zoom"], 5, ["max", 1.2, ["*", 0.4, width]],
+                                 11, ["max", 1.5, ["*", 0.7, width]], 15, width]}
+    add("mapsand-track", "line", filter=["==", ["get", "kind"], "solid"], **track, paint=track_line)
+    add("mapsand-track-dashed", "line", filter=["==", ["get", "kind"], "dashed"], **track,
+        paint={**track_line, "line-dasharray": [0.75, 1.9]})
+    add("mapsand-track-dotted", "line", filter=["==", ["get", "kind"], "dotted"], **track,
+        paint={**track_line, "line-dasharray": [0.01, 1.6]})
+    add("mapsand-track-arrow", "symbol", source="mapsand-tracks", minzoom=11, filter=["has", "arrow"],
+        layout={"symbol-placement": "line", "symbol-spacing": 70, "icon-image": ["concat", "arrow/", ["get", "arrow"]],
+                "icon-size": 0.8, "icon-rotation-alignment": "map", "icon-allow-overlap": True,
+                "icon-ignore-placement": True})
+    add("mapsand-track-end", "symbol", source="mapsand-tracks", minzoom=6, filter=["==", ["get", "kind"], "end"],
+        layout={"icon-image": ["get", "image"], "icon-allow-overlap": True, "icon-ignore-placement": True})
 
     # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes
@@ -664,12 +696,21 @@ def make(night, satellite=False):
            **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
 
     # ---- The saved places, each with the sign the app gives it, and its name if the app gives one. They all
-    # show, one over the other where they are close; the map's own names make room for them ----
+    # show, one over the other where they are close; the map's own names make room for them. The places along a
+    # track are drawn as they are, and under them ----
     layout, paint = text(12, "text_major")
-    add("mapsand-saved", "symbol", source="mapsand-saved", minzoom=5,
-        layout={**layout, "icon-image": ["get", "image"], "icon-allow-overlap": True, "text-field": ["get", "name"],
-                "text-anchor": "top", "text-offset": [0, 1.1], "text-max-width": 8, "text-optional": True},
-        paint=paint)
+    for places_of in ("mapsand-track-points", "mapsand-saved"):
+        add(places_of, "symbol", source=places_of, minzoom=5,
+            layout={**layout, "icon-image": ["get", "image"], "icon-allow-overlap": True,
+                    "text-field": ["get", "name"], "text-anchor": "top", "text-offset": [0, 1.1],
+                    "text-max-width": 8, "text-optional": True},
+            paint=paint)
+
+    # ---- OsmAnd's map markers, little flags. The foot of the pole is on the place: it is a sixth of the way into
+    # the picture, which is 35 points wide ----
+    add("mapsand-marker", "symbol", source="mapsand-markers", minzoom=2,
+        layout={"icon-image": ["get", "image"], "icon-anchor": "bottom-left", "icon-offset": [-5.9, 0],
+                "icon-allow-overlap": True})
 
     # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
     # They overlap one another as the app arranged them, and the map's own names make room for them. The app
@@ -695,6 +736,7 @@ def make(night, satellite=False):
             "openmaptiles": {"type": "vector", "tiles": [TILES], "minzoom": TILES_ZOOMS[0],
                              "maxzoom": TILES_ZOOMS[1]},
             **imagery,
+            "mapsand-outline": empty,
             "mapsand-pois": empty,
             "mapsand-stops": empty,
             "mapsand-lines": empty,
@@ -702,7 +744,10 @@ def make(night, satellite=False):
             "mapsand-route": empty,
             "mapsand-route-near": empty,
             "mapsand-turns": empty,
+            "mapsand-tracks": empty,
+            "mapsand-track-points": empty,
             "mapsand-saved": empty,
+            "mapsand-markers": empty,
             "mapsand-pins": empty,
         },
         "glyphs": GLYPHS,

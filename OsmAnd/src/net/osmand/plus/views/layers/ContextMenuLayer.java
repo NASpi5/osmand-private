@@ -211,6 +211,9 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		}
 		boolean markerCustomized = false;
 		boolean clearSelectedObject = true;
+		// Mapsand: the outline of the open place is the new map engine's to draw, with its map: painted here it
+		// comes a frame late, and lies wrong on a map that leans back
+		boolean outlineOnEngine = !hasMapRenderer && view.hasForeignEngine();
 		if (selectedObject != null) {
 			markerCustomized = selectedObject instanceof AidlMapPointWrapper;
 
@@ -218,7 +221,9 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			TIntArrayList x = pair != null ? pair.first : null;
 			TIntArrayList y = pair != null ? pair.second : null;
 
-			if (x != null && y != null && x.size() > 2) {
+			if (outlineOnEngine) {
+				net.osmand.plus.mine.engine.MapEngine.showOutline(selectedObject, x, y);
+			} else if (x != null && y != null && x.size() > 2) {
 				if (hasMapRenderer) {
 					clearSelectedObject = false;
 					if (selectedObject != selectedObjectCached) {
@@ -255,6 +260,9 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 					}
 				}
 			}
+		}
+		if (outlineOnEngine && selectedObject == null) {
+			net.osmand.plus.mine.engine.MapEngine.showOutline(null, null, null);
 		}
 		selectedObjectCached = selectedObject;
 		if (clearSelectedObject && hasMapRenderer) {

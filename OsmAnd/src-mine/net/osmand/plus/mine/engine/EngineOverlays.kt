@@ -1,13 +1,16 @@
 package net.osmand.plus.mine.engine
 
+import gnu.trove.list.array.TIntArrayList
+import net.osmand.util.MapUtils
 import org.json.JSONObject
 import java.util.Locale
 
 /**
- * What our own layers, and OsmAnd's layer of favourites, have on the new engine's map: the lines of routes and
- * journeys, the lines of public transport in their colours, the saved places, the pins of a search, and
- * whether the map is quiet around those. The layers say what, the engine draws it with the map, so it all
- * moves as one. It is kept while there is no engine, and the next one shows it. On the main thread.
+ * What our own layers, and OsmAnd's of favourites, markers, stops and chosen places, have on the new engine's
+ * map: the lines of routes and journeys, the lines of public transport in their colours, the saved places, the
+ * outline of the open place, the pins of a search, and whether the map is quiet around those. The layers say
+ * what, the engine draws it with the map, so it all moves as one. It is kept while there is no engine, and the
+ * next one shows it. On the main thread.
  */
 object EngineOverlays {
 
@@ -19,6 +22,10 @@ object EngineOverlays {
 		fun onPins()
 		fun onPois()
 		fun onStops()
+		fun onMarkers()
+		fun onTracks()
+		fun onTrackPoints()
+		fun onOutline()
 		fun onDetails()
 	}
 
@@ -64,6 +71,35 @@ object EngineOverlays {
 		private set
 	internal var stopsWithSign = 0
 		private set
+
+	/** GeoJSON for the style's source of OsmAnd's map markers, the little flags, and how many they are. */
+	internal var markers = collection("")
+		private set
+	internal var markersCount = 0
+		private set
+
+	/** Made of all that decides which markers show, when they were last handed over ([markersChanged]). */
+	private var markersState = 0
+
+	/** GeoJSON for the style's source of tracks (GPX), and how many lines they are: [EngineTracks] writes it. */
+	internal var tracks = collection("")
+		private set
+	internal var tracksCount = 0
+		private set
+
+	/** GeoJSON for the style's source of the places along those tracks, and how many they are. */
+	internal var trackPoints = collection("")
+		private set
+	internal var trackPointsCount = 0
+		private set
+
+	/** GeoJSON for the style's source of the outline of the open place. */
+	internal var outline = collection("")
+		private set
+
+	/** The place whose outline that is, and how many corners OsmAnd knew of it. */
+	private var outlined: Any? = null
+	private var corners = 0
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
@@ -132,6 +168,77 @@ object EngineOverlays {
 			stopsWithSign = places.withSign
 			listener?.onStops()
 		}
+	}
+
+	/** Whether the markers have to be handed over again ([setMarkers]): [state] is made of all that decides which show. */
+	fun markersChanged(state: Int): Boolean {
+		if (markersState == state) {
+			return false
+		}
+		markersState = state
+		return true
+	}
+
+	/** [places]: the markers that are to show. */
+	fun setMarkers(places: Markers) {
+		val all = collection(places.toString())
+		if (markers != all) {
+			markers = all
+			markersCount = places.count
+			listener?.onMarkers()
+		}
+	}
+
+	/** [features]: the tracks that show, [lines] of them. */
+	internal fun setTracks(features: String, lines: Int) {
+		tracks = collection(features)
+		tracksCount = lines
+		listener?.onTracks()
+	}
+
+	/** [places]: the places along the tracks that are to show, each with a sign as a saved place has it. */
+	fun setTrackPoints(places: Saved) {
+		val all = collection(places.toString())
+		if (trackPoints != all) {
+			trackPoints = all
+			trackPointsCount = places.count
+			listener?.onTrackPoints()
+		}
+	}
+
+	/**
+	 * The outline of the open place [of], where OsmAnd's maps know its shape: its corners, in OsmAnd's numbers for
+	 * places at zoom 31. Null for a place without one, and for none open. OsmAnd's layer tells at each of its
+	 * drawings, and a place that it has told is not looked at again.
+	 */
+	fun setOutline(of: Any?, x: TIntArrayList?, y: TIntArrayList?) {
+		val count = if (of == null || x == null || y == null) 0 else minOf(x.size(), y.size())
+		if (outlined === of && corners == count) {
+			return
+		}
+		outlined = of
+		corners = count
+		val all = collection(if (count > 2) shape(x!!, y!!, count) else "")
+		if (outline != all) {
+			outline = all
+			listener?.onOutline()
+		}
+	}
+
+	/** The line around the place, and its inside where the corners lead back to the first. */
+	private fun shape(x: TIntArrayList, y: TIntArrayList, count: Int): String {
+		val points = StringBuilder()
+		for (i in 0 until count) {
+			if (i > 0) {
+				points.append(',')
+			}
+			points.append('[').append(rounded(MapUtils.get31LongitudeX(x[i]))).append(',')
+				.append(rounded(MapUtils.get31LatitudeY(y[i]))).append(']')
+		}
+		val feature = "{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":"
+		val line = "$feature\"LineString\",\"coordinates\":[$points]}}"
+		val closed = count > 3 && x[0] == x[count - 1] && y[0] == y[count - 1]
+		return if (closed) "$line,$feature\"Polygon\",\"coordinates\":[[$points]]}}" else line
 	}
 
 	/** [features]: what [Pins] has made, empty for none. */
@@ -276,6 +383,27 @@ object EngineOverlays {
 				withSign++
 			}
 			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/** OsmAnd's map markers as GeoJSON features: each a little flag, which the name of its image tells. */
+	class Markers {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		/** [icon]: the number of OsmAnd's picture of the flag, in the colour of the marker. */
+		fun marker(latitude: Double, longitude: Double, icon: Int) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.MARKER).append(icon)
+				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
 		}
