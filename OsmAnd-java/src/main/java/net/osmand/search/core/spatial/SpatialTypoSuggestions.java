@@ -32,7 +32,9 @@ import net.osmand.util.SearchAlgorithms;
 class SpatialTypoSuggestions {
 
 	// a shorter word has too many neighbours
-	static final int MIN_LETTERS = 4;
+	// Mapsand: 3, was 4, for "hyde prk". A word of three letters that is a name ("pub", "inn") names more than
+	// MAX_OBJECTS objects and is left as it is
+	static final int MIN_LETTERS = 3;
 	// a word naming more objects is a real name
 	static final int MAX_OBJECTS = 1;
 	// a word naming one object is corrected only to a neighbour naming this many times more

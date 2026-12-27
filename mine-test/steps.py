@@ -1583,6 +1583,9 @@ LAB = [
     ("kings cross", "king.s cross.*"),
     ("lester square", "leicester square.*"),
     ("hyde prk", "hyde park.*"),
+    # Short names that are right as they are
+    ("the ivy", "the ivy.*"),
+    ("bar italia", "bar italia.*"),
 ]
 
 @step("search lab", 600, "", extra=True)
