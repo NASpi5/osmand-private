@@ -2059,7 +2059,9 @@ def _():
     check("a trial drive is under way with the map leant back", bool(armed and found_route and going and begun and leant),
           leant and leant[-1][0])
     dragged = now()
-    finger.move((540, 1300, 700, 1000), ms=500)
+    # The finger rests before it lifts: a swipe that the emulator tells at the most speed there is threw the
+    # map six kilometres off (run 52104462130)
+    finger.move((540, 1300, 700, 1000), ms=500, hold=150)
     time.sleep(5)
     shot("trip-look")
     # The emulator takes up to half a minute over a frame of the leaning map (see the step "trip"): the first
