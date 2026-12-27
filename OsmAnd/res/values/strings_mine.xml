@@ -171,6 +171,14 @@
 	<string name="mine_choose_destination" translatable="false">Choose destination</string>
 	<string name="mine_add_stop" translatable="false">Add stop</string>
 	<string name="mine_your_location" translatable="false">Your location</string>
+	<string name="mine_route_change_start" translatable="false">Change the start</string>
+	<string name="mine_route_change_end" translatable="false">Change the destination</string>
+	<string name="mine_route_edit_stops" translatable="false">Edit the stops</string>
+	<string name="mine_route_swap" translatable="false">Swap start and destination</string>
+	<plurals name="mine_route_stops" translatable="false">
+		<item quantity="one">%d stop</item>
+		<item quantity="other">%d stops</item>
+	</plurals>
 	<string name="mine_choose_on_map" translatable="false">Choose on map</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_show_on_map" translatable="false">Show all “%1$s” on the map</string>

@@ -313,6 +313,19 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 		return adjustMapPosition(getMenuStatePosY(getCurrentMenuState()));
 	}
 
+	/** Mapsand: the card with the start and the destination lies over the top of the map, see RoutePoints */
+	private int getCoveredTopPx() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return mine != null ? mine.directionsTop() : 0;
+	}
+
+	/** Mapsand: without the rows of that card the sheet has room for the ways to go at half the screen */
+	@Override
+	public float getMiddleStateKoef() {
+		return getCoveredTopPx() > 0 ? .5f : super.getMiddleStateKoef();
+	}
+
 	private boolean adjustMapPosition(int y) {
 		MapActivity mapActivity = getMapActivity();
 		if (menu == null || menu.isSelectFromMap() || mapActivity == null || mapActivity.getMapView().getView() == null) {
@@ -325,6 +338,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			RotatedTileBox tb = mapActivity.getMapView().getRotatedTileBox();
 			int tileBoxWidthPx = 0;
 			int tileBoxHeightPx = 0;
+			int coveredTopPx = 0;
 
 			if (!isPortrait()) {
 				tileBoxWidthPx = tb.getPixWidth() - getWidth();
@@ -335,10 +349,12 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 				((View) getMainView().getParent()).getLocationOnScreen(menuParent);
 				mapActivity.getMapView().getView().getLocationOnScreen(map);
 				tileBoxHeightPx = menuParent[1] + y + getShadowHeight() - map[1];
+				coveredTopPx = Math.min(getCoveredTopPx(), Math.max(tileBoxHeightPx / 2, 0));
+				tileBoxHeightPx -= coveredTopPx;
 			}
 			if (r.left != 0 && r.right != 0) {
 				mapActivity.getMapView().fitRectToMap(r.left, r.right, r.top, r.bottom, tileBoxWidthPx, tileBoxHeightPx,
-						0, menu.getRoutePoints(mapActivity));
+						coveredTopPx, menu.getRoutePoints(mapActivity));
 				return true;
 			}
 		}

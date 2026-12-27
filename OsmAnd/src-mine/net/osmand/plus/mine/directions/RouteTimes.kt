@@ -106,9 +106,9 @@ internal class RouteTimes(private val app: OsmandApplication) {
 		/** How far beside a bubble a tap is still on it. */
 		const val SLACK_DP = 4f
 		const val ROOM_DP = 8f
-		/** The part of the free map that OsmAnd fits a route into, and the part of the screen the sheet leaves free. */
+		/** The part of the free map that OsmAnd fits a route into, and the part of the screen between card and sheet. */
 		const val FITTED = 0.75
-		const val ABOVE_SHEET = 0.45
+		const val ABOVE_SHEET = 0.35
 		const val LEAST_DEGREES = 1e-5
 	}
 }

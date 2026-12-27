@@ -1053,10 +1053,10 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			return;
 		}
 		OsmandApplication app = mapActivity.getApp();
-		// Mapsand: tabs that say how long the trip takes by each mode
+		// Mapsand: tabs that say how long the trip takes by each mode, and the start and the destination over the map
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
-		modeTabs = mine != null && mine.showModeTabs(mapActivity, mainView, nightMode, next -> {
+		modeTabs = mine != null && mine.showDirections(mapActivity, mainView, nightMode, next -> {
 			updateApplicationMode(null, next);
 			updateFinishPointView();
 			updateOptionsButtons();

@@ -19,6 +19,7 @@ import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
 import net.osmand.plus.mine.directions.RouteList
+import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.MapSearch
@@ -72,6 +73,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
 	private val routeList = RouteList(activity, plugin.otherRoutes)
 	private val modeTabs = ModeTabs(activity, ModeTimes(app), transit::minutes)
+	private val routePoints = RoutePoints(activity)
 	private val phoneTurn = PhoneTurn(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -111,6 +113,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			topBar.alpha = hudContainer.alpha
 		}
 		rideOnSheet()
+		routePoints.follow()
 		true
 	}
 
@@ -134,6 +137,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		parent.addView(topBar, index, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 1)
+		routePoints.attach()
 		layersSheet.attach(parent)
 		areasSheet.attach(parent)
 		menuCard.attach(parent)
@@ -162,6 +166,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.detach()
 		routeList.detach()
 		modeTabs.detach()
+		routePoints.detach()
 		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
@@ -178,8 +183,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun routesChanged() = routeList.refresh()
 
-	fun showModeTabs(sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>) =
+	/** Called each time OsmAnd has filled in its directions sheet. */
+	fun showDirections(sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>) {
 		modeTabs.show(sheet, night, onChoose)
+		routePoints.show(sheet, night)
+	}
+
+	/**
+	 * How far down the screen the card with the start and the destination reaches, and the head of a pin below
+	 * it: the route is fitted in from there on. 0 without the card.
+	 */
+	val directionsTop: Int
+		get() = routePoints.covered.let { if (it > 0) it + AndroidUtils.dpToPx(activity, PIN_ROOM_DP) else 0 }
 
 	fun transitCard(night: Boolean): BaseCard? = transit.card(night)
 
@@ -493,6 +508,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// The round buttons on a sheet: so far from one frame to the next is a sheet that came or went, not a
 		// finger's work, and so long they take to go along
 		const val RIDE_JUMP_DP = 64f
+		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
+		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,

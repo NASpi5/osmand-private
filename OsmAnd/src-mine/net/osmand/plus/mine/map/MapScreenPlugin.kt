@@ -157,12 +157,18 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** What the directions sheet is to fit into the map above it, where OsmAnd fits the [route]: all the ways to go. */
 	fun routeRect(route: QuadRect): QuadRect = screen?.routeRect(route) ?: route
 
-	/** Our tabs in OsmAnd's directions [sheet], by car, bicycle and so on; false if OsmAnd is to show its own. */
-	fun showModeTabs(activity: MapActivity, sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>): Boolean {
+	/**
+	 * Our tabs in OsmAnd's directions [sheet], by car, bicycle and so on, and the start and the destination in a
+	 * card over the map; false if OsmAnd is to show its own.
+	 */
+	fun showDirections(activity: MapActivity, sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>): Boolean {
 		val screen = screen?.takeIf { it.activity === activity } ?: return false
-		screen.showModeTabs(sheet, night, onChoose)
+		screen.showDirections(sheet, night, onChoose)
 		return true
 	}
+
+	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
+	fun directionsTop(): Int = screen?.directionsTop ?: 0
 
 	/** TfL journeys for OsmAnd's directions sheet in public transport mode; null away from London. */
 	fun transitCard(activity: MapActivity, night: Boolean): BaseCard? =
