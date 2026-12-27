@@ -1940,7 +1940,7 @@ def _():
     gone = until(lambda: engine_said(r"places of the chosen kinds on the map, 0\b", since), 30)
     check("and takes them off when none is chosen", gone)
 
-@step("transit far", 380, "transit-far transit-far-close", extra=True)
+@step("transit far", 420, "transit-far transit-far-close", extra=True)
 def _():
     """Public transport chosen over a map of the whole town, from a cold start: the lines are there without a look
     at each part of the town from close up first, as in Google Maps. The engine reads the lines on rails for all
@@ -1948,7 +1948,9 @@ def _():
     fresh()
     wait_map()
     check("the new engine draws the map", on_engine())
-    bars()
+    # A start shows the map as the app last left it, which may be a map of half a continent: on the location
+    # first, close up. No public transport is chosen yet, so nothing is read there
+    close_up()
     # Out to the town whole: some miles to the bar of the scale. Not further, where the lines are no longer read
     far = scale()
     for _ in range(10):
