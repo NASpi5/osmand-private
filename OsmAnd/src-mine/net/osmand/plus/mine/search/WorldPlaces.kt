@@ -99,7 +99,9 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 		val number = properties.optString("wikibase_item")
 		// "Victoria (state)", "Victoria, British Columbia": the line under the name tells which
 		val name = title.substringBefore(" (").let { if (about.isEmpty()) it else it.substringBefore(", ") }.trim()
-		return OnlinePlace(name.ifEmpty { title }, (if (name == title) emptyList() else listOf(title)) + otherNames, "",
+		// "Liverpool Street station" is what one goes to at Liverpool Street
+		val short = name.replace(STATION, "")
+		return OnlinePlace(name.ifEmpty { title }, (listOf(title, short) + otherNames).filter { it.isNotEmpty() && it != name }.distinct(), "",
 			about.replaceFirstChar { it.titlecase() }, LatLon(latitude, longitude), zoom(at.optDouble("dim", 0.0), latitude),
 			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"))
 	}
@@ -127,6 +129,7 @@ class WorldPlaces(private val answers: OnlineAnswers) {
 		/** How many tiles are side by side on a phone. */
 		const val SCREEN_TILES = 1.6
 		val LANGUAGE = Regex("[a-z]{2,3}")
+		val STATION = Regex(" (tube |underground |railway |metro |train |bus |coach |light rail |tram |overground |dlr )*station$", RegexOption.IGNORE_CASE)
 		/** Articles that have a spot on the map and are none: clubs, elections, battles, what happened in a year. */
 		val NO_PLACE = Regex("^\\d{4}\\b|\\b(club|team|league|council|constituency|election|battle|siege|war|attacks?|bombing|" +
 			"massacre|murders?|riots?|protests?|disaster|accident|crash|collision|derailment|explosion|earthquake|festival|event|" +

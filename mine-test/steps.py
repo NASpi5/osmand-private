@@ -2383,6 +2383,16 @@ PLAIN = [
     ("9C3XGV2G+75", ".*", "place"),
     ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
     ("barcelona", "Barcelona", "place"),
+    # What most people mean by a name goes before what else has it
+    ("paris", "Paris", "place"),
+    ("victoria", ".*Victoria.*", "place"),
+    ("soho", "Soho.*", "place"),
+    ("hyde park", "Hyde Park", "place"),
+    ("saint pauls cathedral", "St.? Paul.s Cathedral", "place"),
+    ("kings x station", ".*King.?s Cross.*", "list|place"),
+    ("tesco", "Tesco", "list"),
+    ("hilton hotel", ".*Hilton.*", "list|place"),
+    ("museums", "Museums", "list"),
 ]
 
 # Addresses of public places, as somebody would type or paste them
@@ -2475,7 +2485,8 @@ def _():
     understood(ADDRESSES)
 
 def understood(texts):
-    """What stands in the first three rows for each of the texts, after how long, and what the search key brings."""
+    """What stands in the first three rows for each of the texts, after how long, and what the search key brings: a list
+    or a place, by the name that the search bar has for it."""
     hits, brings, firsts = 0, 0, []
     for typed, wanted, key in texts:
         at_map()
@@ -2491,7 +2502,9 @@ def understood(texts):
         first_ = int(took[-1][2]) if took and took[-1][2] else None
         enter()
         got = until(brought, 25)
-        right = bool(got) and got[0] in key.split("|")
+        # The bar says what it is: another place than the one that was meant is no answer
+        named = bool(got) and any(re.fullmatch(wanted, name, re.I) for name in got[-1])
+        right = bool(got) and got[0] in key.split("|") and named
         hits += hit
         brings += right
         if first_ is not None:

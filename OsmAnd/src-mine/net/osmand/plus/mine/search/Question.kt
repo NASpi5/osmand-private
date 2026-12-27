@@ -26,7 +26,13 @@ class Question(
 	 * these lines, each of which may be the name or the address of the place: "The Shard", "32 London Bridge Street".
 	 */
 	val isAddress: Boolean = false,
-	val lines: List<String> = listOf(what)
+	val lines: List<String> = listOf(what),
+	/**
+	 * What such a place is called, and what it is, if the name ends with a kind of places: "Leicester Square station" is a station
+	 * called "Leicester Square", and the maps have only that for its name.
+	 */
+	val called: String = "",
+	val calledKind: PlaceKind? = null
 )
 
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
@@ -101,7 +107,11 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(name, where = lines.last(), isInside = true, isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow,
 				isRoute = isRoute, what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
 		}
-		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute)
+		// As many of the last words as are a kind: "tube station" rather than "station"
+		val at = (1 until words.size).firstOrNull { named(words.drop(it)) != null } ?: words.size
+		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute,
+			called = if (at < words.size) words.take(at).joinToString(" ") else "",
+			calledKind = if (at < words.size) named(words.drop(at)) else null)
 	}
 
 	/** Null for a text without a postcode, or with nothing else. */

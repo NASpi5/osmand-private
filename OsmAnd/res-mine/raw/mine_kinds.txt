@@ -3,6 +3,7 @@
 #   | types of which only those are meant that have one of the marks | marks: tag=value, tag (any value but no),
 #   ~the beginning of a word of the name; and none of those with a "!"
 # [heading] on the sheet of kinds that "More" opens, which has those with a star
+# A "^" before the title: the best known of them come first on the map, not the nearest
 
 [Food and drink]
 *Restaurants | restaurant, food_court | food, dinner, lunch, place to eat, somewhere to eat, eat, eatery, dining
@@ -146,28 +147,28 @@ Car washes | car_wash | car wash
 Showers | shower | shower
 Benches | bench | bench, seat, somewhere to sit
 Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
-*Parks | park | park, green space
-Gardens | garden | garden
+*^Parks | park | park, green space
+^Gardens | garden | garden
 *Playgrounds | playground | playground, play area, play park
 Dog parks | dog_park | dog park, dog walking
-*Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, things to see, what to see, places to visit, sights, sightseeing, landmark, tourist spot
-*Museums | museum | museum
-*Galleries | gallery, arts_centre | gallery, art gallery, art, exhibition
-*Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
-*Theatres | theatre | theatre, theater, musical, west end show
+*^Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, things to see, what to see, places to visit, sights, sightseeing, landmark, tourist spot
+*^Museums | museum | museum
+*^Galleries | gallery, arts_centre | gallery, art gallery, art, exhibition
+*^Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
+*^Theatres | theatre | theatre, theater, musical, west end show
 *Cinemas | cinema | cinema, movie, movies, film, movie theater
 *Music venues | music_venue | music venue, live music, concert, gig, concert hall
 *Nightclubs | nightclub | nightclub, night club, club, clubbing, disco
 Casinos | casino | casino
 Bowling | bowling_alley | bowling, bowling alley, ten pin bowling
 Escape rooms | escape_game | escape room, escape game
-Zoos and aquariums | zoo, aquarium | zoo, aquarium
+^Zoos and aquariums | zoo, aquarium | zoo, aquarium
 *Libraries | library | library
 *Hotels | hotel, motel | hotel, accommodation, place to stay, somewhere to stay
 *Hostels | hostel | hostel, youth hostel, backpackers
 Guest houses | guest_house | guest house, b&b, b and b, bed and breakfast
 Campsites | camp_site, caravan_site | campsite, camping, caravan park
-Churches | christian_church, anglican_church, catholic_church, roman_catholic_church, methodist_church, baptist_church, lutheran_church, orthodox_church, pentecostal_church, protestant_church, presbyterian_church, evangelical_church, united_reformed_church, church_of_scotland | church, chapel, cathedral
+^Churches | christian_church, anglican_church, catholic_church, roman_catholic_church, methodist_church, baptist_church, lutheran_church, orthodox_church, pentecostal_church, protestant_church, presbyterian_church, evangelical_church, united_reformed_church, church_of_scotland | church, chapel, cathedral
 Mosques | mosque | mosque, masjid
 Synagogues | synagogue | synagogue
 Temples | hindu_temple, buddhist_temple | temple, mandir
@@ -183,7 +184,7 @@ Golf | golf_course, golf | golf course, golf club
 *Yoga | yoga, pilates | yoga, yoga studio, pilates
 Ice rinks | ice_rink, ice_skating | ice rink, ice skating
 Skate parks | skateboard | skate park, skatepark
-Stadiums | stadium | stadium, arena
+^Stadiums | stadium | stadium, arena
 Outdoor gyms | fitness_station | outdoor gym
 
 [Public services]

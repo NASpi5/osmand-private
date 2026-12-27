@@ -95,31 +95,35 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	/**
 	 * Moves the map so that the best matches are seen between its top [above] pixels, where the search bar and the
-	 * chips are, and its lower [below], where the list of them is. Where some of them would be with the zoom as it is,
-	 * the map only makes room for the list: what was in its middle comes to the middle of the part that is left. Not
-	 * [from] a trip: that spot is seen as well, whatever the zoom.
+	 * chips are, and its lower [below], where the list of them is. Where as many as [least] of them would be with the zoom as
+	 * it is, the map only makes room for the list: what was in its middle comes to the middle of the part that is left. If
+	 * that is more than one, those nearest to the middle are the ones to be seen, else the best. Not [from] a spot: that is
+	 * seen as well, whatever the zoom.
 	 */
 	@JvmOverloads
-	fun fit(above: Int = 0, below: Int = 0, from: LatLon? = null) {
-		val best = places.firstOrNull()?.location ?: return
+	fun fit(above: Int = 0, below: Int = 0, from: LatLon? = null, least: Int = 1) {
+		if (places.isEmpty()) {
+			return
+		}
 		val box = view.currentRotatedTileBox
 		val height = box.pixHeight
 		// A screen on its side has next to nothing left between the two
 		val hasRoom = height - above - below >= height / LEAST_ROOM
 		val shift = if (hasRoom && below > 0) box.centerPixelY - (above + height - below) / 2 else 0
 		val seen = if (hasRoom) above + shift..height - below + shift else above..height
-		if (from == null && box.zoom >= MIN_USEFUL_ZOOM && places.any {
+		if (from == null && box.zoom >= MIN_USEFUL_ZOOM && places.count {
 				box.containsLatLon(it.location)
 					&& box.getPixYFromLatLon(it.location.latitude, it.location.longitude).toInt() in seen
-			}) {
+			} >= minOf(least, places.size)) {
 			if (shift != 0) {
 				val centre = box.getLatLonFromPixel(box.centerPixelX.toFloat(), (box.centerPixelY + shift).toFloat())
 				view.animatedDraggingThread.startMoving(centre.latitude, centre.longitude, box.zoom, box.zoomFloatPart.toFloat())
 			}
 			return
 		}
-		val near = places.take(FIT_PINS).map { it.location }
-			.filter { MapUtils.getDistance(it, best) <= FIT_RADIUS_M } + listOfNotNull(from)
+		val spots = places.map { it.location }.let { all ->
+			if (least == 1) all else (from ?: box.centerLatLon).let { spot -> all.sortedBy { MapUtils.getDistance(it, spot) } } }
+		val near = spots.take(FIT_PINS).filter { MapUtils.getDistance(it, spots[0]) <= FIT_RADIUS_M } + listOfNotNull(from)
 		// The part of the map that shows, and how far its middle is below the map's own, which is further down on a trip
 		val middle = if (hasRoom) (above + height - below) / 2 else height / 2
 		view.fitRectToMap(

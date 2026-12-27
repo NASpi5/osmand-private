@@ -1,10 +1,13 @@
 package net.osmand.plus.mine.search
 
 import net.osmand.data.Amenity
+import net.osmand.data.City
+import net.osmand.data.City.CityType
 import net.osmand.data.LatLon
 import net.osmand.data.Street
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.helpers.FileNameTranslationHelper
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.utils.OsmAndFormatter
@@ -28,6 +31,9 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 			found is PlaceLink -> app.getString(R.string.mine_open_link) to found.site
 			found is OnlinePlace -> found.name to line(found.kind, found.detail)
 			found is Amenity -> describe(found, result)
+			found is City -> QuickSearchListItem.getName(app, result).orEmpty() to line(
+				if (found.type == CityType.POSTCODE) app.getString(R.string.postcode) else QuickSearchListItem.getCityTypeStr(app, found.type),
+				region(result))
 			result.objectType == ObjectType.HOUSE -> describeHouse(result)
 			result.objectType == ObjectType.STREET -> {
 				val (street, part) = parts(result.localeName)
@@ -60,6 +66,10 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 		val where = listOf(streetAddress(place), town).filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
 		return name.ifEmpty { kind } to line(if (name.isEmpty()) "" else kind, where.joinToString(", "))
 	}
+
+	/** The part of the world that the map with the town is of. The map of the whole world tells nothing. */
+	private fun region(result: SearchResult): String = result.file?.file?.name?.takeUnless { it.startsWith("World", ignoreCase = true) }
+		?.let { FileNameTranslationHelper.getFileName(app, app.regions, it, ", ", false, false) }.orEmpty()
 
 	/** "10" on the "Downing Street (City of Westminster)" is 10 Downing Street, City of Westminster. */
 	private fun describeHouse(result: SearchResult): Pair<String, String> {

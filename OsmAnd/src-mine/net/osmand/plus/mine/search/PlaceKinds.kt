@@ -1,15 +1,10 @@
 package net.osmand.plus.mine.search
 
-import android.content.Context
 import net.osmand.data.Amenity
 import net.osmand.osm.MapPoiTypes
 import net.osmand.osm.PoiCategory
 import net.osmand.osm.PoiType
-import net.osmand.plus.OsmandApplication
-import net.osmand.plus.R
-import net.osmand.plus.poi.PoiUIFilter
-import net.osmand.plus.settings.backend.ApplicationMode
-import net.osmand.ResultMatcher
+import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -24,7 +19,9 @@ class PlaceKind internal constructor(
 	private val types: List<String>,
 	/** Types of which only those places are meant that have one of the marks. */
 	private val maybe: List<String>,
-	marks: List<String>
+	marks: List<String>,
+	/** Of these places the best known are wanted, not the nearest: museums. */
+	val isByFame: Boolean = false
 ) {
 	private class Mark(val tag: String, val value: String?)
 
@@ -82,24 +79,12 @@ class PlaceKind internal constructor(
 	}
 }
 
-/** Finds the places of a kind the way OsmAnd's own filters do. */
-class KindFilter(val kind: PlaceKind, app: OsmandApplication) :
-	PoiUIFilter(kind.title, "mine_" + kind.title.lowercase().replace(' ', '_'), kind.accepted(app.poiTypes), app) {
-
-	override fun wrapResultMatcher(matcher: ResultMatcher<Amenity>?): ResultMatcher<Amenity> =
-		super.wrapResultMatcher(object : ResultMatcher<Amenity> {
-			override fun publish(place: Amenity): Boolean = kind.accepts(place) && (matcher == null || matcher.publish(place))
-
-			override fun isCancelled(): Boolean = matcher != null && matcher.isCancelled
-		})
-}
-
 /**
  * The kinds of places by all the words that people have for them, from a list of our own (res/raw/mine_kinds.txt):
  * OsmAnd's search takes "petrol station" for one, but not "chemist", "cashpoint" or "things to do", and of its words
- * only the one, not the many. It is all in memory, so a kind is there with the key that is pressed.
+ * only the one, not the many. It is all in memory, so a kind is there with the key that is pressed. [open] opens that list.
  */
-class PlaceKinds(private val context: Context) {
+class PlaceKinds(private val open: () -> InputStream) {
 
 	/** [isShown]: it is on the sheet of kinds, under its heading. */
 	private class Entry(val kind: PlaceKind, val phrases: List<String>, val heading: String, val isShown: Boolean)
@@ -119,13 +104,6 @@ class PlaceKinds(private val context: Context) {
 
 	/** The kind that goes by just these words, one of it or many: "chemist", "Chemists". */
 	fun named(text: String): PlaceKind? = byPhrase[stem(text)]
-
-	/** What one stops for on a trip with [mode]. */
-	fun forTrip(mode: ApplicationMode): List<PlaceKind> = when {
-		mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) -> ON_FOOT
-		mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) -> BY_BICYCLE
-		else -> BY_CAR
-	}.mapNotNull(::named)
 
 	/** The kind that OsmAnd's type is, by its key: supermarkets rather than groceries, which are more than that. */
 	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
@@ -162,22 +140,22 @@ class PlaceKinds(private val context: Context) {
 			.minByOrNull { it.second }?.first
 	}
 
-	private fun read(): List<Entry> = context.resources.openRawResource(R.raw.mine_kinds).bufferedReader().useLines { lines ->
+	private fun read(): List<Entry> = open().bufferedReader().useLines { lines ->
 		var heading = ""
 		lines.map { it.trim() }.filter { it.isNotEmpty() && it[0] != '#' }.mapNotNull { line ->
 			if (line[0] == '[') {
 				heading = line.trim('[', ']')
 				null
 			} else {
-				read(line.removePrefix("*"), heading, line[0] == '*')
+				read(line.trimStart('*', '^'), heading, line[0] == '*', '^' in line.take(2))
 			}
 		}.toList()
 	}
 
-	private fun read(line: String, heading: String, isShown: Boolean): Entry {
+	private fun read(line: String, heading: String, isShown: Boolean, isByFame: Boolean): Entry {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
-		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }),
+		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame),
 			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
 	}
 
@@ -215,10 +193,5 @@ class PlaceKinds(private val context: Context) {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
-
-		// What one stops for, by the titles in mine_kinds.txt
-		val BY_CAR = listOf("Petrol stations", "EV charging", "Car parks", "Toilets", "Coffee", "Takeaways", "Restaurants", "Groceries")
-		val BY_BICYCLE = listOf("Bike parking", "Bike shops", "Bike pumps", "Drinking water", "Coffee", "Groceries", "Toilets", "Pubs")
-		val ON_FOOT = listOf("Coffee", "Groceries", "Toilets", "Drinking water", "Cash machines", "Pharmacies", "Restaurants", "Pubs")
 	}
 }

@@ -24,8 +24,13 @@ class Found(
 	val parts: String = "",
 	/** How many of the first [results] have the name that was searched, and how many of those begin with it. */
 	val fitting: Int = 0,
-	val beginning: Int = 0
-)
+	val beginning: Int = 0,
+	/** How many of the first [results] have the name, or are what the engine would show first without it. */
+	val likely: Int = 0
+) {
+	/** Without those that only have a word of the text here and there. */
+	val best: List<SearchResult> get() = results.take(likely)
+}
 
 /** The languages of names: the app's, the map's, and whether names of other scripts come in Latin letters. */
 class NameLanguages(val app: String, val map: String, val transliterate: Boolean)
@@ -92,7 +97,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		// The correction that reads the last word as the beginning of one, kept back for the whole word's
 		private var asBeginning: String? = null
 		// The spellings of names the text may have been written from hearing, and those of them searched
-		private val said = (saidAs(asked) + listOfNotNull(joined(asked))).iterator()
+		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked))).iterator()
 		private val saidTried = hashSetOf<String>()
 
 		fun search(text: String) {
@@ -150,7 +155,8 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 
 			private fun show(collection: SearchResultCollection?, finished: Boolean) {
-				val ranked = ranking.rank(collection?.visibleSpatialSearchResults?.toList().orEmpty())
+				// The engine keeps most of what it finds back for "Show more". Its order is that of what it shows first
+				val ranked = ranking.rank(collection?.currentSearchResults?.sortedBy { it.spatialSearchVisibleLevel }.orEmpty())
 				post {
 					if (!cancelled) {
 						if (finished) finish(ranked) else tell(ranked, false)
@@ -161,14 +167,15 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			private fun finish(ranked: NameRanking.Ranked) {
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
-				var next = correction(results)
-				val whole = asWhole(results, next)
+				val fits = results.take(ranked.fitting).any(::isPlace)
+				var next = correction(results, fits)
+				val whole = asWhole(fits, next)
 				if (whole != null) {
 					asBeginning = next
 					next = whole
 				} else if (next == null && text != asked && text.trim() == asked.trim()) {
 					// The whole word has no better spelling: the one of its beginning, if there was one
-					next = asBeginning?.takeIf { it.trim() !in tried && results.none { r -> isPlace(r) && ranking.fits(r) } }
+					next = asBeginning?.takeIf { it.trim() !in tried && !fits }
 					asBeginning = null
 				}
 				when {
@@ -182,7 +189,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					// A correction that finds no place gives way to what the text itself found
 					text != asked && results.none(::isPlace) && uncorrected?.results?.any(::isPlace) == true -> tellUncorrected()
 					// A name as it may be said is a guess: one that finds nothing by its name is no correction
-					text.trim() in saidTried && results.none { isPlace(it) && ranking.fits(it) } -> tellUncorrected()
+					text.trim() in saidTried && !fits -> tellUncorrected()
 					else -> tell(ranked, true)
 				}
 			}
@@ -190,7 +197,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			private fun tellUncorrected() {
 				val ranked = uncorrected
 				onFound(Found(ranked?.results.orEmpty(), true, asked, false, millis(), parts.toString(), ranked?.fitting ?: 0,
-					ranked?.beginning ?: 0))
+					ranked?.beginning ?: 0, ranked?.likely ?: 0))
 			}
 
 			private fun tell(ranked: NameRanking.Ranked, finished: Boolean) {
@@ -200,18 +207,18 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					correct = text
 				}
 				onFound(Found(ranked.results, finished, text, isCorrection, millis(), if (finished) parts.toString() else "",
-					ranked.fitting, ranked.beginning))
+					ranked.fitting, ranked.beginning, ranked.likely))
 			}
 
 			/**
 			 * The text with its last word taken as a whole one, to search next, or null. A last word that is
 			 * still being typed is the beginning of many names ("gardn" of Gardner), and the engine corrects only
 			 * a word that names next to nothing: "covent gardn" found nothing by its name and was left at that.
-			 * [corrected] is the spelling the engine suggests with the last word as a beginning, if any.
+			 * [fits]: it does find a place by its name. [corrected] is the spelling the engine suggests with the last word as a
+			 * beginning, if any.
 			 */
-			private fun asWhole(results: List<SearchResult>, corrected: String?): String? {
-				if (!typing || wholeTried || text.endsWith(' ') || text.trim() != asked.trim()
-					|| results.any { isPlace(it) && ranking.fits(it) }) {
+			private fun asWhole(fits: Boolean, corrected: String?): String? {
+				if (!typing || wholeTried || text.endsWith(' ') || text.trim() != asked.trim() || fits) {
 					return null
 				}
 				// A correction that leaves the last word as it is has it right as a beginning ("britsh mus").
@@ -226,8 +233,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 
 			/** The corrected spelling to search next, or null. */
-			private fun correction(results: List<SearchResult>): String? {
-				val fits = results.any { isPlace(it) && ranking.fits(it) }
+			private fun correction(results: List<SearchResult>, fits: Boolean): String? {
 				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
 				// While it is typed, a text that finds a place by its name is taken as it stands
 				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !(typing && fits)) {
@@ -285,6 +291,14 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 			val stem = words[at].dropLast(4)
 			return CESTER.map { end -> words.toMutableList().also { it[at] = stem + end }.joinToString(" ") }
+		}
+
+		/** "saint pauls" is St Paul's on the maps of England, and "st malo" is Saint-Malo in France. */
+		fun asSaint(text: String): String? = when {
+			text.startsWith("saint ", ignoreCase = true) -> "st " + text.drop(6)
+			text.startsWith("st ", ignoreCase = true) -> "saint " + text.drop(3)
+			text.startsWith("st. ", ignoreCase = true) -> "saint " + text.drop(4)
+			else -> null
 		}
 
 		/** "mc donalds" and "pizza express" as they are written on the shops: McDonald's, PizzaExpress. */

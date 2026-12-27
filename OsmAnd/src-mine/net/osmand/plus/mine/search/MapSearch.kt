@@ -18,6 +18,7 @@ import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.views.corenative.NativeCoreContext
 import net.osmand.util.MapUtils
 import java.io.IOException
+import java.util.Calendar
 import kotlin.concurrent.thread
 
 /**
@@ -32,6 +33,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val finder = PlaceFinder(app)
 	private val typeFinder = TypeFinder(app, tiles)
 	private val routeSearch = RouteSearch(app)
+	private val reader = FoundPlaces(app)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Whether the map shows only bike parking and stations, for the pins. */
@@ -157,10 +159,12 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 		waitForMap()
 		handler.postDelayed(showSearching, QUICK_MILLIS)
-		findType(type, box, around) { places ->
+		val now = Calendar.getInstance()
+		// With a petrol station or two in view the next ones are wanted as well, and so are those further out that are open
+		findType(type, box, around, LEAST_PLACES, { !isOpenNow || reader.isOpen(it, now) == true }) { places ->
 			// On its way to that area, the map has nothing to fit
-			if (around == null || places.none { box.containsLatLon(it.location) }) {
-				fitPins()
+			if (around == null || places.count { box.containsLatLon(it.location) } < minOf(LEAST_SEEN, places.size)) {
+				fitPins(around, LEAST_SEEN)
 			}
 		}
 	}
@@ -228,11 +232,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		state.searchingArea = true
 	}
 
-	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, onShown: (List<Amenity>) -> Unit) {
-		typeFinder.find(type, box) { places, isUnsure ->
+	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
+		counts: (Amenity) -> Boolean = { true }, onShown: (List<Amenity>) -> Unit) {
+		typeFinder.find(type, box, least, counts = counts) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
-			list.show(places, byDistance = true, around) {
+			// The museums that everybody goes to, but the nearest petrol station
+			list.show(places, byDistance = around != null || (type as? KindFilter)?.kind?.isByFame != true, around) {
 				if (places.isEmpty()) {
 					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
 				} else {
@@ -275,7 +281,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		// The space tells the engine that the last word is complete
 		finder.find("$text ", box.centerLatLon) { found ->
 			val finished = found.finished
-			val places = found.results.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
+			val places = (if (found.fitting > 0) found.results.take(found.fitting) else found.best)
+				.mapNotNull { it.`object` as? Amenity }.filter { it.location != null }
 			val (inside, outside) = places.partition { box.containsLatLon(it.location) }
 			if (inside.isNotEmpty() || finished) {
 				list.show(inside + outside, byDistance = false) {
@@ -309,10 +316,11 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		activity.refreshMap()
 	}
 
-	private fun fitPins() {
+	/** Some of the places come into view, with the spot [around] which they are, or on a trip with the phone. */
+	private fun fitPins(around: LatLon? = null, least: Int = 1) {
 		waitForMap()
 		pins.fit(covered(), list.covered,
-			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else null)
+			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else around, least)
 	}
 
 	/** No offer to search another area while the search itself moves the map. */
@@ -364,5 +372,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		const val AREA_ZOOM = 14
 		/** A town with its places. */
 		const val LEAST_ZOOM = 12
+		/** With fewer places of a kind than this in the part of the map that is searched, a wider one is. */
+		const val LEAST_PLACES = 8
+		/** The map goes further out until this many are in view. */
+		const val LEAST_SEEN = 5
 	}
 }

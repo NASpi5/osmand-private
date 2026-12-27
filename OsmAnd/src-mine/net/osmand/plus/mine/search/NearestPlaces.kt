@@ -15,7 +15,7 @@ class NearestPlaces(private val app: OsmandApplication, tiles: TilePlaces) {
 		val box = app.osmandMap.mapView.rotatedTileBox
 		box.setLatLonCenter(around.latitude, around.longitude)
 		box.setZoom(ZOOM)
-		finder.find(KindFilter(kind, app), box, LEAST) { places, _ ->
+		finder.find(KindFilter(kind, app), box, LEAST, LEAST) { places, _ ->
 			onFound(places.sortedBy { MapUtils.getDistance(it.location, around) })
 		}
 	}

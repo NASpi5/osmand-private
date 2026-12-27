@@ -2,6 +2,8 @@ package net.osmand.plus.mine.search
 
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import net.osmand.data.Amenity
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -18,16 +20,20 @@ internal class NameRanking(query: String) {
 	private val phrase = typed.joinToString(" ")
 	private val joined = typed.joinToString("")
 
-	/** The results with those first that have the name, how many these are, and how many of them begin with it. */
-	class Ranked(val results: List<SearchResult>, val fitting: Int, val beginning: Int)
+	/**
+	 * The results with those first that have the name, how many these are, and how many of them begin with it. [likely]:
+	 * these and what the engine itself would show first.
+	 */
+	class Ranked(val results: List<SearchResult>, val fitting: Int, val beginning: Int, val likely: Int)
 
 	fun rank(results: List<SearchResult>): Ranked {
 		if (typed.isEmpty()) {
-			return Ranked(results, 0, 0)
+			return Ranked(results, 0, 0, results.count { it.spatialSearchVisibleLevel == 0 })
 		}
 		val groups = results.map { it to group(it) }.sortedBy { it.second }
 		return Ranked(groups.map { it.first }, groups.count { it.second != REST },
-			groups.count { it.second == STARTS && it.first.objectType != ObjectType.SUGGESTION })
+			groups.count { it.second == STARTS && it.first.objectType != ObjectType.SUGGESTION },
+			groups.count { it.second != REST || it.first.spatialSearchVisibleLevel == 0 })
 	}
 
 	/** True for a result whose name holds every typed word, at the start of a word of its own. */
@@ -51,37 +57,62 @@ internal class NameRanking(query: String) {
 	}
 
 	/** True for a result called just what was typed. */
-	fun isNamed(result: SearchResult): Boolean = typed.isNotEmpty() && names(result).any { name ->
+	fun isNamed(result: SearchResult): Boolean =
+		typed.isNotEmpty() && (isWhole(nameOf(result)) || otherNames(result).any { isWhole(it) })
+
+	/** The same for a name alone. */
+	fun isNamed(name: String): Boolean = typed.isNotEmpty() && isWhole(name)
+
+	private fun isWhole(name: String): Boolean =
 		// "High Street (Camden Town)" is a High Street
 		isWhole(coreOf(name)) || name.endsWith(')') && isWhole(coreOf(name.substringBeforeLast('(')))
-	}
 
-	private fun isWhole(name: List<String>): Boolean =
-		name.size == typed.size && typed.indices.all { typed[it] == name[it] || isShort(typed[it], name[it]) }
+	private fun isWhole(name: List<String>): Boolean = name.isNotEmpty() && (name.joinToString("") == joined
+		|| name.size == typed.size && typed.indices.all { typed[it] == name[it] || isShort(typed[it], name[it]) })
 
 	/**
 	 * The place whose full name was typed ("10 Downing Street"), or null if there is none, or if there are
-	 * several in different spots ("Starbucks").
+	 * several in different spots ("Starbucks"). One that has it for its first name goes before those with others.
 	 */
 	fun onlyMatch(results: List<SearchResult>): SearchResult? {
-		val matches = results.filter { result ->
+		val named = results.filter { result ->
 			result.objectType != ObjectType.SUGGESTION && result.location != null && isNamed(result)
 		}
-		return matches.firstOrNull()?.takeIf { first ->
+		val matches = named.filter { isWhole(nameOf(it)) }.ifEmpty { named }
+		// Trafalgar Square is the square, and also the road around it
+		return (matches.firstOrNull { it.objectType != ObjectType.STREET } ?: matches.firstOrNull())?.takeIf { first ->
 			matches.all { MapUtils.getDistance(it.location, first.location) <= SAME_SPOT_M }
 		}
 	}
 
-	private fun group(result: SearchResult): Int =
-		if (result.objectType == ObjectType.SUGGESTION) STARTS
-		else names(result).minOfOrNull { group(coreOf(it)) } ?: REST
+	private fun group(result: SearchResult): Int {
+		if (result.objectType == ObjectType.SUGGESTION) {
+			return STARTS
+		}
+		val byName = group(coreOf(nameOf(result)))
+		// A place can have a hundred names in as many languages: those it is not shown by are for what the engine shows first
+		if (byName == STARTS || result.spatialSearchVisibleLevel > 0 && result.alternateName == null) {
+			return byName
+		}
+		val best = minOf(byName, otherNames(result).minOfOrNull { group(coreOf(it)) } ?: REST)
+		return if (best == REST && result.alternateName?.let { group(coreOf(it)) != REST } == true) WORDS else best
+	}
 
-	private fun names(result: SearchResult): List<String> = buildList {
-		// A house is its number on a street: "10 Downing Street"
-		add(if (result.objectType == ObjectType.HOUSE) "${result.localeName} ${result.localeRelatedObjectName.orEmpty()}"
-		else result.localeName.orEmpty())
-		result.alternateName?.let { add(it) }
-		result.otherNames?.let { addAll(it) }
+	/** A house is its number on a street: "10 Downing Street". */
+	private fun nameOf(result: SearchResult): String =
+		if (result.objectType == ObjectType.HOUSE) "${result.localeName} ${result.localeRelatedObjectName.orEmpty()}"
+		else result.localeName.orEmpty()
+
+	/**
+	 * What else it is called. The engine tells by which other word of a place it was found, and that may be its brand, what it
+	 * was once called, or the name of the house it is in: the café in the National Gallery is not the National Gallery.
+	 */
+	private fun otherNames(result: SearchResult): List<String> {
+		val alternate = result.alternateName
+		val place = result.`object` as? Amenity
+		val isName = alternate != null && (place == null || place.additionalInfoKeys.any { key ->
+			key.substringBefore(':') in NAME_KEYS && place.getAdditionalInfo(key) == alternate })
+		return result.otherNames.orEmpty() + if (isName) alternate!!.split(';') else emptyList()
 	}
 
 	private fun group(name: List<String>): Int = when {
@@ -110,20 +141,32 @@ internal class NameRanking(query: String) {
 		const val REST = 2
 		const val SAME_SPOT_M = 200
 
-		val SHORT = mapOf("st" to setOf("street", "saint"), "rd" to setOf("road"), "sq" to setOf("square"), "ave" to setOf("avenue"),
-			"av" to setOf("avenue"), "ln" to setOf("lane"), "gdns" to setOf("gardens"), "gdn" to setOf("garden"), "pl" to setOf("place"),
-			"dr" to setOf("drive", "doctor"), "ct" to setOf("court"), "cres" to setOf("crescent"), "stn" to setOf("station"),
-			"blvd" to setOf("boulevard"), "pk" to setOf("park"), "mt" to setOf("mount"), "hosp" to setOf("hospital"),
-			"uni" to setOf("university"), "saint" to setOf("st"), "street" to setOf("st"), "road" to setOf("rd"))
+		/** The keys that OsmAnd's maps have the other names of a place under. */
+		val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")
+
+		val SHORT = LONG_WORDS.mapValues { setOf(it.value) } + mapOf("st" to setOf("street", "saint"), "dr" to setOf("drive", "doctor"),
+			"av" to setOf("avenue"), "ln" to setOf("lane"), "blvd" to setOf("boulevard"), "saint" to setOf("st"),
+			"street" to setOf("st"), "road" to setOf("rd"), "square" to setOf("sq"), "cross" to setOf("x"), "x" to setOf("cross"))
 
 		val JOINING = setOf("a", "an", "and", "around", "at", "by", "in", "me", "near", "nearby", "of", "on", "the", "to")
 	}
 }
 
 /** "King's Cross St. Pancras" and "kings cross st pancras" give the same words. */
-internal fun wordsOf(text: String): List<String> =
+internal fun wordsOf(text: String): List<String> = WORDS[text] ?: split(text).also { words ->
+	if (WORDS.size >= MOST_KEPT) {
+		WORDS.clear()
+	}
+	WORDS[text] = words
+}
+
+private fun split(text: String): List<String> =
 	Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
 		.replace(APOSTROPHES, "").split(SEPARATORS).filter { it.isNotEmpty() }
+
+/** The same names come again with each key, hundreds of them. */
+private val WORDS = ConcurrentHashMap<String, List<String>>()
+private const val MOST_KEPT = 5000
 
 private val MARKS = Regex("\\p{M}+")
 private val APOSTROPHES = Regex("['’ʼ]")

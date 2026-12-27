@@ -93,23 +93,9 @@ class SearchPageState {
 	var listVersion by mutableIntStateOf(0)
 }
 
-/** The search online for a text: switched off or the text too short, offered, under way, or what came of it. */
-enum class Online {
-	OFF, OFFERED, ASKING, ANSWERED, NOTHING, NO_CONNECTION, NO_ANSWER;
-
-	/** The question went out, or tried to. */
-	val isAsked: Boolean get() = this != OFF && this != OFFERED
-
-	/** A tap can ask, for the first time or once more. */
-	val canAsk: Boolean get() = this == OFFERED || this == NO_CONNECTION || this == NO_ANSWER
-}
-
 /** Home or work, with its place once it has one. [hint] stands in the empty field while that is chosen. */
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
 	val point: FavouritePoint?)
-
-/** Places of one name, as one row. Without [places] these are looked for once the row is tapped. */
-class Chain(val name: String, val title: String = name, val places: List<SearchResult> = emptyList())
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
@@ -380,20 +366,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		links.follow(link)
 	}
 
-	/** The search key of the keyboard: everything found goes on the map. */
-	fun submit() = sendOff(forMap = false)
-
 	/** The row for the places of a chain: all that the phone has found of it goes on the map. */
-	fun showChain(chain: Chain) {
-		if (chain.places.isEmpty()) {
-			setText(chain.title)
-			sendOff(forMap = true)
-		} else {
-			showOnMap(chain.title, chain.places, chain.name)
-		}
-	}
+	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, questions.read(query).isOpenNow)
 
-	private fun sendOff(forMap: Boolean) {
+	/** The search key of the keyboard: what was meant opens, or everything found goes on the map. */
+	fun submit() {
 		val text = query.trim()
 		if (text.isEmpty()) {
 			return
@@ -410,22 +387,25 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		when {
 			// "Coffee": there is nothing to find out before the map shows it
-			kind != null && question.where.isEmpty() && !isChoosing && !forMap ->
+			kind != null && question.where.isEmpty() && !isChoosing ->
 				open(quickRows.search(kind, question.isNearMe, question.isOpenNow))
-			shortcut != null && !forMap -> open(shortcut)
+			shortcut != null -> open(shortcut)
 			// The space tells the engine that the last word is complete
-			else -> search("$text ", submitted = true, forMap = forMap)
+			else -> search("$text ", submitted = true)
 		}
 	}
 
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || state.routePoint != null
 
-	/** A stop is chosen for a route that is there: places of a kind are wanted on the way, not around here. */
-	val isAlongRoute: Boolean get() = state.routePoint == PointType.INTERMEDIATE && routeSearch.hasRoute
+	/** A stop is chosen for a route that is there. */
+	private val isStop: Boolean get() = state.routePoint == PointType.INTERMEDIATE && routeSearch.hasRoute
 
-	/** What one stops for on that route. */
-	fun kindsOnWay(): List<PlaceKind> = if (isAlongRoute) kinds.forTrip(app.routingHelper.appMode) else emptyList()
+	/** Places of a kind are wanted on the way then, not around here, and so they are on a trip. */
+	val isAlongRoute: Boolean get() = isStop || state.routePoint == null && state.isOnTrip && routeSearch.hasRoute
+
+	/** What one stops for, where the page asks for a stop. On a trip the sheet before this page has it. */
+	fun kindsOnWay(): List<PlaceKind> = if (isStop) kinds.forTrip(app.routingHelper.appMode) else emptyList()
 
 	private fun stopSearch() {
 		searching = null
@@ -434,10 +414,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		routeSearch.cancel()
 	}
 
-	private fun search(text: String, submitted: Boolean, forMap: Boolean = false) {
+	private fun search(text: String, submitted: Boolean) {
 		nearby.cancel()
 		routeSearch.cancel()
-		val search = TypedSearch(this, text, submitted, forMap)
+		val search = TypedSearch(this, text, submitted)
 		searching = search
 		search.start()
 	}
@@ -460,14 +440,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal fun offerOnline(text: String): Online =
 		if (services.isOn && text.trim().length >= OnlineSearch.LEAST_LETTERS) Online.OFFERED else Online.OFF
 
-	/** [name]: what to look for in another part of the map, if that is not all of the text. */
-	internal fun showOnMap(text: String, results: List<SearchResult>, name: String = text, isOpenNow: Boolean = false) {
+	/** Several places go on the map, one opens. [name]: what to look for in another part of the map. */
+	internal fun showOnMap(text: String, results: List<SearchResult>, name: String, isOpenNow: Boolean) {
 		// A map to download takes a tap: the search key was pressed for a place
 		val best = results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }
 			?: return hideKeyboard()
 		val places = results.mapNotNull { it.`object` as? Amenity }
 		val isType = best.objectType == ObjectType.POI_TYPE
-		val onlyMatch = NameRanking(text).onlyMatch(results)
 		// Corrected spelling too: coming back from the map finds the list of these results as it was. But "directions to" is
 		// still to be read there when one of them is opened
 		if (!questions.read(query).isRoute) {
@@ -476,7 +455,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.corrected = null
 		when {
 			isType && toFilter(best) != null -> open(best)
-			onlyMatch != null -> open(onlyMatch)
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
 				close()
 				recentSearches.add(text)
@@ -570,7 +548,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val name = if (kind.isNullOrEmpty()) place
 		else app.getString(R.string.ltr_or_rtl_combine_via_comma, place, kind)
 		// A stop comes where the route passes by it, before or after those that are there. OsmAnd puts it behind them
-		val index = if (isAlongRoute) routeSearch.stopsBefore(result.location) else null
+		val index = if (isStop) routeSearch.stopsBefore(result.location) else null
 		close()
 		if (index != null) {
 			app.targetPointsHelper.navigateToPoint(result.location, true, index,

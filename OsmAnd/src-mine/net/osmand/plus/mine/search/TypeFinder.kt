@@ -32,19 +32,21 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 
 	/**
 	 * Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has fewer than [least]
-	 * of them; and whether there may be others, which only a connection would have told.
+	 * that [counts]; and whether there may be others, which only a connection would have told. No more tiles of the map are
+	 * read once they had [enough].
 	 */
-	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
+	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, enough: Int = ENOUGH_IN_TILES,
+		counts: (Amenity) -> Boolean = { true }, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		cancel()
 		val search = Search()
 		current = search
 		if (app.isApplicationInitializing) {
 			// The maps are not open yet
 			app.appInitializer.addOnFinishListener {
-				app.runInUIThread { if (!search.cancelled) start(search, type, box, least, onFound) }
+				app.runInUIThread { if (!search.cancelled) start(search, type, box, least, enough, counts, onFound) }
 			}
 		} else {
-			start(search, type, box, least, onFound)
+			start(search, type, box, least, enough, counts, onFound)
 		}
 	}
 
@@ -53,7 +55,7 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		current = null
 	}
 
-	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int,
+	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, enough: Int, counts: (Amenity) -> Boolean,
 		onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		thread(name = "TypeFinder") {
 			var places = emptyList<Amenity>()
@@ -63,12 +65,12 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 				places = (places + read(search, type, box, widening)).distinctBy { (it.id ?: it.location) to it.type?.keyName }
 				if (widening === WIDENINGS.first() && type is KindFilter && !search.cancelled && tiles.isFor(box.centerLatLon)) {
 					try {
-						places = (places + readTiles(search, type.kind, box, least)).distinctBy { it.id ?: it.location }
+						places = (places + readTiles(search, type.kind, box, enough)).distinctBy { it.id ?: it.location }
 					} catch (e: IOException) {
 						isUnsure = true
 					}
 				}
-				if (places.size >= least || search.cancelled) {
+				if (search.cancelled || places.size >= least && places.count(counts) >= least) {
 					break
 				}
 			}
@@ -93,8 +95,8 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 	}
 
 	/** The tiles have a city's restaurants by the thousand: further out one of them stands for those next to it, as above. */
-	private fun readTiles(search: Search, kind: PlaceKind, box: RotatedTileBox, least: Int): List<Amenity> {
-		val places = tiles.ofKind(kind, box.centerLatLon, if (least > 1) least else ENOUGH_IN_TILES, search::isCancelled)
+	private fun readTiles(search: Search, kind: PlaceKind, box: RotatedTileBox, enough: Int): List<Amenity> {
+		val places = tiles.ofKind(kind, box.centerLatLon, enough, search::isCancelled)
 		if (box.zoom >= CLOSE_ZOOM) {
 			return places
 		}
@@ -106,11 +108,12 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		}
 	}
 
-	/** Places with a name first, and of those the ones known well enough for Wikidata; then the nearest. */
+	/** Places with a name first, and of those the ones known well enough for Wikidata, best known first; then the nearest. */
 	private fun rank(places: List<Amenity>, center: LatLon): List<Amenity> =
 		places.filter { it.location != null }.sortedWith(
 			compareBy<Amenity> { it.name.isNullOrEmpty() }
 				.thenBy { it.wikidata.isNullOrEmpty() }
+				.thenByDescending { if (it.wikidata.isNullOrEmpty()) 0 else it.travelEloNumber }
 				.thenBy { MapUtils.getDistance(it.location, center) })
 
 	/** Part of the screen to add on each side, and how many zooms further out that looks. */

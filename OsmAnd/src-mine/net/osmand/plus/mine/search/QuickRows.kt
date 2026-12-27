@@ -19,7 +19,7 @@ class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val 
  * looked for before, the saved places. All of it is in memory, so that the list follows each key at once.
  */
 class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKinds, private val questions: Questions,
-	private val texts: RowTexts, private val lastFix: LastFix) {
+	private val texts: RowTexts, private val lastFix: LastFix) : SearchWords {
 
 	/** [onlyPlaces]: a place is being chosen, and a kind of places is none. */
 	fun read(question: Question, recents: List<Recent>, shortcuts: List<Shortcut>, onlyPlaces: Boolean): List<QuickRow> {
@@ -41,10 +41,16 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
 		if (named == null && !onlyPlaces) {
-			kinds.begunBy(question.name).take(MOST_KINDS).mapTo(rows) { row(search(it, question.isNearMe, question.isOpenNow)) }
+			kinds.begunBy(question.name).map { row(search(it, question.isNearMe, question.isOpenNow)) }
+				.filter { kind -> rows.none { it.text.title == kind.text.title } }.take(MOST_KINDS).mapTo(rows) { it }
 		}
 		return rows
 	}
+
+	override fun titleOf(result: SearchResult): String = texts.describe(result).title
+
+	override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult =
+		result(search(kind, question.isNearMe, question.isOpenNow, near, question.isInside))
 
 	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
 	fun search(kind: PlaceKind, isNearMe: Boolean, isOpenNow: Boolean, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
@@ -60,7 +66,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 	}
 
 	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */
-	fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
+	override fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
 		app.getString(if (isInside && isTown(place)) R.string.mine_kind_in else R.string.mine_kind_near, title, texts.describe(place).title)
 
 	private fun isTown(place: SearchResult?): Boolean =
