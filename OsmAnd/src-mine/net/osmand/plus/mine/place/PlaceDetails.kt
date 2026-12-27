@@ -19,10 +19,14 @@ import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
+import net.osmand.gpx.GPXUtilities
+import net.osmand.osm.MapPoiTypes
+import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.layers.PlaceDetailsObject
@@ -74,7 +78,27 @@ class PlaceDetails {
 	private fun amenityOf(menu: MapContextMenu): Amenity? {
 		val place = menu.`object`
 		return place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
-			?: if (place is FavouritePoint) menu.menuController?.builder?.amenity else null
+			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: savedWith(it) }
+	}
+
+	/** What was saved with a place that the maps on the phone do not have. */
+	private fun savedWith(point: FavouritePoint): Amenity? {
+		val saved = point.amenityExtensions
+		val kind = saved[GPXUtilities.AMENITY_PREFIX + Amenity.SUBTYPE] ?: return null
+		val types = MapPoiTypes.getDefault()
+		val place = Amenity()
+		place.type = saved[GPXUtilities.AMENITY_PREFIX + Amenity.TYPE]?.let { types.getPoiCategoryByName(it) } ?: types.otherPoiCategory
+		place.subType = kind
+		place.name = point.name
+		place.setLocation(point.latitude, point.longitude)
+		for ((key, value) in saved) {
+			val own = key.removePrefix(GPXUtilities.OSM_PREFIX)
+			if (!key.startsWith(GPXUtilities.AMENITY_PREFIX) && !key.startsWith(Amenity.COLLAPSABLE_PREFIX)) {
+				place.setAdditionalInfo(own, value)
+			}
+		}
+		saved[GPXUtilities.AMENITY_PREFIX + Amenity.OPENING_HOURS]?.let { place.setAdditionalInfo(Amenity.OPENING_HOURS, it) }
+		return place
 	}
 
 	/** What the user wrote about a saved place. */
@@ -86,6 +110,7 @@ class PlaceDetails {
 
 	/** "221B Baker Street, London NW1 6XE", or the street that OsmAnd found at the place. */
 	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
+		place.getAdditionalInfo(OnlinePlaces.ADDRESS)?.ifEmpty { null }?.let { return it }
 		// OsmAnd says so while it looks for one
 		val found = menu.streetStr?.takeIf { !it.endsWith("…") && !it.endsWith("...") }.orEmpty()
 		val street = place.streetName?.trim().orEmpty()
@@ -142,6 +167,8 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	/** The hours as OpenStreetMap writes them, and as the sheet tells them once they are read. */
 	val hours = place.openingHours?.trim().orEmpty()
 	var week by mutableStateOf<OpenWeek?>(null)
+	/** Whether it can be told that the place is open now. */
+	val hasOurTime: Boolean = isClockOurs(context.applicationContext as OsmandApplication, latLon)
 	var hoursRead by mutableStateOf(hours.isEmpty())
 
 	val facts = placeFacts(context, place)

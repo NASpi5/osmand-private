@@ -35,6 +35,7 @@ import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.search.ShowQuickSearchMode
+import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.history.SearchHistoryHelper
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.enums.HistorySource
@@ -108,6 +109,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val finder = PlaceFinder(app)
 	private val lastFix = LastFix(app)
 	private val services = OnlineSearch(activity)
+	private val onlinePlaces = OnlinePlaces(app)
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
 
 	/** The search for the text in the field; null while that is still being typed. */
@@ -674,15 +676,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			return
 		}
 		val description = QuickSearchListItem.getPointDescriptionObject(app, result)
-		val history = SearchHistoryHelper.createHistoryObject(description.second, result)
+		// The history has the name of a place from online, and where it is
+		val known = onlinePlaces.find((result.relatedObject as? HistoryEntry)?.osmId)
+		val history = SearchHistoryHelper.createHistoryObject(known ?: description.second, result)
 		close()
 		mapSearch.clear()
 		showPlace(result.location, result.preferredZoom, description.first, history)
 	}
 
 	/**
-	 * A place from online opens as the map's own, with its hours and phone number, where the maps on the phone have
-	 * it; else as a spot with that name.
+	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
+	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name.
 	 */
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
@@ -693,10 +697,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			val known = if (place.isPostcode || place.zoom < PLACE_ZOOM) null
 				else shared.find(place.name, at.latitude, at.longitude)
 			app.runInUIThread {
-				if (known != null) {
-					showPlace(known.location, place.zoom, shared.describe(known), known)
-				} else {
-					showPlace(at, place.zoom, PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), null)
+				when {
+					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)
+					place.isPostcode ->
+						showPlace(at, place.zoom, PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), null)
+					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
 		}, "Online place").start()
@@ -768,6 +773,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			val history = app.searchHistoryHelper
 			val recents = (if (forRoute) history.getHistoryResults(null, true, false)
 			else history.getHistoryResults(HistorySource.SEARCH, false, false)).take(MAX_RECENTS)
+			onlinePlaces.keep(history.getHistoryEntries(true).mapNotNullTo(HashSet()) { it.osmId })
 			app.runInUIThread { state.recents = recents }
 		}.start()
 	}

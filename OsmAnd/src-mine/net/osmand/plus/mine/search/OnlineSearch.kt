@@ -3,7 +3,9 @@ package net.osmand.plus.mine.search
 import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.WorkerThread
+import net.osmand.binary.ObfConstants
 import net.osmand.data.LatLon
+import net.osmand.osm.edit.Entity.EntityType
 import net.osmand.util.MapUtils
 import org.json.JSONArray
 import org.json.JSONException
@@ -28,7 +30,13 @@ class OnlinePlace(
 	/** The zoom that shows a place of its size. */
 	val zoom: Int,
 	/** Of a postcode that was typed: nothing else was meant. */
-	val isPostcode: Boolean = false
+	val isPostcode: Boolean = false,
+	/** OpenStreetMap's number for it, as OsmAnd's maps have it. */
+	val id: Long? = null,
+	/** Street and number, town and postcode, country, as they are written there. */
+	val address: String = "",
+	/** What OpenStreetMap says of it, by OsmAnd's keys: its hours, its website, its number at Wikidata. */
+	val tags: Map<String, String> = emptyMap()
 )
 
 /** A service answers, but not with what was asked for. */
@@ -114,7 +122,7 @@ class OnlineSearch(context: Context) {
 		val longitude = (around.longitude * 10).roundToInt() / 10.0
 		val server = server
 		return server + (if ('?' in server) '&' else '?') +
-			"format=jsonv2&addressdetails=1&namedetails=1&limit=$MOST_PLACES&q=" + URLEncoder.encode(text, "UTF-8") +
+			"format=jsonv2&addressdetails=1&namedetails=1&extratags=1&limit=$MOST_PLACES&q=" + URLEncoder.encode(text, "UTF-8") +
 			String.format(Locale.US, "&viewbox=%.1f,%.1f,%.1f,%.1f", longitude - REACH, latitude - REACH,
 				longitude + REACH, latitude + REACH) +
 			"&accept-language=" + URLEncoder.encode(language, "UTF-8")
@@ -185,7 +193,55 @@ class OnlineSearch(context: Context) {
 		val where = listOf(street.ifEmpty { first(address, PARTS) }, first(address, TOWNS), text(address, "country"))
 			.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(", ")
 		return OnlinePlace(name, names.filter { it != name }, kind(found), where, LatLon(latitude, longitude),
-			zoom(found.optInt("place_rank", HOUSE_RANK)))
+			zoom(found.optInt("place_rank", HOUSE_RANK)), id = number(found), address = written(address, name),
+			tags = tags(found.optJSONObject("extratags") ?: JSONObject()))
+	}
+
+	/** OpenStreetMap numbers points, lines and areas apart, and OsmAnd puts that into the number. */
+	private fun number(found: JSONObject): Long? {
+		val type = when (text(found, "osm_type")) {
+			"node" -> EntityType.NODE
+			"way" -> EntityType.WAY
+			"relation" -> EntityType.RELATION
+			else -> return null
+		}
+		val id = found.optLong("osm_id")
+		return if (id > 0) ObfConstants.createMapObjectIdFromCleanOsmId(id, type) else null
+	}
+
+	/** "221B Baker Street, London NW1 6XE, United Kingdom", or "Carrer de Mallorca 401, 08013 Barcelona, Spain". */
+	private fun written(address: JSONObject, name: String): String {
+		val country = text(address, "country_code")
+		val number = text(address, "house_number")
+		val road = first(address, STREETS)
+		val code = text(address, "postcode")
+		val town = first(address, TOWNS)
+		val street = if (country in NUMBER_FIRST) listOf(number, road) else listOf(road, number)
+		val place = if (country in CODE_LAST) listOf(town, code) else listOf(code, town)
+		return listOf(if (road.isEmpty()) "" else street.joinToString(" ").trim(), place.joinToString(" ").trim(), text(address, "country"))
+			.filter { it.isNotEmpty() && it != name }.joinToString(", ")
+	}
+
+	/** Those that a place's sheet has a use for. Nominatim has the keys as OpenStreetMap writes them: "diet:vegan". */
+	private fun tags(told: JSONObject): Map<String, String> {
+		val tags = LinkedHashMap<String, String>()
+		for (key in told.keys()) {
+			val value = text(told, key)
+			if (value.isEmpty()) {
+				continue
+			}
+			if (key.startsWith("wikipedia:")) {
+				tags[key] = value
+				continue
+			}
+			val own = key.replace(':', '_')
+			if (own in TAGS || TAG_KINDS.any { own.startsWith(it) }) {
+				tags[own] = value
+			}
+		}
+		first(told, SITES).let { if (it.isNotEmpty()) tags["website"] = it }
+		first(told, PHONES).let { if (it.isNotEmpty()) tags["phone"] = it }
+		return tags
 	}
 
 	/** One postcode, or the first half of one. */
@@ -268,5 +324,15 @@ class OnlineSearch(context: Context) {
 		private val STREETS = arrayOf("road", "pedestrian", "footway", "square")
 		private val PARTS = arrayOf("suburb", "quarter", "neighbourhood", "borough")
 		private val TOWNS = arrayOf("city", "town", "village", "hamlet", "municipality", "county", "state")
+		/** Where the number of a house goes before its street, and where a postcode goes after its town. */
+		private val NUMBER_FIRST = setOf("gb", "ie", "us", "ca", "au", "nz", "fr", "lu", "mc", "za", "in", "sg", "hk", "my", "ph")
+		private val CODE_LAST = setOf("gb", "ie", "us", "ca", "au", "nz", "in", "sg", "hk", "ph")
+		private val SITES = arrayOf("website", "contact:website", "url")
+		private val PHONES = arrayOf("phone", "contact:phone", "contact:mobile", "mobile")
+		private val TAGS = setOf("opening_hours", "description", "wikipedia", "wikidata", "wikimedia_commons", "email", "cuisine",
+			"brand", "operator", "fee", "charge", "access", "covered", "capacity", "bicycle_parking", "takeaway", "delivery",
+			"outdoor_seating", "reservation", "live_music", "dog", "toilets", "changing_table", "wheelchair",
+			"toilets_wheelchair", "air_conditioning", "population", "height", "ele", "architect", "start_date")
+		private val TAG_KINDS = arrayOf("diet_", "payment_", "internet_access")
 	}
 }

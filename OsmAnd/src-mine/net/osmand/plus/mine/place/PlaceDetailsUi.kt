@@ -194,6 +194,10 @@ private fun Hours(state: PlaceState) {
 	val word = stringResource(if (week.isOpen) R.string.mine_place_open else R.string.mine_place_closed)
 	val allDay = stringResource(R.string.mine_place_open_all_day)
 	DetailRow(R.drawable.ic_action_time, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
+		if (!state.hasOurTime) {
+			Text(stringResource(R.string.mine_place_hours))
+			return@DetailRow
+		}
 		Text(buildAnnotatedString {
 			withStyle(SpanStyle(if (week.isOpen) good else bad, fontWeight = FontWeight.Medium)) {
 				append(if (week.next == allDay) allDay else word)

@@ -518,7 +518,11 @@ def _():
     for x, y in ((540, 1500), (300, 1750), (800, 1350)):
         sh(f"input tap {x} {y}")
         time.sleep(2)
-        if not find(SEARCH_BAR):
+        found = nodes()
+        if shown(found, "Close"):
+            back()
+            time.sleep(1)
+        elif not shown(found, SEARCH_BAR):
             bare = True
             shot("map-bare")
             for _ in range(2):
@@ -527,9 +531,6 @@ def _():
                 if back_again:
                     break
             break
-        if find("Close"):
-            back()
-            time.sleep(1)
     check("a tap on an empty spot of the map clears the bars away", bare)
     check("and the next tap brings them back", back_again)
     began = now()
@@ -1457,7 +1458,7 @@ def _():
     found = dump("place-full")
     check("the sheet comes up with the finger", *up)
     check("photos of the place and what it is, from Wikipedia, once the sheet is pulled up",
-          not early and told and int(told[-1][0]) >= 100 and int(told[-1][1]) >= 3 and shown(found, "Photo 1")
+          not early and told and int(told[-1][1]) >= 100 and int(told[-1][2]) >= 3 and shown(found, "Photo 1")
           and shown(found, ".*art museum.*") and shown(found, "From Wikipedia.*"), told and told[-1])
     check("its address, its hours, its website and what it offers",
           all(shown(found, p, text_only=True) for p in (r"Trafalgar Square.*", r"(Open|Closed)( · .*)?",
@@ -1896,7 +1897,7 @@ def _():
           f"median {alls[len(alls) // 2] if alls else None} ms to the end, "
           f"{firsts[len(firsts) // 2] if firsts else None} ms to the first results")
 
-@step("online search", 420, "online-offered online-results online-place online-postcode online-key online-alone "
+@step("online search", 510, "online-offered online-results online-place online-place-full online-postcode online-key online-alone "
       "online-settings", extra=True)
 def _():
     """The search online, for what the phone's maps do not have. Its services allow no search as somebody types, so
@@ -1938,7 +1939,22 @@ def _():
     shot("online-place")
     dump("online-place")
     check("the place opens on the map with Directions", opened)
-    back(3)
+    # Its sheet has what OpenStreetMap says of it, as that of a place on the phone's maps. That far away the phone's
+    # clock does not tell whether it is open now
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    seen = wait_for("Photo 1", 40)
+    time.sleep(3)
+    shot("online-place-full")
+    found = dump("online-place-full")
+    rows_ = [p for p in (r".*Barcelona, Spain", "Opening hours", r"sagradafamilia\.org.*") if shown(found, p, text_only=True)]
+    check("its sheet has photos, its address, its hours and its website",
+          seen and len(rows_) == 3 and not shown(found, r"(Open|Closed)( · .*)?", text_only=True), rows_)
+    # The history has it as it was
+    at_map()
+    tap_for(SEARCH_BAR, "More search options")
+    again = tap_for(far, SHEET, 30, text_only=True)
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    check("the history opens it with all of that again", again and wait_for("Photo 1", 40))
     since = search("SW1A 1AA")
     told = until(lambda: logged(ASKED + ", a postcode", since), 30)
     code = wait_for("Postcode.*", 20)

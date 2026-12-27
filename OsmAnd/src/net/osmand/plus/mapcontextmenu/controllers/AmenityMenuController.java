@@ -91,7 +91,9 @@ public class AmenityMenuController extends MenuController {
 			openTrackButtonController.caption = mapActivity.getString(R.string.shared_string_open_track);
 			leftTitleButtonController = openTrackButtonController;
 		}
-		openingHoursInfo = OpeningHoursParser.getInfo(amenity.getOpeningHours());
+		// Mapsand: not for a place whose clock shows another time than the phone's
+		openingHoursInfo = net.osmand.plus.mine.place.PlaceClock.isClockOurs(mapActivity.getApp(), amenity.getLocation())
+				? OpeningHoursParser.getInfo(amenity.getOpeningHours()) : null;
 	}
 
 	protected void acquireTransportStopController(@NonNull MapActivity activity,

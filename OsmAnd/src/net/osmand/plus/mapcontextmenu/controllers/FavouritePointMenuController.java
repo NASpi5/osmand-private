@@ -72,7 +72,9 @@ public class FavouritePointMenuController extends MenuController {
 		}
 		amenity = getBuilder().getAmenity();
 		if (amenity != null) {
-			openingHoursInfo = OpeningHoursParser.getInfo(amenity.getOpeningHours());
+			// Mapsand: not for a place whose clock shows another time than the phone's
+			openingHoursInfo = net.osmand.plus.mine.place.PlaceClock.isClockOurs(app, amenity.getLocation())
+					? OpeningHoursParser.getInfo(amenity.getOpeningHours()) : null;
 		}
 	}
 

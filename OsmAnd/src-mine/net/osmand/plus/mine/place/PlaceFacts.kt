@@ -3,6 +3,8 @@ package net.osmand.plus.mine.place
 import android.content.Context
 import androidx.annotation.StringRes
 import net.osmand.data.Amenity
+import net.osmand.osm.MapPoiTypes
+import net.osmand.osm.PoiType
 import net.osmand.plus.R
 
 /** Something worth knowing of a place: that it has it, that it lacks it, or just that it is so. */
@@ -16,7 +18,8 @@ class PlaceFact(val text: String, val mark: Mark) {
  * knows is behind "More details".
  */
 fun placeFacts(context: Context, place: Amenity): List<PlaceFact> {
-	fun value(key: String) = place.getAdditionalInfo(key)?.trim()?.lowercase()?.ifEmpty { null }
+	val told = told(place)
+	fun value(key: String) = told[key]
 	fun fact(words: Words) = PlaceFact(context.getString(words.textId), words.mark)
 
 	val facts = ArrayList<PlaceFact>()
@@ -38,6 +41,25 @@ fun placeFacts(context: Context, place: Amenity): List<PlaceFact> {
 	}
 	return facts
 }
+
+/**
+ * What the map says of the place that is asked for here, by the keys of OpenStreetMap, with "_" for ":". OsmAnd's maps
+ * have a key of their own for every value of such a key: "fee_no" is "no".
+ */
+private fun told(place: Amenity): Map<String, String> {
+	val types = MapPoiTypes.getDefault()
+	val told = HashMap<String, String>()
+	for (key in place.additionalInfoKeys) {
+		val tag = ((types.getAnyPoiAdditionalTypeByKey(key) as? PoiType)?.osmTag ?: key).replace(':', '_')
+		if (tag in FACTS || tag in OTHERS) {
+			place.getAdditionalInfo(key)?.trim()?.lowercase()?.ifEmpty { null }?.let { told[tag] = it }
+		}
+	}
+	return told
+}
+
+/** Asked for besides those of [FACTS]. */
+private val OTHERS = setOf("fee", "capacity", "internet_access", "internet_access_type", "internet_access_fee")
 
 private class Words(@StringRes val textId: Int, val mark: PlaceFact.Mark)
 
