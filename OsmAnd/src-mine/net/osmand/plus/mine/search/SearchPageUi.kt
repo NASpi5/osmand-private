@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -223,6 +224,18 @@ private fun Suggestions(page: SearchPage) {
 			item {
 				ActionRow(R.drawable.ic_show_on_map, stringResource(R.string.mine_choose_on_map)) {
 					page.chooseOnMap()
+				}
+			}
+		}
+		// What one stops for, as the search on a trip has it: its places along the route come up as if it had been typed
+		val onWay = page.kindsOnWay()
+		if (onWay.isNotEmpty()) {
+			item {
+				Row(
+					modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					onWay.forEach { kind -> AssistChip(onClick = { page.setText(kind.title) }, label = { Text(kind.title) }) }
 				}
 			}
 		}

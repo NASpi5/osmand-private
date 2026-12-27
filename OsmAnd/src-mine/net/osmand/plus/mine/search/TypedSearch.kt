@@ -225,6 +225,16 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 
 	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. */
 	private fun findNearest(kind: PlaceKind) {
+		if (page.isAlongRoute) {
+			page.routeSearch.ofKind(kind) { places ->
+				if (isCurrent()) {
+					page.onWay = places.associate { it.place to whereOnWay(app, it) }
+					nearest = places.take(MOST_ON_WAY).map { toResult(it.place) }
+					show()
+				}
+			}
+			return
+		}
 		page.nearby.find(kind, around) { places ->
 			if (isCurrent()) {
 				val now = Calendar.getInstance()
@@ -640,6 +650,7 @@ internal class TypedSearch(private val page: SearchPage, private val text: Strin
 		const val POSTCODE_METRES = 1500.0
 		const val TOWN_METRES = 12_000.0
 		const val MOST_NEAREST = 6
+		const val MOST_ON_WAY = 30
 		const val MOST_OF_WORLD = 3
 		const val MOST_OTHERS = 5
 		const val LEAST_CHAIN = 3

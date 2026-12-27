@@ -43,6 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,9 +92,12 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 			exit = slideOutVertically { -it } + fadeOut()
 		) {
 			Column(Modifier.fillMaxWidth().windowInsetsPadding(insets)) {
-				SearchBar(state, screen)
-				AnimatedVisibility(visible = state.chipsVisible && !screen.isListFull, enter = fadeIn(), exit = fadeOut()) {
-					Chips(state, screen)
+				val top = insets.getTop(LocalDensity.current)
+				Column(Modifier.fillMaxWidth().onSizeChanged { state.barFoot = top + it.height }) {
+					SearchBar(state, screen)
+					AnimatedVisibility(visible = state.chipsVisible && !screen.isListFull, enter = fadeIn(), exit = fadeOut()) {
+						Chips(state, screen)
+					}
 				}
 				AnimatedVisibility(
 					visible = state.layersVisible && !screen.isListFull && (state.areaOffered || state.searchingArea),

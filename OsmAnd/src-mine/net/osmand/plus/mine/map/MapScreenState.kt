@@ -10,6 +10,9 @@ class MapScreenState {
 	var barVisible by mutableStateOf(false)
 	var layersVisible by mutableStateOf(false)
 	var chipsVisible by mutableStateOf(false)
+
+	/** How far down the screen the search bar and the chips reach, in pixels. Nothing is drawn by it. */
+	var barFoot = 0
 	var locationVisible by mutableStateOf(false)
 	var directionsVisible by mutableStateOf(false)
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,7 +52,7 @@ import net.osmand.plus.views.layers.PlaceDetailsObject
 class PlaceActions {
 
 	private class Action(@DrawableRes val iconId: Int, val title: String, val filled: Boolean = false,
-		val run: () -> Unit)
+		val isBusy: () -> Boolean = { false }, val run: () -> Unit)
 
 	private var actions by mutableStateOf(emptyList<Action>())
 	private var night by mutableStateOf(false)
@@ -77,6 +78,7 @@ class PlaceActions {
 			// One of our buttons, in place of OsmAnd's on a line of its own. The sheet of a map to download keeps those
 			sheet.findViewById<View>(R.id.download_buttons_container)?.visibility = View.GONE
 		}
+		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.showPlaceTime(sheet, menu, nightMode)
 		sheet.findViewById<View>(R.id.mine_place_close)?.apply {
 			visibility = if (menu.isClosable) View.VISIBLE else View.GONE
 			setOnClickListener { menu.close() }
@@ -120,6 +122,10 @@ class PlaceActions {
 			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), !onTrip) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
+			if (screen != null && !onTrip && screen.canStart) {
+				add(Action(R.drawable.ic_action_start_navigation, context.getString(R.string.shared_string_control_start),
+					isBusy = { screen.isStarting }) { screen.startTo(menu) })
+			}
 		}
 		val saved = place is FavouritePoint || (place as? PlaceDetailsObject)?.favouritePoint != null
 		add(Action(
@@ -177,7 +183,11 @@ class PlaceActions {
 			color = if (action.filled) colors.primary else colors.secondaryContainer) {
 			Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
 				verticalAlignment = Alignment.CenterVertically) {
-				Icon(painterResource(action.iconId), null, Modifier.size(18.dp), tint = foreground)
+				if (action.isBusy()) {
+					CircularProgressIndicator(Modifier.size(18.dp), color = foreground, strokeWidth = 2.dp)
+				} else {
+					Icon(painterResource(action.iconId), null, Modifier.size(18.dp), tint = foreground)
+				}
 				Spacer(Modifier.width(8.dp))
 				Text(action.title, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 			}

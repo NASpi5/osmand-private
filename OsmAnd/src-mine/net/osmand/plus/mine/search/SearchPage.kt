@@ -121,6 +121,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val app = activity.getApp()
 	internal val finder = PlaceFinder(app)
 	internal val nearby = NearestPlaces(app, tiles)
+	internal val routeSearch = RouteSearch(app)
 	internal val foundPlaces = FoundPlaces(app)
 	internal val questions = Questions(kinds)
 	internal val texts = RowTexts(app, lastFix)
@@ -140,6 +141,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	@Volatile
 	private var searching: TypedSearch? = null
 	private val handler = Handler(Looper.getMainLooper())
+
+	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
+	internal var onWay = emptyMap<Amenity, String>()
 
 	/** Where the place is that was opened from here last. */
 	private var openedAt: LatLon? = null
@@ -392,14 +396,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || state.routePoint != null
 
+	/** A stop is chosen for a route that is there: places of a kind are wanted on the way, not around here. */
+	val isAlongRoute: Boolean get() = state.routePoint == PointType.INTERMEDIATE && routeSearch.hasRoute
+
+	/** What one stops for on that route. */
+	fun kindsOnWay(): List<PlaceKind> = if (isAlongRoute) kinds.forTrip(app.routingHelper.appMode) else emptyList()
+
 	private fun stopSearch() {
 		searching = null
 		finder.cancel()
 		nearby.cancel()
+		routeSearch.cancel()
 	}
 
 	private fun search(text: String, submitted: Boolean, forMap: Boolean = false) {
 		nearby.cancel()
+		routeSearch.cancel()
 		val search = TypedSearch(this, text, submitted, forMap)
 		searching = search
 		search.start()
@@ -431,8 +443,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val places = results.mapNotNull { it.`object` as? Amenity }
 		val isType = best.objectType == ObjectType.POI_TYPE
 		val onlyMatch = NameRanking(text).onlyMatch(results)
-		// Corrected spelling too: coming back from the map finds the list of these results as it was
-		state.text = TextFieldValue(text, TextRange(text.length))
+		// Corrected spelling too: coming back from the map finds the list of these results as it was. But "directions to" is
+		// still to be read there when one of them is opened
+		if (!questions.read(query).isRoute) {
+			state.text = TextFieldValue(text, TextRange(text.length))
+		}
 		state.corrected = null
 		when {
 			isType && toFilter(best) != null -> open(best)
@@ -530,9 +545,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val kind = description?.typeName
 		val name = if (kind.isNullOrEmpty()) place
 		else app.getString(R.string.ltr_or_rtl_combine_via_comma, place, kind)
+		// A stop comes where the route passes by it, before or after those that are there. OsmAnd puts it behind them
+		val index = if (isAlongRoute) routeSearch.stopsBefore(result.location) else null
 		close()
-		activity.mapRouteInfoMenu.selectAddress(name, result.location, point)
-		LOG.info("Search page: a place is chosen as a point of the route, $point")
+		if (index != null) {
+			app.targetPointsHelper.navigateToPoint(result.location, true, index,
+				PointDescription(PointDescription.POINT_TYPE_ADDRESS, name))
+			activity.mapRouteInfoMenu.updateMenu()
+		} else {
+			activity.mapRouteInfoMenu.selectAddress(name, result.location, point)
+		}
+		LOG.info("Search page: a place is chosen as a point of the route, $point" + (index?.let { ", number ${it + 1}" } ?: ""))
 	}
 
 	/**
@@ -713,7 +736,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun describe(recent: Recent) = ResultText(recent.name, recent.detail, texts.distanceTo(recent.result))
 
-	fun describe(result: SearchResult): ResultText = texts.describe(result)
+	fun describe(result: SearchResult): ResultText {
+		val text = texts.describe(result)
+		val where = (result.`object` as? Amenity)?.takeIf { isAlongRoute }?.let(onWay::get) ?: return text
+		return ResultText(text.title, where, text.distance)
+	}
 
 	fun icon(result: SearchResult): Drawable? =
 		(result.`object` as? KindSearch)?.let { kindIcons.of(it.kind) } ?: QuickSearchListItem.getIcon(app, result)

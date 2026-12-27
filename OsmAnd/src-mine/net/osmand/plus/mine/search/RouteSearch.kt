@@ -7,7 +7,9 @@ import net.osmand.ResultMatcher
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import kotlin.concurrent.thread
 import kotlin.math.cos
@@ -17,9 +19,20 @@ import kotlin.math.sqrt
 /** A place by the route of a trip: the trip comes by it in [ahead] metres, and it is [off] metres away from the route there. */
 class PlaceOnWay(val place: Amenity, val ahead: Int, val off: Int)
 
+/** "3 mi ahead · 200 yd off your route". */
+internal fun whereOnWay(app: OsmandApplication, found: PlaceOnWay): String {
+	val ahead = app.getString(R.string.mine_way_ahead, OsmAndFormatter.getFormattedDistance(found.ahead.toFloat(), app))
+	val off = if (found.off <= BY_ROUTE_METRES) app.getString(R.string.mine_way_on)
+		else app.getString(R.string.mine_way_off, OsmAndFormatter.getFormattedDistance(found.off.toFloat(), app))
+	return "$ahead · $off"
+}
+
+/** The other side of a road, or the forecourt beside it. */
+private const val BY_ROUTE_METRES = 60
+
 /**
- * Finds places along what is left of a trip, in the order in which it comes by them, as the search on a trip in Google Maps
- * does: right by the route, and further off where there are few. A new search stops the one before it.
+ * Finds places along a route, or what is left of it on a trip, in the order in which that comes by them, as the search on a
+ * trip in Google Maps does: right by the route, and further off where there are few. A new search stops the one before it.
  */
 class RouteSearch(private val app: OsmandApplication) {
 
@@ -68,8 +81,11 @@ class RouteSearch(private val app: OsmandApplication) {
 
 	private var current: Search? = null
 
-	/** Whether a trip is under way, and with it a route to look along. */
+	/** Whether a trip is under way. */
 	val isOnTrip: Boolean get() = app.routingHelper.let { it.isFollowingMode && !it.isRoutePlanningMode }
+
+	/** Whether there is a route to look along, of a trip that is planned or under way. */
+	val hasRoute: Boolean get() = app.routingHelper.let { (it.isRoutePlanningMode || it.isFollowingMode) && it.isRouteCalculated }
 
 	/** Calls [onFound] on the UI thread with the places of the kind along the route, in their order. */
 	fun ofKind(kind: PlaceKind, onFound: (List<PlaceOnWay>) -> Unit) = find(onFound) { search, way, reach ->

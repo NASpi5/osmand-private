@@ -25,10 +25,12 @@ import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
+import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.KindIcons
@@ -101,6 +103,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routePoints = RoutePoints(activity, ::leaveDirections)
 	private val phoneTurn = PhoneTurn(activity)
 	private val tidyMap = TidyMap(activity)
+	private val placeTime = PlaceTime(activity)
+	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -190,7 +194,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		tidyMap.attach()
 		mapSearch.covered = {
-			if (isNavigating) navigation.covered else if (topBar.visibility == View.VISIBLE) topBar.height else 0
+			// Not what comes and goes under the chips, like the word that a search is under way
+			if (isNavigating) navigation.covered else if (state.barVisible) state.barFoot else 0
 		}
 		lastFix.attach()
 		mapSearch.attach()
@@ -208,6 +213,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun detach() {
 		phoneTurn.detach()
+		placeTime.stop()
+		quickStart.giveUp()
 		transit.detach()
 		routeList.detach()
 		modeTabs.detach()
@@ -230,6 +237,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun routeRect(route: QuadRect): QuadRect = routeList.rect(route)
 
 	fun routesChanged() = routeList.refresh()
+
+	/** How long it takes to the place whose sheet is open, after how far it is. */
+	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) = placeTime.show(sheet, menu, night)
 
 	/** Called each time OsmAnd has filled in its directions sheet. */
 	fun showDirections(sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>) {
@@ -351,6 +361,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// The pins of this round may be drawn already
 			activity.refreshMap()
 		}
+		quickStart.follow()
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
@@ -553,6 +564,20 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
+
+	/** Whether the sheet of a place has a button that begins the trip there. */
+	val canStart: Boolean get() = quickStart.isPossible
+
+	/** The trip begins once its route is there. */
+	val isStarting: Boolean get() = quickStart.isWaiting
+
+	/** The trip to the place whose sheet is open begins at once. */
+	fun startTo(menu: MapContextMenu) {
+		val to = menu.latLon ?: return
+		tidyMap.openDirections(menu) { quickStart.start(to, menu.pointDescriptionForTarget) }
+	}
+
+	fun routeFound() = quickStart.routeFound()
 
 	private fun leaveDirections() {
 		leaveWholeRoute()

@@ -57,11 +57,7 @@ class KindsSheet(private val activity: MapActivity, private val kinds: PlaceKind
 		this.night = night
 		this.onType = onType
 		this.onSpeak = onSpeak
-		forTrip = when {
-			mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) -> ON_FOOT
-			mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) -> BY_BICYCLE
-			else -> BY_CAR
-		}.mapNotNull(kinds::named)
+		forTrip = kinds.forTrip(mode)
 		isOpen = true
 	}
 
@@ -85,11 +81,4 @@ class KindsSheet(private val activity: MapActivity, private val kinds: PlaceKind
 	}
 
 	fun icon(kind: PlaceKind): Drawable? = icons.of(kind)
-
-	private companion object {
-		// By their titles in mine_kinds.txt
-		val BY_CAR = listOf("Petrol stations", "EV charging", "Car parks", "Toilets", "Coffee", "Takeaways", "Restaurants", "Groceries")
-		val BY_BICYCLE = listOf("Bike parking", "Bike shops", "Bike pumps", "Drinking water", "Coffee", "Groceries", "Toilets", "Pubs")
-		val ON_FOOT = listOf("Coffee", "Groceries", "Toilets", "Drinking water", "Cash machines", "Pharmacies", "Restaurants", "Pubs")
-	}
 }

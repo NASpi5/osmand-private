@@ -158,6 +158,23 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen.openDirectionsTo(menu, open)
 	}
 
+	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
+	val canStart: Boolean get() = isActive && screen?.canStart == true
+	val isStarting: Boolean get() = screen?.isStarting == true
+
+	fun startTo(menu: MapContextMenu) {
+		screen?.startTo(menu)
+	}
+
+	override fun newRouteIsCalculated(newRoute: Boolean) {
+		screen?.routeFound()
+	}
+
+	/** Called each time the [sheet] of a place is filled in: how long it takes to get there. */
+	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) {
+		screen?.takeIf { isActive }?.showPlaceTime(sheet, menu, night)
+	}
+
 	/** The place whose sheet is open is to be a stop of the trip that is under way. */
 	fun addStop(menu: MapContextMenu) {
 		val at = menu.latLon ?: return

@@ -8,6 +8,7 @@ import net.osmand.osm.PoiType
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.poi.PoiUIFilter
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.ResultMatcher
 import kotlin.math.abs
 import kotlin.math.min
@@ -119,6 +120,13 @@ class PlaceKinds(private val context: Context) {
 	/** The kind that goes by just these words, one of it or many: "chemist", "Chemists". */
 	fun named(text: String): PlaceKind? = byPhrase[stem(text)]
 
+	/** What one stops for on a trip with [mode]. */
+	fun forTrip(mode: ApplicationMode): List<PlaceKind> = when {
+		mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) -> ON_FOOT
+		mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) -> BY_BICYCLE
+		else -> BY_CAR
+	}.mapNotNull(::named)
+
 	/** The kind that OsmAnd's type is, by its key: supermarkets rather than groceries, which are more than that. */
 	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
 		?: known.firstOrNull { it.kind.mainType == type }?.kind
@@ -207,5 +215,10 @@ class PlaceKinds(private val context: Context) {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
+
+		// What one stops for, by the titles in mine_kinds.txt
+		val BY_CAR = listOf("Petrol stations", "EV charging", "Car parks", "Toilets", "Coffee", "Takeaways", "Restaurants", "Groceries")
+		val BY_BICYCLE = listOf("Bike parking", "Bike shops", "Bike pumps", "Drinking water", "Coffee", "Groceries", "Toilets", "Pubs")
+		val ON_FOOT = listOf("Coffee", "Groceries", "Toilets", "Drinking water", "Cash machines", "Pharmacies", "Restaurants", "Pubs")
 	}
 }

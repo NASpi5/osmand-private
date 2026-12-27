@@ -1802,6 +1802,10 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 	}
 
 	private void fitCurrentRouteToMap() {
+		// Mapsand: "Start" on a place's sheet begins the trip as soon as its route is there. The map is at the location then
+		if (!app.getRoutingHelper().isRoutePlanningMode()) {
+			return;
+		}
 		boolean portrait = true;
 		int leftBottomPaddingPx = 0;
 		WeakReference<MapRouteInfoMenuFragment> menuFragmentRef = mapRouteInfoMenu.findMenuFragment();

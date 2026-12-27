@@ -1690,9 +1690,16 @@ def _():
     found = dump("place")
     check("a shared place opens as the map's own place", opened and shown(found, "Art gallery.*"))
     check("its opening hours", shown(found, r"(Open|Closed|Opens|Closes|24/7).*"))
-    check("buttons for directions, saving, website and sharing",
-          all(shown(found, p, text_only=True) for p in ("Directions", "Save", "Website", "Share")))
+    sh("input swipe 900 2110 200 2110 300")
+    time.sleep(1)
+    more = nodes()
+    check("buttons for directions, the start of a trip, saving, website and sharing",
+          all(shown(found, p, text_only=True) for p in ("Directions", "Start", "Save"))
+          and all(shown(more, p, text_only=True) for p in ("Website", "Share")))
+    sh("input swipe 200 2110 900 2110 300")
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
+    takes = until(lambda: shown(nodes(), r"\d+ min, (Driving|Cycling|Walking)"), 40)
+    check("how long it takes to get there", takes, takes and takes[0].get("content-desc"))
     if on_engine():
         # The engine's, in the red of the pin. OsmAnd painted it over the map in blue, a frame late
         gallery = (380, 1000, 780, 1320)
@@ -1908,16 +1915,16 @@ def _():
         lines = [re.fullmatch(AHEAD, n.get("text") or "") for n in found]
         return [float(m[1].replace(",", "")) * (1760 if m[2] == "mi" else 1) for m in lines if m]
     follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
-    wait_for(r".*King.s Cross.*", 60)
-    tap_for(SHEET, "Driving.*", 30, text_only=True)
-    ready = wait_for(ROUTE, 90)
+    # The trip begins from the sheet of the place, as soon as the route is there
+    ready = wait_for(r".*King.s Cross.*", 60) and wait_for("Start", 20, text_only=True)
     locate(True)
-    going = tap_for("Start|Go", "Stop navigation", 30)
+    going = tap("Start", 1, text_only=True) and wait_for("Stop navigation", 90)
     there = wait_for("Search along the route", 30)
     time.sleep(2)
     shot("along-button")
     dump("along-button")
-    check("a trip has a button for the search along its route", ready and going and there, (ready, going, there))
+    check("Start on the sheet of a place begins the trip there", ready and going, (ready, going))
+    check("a trip has a button for the search along its route", there)
     opened = tap_for("Search along the route", "On the way")
     time.sleep(1)
     shot("along-kinds")
