@@ -1896,6 +1896,8 @@ def _():
     follow("geo:51.4700,-0.4543?z=15")
     time.sleep(5)
     wait_map()
+    # The search bar has the name of the place that the link opened
+    tap_for("Clear", SEARCH_BAR)
     opened = tap_for(SEARCH_BAR, "More search options")
     type_text("starbucks")
     until(lambda: rows(nodes(), "starbucks.*") >= 3, 60)
