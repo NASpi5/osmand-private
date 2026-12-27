@@ -922,43 +922,86 @@ public class QuickSearchHelper implements ResourceListener {
 			if (!indexes.isDownloadedFromInternet && app.getSettings().isInternetConnectionAvailable()) {
 				app.runInUIThread(thread::runReloadIndexFilesSilent);
 			} else {
-				processGroup(indexes, phrase, plainName(phrase.getFullSearchPhrase()), resultMatcher);
+				String query = phrase.getFullSearchPhrase();
+				String plainQuery = plainName(query);
+				for (RegionName region : regionNames(indexes)) {
+					if (resultMatcher.isCancelled()) {
+						break;
+					}
+					if (region.plain.contains(plainQuery) && OsmandRegions.isRegionNameMatched(query, region.name)) {
+						publish(region, phrase, resultMatcher);
+					}
+				}
 			}
 			return true;
 		}
 
-		// Mapsand: the name of every region of the world was matched with a collator, some 0.5 ms each, at every
-		// key: most of a second before the search of the maps began. A name that does not hold the text in plain
-		// letters is no match and is not asked
+		// Mapsand: at every key the names of all regions of the world were put together and matched with a
+		// collator, before the maps were searched: 0.4 to 0.7 s of each search on the emulator (runs
+		// 52024067936, 52032693935). The names are now put together once for a list of downloads, and the
+		// collator is asked only about a name that holds the typed text in plain letters
+		private static class RegionName {
+			final String name;
+			final String plain;
+			final DownloadResourceGroup group;
+
+			RegionName(String name, DownloadResourceGroup group) {
+				this.name = name;
+				this.plain = plainName(name);
+				this.group = group;
+			}
+		}
+
+		private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}");
+
+		private DownloadResources namesOf;
+		private List<RegionName> names = new java.util.ArrayList<>();
+
 		@NonNull
 		private static String plainName(@NonNull String name) {
 			String plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD);
-			return plain.replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim();
+			return MARKS.matcher(plain).replaceAll("").toLowerCase(Locale.ROOT).trim();
 		}
 
-		private void processGroup(DownloadResourceGroup group,
-		                          SearchPhrase phrase, String plainQuery,
-		                          SearchResultMatcher resultMatcher) {
-			IndexItem indexItem = null;
-			String name = null;
-			WorldRegion region = group.getRegion();
-			if (region != null) {
-				String searchText = region.getRegionSearchText();
-				if (searchText != null) {
-					name = searchText;
-				}
+		@NonNull
+		private synchronized List<RegionName> regionNames(@NonNull DownloadResources indexes) {
+			if (namesOf != indexes) {
+				List<RegionName> list = new java.util.ArrayList<>();
+				collectNames(indexes, list);
+				names = list;
+				// A list that is still empty is read again
+				namesOf = list.isEmpty() ? null : indexes;
 			}
-			if (name == null) {
-				name = group.getName(app);
-			}
+			return names;
+		}
 
+		private void collectNames(DownloadResourceGroup group, List<RegionName> list) {
 			if (group.getType().isScreen() && group.getParentGroup() != null
 					&& group.getParentGroup().getParentGroup() != null
-					&& group.getParentGroup().getParentGroup().getType() != DownloadResourceGroupType.WORLD
-					&& plainName(name).contains(plainQuery)
-					&& OsmandRegions.isRegionNameMatched(phrase.getFullSearchPhrase(), name)) {
-
+					&& group.getParentGroup().getParentGroup().getType() != DownloadResourceGroupType.WORLD) {
+				String name = null;
+				WorldRegion region = group.getRegion();
+				if (region != null) {
+					name = region.getRegionSearchText();
+				}
+				if (name == null) {
+					name = group.getName(app);
+				}
+				if (name != null) {
+					list.add(new RegionName(name, group));
+				}
+			}
+			if (group.getGroups() != null) {
 				for (DownloadResourceGroup g : group.getGroups()) {
+					collectNames(g, list);
+				}
+			}
+		}
+
+		private void publish(RegionName region, SearchPhrase phrase, SearchResultMatcher resultMatcher) {
+			IndexItem indexItem = null;
+			if (region.group.getGroups() != null) {
+				for (DownloadResourceGroup g : region.group.getGroups()) {
 					if (g.getType() == DownloadResourceGroupType.REGION_MAPS) {
 						List<IndexItem> res = g.getIndividualResources();
 						if (res != null) {
@@ -973,22 +1016,14 @@ public class QuickSearchHelper implements ResourceListener {
 					}
 				}
 			}
-
 			if (indexItem != null) {
 				SearchResult searchResult = new SearchResult(phrase);
 				searchResult.objectType = ObjectType.INDEX_ITEM;
-				searchResult.localeName = name;
+				searchResult.localeName = region.name;
 				searchResult.relatedObject = indexItem;
 				searchResult.priority = SEARCH_INDEX_ITEM_PRIORITY;
 				searchResult.preferredZoom = SearchCoreFactory.PREFERRED_INDEX_ITEM_ZOOM;
 				resultMatcher.publish(searchResult);
-			}
-
-			// process sub groups
-			if (group.getGroups() != null) {
-				for (DownloadResourceGroup g : group.getGroups()) {
-					processGroup(g, phrase, plainQuery, resultMatcher);
-				}
 			}
 		}
 
