@@ -57,6 +57,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		darkenWithPhone()
 		clearBarsOnTap()
 		otherRoutes.onChange = { screen?.routesChanged() }
+		otherRoutesLayer.onTapBeside = { screen?.showRouteSheet() == true }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
@@ -189,8 +190,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/**
 	 * A tap beside the cards of OsmAnd's directions sheet, at a place of the screen. The sheet lies over the whole
-	 * map and closes on such a tap, so the map never hears of it. True if a grey route was there: it is the route
-	 * now, and the sheet stays.
+	 * map and closes on such a tap, so the map never hears of it. A grey route there is the route now, and the
+	 * sheet stays. With nothing there the sheet leaves the map to the route for a while. False if neither is
+	 * possible: the sheet closes.
 	 */
 	fun takeRouteAt(screenX: Float, screenY: Float): Boolean {
 		val mapView = app.osmandMap.mapView
@@ -200,7 +202,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		val y = screenY - corner[1]
 		// On a map of the new engine's that leans back, the layer hears of the spot of OsmAnd's flat picture
 		// of the map that shows the place under the finger, as it does of a tap on the map itself
-		return otherRoutesLayer.onSingleTap(MapEngine.onFlatMap(x, y) ?: PointF(x, y), mapView.currentRotatedTileBox)
+		return otherRoutesLayer.take(MapEngine.onFlatMap(x, y) ?: PointF(x, y), mapView.currentRotatedTileBox)
+				|| screen?.showWholeRoute() == true
 	}
 
 	/** True if the map screen has its own version of this OsmAnd button right now. */

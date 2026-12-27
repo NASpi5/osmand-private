@@ -23,6 +23,9 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	private var lines: VectorLinesCollection? = null
 	private val times by lazy(LazyThreadSafetyMode.NONE) { RouteTimes(application) }
 
+	/** Told of a tap that is on none of the ways. True if that tap is used up. */
+	var onTapBeside: () -> Boolean = { false }
+
 	/** The new map engine draws the map, and these routes with it: see [showOnEngine]. */
 	private var onEngine = false
 
@@ -98,7 +101,10 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 		EngineOverlays.setLines(EngineOverlays.ROUTES, made.toString())
 	}
 
-	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean {
+	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean = take(point, tileBox) || onTapBeside()
+
+	/** The way at a spot becomes the route; false if there is none. */
+	fun take(point: PointF, tileBox: RotatedTileBox): Boolean {
 		if (onEngine && routes.ways.isNotEmpty()) {
 			times.at(point, tileBox)?.let {
 				if (it.route !== application.routingHelper.route) {

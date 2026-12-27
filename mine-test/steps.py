@@ -207,6 +207,31 @@ def top_of(found, pattern, text_only=False):
     hits = shown(found, pattern, text_only)
     return bounds(hits[0])[1] if hits else None
 
+def bubbles(seen, box, step=3):
+    """The middle of each white bubble with a way's time on the map: a line in the colour of its edge that is as long
+    as a bubble is wide, and right under it nothing but white. Roads have the edge's colour in places, not that."""
+    x1, y1, x2, _ = box
+    width = (x2 - x1 + step - 1) // step
+    seen_there = seen.sample(box, step)
+    rows_ = [seen_there[i:i + width] for i in range(0, len(seen_there), width)]
+    is_edge = lambda p: all(abs(a - b) <= 14 for a, b in zip(p, (0xBD, 0xC1, 0xC6)))
+    found = []
+    for r in range(len(rows_) - 4):
+        run = 0
+        for i in range(width + 1):
+            if i < width and is_edge(rows_[r][i]):
+                run += 1
+                continue
+            if 28 <= run <= 90:
+                # The corners are round: white from a little further in
+                under = [p for below in (r + 2, r + 3) for p in rows_[below][i - run + 3:i - 3]]
+                if sum(min(p) >= 250 for p in under) >= 0.95 * len(under):
+                    middle_ = x1 + (i - run + run // 2) * step, y1 + r * step + 30
+                    if not any(abs(middle_[0] - x) < 60 and abs(middle_[1] - y) < 60 for x, y in found):
+                        found.append(middle_)
+            run = 0
+    return found
+
 def tab_times(found):
     """How long the trip takes, as the tabs of the directions sheet tell it, by the mode of each."""
     says = {}
@@ -1499,7 +1524,7 @@ def _():
     else:
         back()
 
-@step("other routes", 330, "other-routes other-route-taken way-taken time-taken route-steps route-step")
+@step("other routes", 360, "other-routes other-route-taken way-taken time-taken whole-route route-steps route-step")
 def _():
     # Trafalgar Square to King's Cross: far enough for more than one way to go
     since = now()
@@ -1553,19 +1578,31 @@ def _():
     shot("way-taken")
     check("a tap on a way in the list takes it", taken, f"{marked} to {other}")
     if on_engine():
-        # And one on the time of another way on the map: the bubble whose edge is the topmost there
+        # And one on the time of another way on the map: a white bubble, the way that is taken has a blue one
         time.sleep(3)
-        edge = spots(screen(), [(0xBD, 0xC1, 0xC6)], map_above, near=2, step=3)
-        taken, asked, at = False, now(), None
-        if edge:
-            top = min(y for _, y in edge)
-            line = [x for x, y in edge if y - top <= 3]
-            at = (min(line) + max(line)) // 2, top + 30
+        white = until(lambda: bubbles(screen(), (0, 200, 1080, 1000)), 20)
+        taken, asked, at = False, now(), white[0] if white else None
+        if at:
             sh("input tap {} {}".format(*at))
             taken = until(lambda: logged("Other route chosen", asked), 20)
         time.sleep(3)
-        shot("time-taken")
         check("a tap on the time of another way takes it", taken, at)
+    shot("time-taken")
+    # A tap on the map that is on none of them leaves the whole of it to the route, and the next one brings the sheet
+    # back; so does Back
+    beside, whole = (60, 900), []
+    for bring in (lambda: sh("input tap {} {}".format(*beside)), lambda: back(1)):
+        sh("input tap {} {}".format(*beside))
+        gone = wait_gone("Cancel", 20)
+        time.sleep(2)
+        found = dump("whole-route")
+        shot("whole-route")
+        bare = not shown(found, SEARCH_BAR) and coloured(ROUTE_LINE, map_above) >= 300
+        bring()
+        whole.append(bool(gone and bare and wait_for("Cancel", 20, text_only=True)))
+        wait_map(ABOVE_SHEET, 20)
+    check("a tap beside the sheet leaves the whole map to the route, the next tap or Back brings the sheet back",
+          all(whole), whole)
     # The steps under them. A tap on one lowers the sheet and shows its turn on the map
     opened = tap_for("Steps", "Head (north|south|east|west).*", 20)
     time.sleep(3)

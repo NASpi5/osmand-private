@@ -173,10 +173,12 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 
 	/**
 	 * Called as the map changes: the journey leaves the map with the sheet or the transport mode, and comes
-	 * back with them, also after the sheet was briefly away while it changed height.
+	 * back with them, also after the sheet was briefly away while it changed height. [away]: the sheet has left
+	 * the whole map to the journey.
 	 */
-	fun followMenu() {
-		if (carded && !state.loading && app.routingHelper.isPublicTransportMode && activity.mapRouteInfoMenu.isVisible) {
+	fun followMenu(away: Boolean) {
+		if (carded && !state.loading && app.routingHelper.isPublicTransportMode
+			&& (away || activity.mapRouteInfoMenu.isVisible)) {
 			showSelected()
 		} else {
 			hide()

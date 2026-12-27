@@ -111,6 +111,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		override fun handleOnBackPressed() = clearSearch()
 	}
 
+	// The directions sheet is away and the whole map shows the route, see showWholeRoute. The sheet goes a
+	// moment after it was told to
+	private var wholeRoute = false
+	private var sheetGone = false
+	private val sheetOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() {
+			showRouteSheet()
+		}
+	}
+
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
 		val index = parent.indexOfChild(hudContainer) + 1
@@ -124,6 +134,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		settingsPage.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
+		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		mapSearch.covered = { if (topBar.visibility == View.VISIBLE) topBar.height else 0 }
 		mapSearch.attach()
 		searchPage.attach()
@@ -147,6 +158,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
 		clearOnBack.remove()
+		sheetOnBack.remove()
 		searchPage.detach()
 		mapSearch.detach()
 	}
@@ -167,6 +179,38 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun showTransitOnMap(): Boolean = transit.showOnMap()
 
+	/**
+	 * A tap beside the directions sheet, on nothing of the route: the sheet goes, and the whole map shows the
+	 * route. The next tap or Back brings the sheet back, as in Google Maps. For OsmAnd that first tap closes the
+	 * directions: the route stayed on the map, under the search bar. False if that is to happen: there is no
+	 * route to look at, or a trip is under way and the sheet lies over it.
+	 */
+	fun showWholeRoute(): Boolean {
+		if (!plugin.isActive || activity.pointToNavigate == null || app.routingHelper.isFollowingMode) {
+			return false
+		}
+		wholeRoute = true
+		sheetGone = false
+		sheetOnBack.isEnabled = true
+		activity.mapRouteInfoMenu.hide()
+		return true
+	}
+
+	/** Brings the directions sheet back to the whole map with the route. False if the map is not there for it. */
+	fun showRouteSheet(): Boolean {
+		if (!wholeRoute) {
+			return false
+		}
+		leaveWholeRoute()
+		activity.mapRouteInfoMenu.show()
+		return true
+	}
+
+	private fun leaveWholeRoute() {
+		wholeRoute = false
+		sheetOnBack.isEnabled = false
+	}
+
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
@@ -179,11 +223,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val visibility = activity.widgetsVisibilityHelper
 		val routing = app.routingHelper
 		val following = routing.isFollowingMode && !routing.isRoutePlanningMode
-		val bottomShown = button.areBottomButtonsShown
-		val routeDialog = button.isRouteDialogOpen
+		if (wholeRoute) {
+			sheetGone = sheetGone || !button.isRouteDialogOpen
+			// Something else has the screen now: the sheet, a trip that began or was given up, the sheet of a place
+			if (sheetGone && button.isRouteDialogOpen || !routing.isRoutePlanningMode || activity.contextMenu.isVisible) {
+				leaveWholeRoute()
+			}
+		}
+		val bottomShown = button.areBottomButtonsShown && !wholeRoute
+		val routeDialog = button.isRouteDialogOpen || wholeRoute
 
 		showNavigation(active && following && !routeDialog, button.isNight)
-		transit.followMenu()
+		transit.followMenu(wholeRoute)
 		// A place opened on a bare map (a tap on an empty spot had cleared the bars away, MapScreenPlugin)
 		// brings the bars back with its sheet, as in Google Maps. OsmAnd left them away until the next tap
 		if (active && activity.contextMenu.isVisible && hudContainer.visibility != View.VISIBLE) {
