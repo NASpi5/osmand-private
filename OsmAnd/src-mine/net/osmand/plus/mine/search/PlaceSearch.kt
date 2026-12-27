@@ -21,7 +21,10 @@ class Found(
 	/** Since the search was asked for. */
 	val millis: Long,
 	/** Where the time went: each part of the engine's searches and when it ended, a new search after "|". */
-	val parts: String = ""
+	val parts: String = "",
+	/** How many of the first [results] have the name that was searched, and how many of those begin with it. */
+	val fitting: Int = 0,
+	val beginning: Int = 0
 )
 
 /** The languages of names: the app's, the map's, and whether names of other scripts come in Latin letters. */
@@ -84,12 +87,12 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 		// Only the thread of [post] touches these
 		private val tried = hashSetOf(asked.trim())
-		private var uncorrected: List<SearchResult>? = null
+		private var uncorrected: NameRanking.Ranked? = null
 		private var wholeTried = false
 		// The correction that reads the last word as the beginning of one, kept back for the whole word's
 		private var asBeginning: String? = null
 		// The spellings of names the text may have been written from hearing, and those of them searched
-		private val said = saidAs(asked).iterator()
+		private val said = (saidAs(asked) + listOfNotNull(joined(asked))).iterator()
 		private val saidTried = hashSetOf<String>()
 
 		fun search(text: String) {
@@ -147,15 +150,16 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 
 			private fun show(collection: SearchResultCollection?, finished: Boolean) {
-				val results = ranking.rank(collection?.visibleSpatialSearchResults?.toList().orEmpty())
+				val ranked = ranking.rank(collection?.visibleSpatialSearchResults?.toList().orEmpty())
 				post {
 					if (!cancelled) {
-						if (finished) finish(results) else tell(results, false)
+						if (finished) finish(ranked) else tell(ranked, false)
 					}
 				}
 			}
 
-			private fun finish(results: List<SearchResult>) {
+			private fun finish(ranked: NameRanking.Ranked) {
+				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
 				var next = correction(results)
 				val whole = asWhole(results, next)
@@ -171,27 +175,32 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					next != null -> {
 						// What the uncorrected text found stays in the list, until the correction has found more
 						if (!isCorrection && uncorrected == null) {
-							uncorrected = results
+							uncorrected = ranked
 						}
 						search(next)
 					}
 					// A correction that finds no place gives way to what the text itself found
-					text != asked && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
-						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis(), parts.toString()))
+					text != asked && results.none(::isPlace) && uncorrected?.results?.any(::isPlace) == true -> tellUncorrected()
 					// A name as it may be said is a guess: one that finds nothing by its name is no correction
-					text.trim() in saidTried && results.none { isPlace(it) && ranking.fits(it) } ->
-						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis(), parts.toString()))
-					else -> tell(results, true)
+					text.trim() in saidTried && results.none { isPlace(it) && ranking.fits(it) } -> tellUncorrected()
+					else -> tell(ranked, true)
 				}
 			}
 
-			private fun tell(results: List<SearchResult>, finished: Boolean) {
+			private fun tellUncorrected() {
+				val ranked = uncorrected
+				onFound(Found(ranked?.results.orEmpty(), true, asked, false, millis(), parts.toString(), ranked?.fitting ?: 0,
+					ranked?.beginning ?: 0))
+			}
+
+			private fun tell(ranked: NameRanking.Ranked, finished: Boolean) {
 				val isCorrection = text.trim() != asked.trim()
 				if (isCorrection && finished) {
 					misspelt = asked.trim()
 					correct = text
 				}
-				onFound(Found(results, finished, text, isCorrection, millis(), if (finished) parts.toString() else ""))
+				onFound(Found(ranked.results, finished, text, isCorrection, millis(), if (finished) parts.toString() else "",
+					ranked.fitting, ranked.beginning))
 			}
 
 			/**
@@ -234,7 +243,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			 */
 			private fun saidNext(): String? {
 				while (said.hasNext()) {
-					val next = withEnd(said.next(), asked)
+					val guess = said.next()
+					// Two words made one: that is as unfinished as the second one was
+					val next = if (' ' in guess || asked.endsWith(' ')) withEnd(guess, asked) else guess
 					if (next.trim() !in tried) {
 						saidTried.add(next.trim())
 						return next
@@ -256,6 +267,8 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		// How England's towns on "-cester" are written, after what is left of them when they are said
 		private val CESTER = listOf("icester", "ucester", "cester")
 		private const val SAID_STEM_MOST = 4
+		private const val JOINED_FIRST_MOST = 5
+		private const val JOINED_REST_LEAST = 3
 
 		/**
 		 * [text] with a word on "-ster" written as the town it may be: "lester" is Leicester, "gloster"
@@ -272,6 +285,13 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 			val stem = words[at].dropLast(4)
 			return CESTER.map { end -> words.toMutableList().also { it[at] = stem + end }.joinToString(" ") }
+		}
+
+		/** "mc donalds" and "pizza express" as they are written on the shops: McDonald's, PizzaExpress. */
+		fun joined(text: String): String? {
+			val words = text.trim().split(' ').filter { it.isNotEmpty() }
+			return if (words.size == 2 && words[0].length in 2..JOINED_FIRST_MOST && words[1].length >= JOINED_REST_LEAST)
+				words.joinToString("") else null
 		}
 
 		/**

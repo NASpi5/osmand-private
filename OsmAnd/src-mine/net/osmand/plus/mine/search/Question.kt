@@ -1,0 +1,119 @@
+package net.osmand.plus.mine.search
+
+/** What somebody asks for in plain words: "nearest petrol station", "pubs near King's Cross", "coffee open now". */
+class Question(
+	/** What is left of the text without the words around it: "where is the British Museum" is "the British Museum". */
+	val name: String,
+	/** The kind of places that is meant, if the words are for one. */
+	val kind: PlaceKind? = null,
+	/** Where the places of that kind are to be, if that is said: "King's Cross". */
+	val where: String = "",
+	/** They are to be in there, and not near to it: "in Soho". */
+	val isInside: Boolean = false,
+	/** The text may be a name all the same: "Pub on the Park". */
+	val isMaybeName: Boolean = false,
+	/** Those around the phone are meant, wherever the map is. */
+	val isNearMe: Boolean = false,
+	val isOpenNow: Boolean = false
+)
+
+/** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
+class Questions(private val kinds: PlaceKinds) {
+
+	fun read(text: String): Question {
+		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		var isNearMe = false
+		var isOpenNow = false
+		var isStripped: Boolean
+		do {
+			isStripped = true
+			val near = ending(words, NEAR_ENDS)
+			val open = ending(words, OPEN_ENDS)
+			when {
+				near > 0 -> {
+					isNearMe = true
+					words = words.dropLast(near)
+				}
+				open > 0 -> {
+					isOpenNow = true
+					words = words.dropLast(open)
+				}
+				beginning(words, LEADS) > 0 -> words = words.drop(beginning(words, LEADS))
+				beginning(words, NEAR_LEADS) > 0 -> {
+					isNearMe = true
+					words = words.drop(beginning(words, NEAR_LEADS))
+				}
+				// "open pharmacies", but not "open air theatre"
+				words.size > 1 && words[0].equals(OPEN, ignoreCase = true) && named(words.drop(1)) != null -> {
+					isOpenNow = true
+					words = words.drop(1)
+				}
+				else -> isStripped = false
+			}
+		} while (isStripped)
+		val name = words.joinToString(" ")
+		named(words)?.let { return Question(name, it, isNearMe = isNearMe, isOpenNow = isOpenNow) }
+		for (i in 1 until words.size) {
+			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
+			val kind = named(words.take(i)) ?: continue
+			val where = words.drop(i + joint.first.size).joinToString(" ")
+			return Question(name, kind, where, words[i].equals(IN, ignoreCase = true), joint.second, isNearMe, isOpenNow)
+		}
+		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
+		for (i in words.size - 1 downTo 1) {
+			val kind = named(words.take(i)) ?: continue
+			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow)
+		}
+		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow)
+	}
+
+	/** What a text on its way to one of these may become: "coffee n" is "coffee near me", "pharmacy op" is "pharmacy open now". */
+	fun completions(question: Question): List<Question> {
+		val kind = question.kind ?: return emptyList()
+		if (!question.isMaybeName) {
+			return emptyList()
+		}
+		val rest = question.where.lowercase()
+		return listOfNotNull(
+			if (NEAR_ME.startsWith(rest)) Question(question.name, kind, isNearMe = true, isOpenNow = question.isOpenNow) else null,
+			if (OPEN_NOW.startsWith(rest)) Question(question.name, kind, isNearMe = question.isNearMe, isOpenNow = true) else null)
+	}
+
+	/** "the best coffee" is coffee. */
+	private fun named(words: List<String>): PlaceKind? {
+		val from = words.indexOfFirst { it.lowercase() !in PRAISE }
+		return if (from < 0) null else kinds.named(words.joinToString(" "))
+			?: if (from > 0) kinds.named(words.drop(from).joinToString(" ")) else null
+	}
+
+	/** How many of the last words are one of the phrases. Not all of them: "open" alone is a name. */
+	private fun ending(words: List<String>, phrases: List<List<String>>): Int =
+		phrases.firstOrNull { it.size < words.size && isAt(words, words.size - it.size, it) }?.size ?: 0
+
+	private fun beginning(words: List<String>, phrases: List<List<String>>): Int =
+		phrases.firstOrNull { it.size < words.size && isAt(words, 0, it) }?.size ?: 0
+
+	private fun isAt(words: List<String>, at: Int, phrase: List<String>): Boolean =
+		phrase.indices.all { words[at + it].replace("'", "").replace("’", "").equals(phrase[it], ignoreCase = true) }
+
+	private companion object {
+		fun phrases(vararg all: String): List<List<String>> = all.map { it.split(' ') }.sortedByDescending { it.size }
+
+		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",
+			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location")
+		val OPEN_ENDS = phrases(OPEN_NOW, "that are open", "that is open", "thats open", "open right now")
+		val LEADS = phrases("find", "find me", "show me", "search for", "look for", "looking for", "where is", "wheres",
+			"where are", "where can i find", "directions to", "direction to", "navigate to", "take me to", "take me", "how do i get to",
+			"how to get to", "way to", "route to", "i need", "i want")
+		val NEAR_LEADS = phrases("nearest", "closest", "the nearest", "the closest")
+		const val IN = "in"
+		const val OPEN = "open"
+		const val OPEN_NOW = "open now"
+		const val NEAR_ME = "near me"
+		val PRAISE = setOf("a", "an", "any", "best", "cheap", "good", "great", "local", "nice", "some", "the", "top")
+
+		/** What stands between a kind and where it is to be, and whether that is found in names as well. */
+		val JOINTS = phrases("close to", "next to").map { it to false } + phrases(IN, "near", "around", "nearby").map { it to false } +
+			phrases("at", "by", "on").map { it to true }
+	}
+}

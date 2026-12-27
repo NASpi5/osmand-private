@@ -11,8 +11,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -35,16 +33,17 @@ class OnlinePlace(
 	val id: Long? = null,
 	/** Street and number, town and postcode, country, as they are written there. */
 	val address: String = "",
-	/** What OpenStreetMap says of it, by OsmAnd's keys: its hours, its website, its number at Wikidata. */
-	val tags: Map<String, String> = emptyMap()
-)
-
-/** A service answers, but not with what was asked for. */
-class RefusedException(code: Int) : IOException("answer $code")
+	/** What is known of it, by OsmAnd's keys: its hours, its website, its number at Wikidata. */
+	val tags: Map<String, String> = emptyMap(),
+	/** Of a place that Wikipedia has named: how much it has to say on it, in letters, which tells how well known it is. */
+	val articleLength: Int = 0
+) {
+	val isFromWikipedia: Boolean get() = articleLength > 0
+}
 
 /**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
- * written, postcodes. Two services, and neither asks for a key:
+ * written, postcodes. Two services, and neither asks for a key (a third is asked by [WorldPlaces]):
  *
  * - Nominatim knows the names and addresses of all of OpenStreetMap. Its rules
  *   (https://operations.osmfoundation.org/policies/nominatim/) allow no search while a text is being typed and a
@@ -55,18 +54,12 @@ class RefusedException(code: Int) : IOException("answer $code")
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
- * Its switch is on our settings page. What was answered is kept while the app runs, so that the same question does
- * not go out twice.
+ * Its switch is on our settings page, and turns [WorldPlaces] off as well.
  */
-class OnlineSearch(context: Context) {
+class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
 	private val preferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-
-	/** The last answers, by what was asked. */
-	private val answers = object : LinkedHashMap<String, String>(16, 0.75f, true) {
-		override fun removeEldestEntry(eldest: Map.Entry<String, String>) = size > MOST_ANSWERS
-	}
 
 	/** When Nominatim was last asked. */
 	private var askedAt = -GAP_MILLIS
@@ -92,7 +85,7 @@ class OnlineSearch(context: Context) {
 	@WorkerThread
 	fun postcode(text: String): List<OnlinePlace> {
 		val path = postcodePath(text.trim()) ?: return emptyList()
-		val answer = ask(POSTCODES + path) ?: return emptyList()
+		val answer = answers.ask(POSTCODES + path, TIMEOUT_MILLIS) ?: return emptyList()
 		return listOfNotNull(readPostcode(answer))
 	}
 
@@ -100,14 +93,14 @@ class OnlineSearch(context: Context) {
 	@WorkerThread
 	fun places(text: String, around: LatLon, language: String): List<OnlinePlace> {
 		val address = placesAddress(text.trim(), around, language)
-		if (address !in answers) {
+		if (!answers.knows(address)) {
 			val wait = askedAt + GAP_MILLIS - SystemClock.elapsedRealtime()
 			if (wait > 0) {
 				Thread.sleep(wait)
 			}
 			askedAt = SystemClock.elapsedRealtime()
 		}
-		return readPlaces(ask(address) ?: return emptyList(), text)
+		return readPlaces(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList(), text)
 	}
 
 	private fun postcodePath(text: String): String? {
@@ -126,29 +119,6 @@ class OnlineSearch(context: Context) {
 			String.format(Locale.US, "&viewbox=%.1f,%.1f,%.1f,%.1f", longitude - REACH, latitude - REACH,
 				longitude + REACH, latitude + REACH) +
 			"&accept-language=" + URLEncoder.encode(language, "UTF-8")
-	}
-
-	/** What the address answers; null when it knows nothing of the kind. */
-	private fun ask(address: String): String? {
-		answers[address]?.let { return it }
-		val connection = URL(address).openConnection() as HttpURLConnection
-		try {
-			connection.connectTimeout = TIMEOUT_MILLIS
-			connection.readTimeout = TIMEOUT_MILLIS
-			connection.setRequestProperty("Accept", "application/json")
-			// Which app asks, and the same for every phone
-			connection.setRequestProperty("User-Agent", "Mapsand, a map app for Android")
-			val code = connection.responseCode
-			if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-				return null
-			}
-			if (code != HttpURLConnection.HTTP_OK) {
-				throw RefusedException(code)
-			}
-			return connection.inputStream.bufferedReader().use { it.readText() }.also { answers[address] = it }
-		} finally {
-			connection.disconnect()
-		}
 	}
 
 	private fun readPlaces(json: String, asked: String): List<OnlinePlace> {
@@ -310,7 +280,6 @@ class OnlineSearch(context: Context) {
 		/** Between two requests to Nominatim, which allows one a second. */
 		private const val GAP_MILLIS = 1100L
 		private const val MOST_PLACES = 10
-		private const val MOST_ANSWERS = 40
 		/** How far the part of the map that is looked in first goes to each side, in degrees. */
 		private const val REACH = 0.2
 		private const val SAME_PLACE_METRES = 150.0

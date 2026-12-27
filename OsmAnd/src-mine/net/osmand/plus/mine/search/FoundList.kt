@@ -101,13 +101,13 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		scope = null
 	}
 
-	/** Another search begins: its places will come up at half of the screen. */
-	fun begin() {
+	/** Another search begins: its places will come up at half of the screen. [isOpenNow]: only those are asked for that are open. */
+	fun begin(isOpenNow: Boolean = false) {
 		reading?.cancel()
 		pins.clear()
 		found = emptyList()
 		listed = emptyList()
-		state.chosen = emptySet()
+		state.chosen = if (isOpenNow) setOf(openNow) else emptySet()
 		isWaiting = true
 		sheet.moveTo(SheetHeight.HALF)
 	}

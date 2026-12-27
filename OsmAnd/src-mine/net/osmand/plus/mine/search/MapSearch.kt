@@ -22,7 +22,7 @@ import net.osmand.plus.views.corenative.NativeCoreContext
  * over the lower half. Meanwhile the map itself only shows the icons of bike parking and stations.
  */
 class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val list: FoundList,
-	private val state: MapScreenState) {
+	private val kinds: PlaceKinds, private val state: MapScreenState) {
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
@@ -90,25 +90,28 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	fun showCategory(category: MapCategory) {
-		val type = app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return
-		showType(app.getString(category.titleId), PoiUIFilter(type, app, ""))
+		val title = app.getString(category.titleId)
+		// The same places as for the word that is typed: groceries are more than supermarkets
+		val filter = kinds.named(title)?.let { KindFilter(it, app) }
+			?: PoiUIFilter(app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return, app, "")
+		showType(title, filter)
 		state.category = category
 	}
 
-	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to. */
-	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null) {
+	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to, no further out than [zoom]. */
+	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null, zoom: Int = AREA_ZOOM, isOpenNow: Boolean = false) {
 		drop()
-		list.begin()
+		list.begin(isOpenNow)
 		this.type = type
 		begin(title)
 		val box = mapView.rotatedTileBox
 		if (around != null) {
 			box.setLatLonCenter(around.latitude, around.longitude)
-			box.setZoom(AREA_ZOOM)
+			box.setZoom(zoom)
 			// Its middle comes to the middle of what the list leaves of the map
 			val centre = box.getLatLonFromPixel(box.centerPixelX.toFloat(),
 				box.centerPixelY + (list.covered - covered()) / 2f)
-			mapView.animatedDraggingThread.startMoving(centre.latitude, centre.longitude, AREA_ZOOM)
+			mapView.animatedDraggingThread.startMoving(centre.latitude, centre.longitude, zoom)
 		}
 		waitForMap()
 		handler.postDelayed(showSearching, QUICK_MILLIS)

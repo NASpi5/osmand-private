@@ -8,8 +8,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +39,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,9 +104,26 @@ fun SearchPageUi(page: SearchPage) {
 						Results(page)
 					}
 				}
+				state.removing?.let { RemoveDialog(it, page) }
 			}
 		}
 	}
+}
+
+/** A long press on a place looked for before takes it out of the list, once that is confirmed. */
+@Composable
+private fun RemoveDialog(recent: Recent, page: SearchPage) {
+	AlertDialog(
+		onDismissRequest = { page.askToRemove(null) },
+		title = { Text(recent.name) },
+		text = { Text(stringResource(R.string.mine_recent_remove)) },
+		confirmButton = {
+			TextButton(onClick = { page.remove(recent) }) { Text(stringResource(R.string.mine_recent_remove_yes)) }
+		},
+		dismissButton = {
+			TextButton(onClick = { page.askToRemove(null) }) { Text(stringResource(R.string.shared_string_cancel)) }
+		}
+	)
 }
 
 @Composable
@@ -215,7 +240,10 @@ private fun Suggestions(page: SearchPage) {
 				Text(stringResource(R.string.mine_recent), style = MaterialTheme.typography.titleSmall,
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
-			items(recents) { ResultRow(it.result, page, it) }
+			items(recents) { recent ->
+				ResultRow(recent.result, page, page.describe(recent), R.drawable.ic_action_history,
+					onLongClick = { page.askToRemove(recent) })
+			}
 		}
 		if (routePoint == null) {
 			item {
@@ -257,8 +285,14 @@ private fun Results(page: SearchPage) {
 			keyboard?.hide()
 		}
 	}
-	val pins = remember(state.results) { page.pinCount() }
+	val searched = state.corrected ?: state.text.text
+	val typed = remember(searched) { wordsOf(searched) }
 	LazyColumn(Modifier.fillMaxSize(), list) {
+		items(state.quick) { row ->
+			ResultRow(row.result, page, row.text, row.icon, typed) {
+				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
+			}
+		}
 		state.corrected?.let { corrected ->
 			item {
 				Text(stringResource(R.string.mine_results_for, corrected),
@@ -266,17 +300,16 @@ private fun Results(page: SearchPage) {
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
 		}
-		// Not with places from online, which are what was looked for then, and have no pins
-		if (pins > 1 && !page.isChoosing && !page.showsOnlinePlaces()) {
-			item {
-				ActionRow(R.drawable.ic_action_search_dark,
-					stringResource(R.string.mine_show_on_map, state.corrected ?: state.text.text.trim())) { page.showAll() }
-			}
+		state.chain?.let { chain ->
+			item { ResultRow(ResultText(chain, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
 		}
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
-		items(named) { ResultRow(it, page) }
+		items(named) { ResultRow(it, page, typed = typed) }
 		// Right under the places it is about
+		if (page.showsWorldPlaces()) {
+			item { Note(stringResource(R.string.mine_world_credit)) }
+		}
 		if (page.showsOnlinePlaces()) {
 			item { Note(stringResource(R.string.mine_online_credit)) }
 		}
@@ -290,8 +323,8 @@ private fun Results(page: SearchPage) {
 			}
 		}
 		OUTCOMES[state.online]?.let { outcome -> item { Note(stringResource(outcome)) } }
-		items(state.results.drop(named.size)) { ResultRow(it, page) }
-		if (state.results.isEmpty() && !state.searching && state.online != Online.NOTHING) {
+		items(state.results.drop(named.size)) { ResultRow(it, page, typed = typed) }
+		if (state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
 				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier.padding(16.dp))
@@ -330,28 +363,28 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 	}
 }
 
-/** [recent]: what the row says, for one that was looked for before. */
+/** [iconId]: 0 for the icon of what was found. [typed]: the words that were typed, which are bold in the name. */
 @Composable
-private fun ResultRow(result: SearchResult, page: SearchPage, recent: Recent? = null) {
+private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? = null, @DrawableRes iconId: Int = 0,
+	typed: List<String> = emptyList(), onLongClick: (() -> Unit)? = null, onClick: () -> Unit = { page.open(result) }) {
+	val says = remember(result, text) { text ?: page.describe(result) }
+	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.ic_action_search_dark else iconId
+	ResultRow(says, typed, onLongClick, icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null,
+	icon: @Composable () -> Unit = { RowIcon(R.drawable.ic_action_search_dark) }, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	val text = remember(result, recent) { if (recent != null) page.describe(recent) else page.describe(result) }
+	val title = remember(text, typed) { marked(text.title, typed) }
 	Row(
-		modifier = Modifier.fillMaxWidth().clickable { page.open(result) }.heightIn(min = 64.dp)
+		modifier = Modifier.fillMaxWidth().combinedClickable(onLongClick = onLongClick, onClick = onClick).heightIn(min = 60.dp)
 			.padding(horizontal = 16.dp, vertical = 8.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
 		Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-			Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape),
-				contentAlignment = Alignment.Center) {
-				when {
-					recent != null -> Icon(painterResource(R.drawable.ic_action_history), null, Modifier.size(20.dp),
-						tint = colors.onSurfaceVariant)
-					result.objectType == ObjectType.SUGGESTION -> Icon(
-						painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(20.dp),
-						tint = colors.onSurfaceVariant)
-					else -> ResultIcon(result, page)
-				}
-			}
+			Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) { icon() }
 			if (text.distance.isNotEmpty()) {
 				Text(text.distance, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
 					maxLines = 1, modifier = Modifier.padding(top = 2.dp))
@@ -359,13 +392,33 @@ private fun ResultRow(result: SearchResult, page: SearchPage, recent: Recent? = 
 		}
 		Spacer(Modifier.width(12.dp))
 		Column(Modifier.weight(1f)) {
-			Text(text.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
-				overflow = TextOverflow.Ellipsis)
+			Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			if (text.detail.isNotEmpty()) {
 				Text(text.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
 					maxLines = 1, overflow = TextOverflow.Ellipsis)
 			}
 		}
+	}
+}
+
+@Composable
+private fun RowIcon(@DrawableRes iconId: Int) =
+	Icon(painterResource(iconId), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** The name with the letters of it in bold that were typed: "kings" is the beginning of "King's". */
+private fun marked(title: String, typed: List<String>): AnnotatedString = buildAnnotatedString {
+	append(title)
+	for (word in if (typed.isEmpty()) emptySequence() else WORD.findAll(title)) {
+		val plain = wordsOf(word.value).joinToString("")
+		var left = typed.filter { plain.startsWith(it) }.maxOfOrNull { it.length } ?: continue
+		var end = word.range.first
+		while (end <= word.range.last && left > 0) {
+			if (title[end] !in APOSTROPHES) {
+				left--
+			}
+			end++
+		}
+		addStyle(SpanStyle(fontWeight = FontWeight.Bold), word.range.first, end)
 	}
 }
 
@@ -388,5 +441,7 @@ private val OUTCOMES = mapOf(
 	Online.NO_CONNECTION to R.string.mine_online_no_connection,
 	Online.NO_ANSWER to R.string.mine_online_no_answer
 )
+private const val APOSTROPHES = "'’ʼ"
+private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
 private const val FOCUS_TRIES = 5
 private const val FOCUS_CHECK_MS = 120L

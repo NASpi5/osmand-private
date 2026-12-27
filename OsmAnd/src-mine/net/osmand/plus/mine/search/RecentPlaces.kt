@@ -6,22 +6,55 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.enums.HistorySource
+import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 
-/** A place, or a kind of places, that was looked for before: a row of the search page. */
-class Recent(val result: SearchResult, val name: String, val detail: String)
+/** A place, a kind of places, or words that were looked for before: a row of the search page. */
+class Recent(
+	val result: SearchResult,
+	val name: String,
+	val detail: String,
+	val time: Long = 0L,
+	/** All that the history has of it. */
+	val entries: List<SearchResult> = listOf(result)
+) {
+	/** The words of a search for more than one place. */
+	val isWords: Boolean get() = result.`object` is PastSearch
+}
 
 /**
  * What was looked for before. OsmAnd's history can have a place three times: as it was found ("National Gallery"), as it
  * was tapped ("Art gallery National Gallery"), and as a route went there ("Destination"). Google Maps has it once, by
- * its name, with what and where it is.
+ * its name, with what and where it is. The words of searches for more than one place stand between the places.
  */
-class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces) {
+class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces, private val searches: RecentSearches) {
 
 	/** The last ones first. For a point of a route also what routes went to. */
 	@WorkerThread
 	fun list(forRoute: Boolean): List<Recent> {
+		val places = places(forRoute)
+		if (forRoute) {
+			return places
+		}
+		val words = searches.list().map { Recent(result(it), it.text, "", it.time) }
+		return (places + words).sortedByDescending { it.time }.take(MOST)
+	}
+
+	/** Takes it out of the history. */
+	@WorkerThread
+	fun remove(recent: Recent) {
+		val words = recent.result.`object` as? PastSearch
+		if (words != null) searches.remove(words.text) else app.searchHistoryHelper.remove(recent.entries)
+	}
+
+	private fun result(words: PastSearch): SearchResult = SearchResult().apply {
+		objectType = ObjectType.SUGGESTION
+		`object` = words
+		localeName = words.text
+	}
+
+	private fun places(forRoute: Boolean): List<Recent> {
 		val history = app.searchHistoryHelper
 		val all = if (forRoute) history.getHistoryResults(null, true, false)
 			else history.getHistoryResults(HistorySource.SEARCH, false, false)
@@ -44,9 +77,10 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 	private fun read(result: SearchResult): Recent {
 		val item = QuickSearchListItem(app, result)
 		val full = item.name.orEmpty().trim()
-		val entry = result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry
+		val entry = item.historyEntry
+		val time = entry?.lastAccessTime ?: 0L
 		if (entry == null || result.location == null) {
-			return Recent(result, full, detail(item.typeName, item.address))
+			return Recent(result, full, detail(item.typeName, item.address), time)
 		}
 		// OsmAnd calls whatever a route went to a destination, and not what it is
 		val isPlain = result.`object` is HistoryEntry && entry.source == HistorySource.NAVIGATION
@@ -55,7 +89,7 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 			else full
 		// Made for this row alone: who takes the place has its name as well
 		(result.`object` as? Amenity)?.name = name
-		return Recent(result, name, detail(kind, online.find(entry.osmId)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address))
+		return Recent(result, name, detail(kind, online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
 	}
 
 	private fun detail(vararg parts: String?): String =
@@ -72,7 +106,8 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 	private fun both(first: Recent, other: Recent): Recent {
 		val best = if (first.result.`object` is HistoryEntry && other.result.`object` !is HistoryEntry) other else first
 		return Recent(best.result, if (other.name.length < first.name.length) other.name else first.name,
-			best.detail.ifEmpty { if (best === first) other.detail else first.detail })
+			best.detail.ifEmpty { if (best === first) other.detail else first.detail }, maxOf(first.time, other.time),
+			first.entries + other.entries)
 	}
 
 	private companion object {

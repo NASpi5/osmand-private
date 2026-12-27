@@ -1,0 +1,116 @@
+package net.osmand.plus.mine.search
+
+import androidx.annotation.DrawableRes
+import net.osmand.data.City
+import net.osmand.data.City.CityType
+import net.osmand.data.FavouritePoint
+import net.osmand.data.LatLon
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
+
+/** A row that is there with the key that is pressed. [icon] is 0 for that of what it stands for. */
+class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val icon: Int = 0, val shortcut: Shortcut? = null)
+
+/**
+ * The rows that stand above what a search finds, and need none: the kind of places that is typed, home and work, what was
+ * looked for before, the saved places. All of it is in memory, so that the list follows each key at once.
+ */
+class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKinds, private val questions: Questions,
+	private val texts: RowTexts, private val lastFix: LastFix) {
+
+	/** [onlyPlaces]: a place is being chosen, and a kind of places is none. */
+	fun read(question: Question, recents: List<Recent>, shortcuts: List<Shortcut>, onlyPlaces: Boolean): List<QuickRow> {
+		val ranking = NameRanking(question.name)
+		val named = question.kind.takeIf { question.where.isEmpty() && !onlyPlaces }
+		val rows = ArrayList<QuickRow>()
+		if (named != null) {
+			rows.add(row(search(named, question.isNearMe, question.isOpenNow)))
+		} else if (!onlyPlaces) {
+			questions.completions(question).mapTo(rows) { row(search(it.kind!!, it.isNearMe, it.isOpenNow)) }
+		}
+		if (question.name.length >= LEAST_LETTERS) {
+			shortcuts.filter { it.point != null && ranking.fits(it.title) }.mapTo(rows, ::row)
+		}
+		if (question.name.isNotEmpty()) {
+			recents.filter { ranking.fits(it.name) && !(onlyPlaces && it.isWords) && rows.none { row -> row.text.title == it.name } }
+				.take(if (named != null) MOST_WITH_KIND else MOST_RECENT)
+				.mapTo(rows) { QuickRow(it.result, ResultText(it.name, it.detail, texts.distanceTo(it.result)), R.drawable.ic_action_history) }
+			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
+		}
+		if (named == null && !onlyPlaces) {
+			kinds.begunBy(question.name).take(MOST_KINDS).mapTo(rows) { row(search(it, question.isNearMe, question.isOpenNow)) }
+		}
+		return rows
+	}
+
+	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
+	fun search(kind: PlaceKind, isNearMe: Boolean, isOpenNow: Boolean, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
+		val text = place?.let(texts::describe)
+		val town = place?.`object` as? City
+		val where = when {
+			text != null -> app.getString(if (isInside && town != null) R.string.mine_kind_in else R.string.mine_kind_near, kind.title, text.title)
+			isNearMe -> app.getString(R.string.mine_kind_near_me, kind.title)
+			else -> kind.title
+		}
+		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where, text?.detail.orEmpty(),
+			place?.location ?: if (isNearMe) lastFix.get() else null,
+			if (town != null && town.type in TOWNS) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
+	}
+
+	/** The same as a result of the search. */
+	fun result(search: KindSearch): SearchResult = SearchResult().apply {
+		objectType = ObjectType.POI_TYPE
+		`object` = search
+		localeName = search.title
+	}
+
+	private fun row(search: KindSearch): QuickRow = result(search).let { QuickRow(it, texts.describe(it)) }
+
+	private fun row(shortcut: Shortcut): QuickRow {
+		val point = shortcut.point!!
+		val result = result(point)
+		// The place has the name "Home", and its address
+		return QuickRow(result, ResultText(shortcut.title, point.address.orEmpty(), texts.distanceTo(result)), shortcut.iconId, shortcut)
+	}
+
+	private fun saved(ranking: NameRanking): List<QuickRow> = app.favoritesHelper.favouritePoints.asSequence()
+		.filter { it.isVisible && it.specialPointType == null && ranking.fits(it.getDisplayName(app)) }
+		.take(MOST_SAVED * 2)
+		.map { point ->
+			val result = result(point)
+			val list = if (point.category.isNullOrEmpty()) app.getString(R.string.shared_string_favorites)
+				else point.getCategoryDisplayName(app)
+			QuickRow(result, ResultText(point.getDisplayName(app), list, texts.distanceTo(result)), R.drawable.ic_action_bookmark_filled)
+		}.toList()
+
+	private fun result(point: FavouritePoint): SearchResult = SearchResult().apply {
+		objectType = ObjectType.FAVORITE
+		`object` = point
+		localeName = point.getDisplayName(app)
+		location = LatLon(point.latitude, point.longitude)
+		preferredZoom = SAVED_ZOOM
+	}
+
+	private fun isSame(row: QuickRow, other: QuickRow): Boolean {
+		val here = row.result.location ?: return false
+		val there = other.result.location ?: return false
+		return MapUtils.getDistance(here, there) <= SAME_METRES && row.text.title.equals(other.text.title, ignoreCase = true)
+	}
+
+	private companion object {
+		/** "h" is not yet home. */
+		const val LEAST_LETTERS = 2
+		const val MOST_RECENT = 3
+		const val MOST_WITH_KIND = 2
+		const val MOST_SAVED = 2
+		const val MOST_KINDS = 2
+		const val SAME_METRES = 200.0
+		const val SAVED_ZOOM = 16
+		/** A town, not its streets. */
+		const val TOWN_ZOOM = 13
+		val TOWNS = setOf(CityType.CITY, CityType.TOWN, CityType.BOROUGH, CityType.DISTRICT, CityType.BOUNDARY)
+	}
+}

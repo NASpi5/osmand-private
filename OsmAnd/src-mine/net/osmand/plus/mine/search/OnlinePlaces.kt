@@ -4,6 +4,7 @@ import android.content.Context
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.search.history.HistoryEntry
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.Locale
@@ -21,11 +22,13 @@ class OnlinePlaces(private val app: OsmandApplication) {
 	/** The place as the maps on the phone would have it. */
 	fun open(place: OnlinePlace): Amenity {
 		val types = app.poiTypes
-		val type = types.getPoiTypeByKey(place.kind.lowercase(Locale.ROOT).replace(' ', '_'))
+		// Wikipedia says both in one: "Tower in Paris, France". OsmAnd takes a semicolon for the end of a kind
+		val kind = place.kind.ifEmpty { if (place.isFromWikipedia) place.detail.replace(';', ',') else "" }
+		val type = types.getPoiTypeByKey(kind.lowercase(Locale.ROOT).replace(' ', '_'))
 		val amenity = Amenity()
 		amenity.type = type?.category ?: types.otherPoiCategory
 		// A word that OsmAnd does not know is shown as it is
-		amenity.subType = type?.keyName ?: place.kind
+		amenity.subType = type?.keyName ?: kind
 		amenity.name = place.name
 		amenity.setLocation(place.location.latitude, place.location.longitude)
 		amenity.id = place.id
@@ -35,15 +38,15 @@ class OnlinePlaces(private val app: OsmandApplication) {
 		if (place.address.isNotEmpty()) {
 			amenity.setAdditionalInfo(ADDRESS, place.address)
 		}
-		if (place.id != null && app.settings.SEARCH_HISTORY.get()) {
-			store.edit().putString(place.id.toString(), amenity.toJSON().toString()).apply()
+		if (app.settings.SEARCH_HISTORY.get()) {
+			store.edit().putString(key(place.id, place.location.latitude, place.location.longitude), amenity.toJSON().toString()).apply()
 		}
 		return amenity
 	}
 
-	/** The place of that number as it was when it was opened. Null for one that is not from online. */
-	fun find(id: Long?): Amenity? {
-		val text = store.getString((id ?: return null).toString(), null) ?: return null
+	/** The place of the search history as it was when it was opened. Null for one that is not from online. */
+	fun find(entry: HistoryEntry): Amenity? {
+		val text = store.getString(key(entry), null) ?: return null
 		return try {
 			Amenity.parseJSON(JSONObject(text))
 		} catch (e: JSONException) {
@@ -53,12 +56,19 @@ class OnlinePlaces(private val app: OsmandApplication) {
 	}
 
 	/** Forgets all that have left the search history. */
-	fun keep(ids: Set<Long>) {
-		val gone = store.all.keys.filter { it.toLongOrNull() !in ids }
+	fun keep(history: List<HistoryEntry>) {
+		val left = history.mapTo(HashSet()) { key(it) }
+		val gone = store.all.keys.filter { it !in left }
 		if (gone.isNotEmpty()) {
 			store.edit().apply { gone.forEach { remove(it) } }.apply()
 		}
 	}
+
+	private fun key(entry: HistoryEntry): String = key(entry.osmId, entry.lat, entry.lon)
+
+	/** By its number at OpenStreetMap. A place that only Wikipedia has named has none: by where it is, to a metre. */
+	private fun key(id: Long?, latitude: Double, longitude: Double): String =
+		id?.toString() ?: String.format(Locale.ROOT, "%.5f %.5f", latitude, longitude)
 
 	companion object {
 		/** The key of a place's address in full, which only its sheet reads. */

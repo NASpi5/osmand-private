@@ -49,27 +49,21 @@ class FoundPlaces(private val app: OsmandApplication) {
 	@WorkerThread
 	fun read(places: List<Amenity>, origin: LatLon, isHere: Boolean): List<FoundPlace> {
 		val now = Calendar.getInstance()
-		val language = LocaleHelper.getPreferredPlacesLanguage(app)
-		val transliterate = app.settings.MAP_TRANSLITERATE_NAMES.get()
 		return places.map { place ->
 			val kind = placeKind(place)
 			val cuisines = cuisines(place)
-			// A cash machine has no name, but a bank
-			val name = place.getName(language, transliterate).orEmpty()
-				.ifEmpty { place.getAdditionalInfo(Amenity.BRAND) ?: place.getAdditionalInfo(Amenity.OPERATOR).orEmpty() }
-			val street = place.streetName?.trim().orEmpty()
-			val address = if (street.isEmpty()) "" else listOf(place.housenumber?.trim().orEmpty(), street)
-				.filter { it.isNotEmpty() }.joinToString(" ")
+			val name = shownName(app, place)
 			val metres = MapUtils.getDistance(origin, place.location)
 			FoundPlace(place, name.ifEmpty { kind },
-				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), address)
+				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place))
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				if (isHere) OsmAndFormatter.getFormattedDistance(metres.toFloat(), app) else "", metres, isOpen(place, now),
 				placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text } + cuisines)
 		}
 	}
 
-	private fun isOpen(place: Amenity, now: Calendar): Boolean? {
+	/** Null where the map does not know, or the phone's clock is not the place's. */
+	fun isOpen(place: Amenity, now: Calendar): Boolean? {
 		val rules = place.openingHours?.ifBlank { null } ?: return null
 		val hours = OpeningHoursParser.parseOpenedHours(rules) ?: return null
 		if (hours.rules.isNullOrEmpty() || hours.rules.any { it is OpeningHoursParser.UnparseableRule }
@@ -93,4 +87,15 @@ class FoundPlaces(private val app: OsmandApplication) {
 		const val CUISINE = "cuisine"
 		const val MOST_CUISINES = 2
 	}
+}
+
+/** The name of a place as the map shows it. A cash machine has none, but a bank. Empty where there is neither. */
+internal fun shownName(app: OsmandApplication, place: Amenity): String =
+	place.getName(LocaleHelper.getPreferredPlacesLanguage(app), app.settings.MAP_TRANSLITERATE_NAMES.get()).orEmpty()
+		.ifEmpty { place.getAdditionalInfo(Amenity.BRAND) ?: place.getAdditionalInfo(Amenity.OPERATOR).orEmpty() }
+
+/** "14 Villiers Street", or nothing for a place without a street. */
+internal fun streetAddress(place: Amenity): String {
+	val street = place.streetName?.trim().orEmpty()
+	return if (street.isEmpty()) "" else listOf(place.housenumber?.trim().orEmpty(), street).filter { it.isNotEmpty() }.joinToString(" ")
 }

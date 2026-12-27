@@ -1,0 +1,80 @@
+package net.osmand.plus.mine.search
+
+import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import net.osmand.data.Street
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.place.placeKind
+import net.osmand.plus.search.listitems.QuickSearchListItem
+import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
+
+/** One line of results, as text. */
+class ResultText(val title: String, val detail: String, val distance: String)
+
+/**
+ * What the rows of the search page say of what was found, as Google Maps does: its name, then what it is and where, then
+ * how far. OsmAnd puts the number of a house after its street or alone in the title, and names all that a place has.
+ */
+class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix) {
+
+	fun describe(result: SearchResult): ResultText {
+		val found = result.`object`
+		val (title, detail) = when {
+			found is KindSearch -> found.title to found.detail
+			found is OnlinePlace -> found.name to line(found.kind, found.detail)
+			found is Amenity -> describe(found, result)
+			result.objectType == ObjectType.HOUSE -> describeHouse(result)
+			result.objectType == ObjectType.STREET -> {
+				val (street, part) = parts(result.localeName)
+				street to listOf(part, result.localeRelatedObjectName.orEmpty()).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+			}
+			else -> QuickSearchListItem(app, result).let { it.name.orEmpty() to line(it.typeName, it.address) }
+		}
+		return ResultText(title, detail, distanceTo(result))
+	}
+
+	/** How far it is from the phone, or from the middle of the map where the phone does not know. Empty for no place. */
+	fun distanceTo(result: SearchResult): String {
+		val place = result.location ?: return ""
+		if (result.objectType?.hasLocation() != true) {
+			return ""
+		}
+		val from = lastFix.get() ?: app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
+		return OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, place).toFloat(), app)
+	}
+
+	private fun describe(place: Amenity, result: SearchResult): Pair<String, String> {
+		// A route or a piste is told by its length
+		if (place.isRouteTrack) {
+			return QuickSearchListItem(app, result).let { it.name.orEmpty() to line(it.typeName, it.address) }
+		}
+		val name = shownName(app, place)
+		val kind = placeKind(place)
+		// "London, Camden Town"
+		val town = result.cityName?.substringBefore(',')?.trim().orEmpty()
+		val where = listOf(streetAddress(place), town).filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
+		return name.ifEmpty { kind } to line(if (name.isEmpty()) "" else kind, where.joinToString(", "))
+	}
+
+	/** "10" on the "Downing Street (City of Westminster)" is 10 Downing Street, City of Westminster. */
+	private fun describeHouse(result: SearchResult): Pair<String, String> {
+		val street = result.relatedObject as? Street
+		val (name, part) = parts(result.localeRelatedObjectName.orEmpty())
+		val town = street?.city?.getName(app.settings.MAP_PREFERRED_LOCALE.get(), true).orEmpty().replace("<", "").replace(">", "")
+		return "${result.localeName} $name".trim() to
+			listOf(part, town).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+	}
+
+	/** A street has the part of the town in brackets where the town has two of that name. */
+	private fun parts(street: String?): Pair<String, String> {
+		val text = street.orEmpty().trim()
+		val at = text.lastIndexOf('(')
+		return if (at > 0 && text.endsWith(')')) text.substring(0, at).trim() to text.substring(at + 1, text.length - 1).trim()
+			else text to ""
+	}
+
+	private fun line(vararg parts: String?): String = parts.filter { !it.isNullOrBlank() }.distinct().joinToString(" · ")
+}

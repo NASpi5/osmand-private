@@ -26,6 +26,7 @@ import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
+import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -60,8 +61,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound)
-	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, state)
-	private val searchPage = SearchPage(activity, mapSearch, lastFix)
+	private val placeKinds = PlaceKinds(app)
+	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, state)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, lastFix)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)

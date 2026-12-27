@@ -1,0 +1,438 @@
+package net.osmand.plus.mine.search
+
+import android.os.SystemClock
+import androidx.annotation.WorkerThread
+import net.osmand.PlatformUtil
+import net.osmand.data.Amenity
+import net.osmand.data.City
+import net.osmand.osm.AbstractPoiType
+import net.osmand.plus.mine.engine.EngineReport
+import net.osmand.search.core.ObjectType
+import net.osmand.search.core.SearchPhrase
+import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
+import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
+import java.util.Calendar
+import java.util.Locale
+
+/**
+ * One search of the page: what the maps on the phone and the services online have found for a text so far, as one list
+ * with the best first.
+ *
+ * The phone looks at once, and shows what it finds as it finds it: places of the name that was typed, or, for a kind of
+ * places, the nearest ones, and the places that these are to be near to ("pubs near King's Cross"). Once the typing has
+ * paused, a postcode is asked for online, and so are the well-known places of the world that a name may be the beginning
+ * of. Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when the text was
+ * sent off with the search key and nothing else has that name. A search [forMap] is one of the phone alone.
+ */
+internal class TypedSearch(private val page: SearchPage, private val text: String, private val submitted: Boolean,
+	private val forMap: Boolean) {
+
+	private enum class Service { NAMES, POSTCODES, WORLD }
+
+	private val app = page.app
+	private val state = page.state
+	private val services = page.services
+	private val typed = text.trim()
+	private val question = page.questions.read(typed)
+	private val around = page.lastFix.let { fix -> fix.get()?.takeIf { question.isNearMe } ?: fix.origin() }
+	private val began = SystemClock.elapsedRealtime()
+
+	/** What the phone is asked for: the name without the words around it. The space tells that its last word is complete. */
+	private val name = if (question.name.isEmpty() || question.name == typed) text else question.name + if (submitted) " " else ""
+
+	/** What has that name, and what the places of a kind are to be near to. */
+	private var found: Found? = null
+	private var spots: Found? = null
+	private var nearest = emptyList<SearchResult>()
+	private var online = emptyList<SearchResult>()
+	private var world = emptyList<SearchResult>()
+
+	/** The places of [world] that the maps on the phone would have if they were what was typed. */
+	private var known = emptySet<Any>()
+
+	/** How many questions are out. */
+	private var asking = 0
+	private var isSearched = false
+	private var firstMillis = -1L
+	private var listed = false
+	private var isDone = false
+
+	private val searched: String get() = (found?.searched ?: name).trim()
+
+	fun start() {
+		state.searching = true
+		state.online = page.offerOnline(text)
+		if (question.where.isNotEmpty() && !question.isMaybeName) findSpots() else findNames()
+		if (question.where.isEmpty() && question.kind != null) {
+			findNearest(question.kind)
+		}
+		if (!services.isOn) {
+			return
+		}
+		if (services.isPostcode(typed)) {
+			ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(typed) }
+		} else if (!forMap && question.kind == null && page.world.takes(question.name)) {
+			ask(if (submitted) 0 else WORLD_PAUSE_MILLIS, Service.WORLD) { askWorld() }
+		}
+	}
+
+	fun askForNames() {
+		if (services.isOn && state.online != Online.ASKING) {
+			state.online = Online.ASKING
+			state.searching = true
+			ask(0, Service.NAMES) { services.places(name.trim(), around, language()) }
+		}
+	}
+
+	private fun language(): String = app.language?.takeIf { it.isNotEmpty() } ?: Locale.getDefault().language
+
+	private fun findNames() {
+		page.finder.find(name, around, typing = !submitted) { news ->
+			found = news
+			show()
+			if (news.finished) {
+				// "Pizza Soho" is no name: then it is pizza in Soho
+				if (question.where.length >= LEAST_SPOT && spots == null && news.beginning == 0) findSpots() else end()
+			}
+		}
+	}
+
+	private fun findSpots() {
+		page.finder.find(question.where + if (submitted) " " else "", around, typing = !submitted) { news ->
+			spots = news
+			show()
+			if (news.finished) {
+				if (found == null && spotRows().isEmpty()) findNames() else end()
+			}
+		}
+	}
+
+	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. */
+	private fun findNearest(kind: PlaceKind) {
+		page.nearby.find(kind, around) { places ->
+			if (isCurrent()) {
+				val now = Calendar.getInstance()
+				nearest = places.asSequence()
+					.filter { !question.isOpenNow || page.foundPlaces.isOpen(it, now) == true }
+					.take(MOST_NEAREST).map(::toResult).toList()
+				show()
+			}
+		}
+	}
+
+	@WorkerThread
+	private fun askWorld(): List<OnlinePlace> {
+		val places = page.world.begunBy(question.name, language())
+		val maps = app.resourceManager.amenitySearcher.getAmenityRepositories(false, null).filter { !it.isWorldMap }
+		known = places.filterTo(HashSet()) { place -> maps.any { it.checkContains(place.location.latitude, place.location.longitude) } }
+		return places
+	}
+
+	private fun isCurrent(): Boolean = page.isCurrent(this)
+
+	/** Asks on a thread of its own. A question whose text has changed by then does not go out. */
+	private fun ask(pause: Long, service: Service, question: () -> List<OnlinePlace>) {
+		asking++
+		page.asker.execute {
+			var places = emptyList<OnlinePlace>()
+			var outcome = Online.ANSWERED
+			val from = SystemClock.elapsedRealtime()
+			try {
+				if (isCurrent() && pause > 0) {
+					Thread.sleep(pause)
+				}
+				if (!isCurrent()) {
+					return@execute
+				}
+				places = question()
+			} catch (e: UnknownHostException) {
+				outcome = Online.NO_CONNECTION
+			} catch (e: ConnectException) {
+				outcome = Online.NO_CONNECTION
+			} catch (e: IOException) {
+				// Not the message, which can hold the address, and with it the text
+				LOG.info("Search page: online search, ${(e as? RefusedException)?.message ?: e.javaClass.simpleName}")
+				outcome = Online.NO_ANSWER
+			} catch (e: InterruptedException) {
+				return@execute
+			}
+			val millis = SystemClock.elapsedRealtime() - from
+			app.runInUIThread {
+				if (isCurrent()) {
+					// Never the text itself: the log may be handed on
+					LOG.info((if (service == Service.WORLD) "Search page: world places" else "Search page: online search") +
+						", ${places.size} found in $millis ms" + (if (service == Service.POSTCODES) ", a postcode" else "") +
+						if (outcome == Online.ANSWERED) "" else ", $outcome")
+					onAnswer(places, service, outcome)
+				}
+			}
+		}
+	}
+
+	private fun onAnswer(places: List<OnlinePlace>, service: Service, outcome: Online) {
+		asking--
+		if (service == Service.WORLD) {
+			world = places.map(::toResult)
+		} else {
+			online = online + places.map(::toResult)
+		}
+		if (service == Service.NAMES) {
+			state.online = if (outcome == Online.ANSWERED && places.isEmpty()) Online.NOTHING else outcome
+		}
+		show()
+		finish()
+	}
+
+	/**
+	 * All of it in one list, each place once. A postcode goes first; then the kind of places that was meant, near to what was
+	 * said; then a town or a sight of the world that goes by the very name; the nearest of the kind; what the phone found
+	 * by the name, which has all that OsmAnd's maps know of a place; what else there is in the world and online. What the
+	 * phone found without the name is only for a list that would be empty.
+	 */
+	private fun show() {
+		val news = found
+		val ranking = NameRanking(searched)
+		val fitting = news?.results.orEmpty().take(news?.fitting ?: 0).filter(::isWanted)
+		val rest = news?.results.orEmpty().drop(news?.fitting ?: 0).filter(::isWanted)
+		val (codes, places) = online.partition { (it.`object` as OnlinePlace).isPostcode }
+		val lead = lead(fitting, ranking)
+		val rows = Rows()
+		codes.forEach(rows::add)
+		if (!page.isChoosing) {
+			guessedKind()?.let { rows.add(kindRow(it)) }
+			spotRows().forEach(rows::add)
+		}
+		lead?.let(rows::add)
+		nearest.forEach(rows::add)
+		fitting.forEach(rows::add)
+		world.filter { it !== lead && !(it.`object` in known && fitting.isNotEmpty()) }.take(MOST_OF_WORLD).forEach(rows::add)
+		places.forEach(rows::add)
+		val named = rows.all.size
+		// What the engine took each word for something in ("cafes in camden"), and anything rather than nothing
+		if (named == 0 && state.quick.isEmpty()) {
+			rest.take(MOST_OTHERS).forEach(rows::add)
+		} else if (question.kind == null) {
+			rest.filter(ranking::answers).take(MOST_OTHERS).forEach(rows::add)
+		}
+		// The old list stays until there is something to put in its place
+		if (rows.all.isEmpty() && !isSearched && news?.finished != true) {
+			return
+		}
+		state.results = rows.all
+		state.onlineAt = named
+		state.chain = if (page.isChoosing || question.kind != null) null else chain(fitting, ranking)
+		state.corrected = searched.takeIf { news?.corrected == true && rows.all.isNotEmpty() }
+		if (!listed) {
+			listed = true
+			state.listVersion++
+		}
+		if (firstMillis < 0 && rows.all.isNotEmpty()) {
+			firstMillis = SystemClock.elapsedRealtime() - began
+		}
+	}
+
+	private fun isWanted(result: SearchResult): Boolean = !page.isChoosing || page.isPlaceOrSuggestion(result)
+
+	/** The rows of the list, each place and each kind of places once, also where a row above the list has it. */
+	private inner class Rows {
+		val all = ArrayList<SearchResult>()
+		private val things = HashSet<Any>()
+
+		fun add(result: SearchResult) {
+			val type = (result.`object` as? AbstractPoiType)
+				?.takeIf { result.objectType == ObjectType.POI_TYPE && result.spatialResult?.referenceObject == null }
+			val row = type?.let { page.kinds.of(it.keyName) }?.let(::kindRow) ?: result
+			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
+			if (thing !in things && !isQuick(row) && !isElsewhere(row)) {
+				things.add(thing)
+				all.add(row)
+			}
+		}
+
+		private fun isQuick(row: SearchResult): Boolean {
+			val kind = row.`object` as? KindSearch
+			return state.quick.any { quick ->
+				if (kind != null) (quick.result.`object` as? KindSearch)?.title == kind.title
+				else isNear(quick.result, row, SAME_PLACE_METRES) && quick.text.title.equals(titleOf(row), ignoreCase = true)
+			}
+		}
+
+		/**
+		 * The phone can have a place as a house and as what is in it, and a place from online may have another name first;
+		 * a town has its middle where each of them thinks it is.
+		 */
+		private fun isElsewhere(row: SearchResult): Boolean {
+			val place = row.`object` as? OnlinePlace
+			if (place != null) {
+				val names = (listOf(place.name) + place.otherNames).map(::NameRanking)
+				return all.any { known ->
+					val isTown = place.zoom < PLACE_ZOOM && (known.`object` is City || known.`object` is OnlinePlace)
+					isNear(known, row, if (isTown) SAME_TOWN_METRES else SAME_PLACE_METRES) && names.any { it.isNamed(known) }
+				}
+			}
+			return row.objectType == ObjectType.HOUSE && all.any { known ->
+				known.`object` is Amenity && isNear(known, row, SAME_PLACE_METRES) && titleOf(known).equals(titleOf(row), ignoreCase = true)
+			}
+		}
+	}
+
+	private fun titleOf(result: SearchResult): String = page.texts.describe(result).title
+
+	private fun kindRow(kind: PlaceKind): SearchResult =
+		page.quickRows.result(page.quickRows.search(kind, question.isNearMe, question.isOpenNow))
+
+	private fun isNear(a: SearchResult, b: SearchResult, metres: Double): Boolean {
+		val here = a.location ?: return false
+		return MapUtils.getDistance(here, b.location ?: return false) <= metres
+	}
+
+	/**
+	 * A place of the world that is meant before any around here: "paris" is the city, not the hairdresser, and "eiffel"
+	 * the tower. Unless the phone knows of one that is as well known: "victoria" is the station, not a state of Australia.
+	 */
+	private fun lead(fitting: List<SearchResult>, ranking: NameRanking): SearchResult? {
+		val best = world.firstOrNull { ranking.begins(it) && it.`object` !in known } ?: return null
+		val isNamed = ranking.isNamed(best)
+		val length = (best.`object` as OnlinePlace).articleLength
+		if (length < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH)) {
+			return null
+		}
+		return best.takeIf { fitting.none { isWellKnown(it) && (!isNamed || ranking.isNamed(it)) } }
+	}
+
+	private fun isWellKnown(result: SearchResult): Boolean = when (val place = result.`object`) {
+		is City -> true
+		is Amenity -> !place.wikidata.isNullOrEmpty() || place.subType.orEmpty().let { "station" in it }
+		else -> false
+	}
+
+	/** The kind of places that a misspelt text was for, once nothing goes by it as a name: "resturants". */
+	private fun guessedKind(): PlaceKind? {
+		val news = found ?: return null
+		if (question.kind != null) {
+			return null
+		}
+		if (news.corrected) {
+			page.kinds.named(searched)?.let { return it }
+		}
+		return if (news.finished && news.beginning == 0) page.kinds.misspelt(question.name) else null
+	}
+
+	/** "Pubs near King's Cross": a row for each place that this may be. The station and the bus stop are one. */
+	private fun spotRows(): List<SearchResult> {
+		val news = spots ?: return emptyList()
+		val kind = question.kind ?: return emptyList()
+		val ranking = NameRanking(news.searched.trim())
+		val candidates = news.results.filter { page.isPlace(it) && ranking.fits(it) }
+		val taken = ArrayList<SearchResult>()
+		for (place in candidates.filter(::isWellKnown) + candidates.filterNot(::isWellKnown)) {
+			if (taken.size < MOST_SPOTS && taken.none { isNear(it, place, SAME_SPOT_METRES) }) {
+				taken.add(place)
+			}
+		}
+		return taken.map { page.quickRows.result(page.quickRows.search(kind, false, question.isOpenNow, it, question.isInside)) }
+	}
+
+	/** The name of a chain that was typed, or its beginning: a row of its own shows all of them on the map. */
+	private fun chain(fitting: List<SearchResult>, ranking: NameRanking): String? {
+		val names = fitting.asSequence().take(MOST_OF_CHAIN).filter(ranking::begins)
+			.mapNotNull { (it.`object` as? Amenity)?.name?.trim() }.groupBy { it.lowercase() }
+		return names.values.maxByOrNull { it.size }?.takeIf { it.size >= LEAST_CHAIN }?.first()
+	}
+
+	private fun toResult(place: OnlinePlace): SearchResult = SearchResult().apply {
+		objectType = ObjectType.LOCATION
+		`object` = place
+		localeName = place.name
+		otherNames = place.otherNames
+		location = place.location
+		preferredZoom = place.zoom
+	}
+
+	private fun toResult(place: Amenity): SearchResult =
+		SearchResult(SearchPhrase.emptyPhrase(app.searchUICore.core.searchSettings)).apply {
+			objectType = ObjectType.POI
+			`object` = place
+			localeName = shownName(app, place)
+			location = place.location
+			preferredZoom = PLACE_ZOOM
+		}
+
+	/** The phone has had its say. */
+	private fun end() {
+		isSearched = true
+		val all = listOfNotNull(spots, found)
+		// Never the text itself: the log may be handed on
+		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, ${all.sumOf { it.results.size }} found" +
+			(if (all.any { it.corrected }) ", spelling corrected" else "") +
+			// What the wait felt like: when the list first had something in it
+			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
+		LOG.info("Search page: $told")
+		LOG.info("Search page: parts ${all.joinToString(" || ") { it.parts }}")
+		EngineReport.onSearch(told)
+		show()
+		finish()
+	}
+
+	/** Once the phone and the services have both had their say. The search key goes on from there. */
+	private fun finish() {
+		// With another text in the field by now, there is nothing to go on with
+		if (asking > 0 || !isSearched || !isCurrent()) {
+			return
+		}
+		val ranking = NameRanking(searched)
+		val own = found?.results.orEmpty()
+		val fitting = own.take(found?.fitting ?: 0)
+		val kind = state.results.firstOrNull { it.`object` is KindSearch }
+		val lead = lead(fitting, ranking) ?: world.firstOrNull { ranking.isNamed(it) }
+		if (submitted && !forMap && state.online == Online.OFFERED && online.isEmpty() && kind == null && lead == null
+			&& own.none(ranking::answers)) {
+			askForNames()
+			return
+		}
+		state.searching = false
+		if (!submitted || isDone) {
+			return
+		}
+		isDone = true
+		val postcode = online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
+		val byName = postcode ?: ranking.onlyMatch(own + online) ?: lead
+		when {
+			// The search key takes the place that was typed by its full name; of several, one is tapped
+			page.isChoosing -> if (state.routePoint != null && byName != null) page.open(byName) else page.hideKeyboard()
+			forMap -> page.showOnMap(searched, own)
+			postcode != null -> page.open(postcode)
+			// Of the kind that was meant rather than what has all of its letters somewhere
+			kind != null && fitting.none(ranking::isNamed) -> page.open(kind)
+			lead != null && fitting.none(ranking::isNamed) -> page.open(lead)
+			!state.online.isAsked && own.isNotEmpty() -> page.showOnMap(searched, own)
+			// The phone had no answer: what it found all the same is not for the map
+			else -> (byName ?: online.singleOrNull())?.let { page.open(it) } ?: page.hideKeyboard()
+		}
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(SearchPage::class.java)
+		/** A postcode is asked for online when no key has followed for this long, and the places of the world. */
+		const val POSTCODE_PAUSE_MILLIS = 300L
+		const val WORLD_PAUSE_MILLIS = 250L
+		/** A place from online this near a place of the same name on the phone is that place. */
+		const val SAME_PLACE_METRES = 300.0
+		const val SAME_TOWN_METRES = 8000.0
+		const val SAME_SPOT_METRES = 1000.0
+		const val PLACE_ZOOM = 16
+		const val LEAST_SPOT = 3
+		const val MOST_SPOTS = 4
+		const val MOST_NEAREST = 6
+		const val MOST_OF_WORLD = 3
+		const val MOST_OTHERS = 5
+		const val LEAST_CHAIN = 3
+		const val MOST_OF_CHAIN = 50
+		/** The length of Wikipedia's article on a place that goes before those nearby: by its full name, by its beginning. */
+		const val TOWN_LENGTH = 20_000
+		const val FAMOUS_LENGTH = 60_000
+	}
+}

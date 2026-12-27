@@ -1,0 +1,127 @@
+package net.osmand.plus.mine.search
+
+import android.os.SystemClock
+import androidx.annotation.WorkerThread
+import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.log2
+
+/**
+ * The towns, sights and stations of the world by the beginning of their names, while these are typed: "barcel", "eiffel".
+ * Google Maps has them with the first letters, and the maps on the phone have only what is in their area.
+ *
+ * Wikipedia knows where the places are that it has articles on, and its search of titles is made for this. It wants no
+ * more than one question at a time, and few a minute from an app that does not say who is behind it. So a question goes
+ * out when the typing pauses, never twice, and not at all for a while when it says that it has had enough. What is typed
+ * goes with it, and nothing else: not where the phone or the map is. A text with a number in it, which may be somebody's
+ * address, does not go there.
+ */
+class WorldPlaces(private val answers: OnlineAnswers) {
+
+	/** When the last questions went out. */
+	private val asked = ArrayDeque<Long>()
+	private var quietUntil = 0L
+
+	/** Whether that may be such a name. */
+	fun takes(name: String): Boolean = name.length >= LEAST_LETTERS && name.none { it.isDigit() } && name.any { it.isLetter() }
+
+	/** Best known first. Waits for the answer; an IOException if none comes. */
+	@WorkerThread
+	fun begunBy(name: String, language: String): List<OnlinePlace> {
+		val address = address(name.trim().lowercase(), if (LANGUAGE.matches(language)) language else "en")
+		if (!answers.knows(address) && !mayAsk()) {
+			return emptyList()
+		}
+		try {
+			return read(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList())
+		} catch (e: RefusedException) {
+			quietUntil = SystemClock.elapsedRealtime() + (e.waitSeconds ?: QUIET_SECONDS).coerceIn(5, MOST_QUIET_SECONDS) * 1000L
+			throw e
+		}
+	}
+
+	private fun mayAsk(): Boolean {
+		val now = SystemClock.elapsedRealtime()
+		while (asked.isNotEmpty() && now - asked.first() > MINUTE_MILLIS) {
+			asked.removeFirst()
+		}
+		if (now < quietUntil || asked.size >= MOST_A_MINUTE) {
+			return false
+		}
+		asked.addLast(now)
+		return true
+	}
+
+	private fun address(name: String, language: String): String =
+		"https://$language.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1" +
+			"&generator=prefixsearch&gpsnamespace=0&gpslimit=$MOST_PAGES&gpssearch=" + URLEncoder.encode(name, "UTF-8") +
+			"&prop=coordinates%7Cdescription%7Cpageprops%7Cinfo&ppprop=wikibase_item%7Cdisambiguation" +
+			"&colimit=$MOST_PAGES&coprop=type%7Cdim%7Cglobe&maxage=86400&smaxage=86400"
+
+	private fun read(json: String): List<OnlinePlace> {
+		try {
+			val pages = JSONObject(json).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
+			return List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }.mapNotNull(::readPlace)
+		} catch (e: JSONException) {
+			throw IOException("no answer that can be read", e)
+		}
+	}
+
+	private fun readPlace(page: JSONObject): OnlinePlace? {
+		val at = page.optJSONArray("coordinates")?.optJSONObject(0) ?: return null
+		val properties = page.optJSONObject("pageprops") ?: JSONObject()
+		val about = page.optString("description")
+		if (properties.has("disambiguation") || at.optString("globe", "earth") != "earth" || at.optString("type") == "event"
+			|| NO_PLACE.containsMatchIn(about)) {
+			return null
+		}
+		val latitude = at.optDouble("lat")
+		val longitude = at.optDouble("lon")
+		if (latitude.isNaN() || longitude.isNaN()) {
+			return null
+		}
+		val title = page.optString("title")
+		val number = properties.optString("wikibase_item")
+		// "Victoria (state)", "Victoria, British Columbia": the line under the name tells which
+		val name = title.substringBefore(" (").let { if (about.isEmpty()) it else it.substringBefore(", ") }.trim()
+		return OnlinePlace(name.ifEmpty { title }, if (name == title) emptyList() else listOf(title), "",
+			about.replaceFirstChar { it.titlecase() }, LatLon(latitude, longitude), zoom(at.optDouble("dim", 0.0), latitude),
+			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"))
+	}
+
+	/** Wikipedia says how many metres of the world a place needs. */
+	private fun zoom(metres: Double, latitude: Double): Int {
+		if (metres <= 0) {
+			return LANDMARK_ZOOM
+		}
+		val screens = SCREEN_TILES * EARTH_METRES * cos(latitude * PI / 180) / metres
+		return log2(screens.coerceAtLeast(1.0)).toInt().coerceIn(4, LANDMARK_ZOOM)
+	}
+
+	private companion object {
+		const val LEAST_LETTERS = 3
+		const val MOST_PAGES = 10
+		const val TIMEOUT_MILLIS = 3000
+		/** Wikimedia allows ten to those who do not say how to write to them. */
+		const val MOST_A_MINUTE = 9
+		const val MINUTE_MILLIS = 60_000L
+		const val QUIET_SECONDS = 60
+		const val MOST_QUIET_SECONDS = 600
+		const val LANDMARK_ZOOM = 16
+		const val EARTH_METRES = 40_075_017.0
+		/** How many tiles are side by side on a phone. */
+		const val SCREEN_TILES = 1.6
+		val LANGUAGE = Regex("[a-z]{2,3}")
+		/** Articles that have a spot on the map and are none: clubs, elections, battles, what happened in a year. */
+		val NO_PLACE = Regex("^\\d{4}\\b|\\b(club|team|league|council|constituency|election|battle|siege|war|attacks?|bombing|" +
+			"massacre|murders?|riots?|protests?|disaster|accident|crash|collision|derailment|explosion|earthquake|festival|event|" +
+			"tournament|championships?|season|film|album|song|novel|series|company|newspaper|magazine|regiment|brigade|dynasty|" +
+			"treaty|revolution|revolutionary|uprising|programme|program|surname|person|people|language)\\b", RegexOption.IGNORE_CASE)
+	}
+}

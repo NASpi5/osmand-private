@@ -28,18 +28,21 @@ class TypeFinder(private val app: OsmandApplication) {
 
 	private var current: Search? = null
 
-	/** Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has none. */
-	fun find(type: PoiUIFilter, box: RotatedTileBox, onFound: (List<Amenity>) -> Unit) {
+	/**
+	 * Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has fewer than [least]
+	 * of them.
+	 */
+	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, onFound: (List<Amenity>) -> Unit) {
 		cancel()
 		val search = Search()
 		current = search
 		if (app.isApplicationInitializing) {
 			// The maps are not open yet
 			app.appInitializer.addOnFinishListener {
-				app.runInUIThread { if (!search.cancelled) start(search, type, box, onFound) }
+				app.runInUIThread { if (!search.cancelled) start(search, type, box, least, onFound) }
 			}
 		} else {
-			start(search, type, box, onFound)
+			start(search, type, box, least, onFound)
 		}
 	}
 
@@ -48,12 +51,13 @@ class TypeFinder(private val app: OsmandApplication) {
 		current = null
 	}
 
-	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, onFound: (List<Amenity>) -> Unit) {
+	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, onFound: (List<Amenity>) -> Unit) {
 		thread(name = "TypeFinder") {
 			var places = emptyList<Amenity>()
 			for (widening in WIDENINGS) {
-				places = read(search, type, box, widening)
-				if (places.isNotEmpty() || search.cancelled) {
+				// Further out there is only a spread of them: those close by stay
+				places = (places + read(search, type, box, widening)).distinctBy { (it.id ?: it.location) to it.type?.keyName }
+				if (places.size >= least || search.cancelled) {
 					break
 				}
 			}
