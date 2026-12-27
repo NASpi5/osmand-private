@@ -1081,6 +1081,40 @@ def _():
     launch(4)
     wait_for(SEARCH_BAR, 30)
 
+@step("connection back", 200, "connection-off connection-back", extra=True)
+def _():
+    """The phone leaves its networks and comes back to them: a part of the map that waited is asked for as soon as
+    the phone says that it has a network again, not when its own pause is over. Asked for by name: the step
+    "retry" shuts the way with the phone still on its network, where nothing tells the app of the change."""
+    at_map()
+    wait_map()
+    check("the new engine draws the map", on_engine())
+    since = now()
+    sh("svc wifi disable; svc data disable")
+    try:
+        time.sleep(3)
+        # The Palm House at Kew, miles west of all that the other steps show close up
+        follow("geo:51.4787,-0.2928?z=19")
+        said = until(lambda: engine_said("a part of the map is missing, and the phone has no connection", since), 45)
+        # Long enough for the pauses between two goes to have grown to seconds
+        time.sleep(10)
+        blank = screen().count(HOUSE, MAP, near=3)
+        shot("connection-off")
+    finally:
+        back_at = now()
+        sh("svc wifi enable; svc data enable")
+    early = until(lambda: engine_said("the connection works again, a request that waited is made at once", back_at), 45)
+    through = until(lambda: engine_said(r"a request went through at go (\d+), after (\d+) ms", back_at), 60)
+    drawn = wait_map(seconds=60, located=True)
+    houses = screen().count(HOUSE, MAP, near=3)
+    shot("connection-back")
+    check("connection: off its networks the map says that a part of it is missing", bool(said) and blank < 3000, blank)
+    check("connection: a request that waited is made at once when the phone has a network again", bool(early),
+          through and through[-1][0])
+    check("connection: and the map fills in by itself", bool(drawn) and houses > 20000, houses)
+    at_map()
+    close_up()
+
 @step("retry", 170, "retry-shut retry-through", extra=True)
 def _():
     """What the new engine fetches is asked for again when the connection fails under it. MapLibre gives a tile
