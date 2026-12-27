@@ -116,6 +116,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val questions = Questions(kinds)
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
+	private val kindIcons = KindIcons(app)
 	private val answers = OnlineAnswers()
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers)
@@ -465,12 +466,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
 		close()
 		recentSearches.add(search.title)
-		LOG.info("Search page: a kind of places goes on the map" + (if (search.around != null) ", around a spot" else "") +
-			if (search.isOpenNow) ", those open now" else "")
-		// A map of the whole country has no room for all of its cafés
-		val isFar = app.osmandMap.mapView.zoom < LEAST_ZOOM
-		mapSearch.showType(search.title, KindFilter(search.kind, app), search.around ?: if (isFar) lastFix.origin() else null,
-			if (search.around == null) LEAST_ZOOM else search.zoom, search.isOpenNow)
+		mapSearch.show(search)
 	}
 
 	fun isPlace(result: SearchResult): Boolean =
@@ -693,13 +689,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun describe(result: SearchResult): ResultText = texts.describe(result)
 
-	fun icon(result: SearchResult): Drawable? {
-		val kind = (result.`object` as? KindSearch)?.kind ?: return QuickSearchListItem.getIcon(app, result)
-		return QuickSearchListItem.getIcon(app, SearchResult().apply {
-			objectType = ObjectType.POI_TYPE
-			`object` = app.poiTypes.getPoiTypeByKey(kind.mainType)
-		})
-	}
+	fun icon(result: SearchResult): Drawable? =
+		(result.`object` as? KindSearch)?.let { kindIcons.of(it.kind) } ?: QuickSearchListItem.getIcon(app, result)
 
 	/** Who has named the places from online that are in the list. */
 	fun showsOnlinePlaces(): Boolean = state.results.any { result ->
@@ -745,8 +736,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		const val TYPING_MILLIS = 120L
 		const val EXIT_MILLIS = 250L
 		const val PLACE_ZOOM = 16
-		/** A town with its places. */
-		const val LEAST_ZOOM = 12
 		/** Wikipedia gives a sight more room than a house has. */
 		const val SIGHT_ZOOM = 15
 	}

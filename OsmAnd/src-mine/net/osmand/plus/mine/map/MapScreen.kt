@@ -30,6 +30,9 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.search.FoundList
+import net.osmand.plus.mine.search.KindIcons
+import net.osmand.plus.mine.search.KindSearch
+import net.osmand.plus.mine.search.KindsSheet
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
@@ -69,7 +72,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo)
 	private val placeKinds = PlaceKinds(app)
-	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, state)
+	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, lastFix, state)
+	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, lastFix, ::findWay)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
@@ -162,6 +166,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		navigation.attach(parent, index + 2)
 		routePoints.attach()
 		layersSheet.attach(parent)
+		kindsSheet.attach(parent)
 		areasSheet.attach(parent)
 		menuCard.attach(parent)
 		savedPage.attach(parent)
@@ -591,6 +596,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	fun openLayers() = layersSheet.open(state.night)
+
+	/** All kinds of places: behind the last of the chips. */
+	fun openKinds() = kindsSheet.open(state.night)
 
 	private fun openConfigureMap() {
 		MapActivity.clearPrevActivityIntent()

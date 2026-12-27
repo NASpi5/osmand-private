@@ -22,7 +22,7 @@ import net.osmand.plus.views.corenative.NativeCoreContext
  * over the lower half. Meanwhile the map itself only shows the icons of bike parking and stations.
  */
 class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val list: FoundList,
-	private val kinds: PlaceKinds, private val state: MapScreenState) {
+	private val kinds: PlaceKinds, private val lastFix: LastFix, private val state: MapScreenState) {
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
@@ -92,10 +92,23 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	fun showCategory(category: MapCategory) {
 		val title = app.getString(category.titleId)
 		// The same places as for the word that is typed: groceries are more than supermarkets
-		val filter = kinds.named(title)?.let { KindFilter(it, app) }
-			?: PoiUIFilter(app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return, app, "")
-		showType(title, filter)
+		val kind = kinds.named(title)
+		if (kind != null) {
+			show(KindSearch(kind, title))
+		} else {
+			showType(title, PoiUIFilter(app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return, app, ""))
+		}
 		state.category = category
+	}
+
+	/** The places of a kind: in view, or around what it says. */
+	fun show(search: KindSearch) {
+		// A map of the whole country has no room for all of its cafés
+		val around = search.around ?: if (mapView.zoom < LEAST_ZOOM) lastFix.origin() else null
+		LOG.info("Map search: a kind of places" + (if (search.around != null) " around a spot" else if (around != null) ", closer up" else "") +
+			if (search.isOpenNow) ", those open now" else "")
+		showType(search.title, KindFilter(search.kind, app), around, if (search.around == null) LEAST_ZOOM else search.zoom,
+			search.isOpenNow)
 	}
 
 	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to, no further out than [zoom]. */
@@ -241,5 +254,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		const val FIT_MILLIS = 2000L
 		const val QUICK_MILLIS = 600L
 		const val AREA_ZOOM = 14
+		/** A town with its places. */
+		const val LEAST_ZOOM = 12
 	}
 }

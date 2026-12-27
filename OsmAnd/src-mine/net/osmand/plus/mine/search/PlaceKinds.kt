@@ -97,22 +97,28 @@ class KindFilter(val kind: PlaceKind, app: OsmandApplication) :
  */
 class PlaceKinds(private val context: Context) {
 
-	private class Entry(val kind: PlaceKind, val phrases: List<String>)
+	/** [isShown]: it is on the sheet of kinds, under its heading. */
+	private class Entry(val kind: PlaceKind, val phrases: List<String>, val heading: String, val isShown: Boolean)
 
-	private val entries: List<Entry> by lazy(::read)
+	private val known: List<Entry> by lazy(::read)
 	private val byPhrase: Map<String, PlaceKind> by lazy {
 		HashMap<String, PlaceKind>().apply {
 			// The first one in the list keeps a word that two of them have
-			entries.forEach { entry -> entry.phrases.forEach { putIfAbsent(stem(it), entry.kind) } }
+			known.forEach { entry -> entry.phrases.forEach { putIfAbsent(stem(it), entry.kind) } }
 		}
+	}
+
+	/** Those that people look for most, by their headings. */
+	val groups: Map<String, List<PlaceKind>> by lazy {
+		known.filter { it.isShown }.groupBy({ it.heading }, { it.kind })
 	}
 
 	/** The kind that goes by just these words, one of it or many: "chemist", "Chemists". */
 	fun named(text: String): PlaceKind? = byPhrase[stem(text)]
 
 	/** The kind that OsmAnd's type is, by its key: supermarkets rather than groceries, which are more than that. */
-	fun of(type: String): PlaceKind? = entries.firstOrNull { it.kind.isJust(type) }?.kind
-		?: entries.firstOrNull { it.kind.mainType == type }?.kind
+	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
+		?: known.firstOrNull { it.kind.mainType == type }?.kind
 
 	/** The kinds that the text may be the beginning of, best known first: "phar". */
 	fun begunBy(text: String): List<PlaceKind> {
@@ -120,14 +126,14 @@ class PlaceKinds(private val context: Context) {
 		if (typed.length < LEAST_BEGINNING) {
 			return emptyList()
 		}
-		return entries.filter { entry -> entry.phrases.any { it.startsWith(typed) } }.map { it.kind }
+		return known.filter { entry -> entry.phrases.any { it.startsWith(typed) } }.map { it.kind }
 	}
 
 	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. */
 	fun nearly(text: String): PlaceKind? {
 		val typed = wordsOf(text).joinToString(" ")
 		return if (typed.length < LEAST_BEGINNING) null
-			else entries.firstOrNull { entry -> entry.phrases.any { it.startsWith(typed) && it.length <= typed.length * 2 } }?.kind
+			else known.firstOrNull { entry -> entry.phrases.any { it.startsWith(typed) && it.length <= typed.length * 2 } }?.kind
 	}
 
 	/** The kind that the text may be a misspelling of: "resturants", "farmacy". For a text that is no name either. */
@@ -146,12 +152,22 @@ class PlaceKinds(private val context: Context) {
 	}
 
 	private fun read(): List<Entry> = context.resources.openRawResource(R.raw.mine_kinds).bufferedReader().useLines { lines ->
-		lines.map { it.trim() }.filter { it.isNotEmpty() && it[0] != '#' }.map { line ->
-			val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
-			val title = parts[0].first()
-			Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }),
-				(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") })
+		var heading = ""
+		lines.map { it.trim() }.filter { it.isNotEmpty() && it[0] != '#' }.mapNotNull { line ->
+			if (line[0] == '[') {
+				heading = line.trim('[', ']')
+				null
+			} else {
+				read(line.removePrefix("*"), heading, line[0] == '*')
+			}
 		}.toList()
+	}
+
+	private fun read(line: String, heading: String, isShown: Boolean): Entry {
+		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
+		val title = parts[0].first()
+		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }),
+			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
 	}
 
 	/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */

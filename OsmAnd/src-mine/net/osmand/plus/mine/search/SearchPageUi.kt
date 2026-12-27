@@ -1,6 +1,5 @@
 package net.osmand.plus.mine.search
 
-import android.graphics.drawable.Drawable
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -56,14 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -434,16 +430,8 @@ private fun marked(title: String, typed: List<String>): AnnotatedString = buildA
 
 /** OsmAnd's icon for the result, in our grey. */
 @Composable
-private fun ResultIcon(result: SearchResult, page: SearchPage) {
-	val tint = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-	val icon: Drawable? = remember(result, tint) {
-		page.icon(result)?.let { it.constantState?.newDrawable()?.mutate() ?: it.mutate() }?.apply { setTint(tint) }
-	}
-	Spacer(Modifier.size(20.dp).drawBehind {
-		icon?.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-		icon?.draw(drawContext.canvas.nativeCanvas)
-	})
-}
+private fun ResultIcon(result: SearchResult, page: SearchPage) =
+	TintedIcon(remember(result) { page.icon(result) }, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)
 
 /** What is said when the search online came to nothing. */
 private val OUTCOMES = mapOf(

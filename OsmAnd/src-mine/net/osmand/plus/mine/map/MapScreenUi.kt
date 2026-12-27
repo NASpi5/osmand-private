@@ -223,17 +223,19 @@ private fun Chips(state: MapScreenState, screen: MapScreen) {
 		horizontalArrangement = Arrangement.spacedBy(8.dp)
 	) {
 		MapCategory.entries.forEach { category ->
-			Chip(category, selected = state.category == category) { screen.toggleCategory(category) }
+			Chip(stringResource(category.titleId), RenderingIcons.getBigIconResourceId(category.iconKey),
+				selected = state.category == category) { screen.toggleCategory(category) }
 		}
+		Chip(stringResource(R.string.mine_more), R.drawable.ic_overflow_menu_white, selected = false) { screen.openKinds() }
 	}
 }
 
+/** [iconId]: 0 for none. */
 @Composable
-private fun Chip(category: MapCategory, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(title: String, @DrawableRes iconId: Int, selected: Boolean, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val background by animateColorAsState(if (selected) colors.primary else colors.surface, label = "chip")
 	val foreground = if (selected) colors.onPrimary else colors.onSurface
-	val iconId = RenderingIcons.getBigIconResourceId(category.iconKey)
 	Surface(onClick = onClick, shape = CircleShape, color = background, shadowElevation = 2.dp) {
 		Row(
 			modifier = Modifier.height(36.dp).padding(horizontal = 12.dp),
@@ -244,7 +246,7 @@ private fun Chip(category: MapCategory, selected: Boolean, onClick: () -> Unit) 
 					tint = if (selected) foreground else colors.primary)
 				Spacer(Modifier.width(6.dp))
 			}
-			Text(stringResource(category.titleId), color = foreground,
+			Text(title, color = foreground,
 				style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}

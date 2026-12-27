@@ -1258,7 +1258,7 @@ def _():
     shot("search-area")
     check("pins of this area", count and count[0] + count[1] >= 3 and red() >= PINS, count)
     # Back to the list, back to the map, then the pins cleared
-    tap_for("Back", "Show all .*")
+    tap_for("Back", "See all on the map")
     shot("search-again")
     found = dump("search-again")
     check("back to the list of results as it was", rows(found, "starbucks.*") >= 4, rows(found, "starbucks.*"))
@@ -1425,7 +1425,7 @@ def _():
     back(3)
     tap_for("Clear", SEARCH_BAR)
 
-@step("list", 300, "list list-later list-open-now list-full list-place list-back")
+@step("list", 330, "list list-later list-open-now list-full list-place list-back list-way")
 def _():
     """The places that a search has put on the map, as a list in a sheet over the lower half of it: what each is, how
     far, and until when it is open, the nearest first. "Open now" and what some of the places have narrow the list down,
@@ -1488,8 +1488,110 @@ def _():
     again = until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 20)
     shot("list-back")
     check("Back from the place shows the list again, where it was", again)
+    # The round button at the end of a row leads there without its sheet
+    way = tap_for("Directions to " + re.escape(first[0][1]), "Driving.*", 30)
+    wait_for(ROUTE, 60)
+    time.sleep(1)
+    shot("list-way")
+    found = dump("list-way")
+    named = shown(found, ".*" + re.escape(first[0][1]) + ".*", text_only=True)
+    back(2)
+    again = until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 30)
+    check("the button of a row opens the directions to its place, and Back shows the list again", way and named and again,
+          (way, len(named), again))
     tap_for("Clear", SEARCH_BAR)
     check("the cross takes the list away with the pins", not find(PLACES) and until(lambda: red() < 1000, 20))
+
+@step("kinds", 480, "kinds-typed kinds-near kinds-open kinds-again kinds-recent kinds-way kinds-sheet", extra=True)
+def _():
+    """Kinds of places in plain words, as in Google Maps: by any name they have, near to another place, open now. Their
+    rows are there with the keys that are typed, and a tap or the search key puts the places on the map and in the list.
+    The words stand among what was looked for before. "Directions to" leads to the directions."""
+    def typed(text):
+        at_map()
+        tap_for(SEARCH_BAR, "More search options")
+        since = now()
+        type_text(text)
+        return since
+    def row(wanted, seconds=20, first=3):
+        """The row of that name among the first ones: what and where it says it is."""
+        got = until(lambda: [r for r in result_rows(nodes())[:first] if re.fullmatch(wanted, r[0], re.I)], seconds)
+        return got and got[0]
+    def tap_row(wanted):
+        at = [middle(n) for n in shown(nodes(), wanted, text_only=True) if n.get("class") != "android.widget.EditText"]
+        if at:
+            sh("input tap {} {}".format(*at[0]))
+        return bool(at)
+    since = typed("chemis")
+    known = row("Pharmacies")
+    shot("kinds-typed")
+    dump("kinds-typed")
+    check("a kind of places is there by a name that OsmAnd does not know, before it is typed to its end", known,
+          result_rows(nodes())[:3])
+    since = typed("pubs near kings cross")
+    near_ = row("Pubs near .*King.s Cross.*", 40)
+    tapped = near_ and tap_row("Pubs near .*King.s Cross.*")
+    got = tapped and until(brought, 40)
+    pinned = pins_drawn(since)
+    wait_map(ABOVE_LIST, 40)
+    shot("kinds-near")
+    found = dump("kinds-near")
+    far = row_distances(found, (600, 1200, 1080, 2330))
+    # King's Cross is some three kilometres from the phone, which says how far each of them is from there
+    check("pubs near King's Cross are looked for around that station", got and got[0] == "list" and pinned and pinned[3] >= 5
+          and far and min(far) > 1500, (near_, got, pinned, far[:4]))
+    typed("coffee open now")
+    listed = row("Coffee open now")
+    enter()
+    got = until(brought, 40)
+    time.sleep(2)
+    shot("kinds-open")
+    found = dump("kinds-open")
+    says = [n.get("text") for n in found if re.match("(Open|Closed)( ·|$| 24)", n.get("text") or "")]
+    check("coffee open now lists those that are open", listed and got and got[0] == "list" and says
+          and not [s for s in says if s.startswith("Closed")], (got, says[:5]))
+    # What is typed next can begin with words of before
+    typed("pub")
+    again_ = row("Pubs near .*King.s Cross.*", 20, 5)
+    shot("kinds-again")
+    dump("kinds-again")
+    check("words searched before come up again as they are typed", again_, result_rows(nodes())[:5])
+    since = typed("cof")
+    tap("Put .Coffee. into the search bar", 2)
+    check("the arrow of a row puts its words into the search bar", until(lambda: plain(field_text()) == "coffee", 20), field_text())
+    at_map()
+    tap_for(SEARCH_BAR, "More search options")
+    listed = until(lambda: [r for r in recents(nodes()) if r == "Coffee open now"], 20)
+    spot_ = [middle(n) for n in shown(nodes(), "Coffee open now", text_only=True)]
+    if spot_:
+        x, y = spot_[0]
+        sh(f"input swipe {x} {y} {x} {y} 900")
+    asks = wait_for("Remove this from your search history.*", 10)
+    shot("kinds-recent")
+    dump("kinds-recent")
+    tap("Remove", 2, text_only=True)
+    check("the words are among the recent searches, and a long press takes them out", listed and asks
+          and until(lambda: (lambda r: r and "Coffee open now" not in r)(recents(nodes())), 20), recents(nodes())[:4])
+    typed("directions to british museum")
+    enter()
+    way = wait_for("Driving.*", 60) and wait_for(ROUTE, 60)
+    time.sleep(1)
+    shot("kinds-way")
+    found = dump("kinds-way")
+    check("directions to a place leads to its directions", way and shown(found, "(The )?British Museum", text_only=True))
+    # The last of the chips
+    at_map()
+    for _ in range(3):
+        sh("input swipe 950 372 150 372 250")
+        time.sleep(1)
+    opened = tap_for("More", "Food and drink", text_only=True)
+    time.sleep(1)
+    shot("kinds-sheet")
+    dump("kinds-sheet")
+    got = opened and tap("Bakeries", 1, text_only=True) and until(brought, 40)
+    check("More at the end of the chips has all kinds of places, and a tap finds those of one", got and got[0] == "list"
+          and got[2] == ["Bakeries"], got)
+    tap_for("Clear", SEARCH_BAR)
 
 def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
@@ -1995,7 +2097,7 @@ PLAIN = [
     ("best pizza nearby", "Pizza near me", "list"),
     ("restaurants", "Restaurants", "list"),
     ("resturants", "Restaurants", "list"),
-    ("restaurants in soho", "Restaurants near Soho.*", "list"),
+    ("restaurants in soho", "Restaurants (in|near) Soho.*", "list"),
     ("pubs near kings cross", "Pubs near (London )?King.s Cross.*", "list"),
     ("petrol station", "Petrol stations", "list"),
     ("gas", "Petrol stations", "list"),
@@ -2012,7 +2114,7 @@ PLAIN = [
     ("sushi", "Sushi", "list"),
     ("indian restaurant", "Indian restaurants", "list"),
     ("fish and chips", "Fish and chips", "list"),
-    ("vegan", "Vegan.*", "list"),
+    ("vegan", ".*vegan.*", "list"),
     ("tube station", "Tube stations", "list"),
     ("train station", "Train stations", "list"),
     ("bus stop", "Bus stops", "list"),
@@ -2032,7 +2134,7 @@ PLAIN = [
     ("trafalgar sq", "Trafalgar Sq.*", "list|place"),
     ("st pauls", "St.? Paul.*", "list|place"),
     ("leicester sq station", "Leicester Square.*", "list|place"),
-    ("directions to british museum", "British Museum", "place"),
+    ("find british museum", "(The )?British Museum", "place"),
     ("where is the national gallery", "(The )?National Gallery", "place"),
     ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
     ("barcelona", "Barcelona", "place"),
@@ -2094,14 +2196,16 @@ def _():
     check("plain words: most of them are understood", min(hits, brings) >= len(PLAIN) * 0.85, f"rows {hits}, search key {brings}, "
           f"of {len(PLAIN)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
 
-@step("online search", 510, "online-offered online-results online-place online-place-full online-postcode online-key online-alone "
-      "online-settings", extra=True)
+@step("online search", 640, "online-world online-world-place online-offered online-results online-place online-place-full "
+      "online-postcode online-key online-alone online-settings", extra=True)
 def _():
-    """The search online, for what the phone's maps do not have. Its services allow no search as somebody types, so
-    nothing goes out before the row for it is tapped, or before the search key is pressed on a name that the phone
-    does not know. A postcode is looked up as it is typed. The settings switch it all off. Asked for by name: it needs
-    the services to answer, and is not to bother them at each run."""
+    """The search online, for what the phone's maps do not have. Towns and sights come from Wikipedia as their names are
+    typed, and postcodes from postcodes.io. OpenStreetMap's service allows no search as somebody types, so nothing goes
+    there before the row for it is tapped, or before the search key is pressed on a name that nothing else has. The
+    settings switch it all off. Asked for by name: it needs the services to answer, and is not to bother them at each
+    run."""
     ASKED = r"Search page: online search, (\d+) found in (\d+) ms"
+    WORLD = r"Search page: world places, (\d+) found in (\d+) ms"
     def search(typed):
         at_map()
         tap_for(SEARCH_BAR, "More search options")
@@ -2109,8 +2213,30 @@ def _():
         type_text(typed)
         until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
         return since
-    # The row for the map has the name in it too
-    far, row = "(?!Show all).*Sagrada Fam.*", "Search online for .*"
+    # A sight that the phone has no map of, by the beginning of its name
+    since = search("eiff")
+    told = until(lambda: logged(WORLD, since), 30)
+    tower = until(lambda: [n for n in shown(nodes(), "Eiffel Tower", text_only=True) if n.get("class") != "android.widget.EditText"], 20)
+    time.sleep(1)
+    shot("online-world")
+    found = dump("online-world")
+    check("a sight far away comes up as its name is begun, and the page says who has named it",
+          told and int(told[-1][1]) > 0 and tower and shown(found, ".*Paris.*") and shown(found, "Places beyond your.*Wikipedia"),
+          (told and told[-1][0], result_rows(found)[:4]))
+    if tower:
+        sh("input tap {} {}".format(*middle(tower[0])))
+    opened = tower and wait_for(SHEET, 40, text_only=True) and wait_for("Eiffel Tower", 20)
+    more = until(lambda: logged(r"Search page: (no )?details of a sight from online", since), 30)
+    wait_map(ABOVE_SHEET, 40)
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    seen = wait_for("Photo 1", 40)
+    time.sleep(3)
+    shot("online-world-place")
+    found = dump("online-world-place")
+    rows_ = [p for p in (r".*Paris, France", "Opening hours", r".*toureiffel\.paris.*") if shown(found, p, text_only=True)]
+    check("it opens with photos, and has its address, its hours and its website from OpenStreetMap",
+          opened and seen and more and not more[-1][1] and len(rows_) == 3, (more and more[-1][0], rows_))
+    far, row = ".*Sagrada Fam.*", "Search online for .*"
     since = search("sagrada familia")
     offered = wait_for(row, 20)
     time.sleep(3)
@@ -2201,6 +2327,9 @@ def _():
     since = search("SW1A 1AA")
     time.sleep(4)
     quiet = not find(row) and not logged(r"Search page: online search", since)
+    since = search("barcel")
+    time.sleep(4)
+    quiet = quiet and not logged(r"Search page: (online search|world places)", since)
     check("the settings switch it off, and nothing goes out any more", off and quiet)
     back(3)
     # On again for the steps after this one, or for a second try
