@@ -531,12 +531,12 @@ def make(night, satellite=False):
     # The stops that have an icon (those of buses) as small signs, in the colour and the shape of the map's own
     # signs of stations: they take their room before the chosen kinds of places and after all the map's own
     # names. The app names the icon, and the image is one of the signs it draws (EngineImages).
-    # From zoom 15, which is OsmAnd's 16, where its stops begin: the map's own signs of bus stops, with their
-    # names, come a zoom later ("poi-stops") and take the room of these
-    add("mapsand-stop", "symbol", source="mapsand-stops", minzoom=15, filter=["has", "icon"],
+    # From where OsmAnd's stops begin: at its zoom 16, which it rounds to, so half a zoom before our 15. The
+    # map's own signs of bus stops, with their names, come later ("poi-stops") and take the room of these
+    add("mapsand-stop", "symbol", source="mapsand-stops", minzoom=14.5, filter=["has", "icon"],
         layout={"icon-image": ["concat", "poi/s/" + KINDS["transit"][0] + "/", ["get", "icon"], "/chosen"],
                 "icon-padding": 2,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.6, 16.5, 0.8, 18, 0.9]})
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.55, 15, 0.6, 16.5, 0.8, 18, 0.9]})
 
     layout, paint = text(["interpolate", ["linear"], ["zoom"], 10, 11, 16, 13], "water_text", ITALIC)
     add("waterway-name", "symbol", "waterway", minzoom=12, filter=LINE,
