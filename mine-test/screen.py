@@ -104,6 +104,24 @@ class Screen:
                 return (round(cx), round(cy))
         return None
 
+    def bars(self, colours, box, near=20, least=20):
+        """How many stretches of at least so many pixels side by side in one of the colours the box has, over all
+        its rows: a sign in the colour has some across its width, a dot or a letter in it has none."""
+        x1, y1, x2, y2 = box
+        count = 0
+        for y in range(y1, min(y2, self.height)):
+            row = self.start + (y * self.width + x1) * 4
+            end = row + (x2 - x1) * 4
+            run = 0
+            for r, g, b in zip(self.raw[row:end:4], self.raw[row + 1:end:4], self.raw[row + 2:end:4]):
+                if any(abs(r - cr) <= near and abs(g - cg) <= near and abs(b - cb) <= near for cr, cg, cb in colours):
+                    run += 1
+                else:
+                    count += run >= least
+                    run = 0
+            count += run >= least
+        return count
+
     def change(self, other, box=MAP):
         """The share of the box that looks different in the other capture."""
         mine, theirs = self.sample(box), other.sample(box)

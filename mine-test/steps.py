@@ -2030,6 +2030,14 @@ def _():
         finger.move((540, 1020, 540, 870), (540, 1320, 540, 1470), ms=500, hold=150)
         time.sleep(3)
     wait_map()
+
+    def bars():
+        # A sign has stretches of its colour across its width, above and below its icon: a dot is too narrow
+        # for one, and so are the letters of the stations' names. The stations' own signs have them too, so
+        # the count before the stops is taken off
+        seen = screen()
+        return sum(seen.bars((TRANSIT_SIGN,), box) for box in CHOSEN_BOXES)
+    before = bars()
     since = now()
     opened = tap_for("Map layers", "Map details")
     tap("Public transport", 4)
@@ -2040,14 +2048,10 @@ def _():
     time.sleep(2)
     shot("stops")
     check("the engine's map draws the single stops", opened and told, told and told[-1][0])
-    # A sign is larger than a dot, and than two dots side by side: some hundred sampled points of the colour of
-    # the signs of stations
-    seen = screen()
-    signs = [at for at in (seen.dot_of((TRANSIT_SIGN,), box, near=8, radius=26, least=85) for box in CHOSEN_BOXES)
-             if at]
+    seen, after = screen(), bars()
     buses = told and re.search(r"(\d+) of them of buses", told[-1].string)
-    check("stops of buses with their small signs", buses and int(buses[1]) > 0 and signs,
-          f"{buses and buses[0]}, signs at {signs}")
+    check("stops of buses with their small signs", buses and int(buses[1]) > 0 and after >= before + 12,
+          f"{buses and buses[0]}, {before} to {after} stretches of the signs' colour")
     # OsmAnd's own were squares in a blue of their own
     painted = coloured([STOP], near=14)
     check("and OsmAnd paints none over it", told and painted < 300, painted)
