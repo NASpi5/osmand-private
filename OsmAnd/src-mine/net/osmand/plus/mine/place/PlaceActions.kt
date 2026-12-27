@@ -39,8 +39,10 @@ import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.transit.Departures
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.layers.PlaceDetailsObject
 
@@ -88,7 +90,9 @@ class PlaceActions {
 
 	private fun collect(context: Context, menu: MapContextMenu, nightMode: Boolean): List<Action> = buildList {
 		val place = menu.`object`
+		// A saved place has the telephone number and the website of what stands there
 		val amenity = place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
+			?: if (place is FavouritePoint) menu.menuController?.builder?.amenity else null
 		val main = menu.mainActionButtonController
 		if (main != null && menu.navigateButtonVisible()) {
 			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), true) {
@@ -99,7 +103,9 @@ class PlaceActions {
 		add(Action(
 			if (saved) R.drawable.ic_action_bookmark_filled else R.drawable.ic_action_bookmark,
 			context.getString(if (saved) R.string.mine_saved else R.string.mine_save)) {
-			menu.buttonFavoritePressed()
+			if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.savePlace(menu, nightMode) != true) {
+				menu.buttonFavoritePressed()
+			}
 		})
 		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()
 		if (!phone.isNullOrEmpty()) {

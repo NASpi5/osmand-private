@@ -1,26 +1,36 @@
 package net.osmand.plus.mine.settings
 
+import android.content.Intent
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import net.osmand.PlatformUtil
 import net.osmand.plus.Version
 import net.osmand.plus.activities.MapActivity
-import net.osmand.plus.mine.search.OnlineSearch
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.search.OnlineSearch
+import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.plus.settings.backend.OsmandSettings
+import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.settings.fragments.BaseSettingsFragment
 import net.osmand.plus.settings.fragments.SettingsScreenType
+import net.osmand.router.GeneralRouter
 import net.osmand.shared.settings.enums.MetricsConstants
 
 /** What the settings page shows. */
 class SettingsState {
 	var open by mutableStateOf(false)
 	var night by mutableStateOf(false)
+	/** OsmAnd's number for it: as the phone is, light or dark. */
+	var theme by mutableIntStateOf(OsmandSettings.SYSTEM_DEFAULT_THEME)
 	var units by mutableStateOf(MetricsConstants.KILOMETERS_AND_METERS)
+	/** What routes by car keep away from, by the names of OsmAnd's routing parameters. */
+	var avoided by mutableStateOf(emptySet<String>())
 	var voice by mutableStateOf(true)
 	var engine by mutableStateOf(true)
 	var online by mutableStateOf(true)
@@ -31,9 +41,9 @@ class SettingsState {
 }
 
 /**
- * The settings used most on one page of our own, as Google Maps' settings are one list: units, the voice, the
- * map engine, and rows that lead to OsmAnd's screens for the rest. Nothing is stored here: each control sets
- * OsmAnd's own setting.
+ * The settings used most on one page of our own, as Google Maps' settings are one list: the theme, units, what
+ * routes avoid, the voice, the map engine, and rows that lead to OsmAnd's screens for the rest. Nothing is
+ * stored here: each control sets OsmAnd's own setting.
  */
 class SettingsPage(private val activity: MapActivity) {
 
@@ -54,7 +64,9 @@ class SettingsPage(private val activity: MapActivity) {
 	fun open(night: Boolean) {
 		val settings = app.settings
 		state.night = night
+		state.theme = settings.OSMAND_THEME.get()
 		state.units = settings.METRIC_SYSTEM.get()
+		state.avoided = AVOIDABLE.filter { avoiding(it).getModeValue(ApplicationMode.CAR) }.toSet()
 		state.voice = !settings.VOICE_MUTE.get()
 		state.engine = MapEngine.isOn(activity)
 		state.online = onlineSearch.isOn
@@ -66,6 +78,33 @@ class SettingsPage(private val activity: MapActivity) {
 	fun close() {
 		state.open = false
 	}
+
+	/**
+	 * Light, dark or as the phone is, for the map, our screens and OsmAnd's, whatever the way of travel. A map
+	 * that OsmAnd's menu had made light or dark by itself goes with the rest again.
+	 */
+	fun setTheme(theme: Int) {
+		val settings = app.settings
+		for (mode in ApplicationMode.allPossibleValues()) {
+			settings.OSMAND_THEME.setModeValue(mode, theme)
+			settings.DAYNIGHT_MODE.resetModeToDefault(mode)
+		}
+		state.theme = theme
+		state.night = app.daynightHelper.isNightMode(settings.applicationMode, ThemeUsageContext.MAP)
+		// As after a change on OsmAnd's own screens; it repaints the map and the menus
+		activity.updateApplicationModeSettings(false)
+		activity.updateStatusBarColor()
+		LOG.info("Settings: theme $theme, ${if (state.night) "dark" else "light"} now")
+	}
+
+	/** Routes by car keep away from it from now on, or no longer do. [what]: one of [AVOIDABLE]. */
+	fun setAvoided(what: String, avoided: Boolean) {
+		avoiding(what).setModeValue(ApplicationMode.CAR, avoided)
+		state.avoided = if (avoided) state.avoided + what else state.avoided - what
+		app.routingHelper.onSettingsChanged(ApplicationMode.CAR)
+	}
+
+	private fun avoiding(what: String) = app.settings.getCustomRoutingBooleanProperty(what, false)
 
 	/** Distances in these units, for the way of travel that is chosen now. */
 	fun setUnits(units: MetricsConstants) {
@@ -89,7 +128,7 @@ class SettingsPage(private val activity: MapActivity) {
 	fun setOnline(on: Boolean) {
 		onlineSearch.isOn = on
 		state.online = on
-		PlatformUtil.getLog(SettingsPage::class.java).info("Settings: online search ${if (on) "on" else "off"}")
+		LOG.info("Settings: online search ${if (on) "on" else "off"}")
 	}
 
 	fun setOnlineServer(address: String) {
@@ -98,9 +137,23 @@ class SettingsPage(private val activity: MapActivity) {
 		state.editingServer = false
 	}
 
+	/** The maps on the phone, which search and routes need, and those to download. */
+	fun openOfflineMaps() {
+		close()
+		activity.startActivity(Intent(activity, app.appCustomization.downloadActivity)
+			.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+	}
+
 	/** One of OsmAnd's own settings screens, for the way of travel that is chosen now where it has one. */
 	fun openScreen(screen: SettingsScreenType) {
 		close()
 		BaseSettingsFragment.showInstance(activity, screen, if (screen.profileDependent) app.settings.applicationMode else null)
+	}
+
+	companion object {
+		private val LOG = PlatformUtil.getLog(SettingsPage::class.java)
+
+		/** What Google Maps lets a driver avoid. */
+		val AVOIDABLE = listOf(GeneralRouter.AVOID_MOTORWAY, GeneralRouter.AVOID_TOLL, GeneralRouter.AVOID_FERRIES)
 	}
 }

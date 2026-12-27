@@ -7,6 +7,7 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
@@ -205,6 +206,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		return otherRoutesLayer.take(MapEngine.onFlatMap(x, y) ?: PointF(x, y), mapView.currentRotatedTileBox)
 				|| screen?.showWholeRoute() == true
 	}
+
+	/** The Save button on the sheet of a place: our lists. False if OsmAnd's form is to open instead. */
+	fun savePlace(menu: MapContextMenu, night: Boolean): Boolean = screen?.savePlace(menu, night) == true
 
 	/** True if the map screen has its own version of this OsmAnd button right now. */
 	fun replaces(button: MapButton): Boolean = screen?.replaces(button) == true

@@ -13,6 +13,8 @@ HOUSE = (0xE6, 0xE8, 0xEC)
 SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
 # The yellow of the sign OsmAnd gives the place saved as Home
 HOME_SIGN = (239, 208, 53)
+# The purple a list of saved places can have: the signs of its places have it too
+LIST_PURPLE = (0x8A, 0x4F, 0xD3)
 # OsmAnd's compass is named after what turns the map
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
 ROUTE = r".*\b\d+ (h|min)\b.*"
@@ -2486,14 +2488,98 @@ def _():
     shot("saved")
     found = dump("saved")
     check("the menu's Saved opens our page of saved places",
-          opened and all(shown(found, p, text_only=True) for p in ("Home", "Work", "Manage saved places")))
+          opened and all(shown(found, p, text_only=True)
+                         for p in ("Home", "Work", "Favourites", "Want to go", "Starred places", "Manage saved places")))
     home = tap_for("Home", SHEET, 60, text_only=True)
     time.sleep(3)
     shot("saved-home")
     check("home opens its place from there", home and not shown(nodes(), "Your lists"))
     at_map()
 
-@step("settings", 90, "settings settings-all")
+@step("lists", 330, "save-sheet list-new list-saved list-places list-moved list-view")
+def _():
+    """Save on the sheet of a place offers the lists, as in Google Maps, and a new list is made right there. The page
+    of saved places moves the place, shows its list on the map, takes it out, brings it back, and deletes a list. In
+    the end no more is saved than before."""
+    place = ".*National Gallery.*"
+    def page():
+        at_map()
+        tap_for("Menu", "All tools")
+        return tap_for("Saved", "Your lists")
+    opened = open_gallery()
+    wait_map(ABOVE_SHEET)
+    # Saved already when the step is done again
+    offered = tap_for("Save|Saved", "Save to list|Saved in", text_only=True)
+    time.sleep(2)
+    shot("save-sheet")
+    found = dump("save-sheet")
+    check("Save on a place's sheet offers the lists", opened and offered and all(
+        shown(found, p, text_only=True) for p in ("Favourites", "Want to go", "Starred places", "New list")))
+    since = now()
+    tap_for("New list", "Create", text_only=True)
+    type_text("Museums")
+    tap("Purple", 1)
+    shot("list-new")
+    dump("list-new")
+    tap("Create", 2, text_only=True)
+    wait_gone("Save to list|Saved in", 30)
+    said = until(lambda: logged(r"Saved places: (a place is .*)", since), 15)
+    wait_map(ABOVE_SHEET)
+    # The pin of the open place stands on the sign's upper half
+    sign = screen().count(LIST_PURPLE, (0, 330, 1080, 1200), near=12)
+    shot("list-saved")
+    found = dump("list-saved")
+    check("a new list takes the place", said and "not" not in said[-1][1] and shown(found, "Saved", text_only=True)
+          and shown(found, place), said and said[-1][1])
+    if on_engine():
+        check("the map shows it in the colour of the list", sign >= 40, sign)
+    page()
+    inside = tap_for("Museums", place, text_only=True)
+    shot("list-places")
+    found = dump("list-places")
+    check("the page of saved places has it in that list, with ways to sort", inside and all(
+        shown(found, p, text_only=True) for p in ("Nearest", "Newest", "A to Z")))
+    tap_for("Options for " + place, "Move to another list")
+    tap_for("Move to another list", "Saved in")
+    tap("Want to go", 2, text_only=True)
+    empty = wait_for("No places in this list yet.*", 30)
+    back()
+    shot("list-moved")
+    found = dump("list-moved")
+    check("it moves to another list", empty and shown(found, "1 place") and shown(found, "Museums", text_only=True))
+    since = now()
+    tap_for("Options for Want to go", "View on the map")
+    tap("View on the map", 3)
+    bare = wait_for(SEARCH_BAR, 30)
+    wait_map(seconds=40)
+    shot("list-view")
+    dump("list-view")
+    # The green of that list, on the pale map where the place is
+    sign = screen().count((0x23, 0x89, 0x3F), (0, 480, 900, 2000), near=12)
+    check("a list shows on the map as a whole", bare and (sign >= 40 or not on_engine()), sign)
+    page()
+    tap_for("Want to go", place, text_only=True)
+    undone = None
+    for _ in range(2):
+        tap_for("Options for " + place, "Remove")
+        # The way back is there for seven seconds only
+        tap("Remove", 0.5, text_only=True)
+        undone = tap("Undo", 2, tries=1)
+        if undone:
+            break
+    check("a place that was removed can come back", undone and wait_for(place, 20, text_only=True))
+    tap_for("Options for " + place, "Remove")
+    tap("Remove", 1, text_only=True)
+    gone = wait_for("No places in this list yet.*", 20)
+    back()
+    tap_for("Options for Museums", "Delete list")
+    asked = tap_for("Delete list", r"Delete Museums\?")
+    tap("Delete list", 2, text_only=True)
+    check("a list is deleted, once that is confirmed", gone and asked and wait_gone("Museums", 20)
+          and find("Your lists"))
+    at_map()
+
+@step("settings", 240, "settings settings-dark settings-more settings-all")
 def _():
     """The settings used most on a page of our own, one list as in Google Maps; OsmAnd's settings are its rows."""
     at_map()
@@ -2503,8 +2589,38 @@ def _():
     shot("settings")
     found = dump("settings")
     check("the menu's Settings opens our page of settings",
-          opened and all(shown(found, p, text_only=True)
-                         for p in ("Voice guidance", "New map engine", "Navigation settings", "All OsmAnd settings")))
+          opened and all(shown(found, p, text_only=True) for p in (
+              "Theme", "Same as phone", "Distance units", "Avoid when driving", "Voice guidance", "New map engine")))
+    # What a route by car avoids is OsmAnd's own setting of its car profile
+    def avoided():
+        return "true" in sh(f"grep avoid_motorway /data/data/{PKG}/shared_prefs/net.osmand.settings.car.xml")
+    before = avoided()
+    tap("Motorways", 2, text_only=True)
+    on = until(avoided, 10)
+    tap("Motorways", 2, text_only=True)
+    check("routes by car avoid motorways once that is chosen", not before and on and until(lambda: not avoided(), 10))
+    # The page and the map turn dark at once, and light again
+    page = (0, 300, 1080, 2300)
+    tap("Dark", 2, text_only=True)
+    dark = until(lambda: screen().brightness(page) < 90, 20)
+    back()
+    map_dark = wait_map(dark=True)
+    shot("settings-dark")
+    dump("settings-dark")
+    tap_for("Menu", "All tools")
+    tap_for("Settings", "Theme")
+    tap("Same as phone", 2, text_only=True)
+    light = until(lambda: screen().brightness(page) > 150, 20)
+    check("the theme changes at once, for the page and the map", dark and map_dark and light,
+          f"page dark {bool(dark)}, map dark {bool(map_dark)}, page light {bool(light)}")
+    for _ in range(2):
+        finger.move((540, 1900, 540, 500), ms=300, hold=150)
+        if wait_for("All OsmAnd settings", 8):
+            break
+    shot("settings-more")
+    found = dump("settings-more")
+    check("and has rows for offline maps and OsmAnd's own screens", all(
+        shown(found, p, text_only=True) for p in ("Offline maps", "Navigation settings", "All OsmAnd settings")))
     theirs = tap_for("All OsmAnd settings", "Global settings|OsmAnd settings|Configure profile.*|Profiles.*", 30)
     time.sleep(2)
     shot("settings-all")

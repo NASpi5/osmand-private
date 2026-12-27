@@ -2,9 +2,12 @@ package net.osmand.plus.mine.settings
 
 import android.webkit.URLUtil
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,12 +33,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -45,12 +50,32 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalView
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.settings.backend.OsmandSettings
 import net.osmand.plus.settings.fragments.SettingsScreenType
 import net.osmand.shared.settings.enums.MetricsConstants
+
+private val THEMES = listOf(
+	OsmandSettings.SYSTEM_DEFAULT_THEME to R.string.mine_settings_theme_phone,
+	OsmandSettings.OSMAND_LIGHT_THEME to R.string.mine_settings_theme_light,
+	OsmandSettings.OSMAND_DARK_THEME to R.string.mine_settings_theme_dark)
+
+/** Kilometres, or miles with feet or yards: the three that the roads of the world use. */
+private val UNITS = listOf(
+	MetricsConstants.KILOMETERS_AND_METERS to R.string.mine_settings_units_km,
+	MetricsConstants.MILES_AND_YARDS to R.string.mine_settings_units_yards,
+	MetricsConstants.MILES_AND_FEET to R.string.mine_settings_units_feet)
+
+private val AVOIDED = SettingsPage.AVOIDABLE.zip(listOf(R.string.mine_settings_avoid_motorways,
+	R.string.mine_settings_avoid_tolls, R.string.mine_settings_avoid_ferries))
+
+/** OsmAnd's screens that have a row of their own. */
+private val SCREENS = listOf(
+	Triple(R.drawable.ic_action_gdirections_dark, R.string.mine_settings_navigation, SettingsScreenType.NAVIGATION),
+	Triple(R.drawable.ic_action_settings, R.string.mine_settings_general, SettingsScreenType.GENERAL_PROFILE),
+	Triple(R.drawable.ic_action_history, R.string.mine_settings_history, SettingsScreenType.HISTORY_SETTINGS),
+	Triple(R.drawable.ic_action_folder, R.string.mine_settings_storage, SettingsScreenType.DATA_STORAGE))
 
 /** The whole screen, one list. Back closes it. */
 @Composable
@@ -80,7 +105,11 @@ fun SettingsPageUi(page: SettingsPage) {
 							style = MaterialTheme.typography.titleLarge)
 					}
 					Column(Modifier.verticalScroll(rememberScrollState())) {
-						Units(page)
+						Chips(R.string.mine_settings_theme, THEMES, { state.theme == it }, page::setTheme)
+						Chips(R.string.mine_settings_units, UNITS, { state.units == it }, page::setUnits)
+						Chips(R.string.mine_settings_avoid, AVOIDED, { it in state.avoided }) {
+							page.setAvoided(it, it !in state.avoided)
+						}
 						SwitchRow(R.drawable.ic_action_volume_up, stringResource(R.string.mine_settings_voice),
 							stringResource(R.string.mine_settings_voice_detail), state.voice, page::setVoice)
 						SwitchRow(R.drawable.ic_map, stringResource(R.string.mine_settings_engine),
@@ -91,17 +120,14 @@ fun SettingsPageUi(page: SettingsPage) {
 							ServerRow(page)
 						}
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-						LinkRow(R.drawable.ic_action_gdirections_dark, R.string.mine_settings_navigation, page,
-							SettingsScreenType.NAVIGATION)
-						LinkRow(R.drawable.ic_action_settings, R.string.mine_settings_general, page,
-							SettingsScreenType.GENERAL_PROFILE)
-						LinkRow(R.drawable.ic_action_history, R.string.mine_settings_history, page,
-							SettingsScreenType.HISTORY_SETTINGS)
-						LinkRow(R.drawable.ic_action_folder, R.string.mine_settings_storage, page,
-							SettingsScreenType.DATA_STORAGE)
+						LinkRow(R.drawable.ic_action_map_download, R.string.mine_settings_maps, page::openOfflineMaps)
+						for ((iconId, titleId, screen) in SCREENS) {
+							LinkRow(iconId, titleId) { page.openScreen(screen) }
+						}
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-						LinkRow(R.drawable.ic_navigation_drawer, R.string.mine_settings_all, page,
-							SettingsScreenType.MAIN_SETTINGS)
+						LinkRow(R.drawable.ic_navigation_drawer, R.string.mine_settings_all) {
+							page.openScreen(SettingsScreenType.MAIN_SETTINGS)
+						}
 						Text(state.version, Modifier.padding(16.dp), color = colors.onSurfaceVariant,
 							style = MaterialTheme.typography.labelMedium)
 					}
@@ -111,19 +137,15 @@ fun SettingsPageUi(page: SettingsPage) {
 	}
 }
 
-/** Kilometres, or miles with feet or yards: the three that the roads of the world use. */
+/** A title with chips under it, one for each of [choices]. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Units(page: SettingsPage) {
-	val state = page.state
+private fun <T> Chips(@StringRes titleId: Int, choices: List<Pair<T, Int>>, isOn: (T) -> Boolean, onTap: (T) -> Unit) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-		Text(stringResource(R.string.mine_settings_units), style = MaterialTheme.typography.bodyLarge)
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			for ((units, label) in listOf(
-				MetricsConstants.KILOMETERS_AND_METERS to R.string.mine_settings_units_km,
-				MetricsConstants.MILES_AND_YARDS to R.string.mine_settings_units_yards,
-				MetricsConstants.MILES_AND_FEET to R.string.mine_settings_units_feet)) {
-				FilterChip(selected = state.units == units, onClick = { page.setUnits(units) },
-					label = { Text(stringResource(label)) })
+		Text(stringResource(titleId), style = MaterialTheme.typography.bodyLarge)
+		FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			for ((choice, labelId) in choices) {
+				FilterChip(selected = isOn(choice), onClick = { onTap(choice) }, label = { Text(stringResource(labelId)) })
 			}
 		}
 	}
@@ -193,10 +215,10 @@ private fun ServerRow(page: SettingsPage) {
 }
 
 @Composable
-private fun LinkRow(@DrawableRes iconId: Int, titleId: Int, page: SettingsPage, screen: SettingsScreenType) {
+private fun LinkRow(@DrawableRes iconId: Int, @StringRes titleId: Int, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Row(
-		modifier = Modifier.fillMaxWidth().clickable { page.openScreen(screen) }.heightIn(min = 56.dp)
+		modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp)
 			.padding(horizontal = 16.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {

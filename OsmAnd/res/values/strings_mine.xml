@@ -25,6 +25,15 @@
 	<string name="mine_menu_plan" translatable="false">Plan a route</string>
 	<string name="mine_menu_offline" translatable="false">Offline maps</string>
 	<string name="mine_menu_settings" translatable="false">Settings</string>
+	<string name="mine_settings_theme" translatable="false">Theme</string>
+	<string name="mine_settings_theme_phone" translatable="false">Same as phone</string>
+	<string name="mine_settings_theme_light" translatable="false">Light</string>
+	<string name="mine_settings_theme_dark" translatable="false">Dark</string>
+	<string name="mine_settings_avoid" translatable="false">Avoid when driving</string>
+	<string name="mine_settings_avoid_motorways" translatable="false">Motorways</string>
+	<string name="mine_settings_avoid_tolls" translatable="false">Tolls</string>
+	<string name="mine_settings_avoid_ferries" translatable="false">Ferries</string>
+	<string name="mine_settings_maps" translatable="false">Offline maps</string>
 	<string name="mine_settings_units" translatable="false">Distance units</string>
 	<string name="mine_settings_units_km" translatable="false">Kilometres</string>
 	<string name="mine_settings_units_yards" translatable="false">Miles, yards</string>
@@ -39,7 +48,7 @@
 	<string name="mine_settings_online_server_about" translatable="false">Online search asks this server for places. It can be any that works like Nominatim, OpenStreetMap\'s own. Leave it empty for that one.</string>
 	<string name="mine_settings_online_server_address" translatable="false">Address</string>
 	<string name="mine_settings_navigation" translatable="false">Navigation settings</string>
-	<string name="mine_settings_general" translatable="false">Theme, language and units</string>
+	<string name="mine_settings_general" translatable="false">Language, orientation and units</string>
 	<string name="mine_settings_history" translatable="false">History</string>
 	<string name="mine_settings_storage" translatable="false">Data storage</string>
 	<string name="mine_settings_all" translatable="false">All OsmAnd settings</string>
@@ -48,10 +57,57 @@
 	<string name="mine_save" translatable="false">Save</string>
 	<string name="mine_saved" translatable="false">Saved</string>
 	<string name="mine_saved_lists" translatable="false">Your lists</string>
-	<string name="mine_saved_none" translatable="false">No saved places yet. Save one from a place\'s sheet.</string>
 	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
 	<string name="mine_saved_manage" translatable="false">Manage saved places</string>
-	<string name="mine_saved_manage_detail" translatable="false">Rename, move, delete, import and share</string>
+	<string name="mine_saved_manage_detail" translatable="false">Folders, imports, icons, many places at once</string>
+	<string name="mine_saved_nearest" translatable="false">Nearest</string>
+	<string name="mine_saved_newest" translatable="false">Newest</string>
+	<string name="mine_saved_by_name" translatable="false">A to Z</string>
+	<string name="mine_saved_describe" translatable="false">Edit name and note</string>
+	<string name="mine_saved_name" translatable="false">Name</string>
+	<string name="mine_saved_note" translatable="false">Note</string>
+	<string name="mine_saved_move" translatable="false">Move to another list</string>
+	<string name="mine_saved_remove" translatable="false">Remove</string>
+	<string name="mine_saved_removed" translatable="false">Removed</string>
+	<string name="mine_saved_change_location" translatable="false">Change location</string>
+	<string name="mine_undo" translatable="false">Undo</string>
+	<string name="mine_options_for" translatable="false">Options for %1$s</string>
+	<string name="mine_dropped_pin" translatable="false">Dropped pin</string>
+	<string name="mine_save_to_list" translatable="false">Save to list</string>
+	<string name="mine_saved_in" translatable="false">Saved in</string>
+	<string name="mine_saved_to" translatable="false">Saved to %1$s</string>
+	<string name="mine_moved_to" translatable="false">Moved to %1$s</string>
+	<string name="mine_removed_from" translatable="false">Removed from %1$s</string>
+	<string name="mine_save_failed" translatable="false">Not saved to %1$s</string>
+	<string name="mine_list_favourites" translatable="false">Favourites</string>
+	<string name="mine_list_want_to_go" translatable="false">Want to go</string>
+	<string name="mine_list_starred" translatable="false">Starred places</string>
+	<string name="mine_list_new" translatable="false">New list</string>
+	<string name="mine_list_create" translatable="false">Create</string>
+	<string name="mine_list_chosen" translatable="false">In this list</string>
+	<string name="mine_list_empty" translatable="false">No places in this list yet. Open a place on the map, tap Save, and choose the list.</string>
+	<string name="mine_list_exists" translatable="false">There is a list called %1$s already</string>
+	<string name="mine_list_view" translatable="false">View on the map</string>
+	<string name="mine_list_show" translatable="false">Show on the map</string>
+	<string name="mine_list_hide" translatable="false">Hide on the map</string>
+	<string name="mine_list_share" translatable="false">Share list</string>
+	<string name="mine_list_edit" translatable="false">Edit list</string>
+	<string name="mine_list_delete" translatable="false">Delete list</string>
+	<string name="mine_list_delete_ask" translatable="false">Delete %1$s?</string>
+	<plurals name="mine_list_delete_places" translatable="false">
+		<item quantity="one">The place in it goes too.</item>
+		<item quantity="other">The %d places in it go too.</item>
+	</plurals>
+	<string-array name="mine_list_colours" translatable="false">
+		<item>Blue</item>
+		<item>Teal</item>
+		<item>Green</item>
+		<item>Yellow</item>
+		<item>Orange</item>
+		<item>Red</item>
+		<item>Pink</item>
+		<item>Purple</item>
+	</string-array>
 	<plurals name="mine_saved_places" translatable="false">
 		<item quantity="one">%d place</item>
 		<item quantity="other">%d places</item>
@@ -63,9 +119,7 @@
 	<string name="mine_stop_navigation" translatable="false">Stop navigation</string>
 	<string name="mine_mute" translatable="false">Mute voice</string>
 	<string name="mine_unmute" translatable="false">Unmute voice</string>
-	<string name="mine_route" translatable="false">Route</string>
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
-	<string name="mine_arriving" translatable="false">Arriving at %1$s</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
 	<string name="mine_way_fastest" translatable="false">Fastest</string>
 	<string name="mine_way_as_fast" translatable="false">About as fast</string>

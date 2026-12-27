@@ -14,6 +14,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.dashboard.DashboardType
+import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
@@ -25,7 +26,9 @@ import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
+import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
+import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.settings.SettingsPage
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassVisibility
@@ -56,7 +59,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
-	private val savedPage = SavedPage(activity) { point -> searchPage.open("", state.night, point) }
+	private val savedPlaces = SavedPlaces(app)
+	private val saveSheet = SaveSheet(activity, savedPlaces)
+	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, { topBar.height }) { point ->
+		searchPage.open("", state.night, point)
+	}
 	private val settingsPage = SettingsPage(activity)
 	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }, { savedPage.open(state.night) },
 		{ settingsPage.open(state.night) }) {
@@ -131,6 +138,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		areasSheet.attach(parent)
 		menuCard.attach(parent)
 		savedPage.attach(parent)
+		saveSheet.attach(parent)
 		settingsPage.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
@@ -401,6 +409,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	fun openMenu() = menuCard.open(state.night)
+
+	/** "Save to list" for the place whose sheet is open. False for a place that is in no list, like home. */
+	fun savePlace(menu: MapContextMenu, night: Boolean): Boolean = saveSheet.open(menu, night)
 
 	/**
 	 * The location button. On a map that is at the location already it turns the map with the phone, and at the
