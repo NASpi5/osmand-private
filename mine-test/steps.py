@@ -2466,14 +2466,14 @@ def brought():
 def _():
     """Searches as somebody would type them into Google Maps: kinds of places by their many names, "near me", "in
     Soho", "open now", names with words around them. Asked for by name."""
-    understood("plain words", PLAIN)
+    understood(PLAIN)
 
 @step("addresses", 700, "", extra=True)
 def _():
     """The same with addresses: short forms, the town, the postcode and the country after them. Asked for by name."""
-    understood("addresses", ADDRESSES)
+    understood(ADDRESSES)
 
-def understood(step_, texts):
+def understood(texts):
     """What stands in the first three rows for each of the texts, after how long, and what the search key brings."""
     hits, brings, firsts = 0, 0, []
     for typed, wanted, key in texts:
@@ -2495,12 +2495,12 @@ def understood(step_, texts):
         brings += right
         if first_ is not None:
             firsts.append(first_)
-        check(f"{step_}: \"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
+        check(f"\"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
               f"first after {first_} ms; rows: {listed[:5]}")
         back(2)
     at_map()
     firsts.sort()
-    check(f"{step_}: most of them are understood", min(hits, brings) >= len(texts) * 0.85, f"rows {hits}, search key {brings}, "
+    check("most of them are understood", min(hits, brings) >= len(texts) * 0.85, f"rows {hits}, search key {brings}, "
           f"of {len(texts)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
 
 @step("online search", 640, "online-world online-world-place online-offered online-results online-place online-place-full "
