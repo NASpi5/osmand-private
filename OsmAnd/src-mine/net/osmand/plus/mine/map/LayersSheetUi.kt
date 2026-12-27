@@ -84,6 +84,12 @@ fun LayersSheetUi(sheet: LayersSheet) {
 					LayerTile(R.drawable.ic_action_bicycle_dark, R.string.mine_layer_cycling, state.cycling) {
 						sheet.setCycling(it)
 					}
+					// The engine draws these as part of its map: small, and from close up with their sign
+					if (state.engine) {
+						LayerTile(sheet.bikeParkingIcon, R.string.mine_layer_bike_parking, state.bikeParking) {
+							sheet.setBikeParking(it)
+						}
+					}
 					// Buildings stand up in OsmAnd's own renderer only
 					if (!state.engine) {
 						LayerTile(R.drawable.ic_action_3d_buildings, R.string.mine_layer_buildings, state.buildings) {

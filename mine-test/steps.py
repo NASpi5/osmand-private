@@ -38,6 +38,9 @@ OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 # The switch of the new map engine in the layers sheet
 ENGINE = "New map engine"
+# Where the chosen kinds of places are looked for: clear of the bars and buttons, and of the location's dot in
+# the middle of the screen, which is in a blue like theirs
+CHOSEN_BOXES = [(x, y, x + 290, y + 230) for y in (620, 850, 1260, 1490) for x in (40, 330, 620)]
 
 # When the app last started: its log from there on tells about the map that shows
 started, launched = None, 0.0
@@ -1854,11 +1857,12 @@ LAND = (0xF7, 0xF6, 0xF4)
 # The colour OsmAnd gives the places of the chosen kinds, which is the fork's blue
 CHOSEN = (0x1B, 0x6F, 0xE4)
 
-@step("map types", 300, "layers-types satellite satellite-back chosen-kinds chosen-places", extra=True)
+@step("map types", 400, "layers-types satellite satellite-back chosen-kinds chosen-places chosen-place", extra=True)
 def _():
-    """The layers sheet has the kind of map: streets, or the same over pictures from above. And the kinds of
-    places chosen in OsmAnd's map settings (POI overlay) are signs of the engine's map, as small as its own:
-    OsmAnd painted them over the map, large and a frame late."""
+    """The layers sheet has the kind of map: streets, or the same over pictures from above. And bicycle parking,
+    one of the kinds of places that OsmAnd shows on the map (POI overlay): on the engine's map each is a small
+    dot, and a sign with its icon where the map has room. OsmAnd painted them over the map, large and a frame
+    late."""
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
@@ -1887,44 +1891,52 @@ def _():
     again = coloured([LAND])
     check("Default has the map of streets again", said and again > land / 2, f"{again} of {land}")
 
-    # A kind of place chosen to show on the map
+    # Bicycle parking, of the kinds of places that OsmAnd can show on the map: a tile of the layers sheet
     before = coloured([CHOSEN])
     since = now()
-    tap_for("Map layers", "Map details")
-    tap_for("More map settings", "Configure map")
-    time.sleep(2)
-    tap("POI overlay.*", 3)
+    opened = tap_for("Map layers", "Map details")
+    chosen = opened and tap("Bike parking", 3)
     shot("chosen-kinds")
     dump("chosen-kinds")
-    chosen = tap("Parking", 3) or tap("Cafe and restaurant|Fuel|Public transport", 3)
-    for _ in range(3):
-        if shown(nodes(), SEARCH_BAR):
-            break
-        back()
+    back(3)
     told = until(lambda: [m for m in engine_said(r"places of the chosen kinds on the map, (\d+)", since)
                           if int(m[1]) > 0], 40)
     wait_map()
     time.sleep(3)
     shot("chosen-places")
     after = coloured([CHOSEN])
-    check("a kind of place is chosen in OsmAnd's map settings", chosen)
+    check("the layers sheet has bicycle parking", chosen)
     check("the engine's map draws the chosen places", told, told and told[-1][0])
     check("as small signs on the map", after >= before + 150, f"{before} to {after}")
-    # And off again: a tap on the row's switch
-    since = now()
-    tap_for("Map layers", "Map details")
-    tap_for("More map settings", "Configure map")
+    # Two levels closer they stand apart, and more of them have their sign: a tap on one opens it. Not near the
+    # middle of the screen, where the location's dot is, in a blue like theirs
+    for _ in range(2):
+        finger.move((540, 1020, 540, 870), (540, 1320, 540, 1470), ms=500, hold=150)
+        time.sleep(3)
+    wait_map()
+    time.sleep(4)
+    seen = screen()
+    spot = None
+    for box in CHOSEN_BOXES:
+        spot = seen.dot_of((CHOSEN,), box, near=6, radius=24, least=8)
+        if spot:
+            break
+    if spot:
+        sh(f"input tap {spot[0]} {spot[1]}")
+    opened = spot and wait_for(SHEET, 30, text_only=True)
     time.sleep(2)
-    found = nodes()
-    row = shown(found, "POI overlay.*")
-    if row:
-        y = middle(row[0])[1]
-        sh(f"input tap 980 {y}")
-        time.sleep(2)
+    shot("chosen-place")
+    found = dump("chosen-place")
+    check("a tap on a chosen place opens it", opened and shown(found, "(?i).*(bicycle|cycle|bike) parking.*"), spot)
     for _ in range(3):
-        if shown(nodes(), SEARCH_BAR):
+        if shown(nodes(), SEARCH_BAR) and not find(SHEET, text_only=True):
             break
         back()
+    # And off again
+    since = now()
+    tap_for("Map layers", "Map details")
+    tap("Bike parking", 3)
+    back(3)
     gone = until(lambda: engine_said(r"places of the chosen kinds on the map, 0\b", since), 30)
     check("and takes them off when none is chosen", gone)
 

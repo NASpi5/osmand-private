@@ -462,10 +462,31 @@ def make(night, satellite=False):
                 "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True,
                 "icon-size": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.47, 12, 0.73, 16, 1, 20, 1.6]})
 
+    # ---- The kinds of places chosen to show on the map (OsmAnd's "POI overlay", bicycle parking say): every one
+    # of them a small dot in its colour, under the names, whatever stands near it. Where the map has room, one
+    # is a sign with its icon as well ("mapsand-poi", the least of the names) ----
+    add("mapsand-poi-dot", "circle", source="mapsand-pois",
+        paint={"circle-color": ["to-color", ["get", "colour"]],
+               "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 14, 2.5, 17, 4],
+               "circle-stroke-color": "#ffffff",
+               "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 16, 1.2]})
+
     # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
     layout, paint = text(11, "text_house", halo=1)
     add("housenumber", "symbol", "housenumber", minzoom=17.5,
         layout={**layout, "text-field": ["get", "housenumber"], "text-padding": 4}, paint=paint)
+
+    # The chosen kinds of places as signs with their icons: they take the room that all the map's own names
+    # and places leave them, and go before the numbers of houses only. A little smaller than the map's own
+    # signs until the map is close. Each is a dot on the map in any case ("mapsand-poi-dot")
+    layout, paint = text(11, "text_minor")
+    add("mapsand-poi", "symbol", source="mapsand-pois", minzoom=14,
+        layout={**layout, "icon-image": ["get", "image"], "icon-padding": 2,
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.75, 17, 1],
+                "text-field": ["coalesce", ["get", "name"], ""],
+                "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
+                "text-justify": "left", "text-max-width": 8, "text-optional": True},
+        paint=paint)
 
     layout, paint = text(["interpolate", ["linear"], ["zoom"], 10, 11, 16, 13], "water_text", ITALIC)
     add("waterway-name", "symbol", "waterway", minzoom=12, filter=LINE,
@@ -623,15 +644,6 @@ def make(night, satellite=False):
            **{"text-letter-spacing": 0.08}, **by_rank)
     places("place-continent", ["==", ["get", "class"], "continent"], 0, 2, 13, "text_country", BOLD,
            **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
-
-    # ---- The kinds of places chosen to show on the map (OsmAnd's "POI overlay"): signs like the map's own, and
-    # as small. They take their room like those: in a crowd some wait for a closer look ----
-    layout, paint = text(11, "text_minor")
-    add("mapsand-poi", "symbol", source="mapsand-pois",
-        layout={**layout, "icon-image": ["get", "image"], "icon-padding": 1, "text-field": ["coalesce", ["get", "name"], ""],
-                "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
-                "text-justify": "left", "text-max-width": 8, "text-optional": True},
-        paint=paint)
 
     # ---- The saved places, each with the sign the app gives it, and its name if the app gives one. They all
     # show, one over the other where they are close; the map's own names make room for them ----

@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import androidx.appcompat.content.res.AppCompatResources
 import net.osmand.data.BackgroundType
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.render.RenderingIcons
@@ -61,7 +63,11 @@ internal class EngineImages(private val context: Context) {
 		paint.color = Color.parseColor("#" + parts[2])
 		sign(canvas, area, square, paint)
 
-		val icon = iconOf(parts[4], parts[3])?.let { RenderingIcons.getBigIcon(context, it) }
+		val icon = if (parts[4] == CHOSEN) {
+			chosenIcon(parts[3])
+		} else {
+			iconOf(parts[4], parts[3])?.let { RenderingIcons.getBigIcon(context, it) }
+		}
 		if (icon != null) {
 			val half = (size * PLACE_ICON / 2).roundToInt()
 			val middle = size / 2
@@ -84,6 +90,22 @@ internal class EngineImages(private val context: Context) {
 		} else {
 			canvas.drawOval(area, paint)
 		}
+	}
+
+	/**
+	 * OsmAnd's icon for a place of a kind chosen to show, by the name OsmAnd itself gives it: the large icon,
+	 * or the small one, which is the one OsmAnd's own layer of these places draws and so is there for each.
+	 */
+	private fun chosenIcon(name: String): Drawable? {
+		if (name.isEmpty()) {
+			return null
+		}
+		RenderingIcons.getBigIcon(context, name)?.let { return it }
+		val small = RenderingIcons.getResId(name)
+		if (small != null) {
+			return AppCompatResources.getDrawable(context, small)
+		}
+		return iconOf("", name)?.let { RenderingIcons.getBigIcon(context, it) }
 	}
 
 	/** OsmAnd's icon for a place of the map's tiles: these name the kind as OpenStreetMap's tags do, mostly. */
@@ -196,6 +218,9 @@ internal class EngineImages(private val context: Context) {
 		const val PIN = "pin/"
 		const val SAVED = "saved/"
 		const val POI = "poi/"
+
+		/** The class of a sign for a place of a kind chosen to show: its subclass is OsmAnd's name of its icon. */
+		const val CHOSEN = "chosen"
 		const val SHIELD = "shield/"
 		const val ONE_WAY = "oneway/"
 		const val JUNCTION = "junction/"

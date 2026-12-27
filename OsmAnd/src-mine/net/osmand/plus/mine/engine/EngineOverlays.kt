@@ -196,7 +196,10 @@ object EngineOverlays {
 		override fun toString(): String = out.toString()
 	}
 
-	/** Places of the kinds chosen to show, as GeoJSON features: each a sign like those of the map's own places. */
+	/**
+	 * Places of the kinds chosen to show, as GeoJSON features: each a dot in its colour, and a sign like those of
+	 * the map's own places where there is room for one.
+	 */
 	class Places {
 		private val out = StringBuilder()
 
@@ -210,9 +213,10 @@ object EngineOverlays {
 			}
 			// poi/shape/colour/subclass/class, as EngineImages reads the name of a sign
 			val picture = icon?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
-			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.POI).append("o/")
-				.append(String.format(Locale.US, "%06x", colour and 0xFFFFFF)).append('/').append(picture)
-				.append("/chosen\"")
+			val hex = String.format(Locale.US, "%06x", colour and 0xFFFFFF)
+			out.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"#").append(hex)
+				.append("\",\"image\":\"").append(EngineImages.POI).append("o/").append(hex).append('/').append(picture)
+				.append('/').append(EngineImages.CHOSEN).append('"')
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}

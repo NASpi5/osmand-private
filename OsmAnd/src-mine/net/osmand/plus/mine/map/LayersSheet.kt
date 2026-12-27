@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,8 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.poi.PoiUIFilter
+import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.transport.TransportType
 
@@ -21,6 +24,8 @@ class LayersState {
 	var night by mutableStateOf(false)
 	var transit by mutableStateOf(false)
 	var cycling by mutableStateOf(false)
+	/** Bicycle parking shows on the map. */
+	var bikeParking by mutableStateOf(false)
 	/** The engine's map lies over pictures from above. */
 	var satellite by mutableStateOf(false)
 	var buildings by mutableStateOf(false)
@@ -55,6 +60,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 	fun open(night: Boolean) {
 		state.transit = transport.isShowAnyTransport
 		state.cycling = app.routeLayersHelper.isCycleRoutesEnabled
+		state.bikeParking = app.poiFilters.isPoiFilterSelected(BIKE_PARKING)
 		state.buildings = settings.ENABLE_3D_MAP_OBJECTS.get()
 		state.engine = MapEngine.isOn(activity)
 		state.satellite = state.engine && MapEngine.isSatellite(activity)
@@ -100,6 +106,33 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		MapEngine.detailsChanged()
 	}
 
+	/**
+	 * Bicycle parking is one of OsmAnd's kinds of places to show on the map (POI overlay): this turns that kind
+	 * on and off, and leaves the others as they are chosen in OsmAnd's map settings.
+	 */
+	fun setBikeParking(on: Boolean) {
+		val kind = app.poiFilters.getFilterById(BIKE_PARKING) ?: return
+		if (on) {
+			app.poiFilters.addSelectedPoiFilter(kind)
+		} else {
+			app.poiFilters.removeSelectedPoiFilter(kind)
+		}
+		state.bikeParking = on
+		activity.refreshMap()
+	}
+
+	/** OsmAnd's own icon of a bicycle parking, which the map shows too. */
+	@get:DrawableRes
+	val bikeParkingIcon: Int by lazy {
+		val name = app.poiTypes.getPoiTypeByKey(BIKE_PARKING_KIND)?.let { RenderingIcons.getIconNameForPoiType(it) }
+		val large = if (name == null) 0 else RenderingIcons.getBigIconResourceId(name)
+		when {
+			large != 0 -> large
+			name != null -> RenderingIcons.getResId(name) ?: R.drawable.ic_action_parking_dark
+			else -> R.drawable.ic_action_parking_dark
+		}
+	}
+
 	/** Buildings stand up once the map is tilted. */
 	fun setBuildings(on: Boolean) {
 		settings.ENABLE_3D_MAP_OBJECTS.set(on)
@@ -140,5 +173,9 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 	private companion object {
 		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
 			TransportType.LIGHT_RAIL, TransportType.TRAM)
+
+		/** OsmAnd's name of the kind of place, and of the choice to show that kind. */
+		const val BIKE_PARKING_KIND = "bicycle_parking"
+		const val BIKE_PARKING = PoiUIFilter.STD_PREFIX + BIKE_PARKING_KIND
 	}
 }

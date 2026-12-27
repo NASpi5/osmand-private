@@ -83,6 +83,7 @@
 	<string name="mine_map_details" translatable="false">Map details</string>
 	<string name="mine_layer_transit" translatable="false">Public transport</string>
 	<string name="mine_layer_cycling" translatable="false">Cycling</string>
+	<string name="mine_layer_bike_parking" translatable="false">Bike parking</string>
 	<string name="mine_map_type" translatable="false">Map type</string>
 	<string name="mine_map_type_default" translatable="false">Default</string>
 	<string name="mine_map_type_satellite" translatable="false">Satellite</string>
