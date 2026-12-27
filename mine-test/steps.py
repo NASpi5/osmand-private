@@ -1484,10 +1484,10 @@ def _():
     check("a tap on a photo fills the screen with it, and says who took it",
           shown(found, r"1 / \d+") and shown(found, ".*Wikimedia Commons"))
     back()
-    # OsmAnd's rows, one for each fact that the map knows
-    finger.move((540, 1900, 540, 500), ms=400, hold=150)
-    time.sleep(2)
+    # OsmAnd's rows, one for each fact that the map knows. They come under the edge of the screen
     tap("More details", 3)
+    finger.move((540, 1900, 540, 700), ms=400, hold=150)
+    time.sleep(2)
     shot("place-more")
     found = dump("place-more")
     check("all that the map knows of the place is behind More details", shown(found, "Leisure"))
@@ -1950,8 +1950,11 @@ def _():
     opened = listed and wait_for(SHEET, 40, text_only=True) and wait_for(far, 20)
     wait_map(ABOVE_SHEET, 40)
     shot("online-place")
-    dump("online-place")
+    found = dump("online-place")
     check("the place opens on the map with Directions", opened)
+    # The maps on the phone know no street there: OsmAnd wrote "No address determined"
+    check("the line under its name has its address", shown(found, "Place of worship, .*Barcelona"),
+          [n.get("text") for n in shown(found, "Place of worship.*")])
     # Its sheet has what OpenStreetMap says of it, as that of a place on the phone's maps. That far away the phone's
     # clock does not tell whether it is open now
     pull_up((540, 2050, 540, 700), SHEET, text_only=True)

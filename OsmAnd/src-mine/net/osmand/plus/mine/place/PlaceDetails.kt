@@ -19,6 +19,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
+import net.osmand.data.PointDescription
 import net.osmand.gpx.GPXUtilities
 import net.osmand.osm.MapPoiTypes
 import net.osmand.plus.OsmandApplication
@@ -111,8 +112,7 @@ class PlaceDetails {
 	/** "221B Baker Street, London NW1 6XE", or the street that OsmAnd found at the place. */
 	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS)?.ifEmpty { null }?.let { return it }
-		// OsmAnd says so while it looks for one
-		val found = menu.streetStr?.takeIf { !it.endsWith("…") && !it.endsWith("...") }.orEmpty()
+		val found = foundStreet(menu)
 		val street = place.streetName?.trim().orEmpty()
 		val number = place.housenumber?.trim().orEmpty()
 		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
@@ -123,6 +123,31 @@ class PlaceDetails {
 			.ifEmpty { found.substringAfterLast(", ", "") }
 		return listOf("$number $street", listOf(town, code).filter { it.isNotEmpty() }.joinToString(" "))
 			.filter { it.isNotEmpty() }.joinToString(", ")
+	}
+
+	/**
+	 * The street in the line under the name of a place: the one that a place from online came with, or the one that OsmAnd
+	 * found in the phone's maps. A place whose kind stands there needs no word on a street that is still looked for,
+	 * nor on one that was not found: the Sagrada Família was a "Place of worship, No address determined".
+	 */
+	fun street(menu: MapContextMenu): String {
+		val place = menu.`object`
+		val online = (place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity)
+			?.getAdditionalInfo(OnlinePlaces.ADDRESS)?.split(", ").orEmpty()
+		return when {
+			// The country is in the details
+			online.isNotEmpty() -> online.take(if (online.size > 2) online.size - 1 else online.size).joinToString(", ")
+			menu.typeStr.isNullOrEmpty() -> menu.streetStr.orEmpty()
+			else -> foundStreet(menu)
+		}
+	}
+
+	/** Empty while OsmAnd looks for the street at the place, and where it found none: it has a sentence for both. */
+	private fun foundStreet(menu: MapContextMenu): String {
+		val context = menu.mapActivity ?: return ""
+		return menu.streetStr.orEmpty().takeIf {
+			it != PointDescription.getSearchAddressStr(context) && it != PointDescription.getAddressNotFoundStr(context)
+		}.orEmpty()
 	}
 
 	/** Tells once that some of the view is on the screen: the sheet builds all it has while only its title shows. */

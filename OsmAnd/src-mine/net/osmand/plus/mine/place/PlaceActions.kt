@@ -94,6 +94,9 @@ class PlaceActions {
 		departures.show(bottom, menu, nightMode)
 	}
 
+	/** What the line under a place's name says after its kind. */
+	fun street(menu: MapContextMenu): String = details.street(menu)
+
 	/**
 	 * Called when the sheet lays out its title: a London station or stop lists its lines there by name. False
 	 * for other places, which keep OsmAnd's grid of routes.

@@ -214,7 +214,8 @@ class OnlineSearch(context: Context) {
 		val country = text(address, "country_code")
 		val number = text(address, "house_number")
 		val road = first(address, STREETS)
-		val code = text(address, "postcode")
+		// A town has all of its postcodes there
+		val code = text(address, "postcode").takeIf { ';' !in it && ',' !in it }.orEmpty()
 		val town = first(address, TOWNS)
 		val street = if (country in NUMBER_FIRST) listOf(number, road) else listOf(road, number)
 		val place = if (country in CODE_LAST) listOf(town, code) else listOf(code, town)
