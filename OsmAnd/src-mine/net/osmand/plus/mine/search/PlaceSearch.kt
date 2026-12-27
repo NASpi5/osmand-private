@@ -88,6 +88,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private var wholeTried = false
 		// The correction that reads the last word as the beginning of one, kept back for the whole word's
 		private var asBeginning: String? = null
+		// The spellings of names the text may have been written from hearing, and those of them searched
+		private val said = saidAs(asked).iterator()
+		private val saidTried = hashSetOf<String>()
 
 		fun search(text: String) {
 			tried.add(text.trim())
@@ -175,6 +178,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 					// A correction that finds no place gives way to what the text itself found
 					text != asked && results.none(::isPlace) && uncorrected?.any(::isPlace) == true ->
 						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis(), parts.toString()))
+					// A name as it may be said is a guess: one that finds nothing by its name is no correction
+					text.trim() in saidTried && results.none { isPlace(it) && ranking.fits(it) } ->
+						onFound(Found(uncorrected.orEmpty(), true, asked, false, millis(), parts.toString()))
 					else -> tell(results, true)
 				}
 			}
@@ -212,15 +218,29 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			/** The corrected spelling to search next, or null. */
 			private fun correction(results: List<SearchResult>): String? {
+				val fits = results.any { isPlace(it) && ranking.fits(it) }
 				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
-				if (suggested.isNullOrEmpty() || tried.size > MAX_CORRECTIONS) {
-					return null
-				}
 				// While it is typed, a text that finds a place by its name is taken as it stands
-				if (typing && results.any { isPlace(it) && ranking.fits(it) }) {
-					return null
+				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !(typing && fits)) {
+					withEnd(suggested, text).takeIf { it.trim() !in tried }?.let { return it }
 				}
-				return withEnd(suggested, text).takeIf { it.trim() !in tried }
+				return if (fits) null else saidNext()
+			}
+
+			/**
+			 * The next spelling of a name the text may have been written from hearing, or null. The engine
+			 * corrects only a word that names next to nothing, and "lester" names an avenue: "lester square"
+			 * found that avenue and a kind of place, and nothing by its name.
+			 */
+			private fun saidNext(): String? {
+				while (said.hasNext()) {
+					val next = withEnd(said.next(), asked)
+					if (next.trim() !in tried) {
+						saidTried.add(next.trim())
+						return next
+					}
+				}
+				return null
 			}
 		}
 
@@ -232,6 +252,27 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val MAX_CORRECTIONS = 3
 
 		private fun isPlace(result: SearchResult): Boolean = result.objectType != ObjectType.SUGGESTION
+
+		// How England's towns on "-cester" are written, after what is left of them when they are said
+		private val CESTER = listOf("icester", "ucester", "cester")
+		private const val SAID_STEM_MOST = 4
+
+		/**
+		 * [text] with a word on "-ster" written as the town it may be: "lester" is Leicester, "gloster"
+		 * Gloucester, "bister" Bicester. Three or four letters apart, which no count of edits reaches.
+		 */
+		fun saidAs(text: String): List<String> {
+			val words = text.trim().split(' ').filter { it.isNotEmpty() }
+			val at = words.indexOfFirst {
+				it.length in 5..SAID_STEM_MOST + 4 && it.endsWith("ster", ignoreCase = true)
+					&& !it.endsWith("cester", ignoreCase = true)
+			}
+			if (at < 0) {
+				return emptyList()
+			}
+			val stem = words[at].dropLast(4)
+			return CESTER.map { end -> words.toMutableList().also { it[at] = stem + end }.joinToString(" ") }
+		}
 
 		/**
 		 * [suggested], ending as [text] ends where its last word is still the same: a last word that is
