@@ -83,6 +83,8 @@ COLOURS = {
     "path": ("#a3aeb9", "#7c8994"),
     "rail": ("#b3b9c0", "#4c5963"),
     "transit": ("#6f7d8b", "#8796a5"),
+    "metro": ("#5b5fc7", "#a3a6f2"),
+    "tram": ("#178f85", "#5fcfc4"),
     "cycleway": ("#2e9d5b", "#4bbf7b"),
     "ferry": ("#6fb4cc", "#2f6c88"),
     "oneway": ("#7b8896", "#8b99a7"),
@@ -380,13 +382,18 @@ def make(night, satellite=False):
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.8, 18, 1, 20, 1.4]},
             paint={"icon-opacity": ["interpolate", ["linear"], ["zoom"], 16, 0, 16.4, 1]})
 
-    # ---- Public transport lines, when chosen in the layers sheet: also those under the ground ----
-    for layer_id, of_class, width in (("transit-rail", "rail", widths(8, 0.8, 13, 2, 17, 4)),
-                                      ("transit-metro", "transit", widths(10, 0.8, 13, 2, 17, 4))):
+    # ---- Public transport lines, when chosen in the layers sheet: also those under the ground. Where OsmAnd's
+    # maps of the country are not on the phone these are all there is of the lines (the app's own, each in its
+    # colour, lie over them): so the metro has a colour that tells it from a road, and trams another ----
+    metro = ["match", ["get", "subclass"], ["subway", "monorail"], colour("metro"),
+             ["tram", "light_rail"], colour("tram"), colour("transit")]
+    for layer_id, of_class, tint, width in (
+            ("transit-rail", "rail", colour("transit"), widths(8, 0.8, 13, 2, 17, 4)),
+            ("transit-metro", "transit", metro, widths(10, 1.2, 13, 2.6, 17, 4.5))):
         add(layer_id, "line", "transportation", minzoom=8,
             filter=["all", LINE, ["==", ["get", "class"], of_class]],
             layout={**round_line, "visibility": "none"},
-            paint={"line-color": colour("transit"), "line-width": width})
+            paint={"line-color": tint, "line-width": width})
 
     # ---- Borders ----
     add("boundary-region", "line", "boundary", minzoom=5,
