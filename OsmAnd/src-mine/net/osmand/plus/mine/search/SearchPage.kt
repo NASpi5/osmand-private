@@ -655,7 +655,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val history = SearchHistoryHelper.createHistoryObject(known ?: description.second, result)
 		close()
 		mapSearch.clear()
-		showPlace(result.location, result.preferredZoom, description.first, history)
+		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: result.preferredZoom, description.first, history)
+		known?.let(details::complete)
 	}
 
 	/**
@@ -789,11 +790,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}.start()
 	}
 
-	private companion object {
-		val LOG = PlatformUtil.getLog(SearchPage::class.java)
-		const val TYPING_MILLIS = 120L
-		const val EXIT_MILLIS = 250L
-		const val PLACE_ZOOM = 16
+	internal companion object {
+		private val LOG = PlatformUtil.getLog(SearchPage::class.java)
+		private const val TYPING_MILLIS = 120L
+		private const val EXIT_MILLIS = 250L
+		private const val PLACE_ZOOM = 16
 		/** Wikipedia gives a sight more room than a house has. */
 		const val SIGHT_ZOOM = 15
 	}

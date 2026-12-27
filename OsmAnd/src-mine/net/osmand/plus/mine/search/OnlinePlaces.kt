@@ -38,6 +38,7 @@ class OnlinePlaces(private val app: OsmandApplication) {
 		if (place.address.isNotEmpty()) {
 			amenity.setAdditionalInfo(ADDRESS, place.address)
 		}
+		amenity.setAdditionalInfo(ZOOM, place.zoom.toString())
 		remember(amenity)
 		return amenity
 	}
@@ -78,6 +79,9 @@ class OnlinePlaces(private val app: OsmandApplication) {
 	companion object {
 		/** The key of a place's address in full, which only its sheet reads. */
 		const val ADDRESS = "mapsand_address"
+
+		/** The key of the zoom that shows a place of its size: the history opens Paris as a city again. */
+		const val ZOOM = "mapsand_zoom"
 
 		private val LOG = PlatformUtil.getLog(OnlinePlaces::class.java)
 		private const val FILE = "mapsand_online_places"

@@ -2601,7 +2601,13 @@ def _():
     tap_for(SEARCH_BAR, "More search options")
     again = tap_for(far, SHEET, 30, text_only=True)
     pull_up((540, 2050, 540, 700), SHEET, text_only=True)
-    check("the history opens it with all of that again", again and wait_for("Photo 1", 40))
+    told = again and wait_for("Photo 1", 40)
+    time.sleep(2)
+    found = nodes()
+    rows_ = [p for p in (r".*Barcelona, Spain", "Opening hours", r"sagradafamilia\.org.*") if shown(found, p, text_only=True)]
+    # What the phone keeps of the places from online: two sights that everybody knows
+    kept = sh(f"grep -o 'name=\"[^\"]*\"\\|mapsand_address' /data/data/{PKG}/shared_prefs/mapsand_online_places.xml")
+    check("the history opens it with all of that again", told and len(rows_) == 3, (rows_, " ".join(kept.split())))
     since = search("SW1A 1AA")
     told = until(lambda: logged(ASKED + ", a postcode", since), 30)
     code = wait_for("Postcode.*", 20)

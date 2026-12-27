@@ -3,6 +3,7 @@ package net.osmand.plus.mine.search
 import androidx.annotation.WorkerThread
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.place.saidKind
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.enums.HistorySource
@@ -89,7 +90,8 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 			else full
 		// Made for this row alone: who takes the place has its name as well
 		(result.`object` as? Amenity)?.name = name
-		return Recent(result, name, detail(kind, online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
+		return Recent(result, name, detail((result.`object` as? Amenity)?.let(::saidKind) ?: kind,
+			online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
 	}
 
 	private fun detail(vararg parts: String?): String =

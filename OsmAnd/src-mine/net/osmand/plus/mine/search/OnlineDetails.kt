@@ -2,6 +2,7 @@ package net.osmand.plus.mine.search
 
 import androidx.annotation.WorkerThread
 import net.osmand.PlatformUtil
+import net.osmand.data.Amenity
 import net.osmand.data.PointDescription
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.TileAmenity
@@ -32,6 +33,16 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 	fun find(place: OnlinePlace) {
 		if (services.isOn) {
 			find(place, place.name, SIGHT_METRES)
+		}
+	}
+
+	/** For a place of the search history that has only what Wikipedia said of it: OpenStreetMap was not asked then, or gave no answer. */
+	fun complete(place: Amenity) {
+		val zoom = place.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: return
+		if (services.isOn && place.id == null && zoom >= SearchPage.SIGHT_ZOOM && place.getAdditionalInfo(OnlinePlaces.ADDRESS) == null) {
+			val known = OnlinePlace(place.name, emptyList(), place.subType.orEmpty(), "", place.location, zoom,
+				tags = place.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty())
+			thread(name = "Online details") { find(known) }
 		}
 	}
 
