@@ -3,7 +3,7 @@
 #   | types of which only those are meant that have one of the marks | marks: tag=value, tag (any value but no),
 #   ~the beginning of a word of the name; and none of those with a "!"
 # [heading] on the sheet of kinds that "More" opens, which has those with a star
-# A "^" before the title: the best known of them come first on the map, not the nearest
+# A "^" before the title: the best known of them come first, not the nearest; with "^<" only if they are not far away
 
 [Food and drink]
 *Restaurants | restaurant, food_court | food, dinner, lunch, place to eat, somewhere to eat, eat, eatery, dining
@@ -98,10 +98,10 @@ Health food shops | health_food, nutrition_supplements, herbalist | health food,
 Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store, chocolate, chocolate shop
 Butchers | butcher | meat, butcher shop
 *Off licences | alcohol, beverages | off license, liquor store, wine shop, wine, booze, alcohol, bottle shop
-*^Markets | marketplace | street market, food market, farmers market, flea market
-*^Shopping centres | mall | shopping center, shopping mall, mall, shopping
+*^<Markets | marketplace | street market, food market, farmers market, flea market
+*^<Shopping centres | mall | shopping center, shopping mall, mall, shopping
 Shops | department_store, mall, clothes, boutique, shoes, bag, leather, jewelry, watches, cosmetics, perfumery, gift, books, toys, games, video_games, electronics, computer, mobile_phone, telecommunication, camera, hifi, music, musical_instrument, video, sports, outdoor, skate, furniture, interior_decoration, houseware, kitchen, lighting, art, shop_craft, antiques, collector, anime, stationery, second_hand, charity, variety_store, confectionery, chocolate, tea, coffee, health_food, baby_goods, party, fabric, tobacco, e_cigarette, pet, hardware, doityourself, car, bicycle, optician | shop
-*^Department stores | department_store | department store
+*^<Department stores | department_store | department store
 *Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique, mens clothes, womens clothes, ladies clothes, kids clothes, childrens clothes, mens fashion, womens fashion, menswear, womenswear, mens clothes shop, womens clothes shop
 Shoe shops | shoes | shoe, shoe store
 Charity shops | charity | charity shop, thrift store, thrift shop
@@ -213,11 +213,11 @@ Baby changing | | baby changing room, baby changing facilities, changing table, 
 Showers | shower | shower, public shower
 Benches | bench | bench, seat, somewhere to sit
 Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
-*^Parks | park | park, green space
-^Gardens | garden | garden
+*^<Parks | park | park, green space
+^<Gardens | garden | garden
 *Playgrounds | playground | playground, play area, play park, kids playground, childrens playground, kids play area, childrens play area
 Dog parks | dog_park | dog park, dog walking
-^Nature reserves | nature_reserve | nature reserve, nature, wildlife
+^<Nature reserves | nature_reserve | nature reserve, nature, wildlife
 ^Beaches | beach | beach, seaside
 For children | playground, zoo, aquarium, theme_park, water_park, indoor_play, trampoline_park, miniature_golf | children, kids, kids activities, activities for kids, activities for children, things to do with kids, things to do with children, family activities, family day out
 Soft play | indoor_play, trampoline_park | soft play centre, indoor play, play centre, trampoline, trampoline park
@@ -251,7 +251,7 @@ Go-karting | karting | go karting, karting, go kart
 Guest houses | guest_house | guest house, b&b, b and b, bed and breakfast
 Holiday flats | apartment, chalet | holiday flat, holiday home, holiday let, holiday apartment, apartment, airbnb, self catering
 Campsites | camp_site, caravan_site | campsite, camping, caravan park
-^Churches | christian_church, anglican_church, catholic_church, roman_catholic_church, methodist_church, baptist_church, lutheran_church, orthodox_church, pentecostal_church, protestant_church, presbyterian_church, evangelical_church, united_reformed_church, church_of_scotland | church, chapel, cathedral
+^<Churches | christian_church, anglican_church, catholic_church, roman_catholic_church, methodist_church, baptist_church, lutheran_church, orthodox_church, pentecostal_church, protestant_church, presbyterian_church, evangelical_church, united_reformed_church, church_of_scotland | church, chapel, cathedral
 Mosques | mosque | mosque, masjid
 Synagogues | synagogue | synagogue
 Temples | hindu_temple, buddhist_temple | temple, mandir, hindu temple, buddhist temple | place_of_worship | religion=hindu, religion=buddhist, ~temple, ~mandir
@@ -301,4 +301,4 @@ Embassies | embassy, consulate, office_diplomatic | embassy, consulate
 Community centres | community_centre | community centre, village hall
 Conference centres | conference_centre, events_venue | conference centre, event venue, wedding venue, party venue
 Coworking | coworking_space | coworking, co working, coworking space, office space
-^Cemeteries | cemetery, grave_yard | cemetery, graveyard
+^<Cemeteries | cemetery, grave_yard | cemetery, graveyard

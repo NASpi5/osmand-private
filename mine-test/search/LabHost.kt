@@ -55,6 +55,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override val isChoosing: Boolean get() = false
 	override var above = emptyList<RowAbove>()
 
+	/** What was opened before: it has a row above the list for each text that it fits. */
+	var recent: SearchResult? = null
+
 	/** The threads that ask and read look at it too. */
 	@Volatile
 	private var current: TypedSearch? = null
@@ -122,7 +125,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
 	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
 		val question = ways.read(text)
-		above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) }
+		above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) } + listOfNotNull(recent?.let(::toRecent)
+			?.takeIf { question.name.isNotEmpty() && NameRanking(question.name).fits(it.title) })
 		val own = ownPlace(question.name)
 		if (submitted && question.kind != null && question.where.isEmpty() && !question.isRoute) {
 			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
@@ -195,6 +199,15 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			kinds.begunBy(question.name).take(2).map { words.rowOf(it, question, null) }).distinctBy(words::titleOf)
 	}
 
+	/** As [RecentPlaces] has it: by its name, where it is, and its number at Wikidata. */
+	private fun toRecent(place: SearchResult): RowAbove = words.titleOf(place).let { title ->
+		RowAbove(title, SearchResult().apply {
+			objectType = ObjectType.RECENT_OBJ
+			localeName = title
+			location = place.location
+		}, (place.`object` as? Amenity)?.wikidata?.ifEmpty { null })
+	}
+
 	private fun millis(): Long = (System.nanoTime() - began) / 1_000_000
 
 	private fun endIfDone() {
@@ -222,8 +235,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun known(name: String, around: LatLon): List<KnownPlace> = maps.known.named(name, around)
 
-	override fun knownOf(kind: PlaceKind, around: LatLon, within: Double?): List<KnownPlace> =
-		if (within != null) maps.known.ofKind(kind, around, within) else maps.known.ofKind(kind, around)
+	override fun knownOf(kind: PlaceKind, around: LatLon, within: Double?): List<KnownPlace> = maps.known.ofKind(kind, around, within)
 
 	override fun chain(name: String): String? = maps.known.chain(name)
 

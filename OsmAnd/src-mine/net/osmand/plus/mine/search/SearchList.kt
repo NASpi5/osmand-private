@@ -78,6 +78,8 @@ internal fun reachOf(place: SearchResult): Double? {
 	val town = place.`object`
 	val types = (town as? Amenity)?.subType.orEmpty().split(';')
 	return when {
+		// Wikipedia tells how large it is
+		town is OnlinePlace -> if (!town.isArea || town.zoom > TOWN_ZOOM) null else if (town.zoom > CITY_ZOOM) TOWN_REACH else CITY_REACH
 		(town as? City)?.type == CityType.CITY || "city" in types -> CITY_REACH
 		(town as? City)?.type == CityType.TOWN || "town" in types -> TOWN_REACH
 		else -> null
@@ -151,6 +153,10 @@ private const val KNOWN_FAME = 1500
 /** From the middle to the edge, in metres. */
 private const val CITY_REACH = 12_000.0
 private const val TOWN_REACH = 4_000.0
+
+/** The zoom that shows all of it. */
+private const val CITY_ZOOM = 11
+private const val TOWN_ZOOM = 13
 
 private const val AIRPORT = "aerodrome"
 
@@ -741,7 +747,12 @@ internal class SearchList(private val question: Question, private val around: La
 	 * name; the nearest of the kind; what has the name around there, and what the phone found by it; what else there is in the
 	 * world and online. What the phone found without the name is only for a list that would be empty.
 	 */
-	val rows: List<SearchResult> by lazy {
+	val rows: List<SearchResult> get() = made.all
+
+	/** The [rows], and among them the places that have a row above the list: the search key takes what it would take without that. */
+	private val whole: List<SearchResult> get() = made.whole
+
+	private val made: Rows by lazy {
 		val rows = Rows()
 		val (codes, places) = finds.online.partition { (it.`object` as OnlinePlace).isPostcode }
 		points.forEach(rows::add)
@@ -752,7 +763,10 @@ internal class SearchList(private val question: Question, private val around: La
 		if (!isChoosing) {
 			guessedKind()?.let { rows.add(words.rowOf(it, question)) }
 			question.kind?.takeIf { question.where.isNotEmpty() }?.let { kind ->
-				spotPlaces.forEach { rows.add(words.rowOf(kind, question, it)) }
+				// The museums in London are not those near its airport at Stansted
+				val asked = NameRanking(question.where)
+				val town = spotPlaces.firstOrNull()?.takeIf { reachOf(it) != null && asked.isNamed(it) }
+				spotPlaces.filter { town == null || it === town || asked.isNamed(it) }.forEach { rows.add(words.rowOf(kind, question, it)) }
 			}
 		}
 		lead?.let(rows::add)
@@ -822,7 +836,7 @@ internal class SearchList(private val question: Question, private val around: La
 			// The engine took each word for something: "sculptures in soho". But the Golden Gate Bridge is no bridge near a Golden Gate
 			likely.filter(ranking::answers).take(MOST_OTHERS).forEach(rows::add)
 		}
-		rows.all
+		rows
 	}
 
 	/**
@@ -846,7 +860,7 @@ internal class SearchList(private val question: Question, private val around: La
 		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
 		// The search key takes a text that is almost a kind for it: "cof". A kind farther down is only one that OsmAnd has a word for
-		val kind = if (isName) null else rows.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }
+		val kind = if (isName) null else whole.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }
 			?: kinds.nearly(question.name).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
 		val lead = lead
 		val sight = sight
@@ -886,7 +900,7 @@ internal class SearchList(private val question: Question, private val around: La
 			chain != null -> null
 			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there
 				?: typed.onlyMatch(finds.online) ?: finds.online.singleOrNull()?.takeIf { fitting.isEmpty() } ?: onlyBegun()
-				?: rows.firstOrNull { it.`object` is KindSearch }.takeIf { !isName && named.isEmpty() }
+				?: whole.firstOrNull { it.`object` is KindSearch }.takeIf { !isName && named.isEmpty() }
 		}
 		return when {
 			one != null -> Choice.Open(one)
@@ -895,9 +909,9 @@ internal class SearchList(private val question: Question, private val around: La
 			named.any { isNotable(it) && !isAfterRoad(it) } -> Choice.ShowAll(title, named)
 			named.any(::isKnown) -> inOrder(named).let { Choice.ShowAll(title, it, isToTell = isManyStreets(it)) }
 			// Three shops are called "Tower", and people mean the Tower of London or Tower Bridge
-			named.isNotEmpty() -> Choice.ShowAll(title, (rows.filter { it in fitting && isNotable(it) && ranking.leads(it) } + inOrder(named)).distinct())
+			named.isNotEmpty() -> Choice.ShowAll(title, (whole.filter { it in fitting && isNotable(it) && ranking.leads(it) } + inOrder(named)).distinct())
 			called.isNotEmpty() -> Choice.ShowAll(title, called)
-			fitting.isNotEmpty() -> Choice.ShowAll(title, (rows.filter { it in fitting } + fitting).distinct().let { all ->
+			fitting.isNotEmpty() -> Choice.ShowAll(title, (whole.filter { it in fitting } + fitting).distinct().let { all ->
 				// With "tate" the two galleries, and not a jeweller called Tateossian
 				all.filter { ranking.leads(it) }.takeIf { those -> those.any(::isNotable) } ?: all })
 			online == Online.OFFERED && likely.none { ranking.answers(it) } -> Choice.AskOnline
@@ -1306,7 +1320,7 @@ internal class SearchList(private val question: Question, private val around: La
 	 * the one place around here that such letters can be meant for: Selfridges with "selfr", and one Westfield is that in Stratford.
 	 */
 	private fun onlyBegun(): SearchResult? {
-		val first = rows.firstOrNull { it.objectType != ObjectType.SUGGESTION }
+		val first = whole.firstOrNull { it.objectType != ObjectType.SUGGESTION }
 		if (first == null || named.isNotEmpty() || called.isNotEmpty()) {
 			return null
 		}
@@ -1334,9 +1348,11 @@ internal class SearchList(private val question: Question, private val around: La
 		return first.takeIf { same.all { isNear(it.location, first.location, SAME_SPOT_METRES) } } ?: nearestOf(same)
 	}
 
-	/** The rows of the list, each place and each kind of places once, also where a row above the list has it. */
+	/** The rows of the list, each place and each kind of places once. */
 	private inner class Rows {
+		/** Those that the list shows, and with them those that have a row above it. */
 		val all = ArrayList<SearchResult>()
+		val whole = ArrayList<SearchResult>()
 		private val things = HashSet<Any>()
 		/** By title, where the parts of a street are that a row stands for. */
 		private val streets = HashMap<String, ArrayList<LatLon>>()
@@ -1349,17 +1365,21 @@ internal class SearchList(private val question: Question, private val around: La
 			}
 			val row = kind?.let { words.rowOf(it, question) } ?: result
 			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
-			if (thing in things || isAbove(row) || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row)) {
+			val isAbove = isAbove(row)
+			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row)) {
 				return
 			}
 			things.add(thing)
-			val same = all.indexOfFirst { isSame(it, row) }
-			if (same < 0) {
-				all.add(row)
-			} else if (isFromWikipedia(all[same]) && row.`object` is OnlinePlace && !isFromWikipedia(row)
+			val same = whole.firstOrNull { isSame(it, row) }
+			if (same == null) {
+				whole.add(row)
+				if (!isAbove) {
+					all.add(row)
+				}
+			} else if (isFromWikipedia(same) && row.`object` is OnlinePlace && !isFromWikipedia(row)
 				// OpenStreetMap knows the address and the hours of a place, Wikipedia only what it is. And of two on the phone one has an article
-				|| all[same].`object` is Amenity && row.`object` is Amenity && !isWellKnown(all[same]) && isWellKnown(row)) {
-				all[same] = row
+				|| same.`object` is Amenity && row.`object` is Amenity && !isWellKnown(same) && isWellKnown(row)) {
+				listOf(whole, all).forEach { rows -> rows.replaceAll { if (it === same) row else it } }
 			}
 		}
 
@@ -1379,7 +1399,7 @@ internal class SearchList(private val question: Question, private val around: La
 		}
 
 		/** The ward or the old borough that has the name of a part of town, and an article: "Shoreditch" is in the list by then. */
-		private fun isPartOfTown(row: SearchResult): Boolean = isOnlyArticle(row) && all.any { isTown(it)
+		private fun isPartOfTown(row: SearchResult): Boolean = isOnlyArticle(row) && whole.any { isTown(it)
 			&& isNear(it.location, row.location, AREA_METRES) && words.titleOf(it).equals(words.titleOf(row), ignoreCase = true) }
 
 		private fun isFromWikipedia(row: SearchResult): Boolean = (row.`object` as? OnlinePlace)?.isFromWikipedia == true

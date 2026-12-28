@@ -1972,13 +1972,13 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 > zoo | (ZSL )?London Zoo
 > markets | Borough Market | Leadenhall Market
 > shopping centres | Battersea Power Station
-> department stores | Harrods | Fortnum & Mason | Liberty
+> department stores | Harrods | Fortnum & Mason
 > universities | London School of Economics.* | University College London | Imperial College London
 > cemeteries | Highgate Cemetery
-> coffee | Caff.* Nero
+> coffee | ~Caff.* Nero
 @ 51.3762,-0.0982
 > museums | Horniman Museum.* | Museum of Croydon
-> parks | Crystal Palace Park | Park Hill.*
+> parks | ~Queen.s Gardens | ~Wandle Park | ~Park Hill.*
 > stadiums | Selhurst Park
 > museums in croydon | Museum of Croydon
 @ 51.5080,-0.1281

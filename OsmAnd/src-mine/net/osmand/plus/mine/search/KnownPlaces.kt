@@ -169,12 +169,14 @@ internal class KnownPlaces(places: List<KnownPlace>, val chains: Map<String, Int
 	}
 
 	/**
-	 * The best known of that kind that somebody [around] there would go to, no farther away than [within] metres: with "museums" that is the
-	 * British Museum, and not the one next door. Those that take a journey are only told where there is none close by, as of the airports.
+	 * The best known of that kind that somebody [around] there would go to, or those of a town, [within] so many metres of its middle: with
+	 * "museums" that is the British Museum, and not the one next door. Those that take a journey are only told where there is none close by,
+	 * as of the airports.
 	 */
-	fun ofKind(kind: PlaceKind, around: LatLon, within: Double = HERE_METRES): List<KnownPlace> {
+	fun ofKind(kind: PlaceKind, around: LatLon, within: Double?): List<KnownPlace> {
+		val reach = within ?: if (kind.isCloseBy) CLOSE_BY_METRES else HERE_METRES
 		val (close, farther) = all.map { it to MapUtils.getDistance(it.location, around) }
-			.filter { (place, metres) -> metres <= within && place.things.any { it is Amenity && kind.accepts(it) } }
+			.filter { (place, metres) -> metres <= reach && place.things.any { it is Amenity && kind.accepts(it) } }
 			.map { (place, metres) -> Triple(place, metres, place.pointsFrom(around, WALK_METRES)) }
 			.filter { it.third >= LEAST_OF_KIND }.sortedByDescending { it.third }.partition { it.second <= CLOSE_METRES }
 		return close.ifEmpty { farther }.take(MOST_OF_KIND).map { it.first }
@@ -257,6 +259,7 @@ internal class KnownPlaces(places: List<KnownPlace>, val chains: Map<String, Int
 		/** For one of many nobody goes as far as for the one that has the name. And what few know is worth no more than what is next to it. */
 		const val WALK_METRES = 2000.0
 		const val CLOSE_METRES = 10_000.0
+		const val CLOSE_BY_METRES = 5000.0
 		const val LEAST_OF_KIND = 1000
 		const val MOST_OF_KIND = 5
 		const val BY_OTHER_NAME = 500

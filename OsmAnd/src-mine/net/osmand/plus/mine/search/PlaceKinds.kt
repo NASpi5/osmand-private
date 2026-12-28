@@ -22,6 +22,8 @@ class PlaceKind internal constructor(
 	marks: List<String>,
 	/** Of these places the best known are wanted, not the nearest: museums. */
 	val isByFame: Boolean = false,
+	/** The same, but nobody goes to the other end of the town for a park. */
+	val isCloseBy: Boolean = false,
 	/** What it stands under on the sheet of kinds. */
 	private val heading: String = ""
 ) {
@@ -215,16 +217,17 @@ class PlaceKinds(private val open: () -> InputStream) {
 				heading = line.trim('[', ']')
 				null
 			} else {
-				read(line.trimStart('*', '^'), heading, line[0] == '*', '^' in line.take(2))
+				read(line.trimStart('*', '^', '<'), heading, line.takeWhile { !it.isLetter() })
 			}
 		}.toList()
 	}
 
-	private fun read(line: String, heading: String, isShown: Boolean, isByFame: Boolean): Entry {
+	/** [signs]: what stands before the title. */
+	private fun read(line: String, heading: String, signs: String): Entry {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
-		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame, heading),
-			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
+		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, '^' in signs, '<' in signs,
+			heading), (listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, '*' in signs)
 	}
 
 	/** A letter is missing: "hotl". Whether one is there twice is what people are least sure of: "piza", "cofe". */

@@ -42,7 +42,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	/** On a trip those along its route are meant. */
 	override fun knownOf(kind: PlaceKind, around: LatLon, within: Double?): List<KnownPlace> = page.known.places.let { known ->
-		if (within != null) known.ofKind(kind, around, within) else if (page.isAlongRoute) emptyList() else known.ofKind(kind, around) }
+		if (within == null && page.isAlongRoute) emptyList() else known.ofKind(kind, around, within) }
 
 	override fun chain(name: String): String? = page.known.places.chain(name)
 

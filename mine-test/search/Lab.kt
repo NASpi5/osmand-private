@@ -37,6 +37,9 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	/** How many texts have something else for the search key when they are typed word by word, and those that are not as wanted then. */
 	private var others = 0
 	private val wrongInWords = ArrayList<String>()
+
+	/** Those that have something else for the search key once the place was opened before. */
+	private val wrongAgain = ArrayList<String>()
 	private val reasons = Why { "${host.words.titleOf(it)} (${host.words.detailOf(it)}, ${fameOf(it)})" }
 	private var isAllAsked = true
 
@@ -81,6 +84,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		}
 		say("Typed word by word $others texts have something else for the search key" + if (wrongInWords.isEmpty()) "" else
 			", and ${wrongInWords.size} are not as wanted: " + wrongInWords.joinToString(", "))
+		say("Typed again once the place was opened ${wrongAgain.size} texts have something else for the search key" +
+			if (wrongAgain.isEmpty()) "" else ": " + wrongAgain.joinToString(", "))
 		if (early.isNotEmpty()) {
 			say("Named after something else, and all the same among the first: " + early.joinToString(", "))
 		}
@@ -169,6 +174,24 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			"; first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
 		say("      " + tell(rows.take(5)) + if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
 		tryInWords(wanted, taken, isListed && isTaken)
+		tryAgain(wanted.typed, taken)
+	}
+
+	/** Once more after the place, or the first of the list, was opened: it is one of the recents now, with a row above the list. The search key brings the same. */
+	private fun tryAgain(text: String, once: Taken) {
+		host.recent = once.place ?: once.places.firstOrNull() ?: return
+		val typed = host.search(text, false)
+		val sent = host.search(text, true)
+		host.recent = null
+		val taken = keyOf(text, sent)
+		if (taken.key != once.key || taken.title != once.title || taken.places.size != once.places.size
+			|| taken.place?.let(host.words::detailOf) != once.place?.let(host.words::detailOf)) {
+			wrongAgain.add(text)
+			say("      once it was opened: ${taken.key} \"${taken.title}\"" + taken.place?.let { " (${host.words.detailOf(it)})" }.orEmpty() +
+				if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+			explain("$text, once it was opened", typed)
+			explain("$text, once it was opened, with the search key", sent)
+		}
 	}
 
 	private fun isListed(rows: List<SearchResult>, wanted: Wanted): Boolean =
@@ -236,15 +259,19 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		return if (wanted.what != null) first != null && wanted.what.containsMatchIn(tell(listOf(first))) else first == null || !isNamedAfter(first)
 	}
 
-	/** "museums | British Museum | Natural History Museum": what is to be in view of the list, with the key that is pressed and in the end. */
+	/**
+	 * "museums | British Museum | ~Benjamin Franklin House": what is to be in view of the list, with the key that is pressed and in the end, or,
+	 * with a "~" before it, only in the end.
+	 */
 	private fun look(line: String) {
 		val parts = line.split(" | ").map { it.trim() }
 		val outcome = host.search(parts[0], false)
-		fun missing(rows: List<SearchResult>) = parts.drop(1).filter { name ->
+		fun missing(rows: List<SearchResult>, names: List<String>) = names.filter { name ->
 			rows.take(IN_VIEW).none { Regex(name, RegexOption.IGNORE_CASE).matches(host.words.titleOf(it)) } }
 		val foreseen = outcome?.foreseen.orEmpty()
 		val rows = outcome?.rows.orEmpty()
-		val (atOnce, inTheEnd) = missing(foreseen) to missing(rows)
+		val (later, names) = parts.drop(1).partition { it[0] == '~' }
+		val (atOnce, inTheEnd) = missing(foreseen, names) to missing(rows, names + later.map { it.drop(1) })
 		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty()
 		all++
 		if (isRight) good++ else wrong.add(parts[0])
