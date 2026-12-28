@@ -65,6 +65,28 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		}.filter { it.location != null && it.name.orEmpty().contains(name, ignoreCase = true) }.sortedBy { MapUtils.getDistance(it.location, at) }
 	}
 
+	/** How many places [KnownPlaces] keeps, and what reading them costs. */
+	fun tellKnown(say: (String) -> Unit) {
+		val runtime = Runtime.getRuntime()
+		fun used(): Long {
+			repeat(3) { System.gc() }
+			return (runtime.totalMemory() - runtime.freeMemory()) shr 10
+		}
+		for (reader in open()) {
+			val before = used()
+			val began = System.nanoTime()
+			val known = KnownPlaces().read(reader)
+			val millis = (System.nanoTime() - began) / 1_000_000
+			val places = known.filterIsInstance<Amenity>()
+			say("known places of ${reader.file.name} (${reader.file.length() shr 20} MB): ${known.size} in $millis ms, ${used() - before} kB; " +
+				"towns " + known.filterIsInstance<net.osmand.data.City>().groupingBy { it.type }.eachCount() + ", stations ${places.count { isStation(it) }}" +
+				", fame " + listOf(901, 1000, 1200, 1500, 2000, 2400).joinToString { least -> "$least+ ${places.count { it.travelEloNumber >= least }}" } +
+				", other names ${places.sumOf { it.getNamesMap(true).size }}, facts ${places.sumOf { it.additionalInfoKeys.size }}")
+			say("  " + places.sortedByDescending { it.travelEloNumber }.filterIndexed { i, _ -> i % (places.size / 40 + 1) == 0 }
+				.joinToString("; ") { "${it.name} ${it.travelEloNumber} ${it.subType}" })
+		}
+	}
+
 	fun covers(at: LatLon): Boolean = regions.getRegionsToDownload(at.latitude, at.longitude, ArrayList()).any { name ->
 		files.any { it.name.startsWith(name, ignoreCase = true) }
 	}

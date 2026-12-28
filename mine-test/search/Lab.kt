@@ -232,11 +232,18 @@ fun main(args: Array<String>) {
 	val here = File(repo, "mine-test/search")
 	val res = File(repo, "OsmAnd/res")
 	val answers = OnlineAnswers(File(here, "answers.json"))
-	val host = LabHost(LabMaps(maps, listOf(File(res, "values/phrases.xml"), File(res, "values-en-rGB/phrases.xml"))),
+	val labMaps = LabMaps(maps, listOf(File(res, "values/phrases.xml"), File(res, "values-en-rGB/phrases.xml")))
+	val host = LabHost(labMaps,
 		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), answers)
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }
+	if (part == 1) {
+		labMaps.tellKnown { line ->
+			println(line)
+			results.appendText(line + "\n")
+		}
+	}
 	Lab(host, answers, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
 	File(out, "missing.txt").writeText(answers.missing().joinToString("") { "$it\n" })
 	host.close()
