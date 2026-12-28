@@ -1523,6 +1523,243 @@ coffee to go | Coffee.* | list
 ? Ready to
 ? Back to
 
+[Written down before they were tried, 28 December]
+@ 51.5080,-0.1281
+dishoom kings cross | Dishoom.* | list,place | 51.5359,-0.1257 500
+hawksmoor seven dials | Hawksmoor.* | list,place | 51.5135,-0.1266 500
+the ivy | The Ivy.* | list,place
+shake shack | Shake Shack.* | list
+wingstop | Wingstop.* | list
+popeyes | Popeyes.* | list
+dominos pizza | Domino.?s.* | list
+zizzi | Zizzi.* | list
+pizza pilgrims | Pizza Pilgrims.* | list
+busaba | Busaba.* | list,place
+rosas thai | Rosa.?s Thai.* | list
+giggling squid | Giggling Squid.* | list,place
+cote brasserie | C[oô]te.* | list,place
+the breakfast club | The Breakfast Club.* | list,place
+ottolenghi | Ottolenghi.* | list,place
+ole and steen | Ole (&|and) Steen.* | list
+bone daddies | Bone Daddies.* | list,place
+shoryu | Shoryu.* | list,place
+din tai fung | Din Tai Fung.* | list,place
+poppies fish and chips | Poppies.* | list,place
+regency cafe | Regency Caf[eé] | place | 51.4940,-0.1323 500
+beigel bake | Beigel Bake.* | place | 51.5246,-0.0717 500
+sushisamba | Sushi ?Samba.* | place,list
+gymkhana | Gymkhana.* | place
+barrafina | Barrafina.* | list,place
+gordons wine bar | Gordon.?s Wine Bar | place | 51.5077,-0.1233 400
+the churchill arms | (The )?Churchill Arms | place | 51.5069,-0.1948 500
+ye olde cheshire cheese | Ye Olde Cheshire Cheese | place | 51.5144,-0.1071 400
+prospect of whitby | (The )?Prospect of Whitby.* | place | 51.5071,-0.0511 500
+spaniards inn | (The )?Spaniards Inn | place | 51.5699,-0.1741 500
+lamb and flag | (The )?Lamb (&|and) Flag.* | place,list
+the harp | The Harp | place | 51.5094,-0.1260 500
+the mayflower pub | The Mayflower | place | 51.5017,-0.0538 500
+sports direct | Sports ?Direct.* | list
+harvey nichols | Harvey Nichols.* | place | 51.5016,-0.1598 500
+brent cross shopping centre | Brent Cross.* | place | 51.5765,-0.2237 800
+primark oxford street | Primark.* | list,place
+apple store regent street | Apple.* | list,place | 51.5142,-0.1420 700
+stanfords | Stanfords.* | place,list
+hatchards | Hatchards.* | place,list
+rymans | Ryman.* | list
+koko camden | (KOKO|Koko).* | place | 51.5347,-0.1383 500
+fabric nightclub | [Ff]abric.* | place | 51.5196,-0.1025 500
+the globe theatre | (Shakespeare.s )?Globe.* | place | 51.5081,-0.0972 500
+the gherkin | .*Gherkin.*|30 St.? Mary Axe.* | place | 51.5145,-0.0803 400
+wellcome collection | Wellcome Collection | place | 51.5259,-0.1339 400
+greenwich observatory | .*Observatory.* | place | 51.4778,-0.0015 700
+columbia road flower market | Columbia Road.* | place,list | 51.5293,-0.0697 700
+portobello road market | Portobello.* | place,list | 51.5155,-0.2050 1500
+little venice | Little Venice.* | place | 51.5216,-0.1832 900
+abbey road studios | Abbey Road Studios.* | place | 51.5320,-0.1783 500
+platform 9 3/4 | .*Platform 9.* | place,list | 51.5322,-0.1239 600
+postal museum | (The )?Postal Museum.* | place | 51.5249,-0.1140 500
+horniman museum | Horniman.* | place | 51.4408,-0.0610 700
+speakers corner | Speakers.? Corner.* | place | 51.5126,-0.1590 700
+albert memorial | Albert Memorial.* | place | 51.5024,-0.1777 400
+cleopatras needle | Cleopatra.?s Needle.* | place | 51.5085,-0.1203 400
+crossbones graveyard | Cross ?Bones.* | place | 51.5038,-0.0934 500
+isle of dogs | Isle of Dogs.* | place | 51.4910,-0.0140 2500
+swiss cottage | Swiss Cottage.* | place | 51.5432,-0.1752 1000
+crouch end | Crouch End.* | place | 51.5792,-0.1233 1200
+muswell hill | Muswell Hill.* | place | 51.5903,-0.1434 1500
+tooting bec | Tooting Bec.* | place | 51.4359,-0.1597 1300
+herne hill | Herne Hill.* | place | 51.4533,-0.1021 1200
+clapham pubs | Pubs in Clapham.* | list
+hampstead cafes | (Coffee|Cafes) in Hampstead.* | list
+wimbledon sushi | Sushi in Wimbledon.* | list
+notting hill brunch | (Brunch|Breakfast).* in Notting Hill.* | list
+mayfair hotels | Hotels in Mayfair.* | list
+croydon gyms | Gyms in Croydon.* | list
+ealing dentist | Dentists in Ealing.* | list
+putney bakery | Bakeries in Putney.* | list
+peckham coffee | Coffee in Peckham.* | list
+dalston nightclub | (Night)?[Cc]lubs in Dalston.* | list
+richmond cinema | Cinemas in Richmond.*|.*Richmond.* | list,place
+stratford hotels | Hotels (in|near) Stratford.* | list
+heathrow terminal 5 hotels | Hotels near .*Terminal 5.* | list
+gatwick airport parking | Car parks near .*Gatwick.* | list
+oxford street shoe shops | Shoe shops (near|in|on) Oxford Street.* | list
+oxford circus coffee | Coffee near Oxford Circus.* | list
+london zoo parking | Car parks near London Zoo.* | list
+o2 arena restaurants | Restaurants near .*O2.* | list
+tate modern cafe | (Coffee|Cafes) near Tate Modern.*|Tate Modern.* | list,place
+brighton restaurants | Restaurants in Brighton.* | list
+manchester hotels | Hotels in Manchester.* | list
+edinburgh pubs | Pubs in Edinburgh.* | list
+bath spa | Bath.* | place | 51.3781,-2.3597 3000
+cardiff castle | Cardiff Castle | place | 51.4823,-3.1812 800
+york minster | York Minster | place | 53.9620,-1.0819 800
+thorpe park | Thorpe Park.* | place | 51.4055,-0.5106 2500
+chessington world of adventures | Chessington World of Adventures.* | place | 51.3472,-0.3166 2000
+harry potter studios | .*(Warner Bros|Harry Potter).* | place,list | 51.6903,-0.4181 3000
+luton airport | .*Luton.*Airport.* | place | 51.8747,-0.3683 3500
+manchester airport | Manchester Airport.* | place | 53.3537,-2.2750 4000
+rome colosseum | .*(Colosseum|Colosseo).* | place | 41.8902,12.4922 1500
+empire state building | Empire State Building | place | 40.7484,-73.9857 1000
+tokyo tower | Tokyo Tower | place | 35.6586,139.7454 1000
+tenerife | Tenerife | place | 28.2916,-16.6291 40000
+ibiza | Ibiza.* | place | 38.9800,1.4300 40000
+somewhere to eat | Restaurants.* | list
+food near me | (Restaurants|Food).* near me.* | list
+places to visit | Attractions.* | list
+where to get coffee | Coffee.* | list
+nice restaurants | Restaurants.* | list
+pubs with food | Pubs.* | list
+kids playground | Playgrounds.* | list
+vets | Vets.* | list
+tattoo | Tattoo.* | list
+key cutting | .*([Ll]ocksmith|[Kk]ey|Shoe repair).* | list
+launderette | Laund.* | list
+passport photos | .*[Pp]hoto.* | list
+currency exchange | (Currency|Bureaux).*|.*[Ee]xchange.* | list
+garden centre | Garden centres.* | list
+diy | .*(DIY|Hardware).* | list
+builders merchants | .*([Bb]uild|Hardware|DIY).* | list
+tyres | .*[Tt]yre.* | list
+mot | .*(MOT|[Rr]epair|[Gg]arage).* | list
+air pump | .*([Aa]ir|[Pp]ump|[Pp]etrol|[Rr]epair).* | list
+water fountain | (Drinking water|.*[Ff]ountain).* | list
+library near me | Libraries near me.* | list
+a&e | .*(A&E|[Hh]ospital|[Ee]mergency).* | list
+hospital with a&e | .*(A&E|[Hh]ospital|[Ee]mergency).* | list
+walk in centre | .*([Ww]alk.in|[Cc]linic|[Dd]octor|[Hh]ospital).* | list
+mosque near me | Mosques near me.* | list
+church near me | Churches near me.* | list
+climbing wall | .*[Cc]limbing.* | list
+tennis courts | Tennis.* | list
+ice rink | Ice.*[Rr]ink.*|.*[Ss]kating.* | list
+crazy golf | .*[Gg]olf.* | list
+jazz bar | .*([Jj]azz|[Ll]ive music|Bars).* | list
+gay bar | .*([Gg]ay|LGBT).* | list
+bubble tea | Bubble tea.* | list
+dim sum | .*([Dd]im sum|Chinese).* | list
+ethiopian restaurant | Ethiopian.* | list
+peruvian | Peruvian.* | list
+halal burger | .*[Bb]urger.* | list
+gluten free bakery | .*[Bb]aker.* | list
+wc | Toilets.* | list
+loo | Toilets.* | list
+disabled toilet | .*[Tt]oilets.* | list
+santander bikes | .*(Santander|[Cc]ycle hire|[Bb]ike).* | list
+boris bikes | .*(Santander|[Cc]ycle hire|[Bb]ike).* | list
+coach station | .*[Cc]oach.*|Bus stations.* | list,place
+river boat | .*([Ff]erry|[Pp]ier|[Bb]oat).* | list
+uber boat | .*([Ff]erry|[Pp]ier|[Bb]oat).* | list
+left luggage | .*([Ll]uggage|[Ll]ockers).* | list
+sains | Sainsbury.* | list,place
+waitro | Waitrose.* | list
+natural hist | Natural History Museum.* | place | 51.4964,-0.1764 600
+royal alb | Royal Albert Hall.* | place | 51.5009,-0.1774 600
+buckin | Buckingham.* | place | 51.5010,-0.1416 900
+kensing | .*Kensington.* | place
+richmo | Richmond.* | place
+strat | Stratford.* | place
+liverpool str | .*Liverpool Street.* | place | 51.5182,-0.0818 700
+birmin | Birmingham.* | place | 52.4797,-1.9027 9000
+oxford str | Oxford Street.* | place,list | 51.5152,-0.1420 1200
+regent str | Regent Street.* | place,list | 51.5108,-0.1387 1200
+tower of l | Tower of London.* | place | 51.5081,-0.0759 600
+london ey | .*London Eye.* | place | 51.5033,-0.1196 400
+madame tus | Madame Tussauds.* | place | 51.5230,-0.1543 500
+sheperds bush | Shepherd.?s Bush.* | place | 51.5046,-0.2187 1500
+leister square | Leicester Square.* | place | 51.5104,-0.1301 500
+st pauls cathederal | St.? Paul.?s Cathedral.* | place | 51.5138,-0.0984 400
+greenwhich | Greenwich.* | place | 51.4820,-0.0090 2500
+hammersmtih | Hammersmith.* | place | 51.4927,-0.2239 2000
+hampsted heath | Hampstead Heath.* | place | 51.5608,-0.1631 2500
+kensignton palace | Kensington Palace.* | place | 51.5052,-0.1880 700
+edinbrugh | Edinburgh.* | place | 55.9533,-3.1883 6000
+brigton | Brighton.* | place | 50.8229,-0.1363 5000
+heathrow airpot | .*Heathrow.*Airport.*|Heathrow.* | place | 51.4700,-0.4543 4000
+marylbone station | .*Marylebone.* | place | 51.5225,-0.1631 500
+paddignton | Paddington.* | place | 51.5167,-0.1770 1200
+farrindon | Farringdon.* | place | 51.5203,-0.1053 900
+vauxhal | Vauxhall.* | place | 51.4861,-0.1229 1200
+clapam junction | Clapham Junction.* | place | 51.4643,-0.1704 900
+brixten | Brixton.* | place | 51.4613,-0.1156 1500
+camdem town | Camden Town.* | place | 51.5390,-0.1426 900
+islignton | Islington.* | place
+hakney central | Hackney Central.* | place | 51.5471,-0.0565 900
+totenham hotspur stadium | Tottenham Hotspur Stadium.* | place | 51.6043,-0.0663 700
+1 horse guards road | 1 Horse Guards Road.*|.*(Treasury|War Rooms).* | place | 51.5022,-0.1290 500
+200 oxford street | 200 Oxford Street.* | place | 51.5155,-0.1395 700
+150 holborn | 150 Holborn.* | place | 51.5180,-0.1105 700
+50 berkeley street | 50 Berkeley Street.* | place | 51.5078,-0.1432 500
+n1c 4ag | N1C 4AG.* | place | 51.5350,-0.1250 900
+ec2a 4bx | EC2A 4BX.* | place | 51.5250,-0.0830 1200
+w1d 3df | W1D 3DF.* | place | 51.5135,-0.1310 700
+soho square | Soho Square.* | place | 51.5153,-0.1322 400
+golden square | Golden Square.* | place | 51.5117,-0.1372 400
+hoxton square | Hoxton Square.* | place | 51.5276,-0.0806 400
+upper street | Upper Street.* | place,list | 51.5408,-0.1025 1500
+electric avenue | Electric Avenue.* | place | 51.4619,-0.1139 500
+kingsway | Kingsway.* | place,list | 51.5160,-0.1190 700
+pall mall | Pall Mall.* | place | 51.5065,-0.1340 700
+exhibition road | Exhibition Road.* | place | 51.4985,-0.1744 800
+harley street medical | .*Harley.* | place,list
+st jamess park station | St.? James.?s Park.* | place | 51.4994,-0.1335 500
+kings cross tube | .*King.?s Cross.* | place,list | 51.5308,-0.1238 700
+nearest train station | Train stations near me.* | list
+bus to camden | .*Camden.* | way,place,list
+where can i park | Car parks.* | list
+where am i | .* | place,list,online,nothing
+petrol near me | Petrol stations near me.* | list
+cheap petrol | Petrol stations.* | list
+electric car charging | EV charging.* | list
+tesla charger | EV charging.*|Tesla.* | list,place
+bp near me | BP.* | list
+morrisons petrol | Morrisons.*|Petrol.* | list
+big tesco | Tesco.* | list,place
+tesco superstore | Tesco.* | list,place
+24 hour gym | Gyms.* | list
+sunday roast | .*([Rr]oast|Pubs|British).* | list
+all you can eat | .*(Restaurants|[Bb]uffet|[Aa]ll you can eat).* | list
+restaurants open now | Restaurants open now.* | list
+bars open late | Bars.* | list
+open supermarkets | Supermarkets.* | list
+museums free | Museums.* | list
+bookstore | Bookshops.* | list
+vintage clothes | .*([Vv]intage|[Ss]econd.hand|Clothes).* | list
+mens clothes | .*[Cc]loth.* | list
+running shop | .*([Rr]unning|[Ss]ports?|[Ss]hoe).* | list,place
+bike repair | .*[Bb]ike.* | list
+flower shop | Florists.*|Flower.* | list
+newsagents | Newsagents.* | list
+jewellers | Jewell.* | list
+opticians | Opticians.* | list
+estate agents | Estate agents.* | list
+banks near me | Banks near me.* | list
+nationwide | Nationwide.* | list
+monzo | .* | list,place,online,nothing
+swimming near me | Swimming.* near me.* | list
+spa | Spas?.* | list
+massage | Massage.* | list
+
 [What means nothing yet]
 !
 ! near me
