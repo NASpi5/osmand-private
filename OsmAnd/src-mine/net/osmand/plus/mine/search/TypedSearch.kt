@@ -403,6 +403,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, " +
 			"${all.sumOf { it.likely } + if (question.isAddress) finds.atSpot.size else 0} found" +
 			(if (all.any { it.corrected }) ", spelling corrected" else "") +
+			(if (all.any { news -> news.results.any { MissingHouse.isAbout(it) } }) ", a house by those next to it" else "") +
 			// What the wait felt like: when the list first had something in it
 			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
 		LOG.info("Search page: $told")

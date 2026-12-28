@@ -78,8 +78,8 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 		val town = plain(street?.city?.getName(app.settings.MAP_PREFERRED_LOCALE.get(), true))
 		// A house without a street is on one that is called after its village: "<Tetsworth>"
 		val road = plain(name).ifEmpty { town }
-		return "${result.localeName} $road".trim() to
-			listOf(part, town).filter { it.isNotEmpty() && it != road }.distinct().joinToString(", ")
+		return "${result.localeName} $road".trim() to line(if (MissingHouse.isAbout(result)) app.getString(R.string.mine_house_about) else "",
+			listOf(part, town).filter { it.isNotEmpty() && it != road }.distinct().joinToString(", "))
 	}
 
 	private fun plain(name: String?): String = name.orEmpty().replace("<", "").replace(">", "").trim()

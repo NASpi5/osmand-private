@@ -34,6 +34,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
 				line[0] == '*' -> if (part == 1) eachKind()
 				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
+				line[0] == '~' -> if (part == parts) leaveOut(line.drop(1).trim())
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '+' -> {
@@ -71,6 +72,24 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				.filterNot { it.startsWith("name:") || it.startsWith("wiki") || it.startsWith("description") || it.startsWith("travel") || it.startsWith("content") }
 				.joinToString("; ") { "$it=${place.getAdditionalInfo(it).orEmpty().take(60)}" })
 		}
+	}
+
+	/** How far from each house of a street the spot is that it would get if the map did not have it: see [MissingHouse]. */
+	private fun leaveOut(line: String) {
+		val (street, at) = line.split(" | ").map { it.trim() }
+		val here = host.here
+		host.here = place(at).first
+		val houses = host.numbers(street)
+		host.here = here
+		val metres = houses.groupBy { it.number }.mapNotNull { (number, same) ->
+			val buildings = same.map { it.building }
+			MissingHouse.spotOf(number, houses.filter { house -> buildings.none { it === house.building } })?.takeIf { !it.isSure }
+				?.let { spot -> same.minOf { MapUtils.getDistance(it.at, spot.at) } to number }
+		}.sortedBy { it.first }
+		val count = houses.distinctBy { it.number }.size
+		say("left out  $street: $count numbers, ${metres.size} of them placed" + if (metres.isEmpty()) "" else
+			", ${metres[metres.size / 2].first.toInt()} m off (median), 90 % within ${metres[metres.size * 9 / 10].first.toInt()} m, " +
+				"farthest " + metres.takeLast(3).reversed().joinToString { "No. ${it.second} by ${it.first.toInt()} m" })
 	}
 
 	private fun read(line: String): Wanted {

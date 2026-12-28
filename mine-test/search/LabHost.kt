@@ -111,6 +111,11 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	fun nearest(kind: PlaceKind): List<Amenity> = reader.submit(Callable { maps.nearest(kind, here) }).get()
 
+	/** The numbers of a street, in each of its parts around here. */
+	fun numbers(street: String): List<HouseNumber> = search(street, false)?.rows.orEmpty()
+		.filter { it.`object` is Street && words.titleOf(it).equals(street, ignoreCase = true) && MapUtils.getDistance(it.location, here) <= STREET_METRES }
+		.flatMap { MissingHouse.numbersOf(it) }
+
 	fun named(name: String): List<Amenity> = reader.submit(Callable { maps.named(name, here) }).get()
 
 	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
@@ -232,7 +237,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 				is Amenity -> thing.subType.orEmpty()
 				is City -> thing.type.name.lowercase()
 				is Street -> "street"
-				else -> result.objectType?.name?.lowercase().orEmpty()
+				else -> (if (MissingHouse.isAbout(result)) "about here, " else "") + result.objectType?.name?.lowercase().orEmpty()
 			}
 			val metres = result.location?.let { MapUtils.getDistance(it, here) } ?: return what
 			return what + ", " + if (metres < 1000) "${metres.toInt()} m" else String.format(Locale.US, "%.1f km", metres / 1000)
@@ -254,5 +259,6 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	private companion object {
 		const val MOST_SECONDS = 60L
+		const val STREET_METRES = 2500.0
 	}
 }

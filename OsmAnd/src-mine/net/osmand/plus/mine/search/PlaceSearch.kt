@@ -139,6 +139,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private inner class Pass(private val text: String) : ResultMatcher<SearchResult> {
 
 			private val ranking = NameRanking(text)
+			private val house = MissingHouse(text, around, typing)
 
 			// Only the search thread touches these
 			private var found: SearchResultCollection? = null
@@ -201,7 +202,8 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			private fun show(collection: SearchResultCollection?, finished: Boolean) {
 				// The engine keeps most of what it finds back for "Show more". Its order is that of what it shows first
-				val ranked = ranking.rank(withBefore(collection?.currentSearchResults.orEmpty()).sortedBy { it.spatialSearchVisibleLevel })
+				val results = house.with(collection?.currentSearchResults.orEmpty())
+				val ranked = ranking.rank(withBefore(results).sortedBy { it.spatialSearchVisibleLevel })
 				post {
 					if (!cancelled) {
 						if (finished) finish(ranked) else tell(ranked, false)
