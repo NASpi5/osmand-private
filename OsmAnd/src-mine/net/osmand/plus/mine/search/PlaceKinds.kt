@@ -126,14 +126,14 @@ class PlaceKinds(private val open: () -> InputStream) {
 		typed.length >= (if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1)
 			&& entry.phrases.any { it.length <= most && it.startsWith(typed) }
 
-	/** The kind that the text may be a misspelling of: "resturants", "farmacy". For a text that is no name either. */
+	/** The kind that the text may be a misspelling of: "resturants", "farmacy", "piza". For a text that is no name either. */
 	fun misspelt(text: String): PlaceKind? {
 		val typed = stem(text)
-		val most = when {
-			typed.length < 5 -> return null
-			typed.length < 8 -> 1
-			else -> 2
+		if (typed.length < 5) {
+			// Four letters are near to everything
+			return if (typed.length < 4) null else byPhrase.entries.filter { isShortOf(typed, it.key) }.minByOrNull { it.key.length }?.value
 		}
+		val most = if (typed.length < 8) 1 else 2
 		return byPhrase.entries.asSequence()
 			.filter { abs(it.key.length - typed.length) <= most && it.key.length >= 5 }
 			.map { it.value to distance(typed, it.key) }
@@ -160,6 +160,12 @@ class PlaceKinds(private val open: () -> InputStream) {
 			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
 	}
 
+	/** A letter is missing: "hotl". Whether one is there twice is what people are least sure of: "piza", "cofe". */
+	private fun isShortOf(typed: String, phrase: String): Boolean = phrase.length == typed.length + 1 && phrase[0] == typed[0]
+		&& distance(typed, phrase) == 1 || phrase.length > typed.length && withoutDoubles(phrase) == withoutDoubles(typed)
+
+	private fun withoutDoubles(text: String): String = text.filterIndexed { i, letter -> i == 0 || letter != text[i - 1] }
+
 	/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */
 	private fun stem(text: String): String = wordsOf(text).filter { it != "and" }.joinToString(" ") { word ->
 		val one = when {
@@ -167,7 +173,9 @@ class PlaceKinds(private val open: () -> InputStream) {
 			LONG_PLURALS.any { word.endsWith(it) } -> word.dropLast(2)
 			else -> word
 		}
-		if (one.length > 3 && one.endsWith('s')) one.dropLast(1) else one
+		// "Currys" sells computers: more than one curry are curries
+		val isPlural = one.length > 3 && one.endsWith('s') && !(one.endsWith("ys") && one[one.length - 3] !in VOWELS)
+		if (isPlural) one.dropLast(1) else one
 	}
 
 	/** How many letters are missing, too many, wrong or in the wrong order. */
@@ -194,5 +202,6 @@ class PlaceKinds(private val open: () -> InputStream) {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
+		const val VOWELS = "aeiou"
 	}
 }

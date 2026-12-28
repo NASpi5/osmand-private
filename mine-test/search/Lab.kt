@@ -22,6 +22,9 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private val wrong = ArrayList<String>()
 
 	fun run(texts: List<String>, only: String) {
+		// As the app does it when its search page opens for the first time
+		val warm = host.search(PlaceSearch.WARM_UP, false)
+		say("The first search of all took ${warm?.millis} ms")
 		var count = 0
 		for (line in texts) {
 			when {

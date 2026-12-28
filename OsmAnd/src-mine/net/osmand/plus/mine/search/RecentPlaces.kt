@@ -4,7 +4,7 @@ import androidx.annotation.WorkerThread
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
-import net.osmand.plus.mine.place.saidKind
+import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.enums.HistorySource
@@ -30,7 +30,8 @@ class Recent(
  * was tapped ("Art gallery National Gallery"), and as a route went there ("Destination"). Google Maps has it once, by
  * its name, with what and where it is. The words of searches for more than one place stand between the places.
  */
-class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces, private val searches: RecentSearches) {
+class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces, private val searches: RecentSearches,
+	private val texts: RowTexts) {
 
 	/** The last ones first. For a point of a route also what routes went to. */
 	@WorkerThread
@@ -90,15 +91,24 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		if (entry == null || result.location == null) {
 			return Recent(result, full, detail(item.typeName, item.address), time)
 		}
+		val place = result.`object` as? Amenity
+		if (place == null && result.`object` !is HistoryEntry) {
+			// "10" of Downing Street
+			return texts.describe(result).let { Recent(result, it.title, it.detail, time) }
+		}
 		// OsmAnd calls whatever a route went to a destination, and not what it is
-		val isPlain = result.`object` is HistoryEntry && entry.source == HistorySource.NAVIGATION
-		val kind = (if (isPlain) entry.typeName ?: entry.name.typeName else item.typeName).orEmpty().trim()
-		val name = if (kind.isNotEmpty() && full.startsWith("$kind ", ignoreCase = true)) full.substring(kind.length + 1).trim()
-			else full
+		val kind = (if (place != null) placeKind(place) else entry.typeName ?: entry.name.typeName).orEmpty().trim()
+		val said = entry.name.name.orEmpty().trim()
+		val name = when {
+			// Told apart when it was written: see SharedPlace.describe
+			!entry.name.typeName.isNullOrEmpty() && said.isNotEmpty() -> said
+			said.isNotEmpty() && full.endsWith(" $said") -> said
+			else -> listOf(kind, place?.mainSubtype.orEmpty(), entry.typeName.orEmpty())
+				.firstOrNull { it.isNotEmpty() && full.startsWith("$it ", ignoreCase = true) }?.let { full.substring(it.length + 1).trim() } ?: full
+		}
 		// Made for this row alone: who takes the place has its name as well
-		(result.`object` as? Amenity)?.name = name
-		return Recent(result, name, detail((result.`object` as? Amenity)?.let(::saidKind) ?: kind,
-			online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
+		place?.name = name
+		return Recent(result, name, detail(kind.takeIf { it != name }, online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
 	}
 
 	private fun detail(vararg parts: String?): String =

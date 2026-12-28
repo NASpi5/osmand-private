@@ -49,6 +49,14 @@ class TidyMap(private val activity: MapActivity) {
 	private val isPlanning: Boolean
 		get() = routing.isRoutePlanningMode && !routing.isFollowingMode && !routing.isPauseNavigation
 
+	/** A trip is under way, or a crash has ended one that goes on at the next start once the app is up. */
+	private val isOnTrip: Boolean
+		get() = routing.isFollowingMode || routing.isPauseNavigation || app.settings.FOLLOW_THE_ROUTE.get()
+
+	/** Of a route: where it goes, starts or stops on the way. */
+	private val hasPoints: Boolean
+		get() = app.targetPointsHelper.let { it.pointToNavigate != null || it.pointToStart != null || it.intermediatePoints.isNotEmpty() }
+
 	fun attach() {
 		activity.onBackPressedDispatcher.addCallback(activity, leaveOnBack)
 	}
@@ -61,6 +69,10 @@ class TidyMap(private val activity: MapActivity) {
 	/** Directions to the place whose sheet is open, by what [open] does. */
 	fun openDirections(menu: MapContextMenu, open: () -> Unit) {
 		val place = menu.latLon?.let { Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom) }
+		// These are directions to this place alone. OsmAnd asks whether the stops of the ones before are to stay
+		if (!isOnTrip && hasPoints) {
+			app.targetPointsHelper.removeAllWayPoints(false, true)
+		}
 		open()
 		// On a trip the place has become a stop, or OsmAnd asks what it is to be
 		origin = place.takeIf { isPlanning }
@@ -114,15 +126,7 @@ class TidyMap(private val activity: MapActivity) {
 
 	private fun isRouteLeft(): Boolean = isPlanning && !activity.mapRouteInfoMenu.isSelectFromMap
 
-	private fun isDestinationLeft(): Boolean {
-		// A trip that a crash has ended goes on at the next start, once the app is up
-		if (routing.isRoutePlanningMode || routing.isFollowingMode || app.isApplicationInitializing
-			|| app.settings.FOLLOW_THE_ROUTE.get()) {
-			return false
-		}
-		val targets = app.targetPointsHelper
-		return targets.pointToNavigate != null || targets.pointToStart != null || targets.intermediatePoints.isNotEmpty()
-	}
+	private fun isDestinationLeft(): Boolean = !routing.isRoutePlanningMode && !isOnTrip && !app.isApplicationInitializing && hasPoints
 
 	private fun clear() {
 		if (isPinLeft()) {

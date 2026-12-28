@@ -36,7 +36,7 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 				region(result))
 			result.objectType == ObjectType.HOUSE -> describeHouse(result)
 			result.objectType == ObjectType.STREET -> {
-				val (street, part) = parts(result.localeName)
+				val (street, part) = parts(plain(result.localeName))
 				street to listOf(part, result.localeRelatedObjectName.orEmpty()).filter { it.isNotEmpty() }.distinct().joinToString(", ")
 			}
 			else -> QuickSearchListItem(app, result).let { it.name.orEmpty() to line(it.typeName, it.address) }

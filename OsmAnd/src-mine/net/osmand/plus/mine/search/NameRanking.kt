@@ -55,6 +55,10 @@ internal class NameRanking(query: String) {
 		coreOf(name).let { it.size > typed.size && isWhole(it.take(typed.size)) }
 	}
 
+	/** True for a result with nothing more to its name than what was typed is on its way to: Hackney with "hackn", and not Hackney Wick. */
+	fun almostNames(result: SearchResult): Boolean =
+		coreOf(nameOf(result)).let { typed.isNotEmpty() && it.size == typed.size && group(it) == STARTS }
+
 	/**
 	 * True for a result that is what was typed: its name holds every word, or the engine took each word for
 	 * something, as a type and a part of town in "cafes in camden". A map to download is no place yet.
@@ -79,12 +83,27 @@ internal class NameRanking(query: String) {
 	/** True for a result that has that for its first name, and not for one of its others. */
 	fun isCalled(result: SearchResult): Boolean = typed.isNotEmpty() && isWhole(nameOf(result))
 
+	/** How close the name is to what was typed, less for closer: to the letter, but for an "s", by another name, or not at all. */
+	fun distance(result: SearchResult): Int {
+		val name = nameOf(result)
+		return when {
+			isToTheLetter(name) || name.endsWith(')') && isToTheLetter(name.substringBeforeLast('(')) -> 0
+			isWhole(name) -> 1
+			isNamed(result) -> 2
+			else -> 3
+		}
+	}
+
+	private fun isToTheLetter(name: String): Boolean = coreOf(name).joinToString("") == joined
+
 	private fun isWhole(name: String): Boolean =
 		// "High Street (Camden Town)" is a High Street
 		isWhole(coreOf(name)) || name.endsWith(')') && isWhole(coreOf(name.substringBeforeLast('(')))
 
 	private fun isWhole(name: List<String>): Boolean = name.isNotEmpty() && (name.joinToString("") == joined
-		|| name.size == typed.size && typed.indices.all { typed[it] == name[it] || isShort(typed[it], name[it]) })
+		|| name.size == typed.size && typed.indices.all { isWord(typed[it], name[it]) })
+
+	private fun isWord(typed: String, word: String): Boolean = typed == word || isShort(typed, word) || isButForAnS(typed, word)
 
 	/**
 	 * The place whose full name was typed ("10 Downing Street"), or null if there is none, or if there are
@@ -128,21 +147,39 @@ internal class NameRanking(query: String) {
 		val place = result.`object` as? Amenity
 		val isName = alternate != null && (place == null || place.additionalInfoKeys.any { key ->
 			key.substringBefore(':') in NAME_KEYS && place.getAdditionalInfo(key) == alternate })
-		return result.otherNames.orEmpty() + if (isName) alternate!!.split(';') else emptyList()
+		return result.otherNames.orEmpty() + (if (isName) alternate!!.split(';') else emptyList()) + listOfNotNull(withoutTown(result))
+	}
+
+	/** "London Heathrow Airport" is Heathrow Airport to those who are there, and "London Victoria" is Victoria. */
+	private fun withoutTown(result: SearchResult): String? {
+		val name = result.localeName.orEmpty()
+		val town = name.substringBefore(' ')
+		return name.drop(town.length + 1).takeIf {
+			it.isNotEmpty() && (town == LONDON || result.cityName.orEmpty().startsWith(town)) && (isStation(result) || isAirport(result))
+		}
 	}
 
 	private fun group(name: List<String>): Int = when {
 		name.isEmpty() -> REST
 		name.joinToString(" ").startsWith(phrase) -> STARTS
-		name.size >= typed.size && typed.indices.all { name[it].startsWith(typed[it]) || isShort(typed[it], name[it]) } -> STARTS
+		name.size >= typed.size && typed.indices.all { isBegun(typed[it], name[it]) } -> STARTS
 		// Written as one word: "PizzaExpress" for "pizza express", "Covent Garden" for "coventgarden"
 		typed.size > 1 && name.first().startsWith(joined) || typed.size == 1 && name.size > 1 && name[0] + name[1] == joined -> STARTS
-		typed.all { word -> name.any { it.startsWith(word) || isShort(word, it) } } -> WORDS
+		typed.all { word -> name.any { isBegun(word, it) } } -> WORDS
 		else -> REST
 	}
 
+	private fun isBegun(typed: String, word: String): Boolean = word.startsWith(typed) || isShort(typed, word) || isButForAnS(typed, word)
+
 	/** "Kings Rd" is the King's Road. */
 	private fun isShort(typed: String, word: String): Boolean = SHORT[typed]?.contains(word) == true
+
+	/** Nobody is sure of it: "kew garden" is Kew Gardens, and "st james park" St James's Park. */
+	private fun isButForAnS(typed: String, word: String): Boolean = when (word.length - typed.length) {
+		1 -> typed.length >= LEAST_BUT_S && word.endsWith('s') && word.startsWith(typed)
+		-1 -> word.length >= LEAST_BUT_S && typed.endsWith('s') && typed.startsWith(word)
+		else -> false
+	}
 
 	/** The words that tell a name from others: "Marks and Spencer" is written "Marks & Spencer", and nobody types "The". */
 	private fun coreOf(text: String): List<String> {
@@ -156,6 +193,8 @@ internal class NameRanking(query: String) {
 		const val WORDS = 1
 		const val REST = 2
 		const val SAME_SPOT_M = 200
+		const val LEAST_BUT_S = 4
+		const val LONDON = "London"
 
 		/** The keys that OsmAnd's maps have the other names of a place under. */
 		val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")

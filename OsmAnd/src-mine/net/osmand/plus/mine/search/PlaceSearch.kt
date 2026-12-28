@@ -48,6 +48,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 	private var current: Run? = null
 
+	/** True once there was a search: see [WARM_UP]. */
+	var isWarm = false
+		private set
+
 	// The last correction, by the text that was asked for
 	private var misspelt: String? = null
 	private var correct: String? = null
@@ -60,6 +64,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 	fun find(core: SearchUICore, text: String, around: LatLon, languages: NameLanguages, typing: Boolean,
 		onFound: (Found) -> Unit) {
 		cancel()
+		isWarm = true
 		val run = Run(core, text, around, languages, typing, onFound)
 		current = run
 		// A misspelling that was corrected while it was typed stays corrected at the search key: the search
@@ -93,9 +98,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		// Only the thread of [post] touches these
 		private val tried = hashSetOf(asked.trim())
 		private var uncorrected: NameRanking.Ranked? = null
-		private var wholeTried = false
-		// The correction that reads the last word as the beginning of one, kept back for the whole word's
-		private var asBeginning: String? = null
+		// The last word can be a whole one or the beginning of one: whether the other of the two was tried as well, and the
+		// correction that the first of them has, kept back until then
+		private var otherTried = false
+		private var kept: String? = null
 		// The spellings of names the text may have been written from hearing, and those of them searched
 		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked))).iterator()
 		private val saidTried = hashSetOf<String>()
@@ -110,7 +116,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				.setSortByName(false)
 				.setRadiusLevel(1))
 			core.resetPhrase()
-			core.search(text, false, Pass(text))
+			core.search(withoutLetter(text), false, Pass(text))
 		}
 
 		/** One search of the engine. */
@@ -189,14 +195,15 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				val isCorrection = text.trim() != asked.trim()
 				val fits = results.take(ranked.fitting).any(::isPlace)
 				var next = correction(results, fits)
-				val whole = asWhole(fits, next)
-				if (whole != null) {
-					asBeginning = next
-					next = whole
-				} else if (next == null && text != asked && text.trim() == asked.trim()) {
-					// The whole word has no better spelling: the one of its beginning, if there was one
-					next = asBeginning?.takeIf { it.trim() !in tried && !fits }
-					asBeginning = null
+				val other = if (typing) asWhole(fits, next) else asBegun(fits, results)
+				if (other != null) {
+					kept = next
+					next = other
+				} else if (text != asked && !isCorrection) {
+					// Of the two the whole word's spelling goes first
+					val first = kept?.takeIf { it.trim() !in tried && !fits }
+					next = if (typing) next ?: first else first ?: next
+					kept = null
 				}
 				when {
 					next != null -> {
@@ -238,7 +245,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			 * beginning, if any.
 			 */
 			private fun asWhole(fits: Boolean, corrected: String?): String? {
-				if (!typing || wholeTried || text.endsWith(' ') || text.trim() != asked.trim() || fits) {
+				if (otherTried || text.endsWith(' ') || text.trim() != asked.trim() || fits || withoutLetter(text) != text) {
 					return null
 				}
 				// A correction that leaves the last word as it is has it right as a beginning ("britsh mus").
@@ -248,8 +255,22 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				if (corrected != null && corrected.trim().substringAfterLast(' ').equals(typedLast, ignoreCase = true)) {
 					return null
 				}
-				wholeTried = true
+				otherTried = true
 				return text.trimEnd() + " "
+			}
+
+			/**
+			 * The text with its last word taken as the beginning of one, to search next, or null. The search key says that the word
+			 * is complete, but with "paddin" it was pressed too early, and what was in the list by then is meant.
+			 */
+			private fun asBegun(fits: Boolean, results: List<SearchResult>): String? {
+				val last = text.trim().substringAfterLast(' ')
+				if (otherTried || !text.endsWith(' ') || text.trim() != asked.trim() || fits || last.length < LEAST_BEGUN
+					|| results.any(ranking::answers)) {
+					return null
+				}
+				otherTried = true
+				return text.trimEnd()
 			}
 
 			/** The corrected spelling to search next, or null. */
@@ -285,8 +306,16 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 	}
 
 	companion object {
+		/**
+		 * The first search of all reads what the later ones find in memory, and a slow phone takes seconds for that. So one that nobody
+		 * asked for goes ahead of it: for a kind, as these read a bit of everything, and one with not too many places.
+		 */
+		const val WARM_UP = "library"
+
 		// The text asked for counts as one of those tried
 		private const val MAX_CORRECTIONS = 3
+		private const val LEAST_BEGUN = 2
+		private const val LEAST_BEFORE_LETTER = 3
 
 		private fun isPlace(result: SearchResult): Boolean = result.objectType != ObjectType.SUGGESTION
 
@@ -326,6 +355,17 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			val words = text.trim().split(' ').filter { it.isNotEmpty() }
 			return if (words.size == 2 && words[0].length in 2..JOINED_FIRST_MOST && words[1].length >= JOINED_REST_LEAST)
 				words.joinToString("") else null
+		}
+
+		/**
+		 * What the engine is asked for the text. A single letter at its end begins more names than it reads, so it takes that for a
+		 * word, and with "british m" the British Museum was gone that "british" had found. Without the letter it is there, and
+		 * [NameRanking] knows what goes on with an "m".
+		 */
+		fun withoutLetter(text: String): String {
+			val words = text.trim().split(' ')
+			val isLetter = words.last().length == 1 && words.last()[0].isLetter()
+			return if (isLetter && words.size > 1 && words[words.size - 2].length >= LEAST_BEFORE_LETTER) words.dropLast(1).joinToString(" ") + " " else text
 		}
 
 		/**

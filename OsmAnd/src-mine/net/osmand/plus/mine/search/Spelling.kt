@@ -41,3 +41,59 @@ internal fun inLongWords(text: String): String {
 		}
 	}.joinToString(" ") + if (isComplete) " " else ""
 }
+
+/**
+ * What people call a shop or a bank, where that is farther from the name on it than any count of wrong letters: "maccies" is
+ * McDonald's. The words of the text up to there give way to that name. And "french embassy" is the Embassy of France.
+ */
+internal fun asWritten(words: List<String>): List<String> {
+	for (count in minOf(words.size, MOST_SAID) downTo 1) {
+		val written = WRITTEN[wordsOf(words.take(count).joinToString(" ")).joinToString(" ")] ?: continue
+		return written.split(' ') + words.drop(count)
+	}
+	val country = if (words.size == 2 && words[1].equals(EMBASSY, ignoreCase = true)) COUNTRIES[words[0].lowercase()] else null
+	return if (country == null) words else "$EMBASSY of $country".split(' ')
+}
+
+private val WRITTEN = mapOf(
+	"WHSmith" to "wh smith, w h smith, wh smiths, w h smiths, whsmiths",
+	"McDonald's" to "macdonalds, mac donalds, maccies, maccys, maccy ds, maccy d, mcds, micky ds, mickey ds",
+	"Caffè Nero" to "cafe nero, cafe neros, caffe neros, nero, neros",
+	"Wetherspoon" to "spoons, weatherspoon, weatherspoons, whetherspoons, jd wetherspoon, jd wetherspoons, j d wetherspoon",
+	"Marks & Spencer" to "marks and sparks, marks sparks, marks and spencers, marks spencers",
+	"Tesco" to "tescos", "Asda" to "asdas", "Lidl" to "lidls", "Aldi" to "aldis", "Sainsbury's" to "sainsburies, sainos",
+	"Co-op" to "co op, the co op, cooperative food", "Starbucks" to "star bucks, starbs, starbies",
+	"Domino's" to "dominoes, dominoes pizza, domino pizza", "KFC" to "kentucky fried chicken, kfcs", "Burger King" to "bk, burgerking",
+	"Pret A Manger" to "prets, pret manger", "Five Guys" to "5 guys", "Wagamama" to "wagamamas, waga mama",
+	"Travelodge" to "travel lodge, travellodge", "TK Maxx" to "tk max, t k maxx, tj maxx, tkmax",
+	"Superdrug" to "super drug, super drugs", "Currys" to "currys pc world, pc world", "Timpson" to "timpsons", "Boots" to "boots the chemist",
+	"Holland & Barrett" to "holland and barrets, holland barrat, holland barret", "Apple Store" to "apple shop", "LEGO Store" to "lego shop",
+	"M&M's" to "m and m world, m m world, mm world, mms world, m and m store"
+).flatMap { (name, said) -> said.split(", ").map { wordsOf(it).joinToString(" ") to name } }.toMap()
+
+private val MOST_SAID = WRITTEN.keys.maxOf { it.count { letter -> letter == ' ' } + 1 }
+
+private const val EMBASSY = "embassy"
+
+/** Those that have an embassy in the capital of another, and no high commission: the maps go by the name of the country. */
+private val COUNTRIES = mapOf("american" to "the United States", "argentine" to "Argentina", "argentinian" to "Argentina", "austrian" to "Austria",
+	"belgian" to "Belgium", "brazilian" to "Brazil", "bulgarian" to "Bulgaria", "chilean" to "Chile", "chinese" to "China",
+	"colombian" to "Colombia", "croatian" to "Croatia", "cuban" to "Cuba", "czech" to "the Czech Republic", "danish" to "Denmark",
+	"dutch" to "the Netherlands", "egyptian" to "Egypt", "filipino" to "the Philippines", "finnish" to "Finland", "french" to "France",
+	"german" to "Germany", "greek" to "Greece", "hungarian" to "Hungary", "indonesian" to "Indonesia", "iranian" to "Iran",
+	"iraqi" to "Iraq", "irish" to "Ireland", "israeli" to "Israel", "italian" to "Italy", "japanese" to "Japan", "korean" to "Korea",
+	"lebanese" to "Lebanon", "mexican" to "Mexico", "moroccan" to "Morocco", "norwegian" to "Norway", "peruvian" to "Peru",
+	"philippine" to "the Philippines", "polish" to "Poland", "portuguese" to "Portugal", "romanian" to "Romania", "russian" to "Russia",
+	"saudi" to "Saudi Arabia", "serbian" to "Serbia", "slovak" to "Slovakia", "spanish" to "Spain", "swedish" to "Sweden",
+	"swiss" to "Switzerland", "thai" to "Thailand", "turkish" to "Turkey", "ukrainian" to "Ukraine", "vietnamese" to "Vietnam")
+
+/** "Baker Street 221b" is 221b Baker Street: in England the number of a house goes first, and so the maps have it. */
+internal fun withNumberFirst(words: List<String>): List<String> {
+	val isAddress = words.size > 2 && HOUSE_NUMBER.matches(words.last()) && words[words.size - 2].lowercase().removeSuffix(".") in STREETS
+		&& words.none { it !== words.last() && it.any { letter -> letter.isDigit() } }
+	return if (isAddress) listOf(words.last()) + words.dropLast(1) else words
+}
+
+private val HOUSE_NUMBER = Regex("\\d{1,4}[a-zA-Z]?")
+private val STREETS = setOf("street", "st", "road", "rd", "lane", "ln", "avenue", "ave", "square", "sq", "place", "pl", "gardens", "gdns",
+	"terrace", "crescent", "cres", "close", "drive", "dr", "way", "row", "hill", "court", "mews", "grove", "walk", "yard")

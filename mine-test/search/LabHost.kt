@@ -202,7 +202,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	/** The words of the rows, as [QuickRows] and [RowTexts] have them. */
 	inner class LabWords : SearchWords {
 
-		fun nameOf(place: Amenity): String = place.getName("", false).orEmpty()
+		/** As on a phone in English: Wien is Vienna there. */
+		fun nameOf(place: Amenity): String = place.getName(language(), false).orEmpty()
 			.ifEmpty { place.getAdditionalInfo(Amenity.BRAND) ?: place.getAdditionalInfo(Amenity.OPERATOR).orEmpty() }
 
 		override fun titleOf(result: SearchResult): String = when (val thing = result.`object`) {

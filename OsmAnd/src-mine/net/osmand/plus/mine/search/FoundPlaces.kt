@@ -45,6 +45,7 @@ class FoundPlace(
 class FoundPlaces(private val app: OsmandApplication) {
 
 	private val types = app.poiTypes
+	private val coffeeShop by lazy { types.getAnyPoiAdditionalTypeByKey(COFFEE_SHOP)?.translation }
 
 	/**
 	 * [origin]: what the search was near to. [here]: where the phone is, if that is not far from there: nobody asks how far
@@ -55,15 +56,17 @@ class FoundPlaces(private val app: OsmandApplication) {
 		wishes: Set<Wish> = emptySet()): List<FoundPlace> {
 		val now = Calendar.getInstance()
 		return places.map { place ->
-			val kind = placeKind(place)
-			val cuisines = cuisines(place)
+			val all = cuisines(place)
+			// "Cafe · Coffee shop" says it twice
+			val (same, cuisines) = all.partition { place.subType == CAFE && it == coffeeShop }
+			val kind = same.firstOrNull() ?: placeKind(place)
 			val name = shownName(app, place)
 			FoundPlace(place, name.ifEmpty { kind },
 				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place))
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), isOpen(place, now),
-				offers(place) + cuisines + wishes.filter { it != Wish.OPEN_NOW && has(place, setOf(it), now) }.map(::filterOf),
+				offers(place) + all + wishes.filter { it != Wish.OPEN_NOW && has(place, setOf(it), now) }.map(::filterOf),
 				onWay[place]?.let { whereOnWay(app, it) }.orEmpty())
 		}
 	}
@@ -141,6 +144,8 @@ class FoundPlaces(private val app: OsmandApplication) {
 		const val LATE = 23
 		const val EARLY = 5
 		const val CUISINE = "cuisine"
+		const val CAFE = "cafe"
+		const val COFFEE_SHOP = "cuisine_coffee_shop"
 		const val MOST_CUISINES = 2
 	}
 }

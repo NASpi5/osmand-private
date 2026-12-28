@@ -412,10 +412,13 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		finish()
 	}
 
+	/** The part of the world that is on the map has a place of just that name, and no map on the phone knows of it: nobody waits for these. */
+	private val isInTiles: Boolean get() = submitted && finds.tiled.isNotEmpty() && finds.tiled.any(NameRanking(question.name)::isNamed)
+
 	/** Once the phone and the services have both had their say. The search key goes on from there. */
 	private fun finish() {
 		// With another text in the field by now, there is nothing to go on with
-		if (asking > 0 || !isAtSpotKnown || !isSearched || !isCurrent()) {
+		if (asking > 0 || !isAtSpotKnown || !(isSearched || isInTiles) || !isCurrent()) {
 			return
 		}
 		val choice = if (submitted && !isDone) list().choose(host.online) else Choice.None

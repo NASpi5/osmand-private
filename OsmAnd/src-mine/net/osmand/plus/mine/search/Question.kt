@@ -106,6 +106,7 @@ class Questions(private val kinds: PlaceKinds) {
 				else -> isStripped = false
 			}
 		} while (isStripped)
+		words = withNumberFirst(asWritten(words))
 		val typed = words.joinToString(" ")
 		address(typed, isRoute)?.let { return it }
 		val lines = lines(typed)

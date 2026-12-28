@@ -10,6 +10,8 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.search.shownName
+import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.util.MapUtils
 
 /**
@@ -72,9 +74,17 @@ class SharedPlace(private val app: OsmandApplication) {
 			?.first
 	}
 
-	/** How the sheet and the history name the place. */
-	fun describe(place: Amenity): PointDescription =
-		PointDescription(PointDescription.POINT_TYPE_POI, place.name)
+	/**
+	 * How the sheet and the history name the place: its name, and what it is apart from that. OsmAnd makes one of the two, and
+	 * nobody looks for a "Tourist attraction 10 Downing Street".
+	 */
+	fun describe(place: Amenity): PointDescription {
+		val name = shownName(app, place)
+		// Nothing at all, and not an empty text, is what the history reads back
+		val kind = placeKind(place).replace('#', ' ').ifBlank { null }
+		return PointDescription(PointDescription.POINT_TYPE_POI, kind.takeIf { name.isNotEmpty() }, name.ifEmpty { kind })
+			.apply { iconName = QuickSearchListItem.getAmenityIconName(app, place) }
+	}
 
 	/**
 	 * How one of the place's names compares with the link's, when one of them holds all the words of the

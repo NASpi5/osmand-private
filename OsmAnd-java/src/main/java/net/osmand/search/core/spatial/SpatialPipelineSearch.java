@@ -29,6 +29,9 @@ public class SpatialPipelineSearch {
 	public static int MIN_RESULTS_PARTIAL = 0; // for testing now
 	// Mapsand: how many objects a search joins at most. One takes 130 to 320 bytes, so that is about a quarter of the memory
 	private static final long MAX_JOINED = Runtime.getRuntime().maxMemory() / 1024;
+	// Mapsand: of what has only some of the words so many are read, the best by their prescore. "cafe de flore" read all 5800
+	// cafés there are, and the emulator took 17 s for that
+	private static final int LIMIT_READ_PARTIAL = 300;
 	
 	private final SpatialPipelineContext ctx;
 
@@ -668,7 +671,7 @@ public class SpatialPipelineSearch {
 		}
 		long time = System.nanoTime();
 		int nonCategoryRes = 0;
-		SpatialSearchResultsList stageList = createResultList(tokens, limitByPrescore(limitSingleObjects(preResults)));
+		SpatialSearchResultsList stageList = createResultList(tokens, limitByPrescore(limitSingleObjects(preResults), tokens));
 		stageList.loadObjectsAndCalcBuildings(ctx.searchContext);
 		if (ctx.isCancelled()) {
 			return true;
@@ -746,8 +749,9 @@ public class SpatialPipelineSearch {
 	 * Categories, combinations of several objects and pre-results with a token matched by nothing are always read:
 	 * their rank depends on the objects.
 	 */
-	private List<SpatialPipelineObjectRes> limitByPrescore(List<SpatialPipelineObjectRes> preResults) {
-		int limit = ctx.settings.LIMIT_READ_OBJECTS;
+	private List<SpatialPipelineObjectRes> limitByPrescore(List<SpatialPipelineObjectRes> preResults, List<SpatialSearchToken> tokens) {
+		boolean partial = tokens.size() < ctx.tokens.size();
+		int limit = partial ? Math.min(ctx.settings.LIMIT_READ_OBJECTS, LIMIT_READ_PARTIAL) : ctx.settings.LIMIT_READ_OBJECTS;
 		SpatialSearchRanking ranking = ctx.searchContext.ranking;
 		LatLon l = ctx.searchContext.location;
 		if (limit <= 0 || preResults.size() <= limit || ranking == null || l == null) {
@@ -756,7 +760,7 @@ public class SpatialPipelineSearch {
 		List<SpatialPipelineObjectRes> res = new ArrayList<>();
 		List<SpatialPipelineObjectRes> single = new ArrayList<>();
 		for (SpatialPipelineObjectRes r : preResults) {
-			if (r.mainAtom.isPoiCategory() || r.refs2 != null || !oneObjectForAllTokens(r)) {
+			if (r.mainAtom.isPoiCategory() || !partial && (r.refs2 != null || !oneObjectForAllTokens(r))) {
 				res.add(r);
 			} else {
 				single.add(r);

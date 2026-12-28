@@ -51,6 +51,13 @@ class PlaceFinder(private val app: OsmandApplication) {
 		}
 	}
 
+	/** While somebody is still looking for the first letter: see [PlaceSearch.WARM_UP]. What is typed then stops it. */
+	fun warmUp(around: LatLon) {
+		if (!search.isWarm) {
+			find(PlaceSearch.WARM_UP, around, true) { }
+		}
+	}
+
 	fun cancel() {
 		waiting = null
 		search.cancel()

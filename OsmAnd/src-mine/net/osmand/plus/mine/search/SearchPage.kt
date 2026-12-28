@@ -31,7 +31,6 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.isJustArticle
-import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
@@ -122,7 +121,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val onlinePlaces = OnlinePlaces(app)
 	private val details = OnlineDetails(activity, services, onlinePlaces, ::language)
 	private val recentSearches = RecentSearches(app)
-	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches)
+	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches, texts)
+	private val shared = SharedPlace(app)
 	internal val asker: Executor get() = askerThread
 	private val askerThread = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
 
@@ -222,6 +222,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.chain = null
 			state.corrected = null
 			setText(text)
+		}
+		if (text.isEmpty()) {
+			finder.warmUp(lastFix.origin())
 		}
 		loadSuggestions()
 		view.visibility = View.VISIBLE
@@ -517,10 +520,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** Makes the place home or work. */
 	private fun choose(shortcut: Shortcut, result: SearchResult) {
-		val name = (result.`object` as? OnlinePlace)?.name
-			?: QuickSearchListItem.getPointDescriptionObject(app, result).first?.name
-			?: QuickSearchListItem.getName(app, result)
-		app.favoritesHelper.setSpecialPoint(result.location, shortcut.type, name)
+		app.favoritesHelper.setSpecialPoint(result.location, shortcut.type, titleOf(result))
 		state.choosing = null
 		setText("")
 		loadSuggestions()
@@ -531,18 +531,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	 * route's sheet is under it.
 	 */
 	private fun choose(point: PointType, result: SearchResult) {
-		val online = result.`object` as? OnlinePlace
-		val description = when {
-			online != null -> PointDescription(PointDescription.POINT_TYPE_ADDRESS, online.kind, online.name)
-			// OsmAnd's words for it begin with its kind: "Art gallery National Gallery"
-			result.`object` is Amenity -> null
-			else -> QuickSearchListItem.getPointDescriptionObject(app, result).first
-		}
-		// As OsmAnd names a point that its own search found: the place, and what it is
-		val place = description?.name ?: QuickSearchListItem.getName(app, result)
-		val kind = description?.typeName
-		val name = if (kind.isNullOrEmpty()) place
-		else app.getString(R.string.ltr_or_rtl_combine_via_comma, place, kind)
+		// OsmAnd adds what it is: "London, City"
+		val name = titleOf(result)
 		// A stop comes where the route passes by it, before or after those that are there. OsmAnd puts it behind them
 		val index = if (isStop) routeSearch.stopsBefore(result.location) else null
 		close()
@@ -636,7 +626,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun openPlace(result: SearchResult) {
-		if (findWay(result.location, describe(result).title)) {
+		if (findWay(result.location, titleOf(result))) {
 			return
 		}
 		val online = result.`object` as? OnlinePlace
@@ -644,14 +634,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			openOnlinePlace(online)
 			return
 		}
-		val description = QuickSearchListItem.getPointDescriptionObject(app, result)
+		val told = QuickSearchListItem.getPointDescriptionObject(app, result)
 		(result.`object` as? TileAmenity)?.let(onlinePlaces::remember)
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
-		val history = SearchHistoryHelper.createHistoryObject(known ?: description.second, result)
+		val place = known ?: told.second
+		val description = if (place is Amenity && !place.isRouteTrack) shared.describe(place) else told.first
 		close()
 		mapSearch.clear()
-		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: result.preferredZoom, description.first, history)
+		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: result.preferredZoom, description,
+			SearchHistoryHelper.createHistoryObject(place, result))
 		known?.let(details::complete)
 	}
 
@@ -664,7 +656,6 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
 		mapSearch.clear()
-		val shared = SharedPlace(app)
 		Thread({
 			val at = place.location
 			val known = if (place.isPostcode || place.isTown) null else shared.find(place.name, at.latitude, at.longitude)
@@ -685,8 +676,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** A place of those found on the map was chosen: it is one that was looked for, as in Google Maps. */
 	fun onChosen(place: Amenity) {
 		(place as? TileAmenity)?.let(onlinePlaces::remember)
-		app.searchHistoryHelper.addNewItemToHistory(place.location.latitude, place.location.longitude,
-			PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) }), HistorySource.SEARCH, place)
+		app.searchHistoryHelper.addNewItemToHistory(place.location.latitude, place.location.longitude, shared.describe(place),
+			HistorySource.SEARCH, place)
 	}
 
 	/** The sheet of that place is open: one that only the tiles of the map know has more to tell once OpenStreetMap is asked. */
@@ -732,6 +723,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val center = app.osmandMap.mapView.rotatedTileBox.centerLatLon
 		activity.fragmentsHelper.showQuickSearch(ShowQuickSearchMode.NEW, text.isEmpty(), text, center)
 	}
+
+	/** What the row of the place calls it. */
+	private fun titleOf(result: SearchResult): String =
+		state.recents.firstOrNull { it.result === result }?.name ?: describe(result).title
 
 	fun describe(recent: Recent) = ResultText(recent.name, recent.detail, texts.distanceTo(recent.result))
 
