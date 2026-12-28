@@ -16,14 +16,15 @@ private const val SAME_NUMBER_METRES = 2000.0
 /**
  * One of the [KnownPlaces], as a row of the list. Of its place it has no more than a row tells: once it is tapped, that is looked up
  * on its map. [points]: how well known it is, see [KnownPlaceReader]. That [isGuess] where the map has no more than what kind of place it is.
+ * [others]: what the maps have for the same place besides.
  */
-internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess: Boolean) : SearchResult(phrase) {
+internal class KnownPlace(phrase: SearchPhrase, points: Int, isGuess: Boolean, private var others: List<Any> = emptyList()) : SearchResult(phrase) {
 
 	var points = points
 		private set
 
-	/** What the maps have for the same place besides. */
-	private var others = emptyList<Any>()
+	var isGuess = isGuess
+		private set
 
 	/** All that is this place on the maps. */
 	val things: List<Any> get() = listOf(`object`) + others
@@ -101,11 +102,11 @@ internal class Meant(val name: String, val place: KnownPlace)
  * What people look for most by its name, all of it in memory: towns and the parts of them, stations, airports, and what has an
  * article that is read, on the maps around here, and the towns of the world. The list has these with the key that is pressed, where
  * a search of the maps takes some tenths of a second. And a misspelt name is compared with these as a whole, where the maps know
- * single words. [chains]: how many shops there are around here of each of the largest chains.
+ * single words. [chains]: how many shops there are around here of each of the largest chains. [isEachOnce]: no two of the [places] are the same.
  */
-internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<String, Int> = emptyMap()) {
+internal class KnownPlaces(places: List<KnownPlace>, val chains: Map<String, Int> = emptyMap(), isEachOnce: Boolean = false) {
 
-	val all = eachOnce(places)
+	val all = if (isEachOnce) places else eachOnce(places)
 
 	/** By the first letter of each word of their names, and by the first two. */
 	private val byStart = HashMap<String, ArrayList<KnownPlace>>()

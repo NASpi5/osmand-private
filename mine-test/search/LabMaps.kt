@@ -51,7 +51,22 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		}
 		told.add("known chains: " + chains.entries.sortedByDescending { it.value }.joinToString("; ") { "${it.key} ${it.value}" })
 		val began = System.nanoTime()
-		KnownPlaces(knownOf.values.flatten(), chains).also { told.add("known places: ${it.size} put in order in ${millisSince(began)} ms, ${used() - before} kB in all") }
+		val all = KnownPlaces(knownOf.values.flatten(), chains).also { told.add("known places: ${it.size} put in order in ${millisSince(began)} ms, ${used() - before} kB in all") }
+		keep(all, maps)
+	}
+
+	/** The app has them from a file at all starts but the first, and so has all that is tried here. */
+	private fun keep(places: KnownPlaces, maps: List<BinaryMapIndexReader>): KnownPlaces {
+		val file = File.createTempFile("known", ".bin").apply { deleteOnExit() }
+		val store = KnownStore(file, types)
+		var began = System.nanoTime()
+		store.write(places, HERE, "lab", maps)
+		told.add("known places: a file of ${file.length() shr 10} kB, written in ${millisSince(began)} ms")
+		check(store.read(HERE, 1000.0, "another", maps, core.searchSettings) == null) { "The file is taken for that of other maps" }
+		began = System.nanoTime()
+		val kept = store.read(HERE, 1000.0, "lab", maps, core.searchSettings.setLangs("en", "", false))!!.places
+		told.add("known places: ${kept.size} read from it in ${millisSince(began)} ms")
+		return kept
 	}
 
 	private fun open(): List<BinaryMapIndexReader> = files.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }

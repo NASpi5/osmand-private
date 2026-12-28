@@ -223,6 +223,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
+		// The file has them at once, the maps after some seconds, which may as well begin when the first picture is there
+		plugin.knownMaps.prepare(lastFix.origin(), isJustKept = true)
 		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
 		phoneTurn.attach()
 

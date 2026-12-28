@@ -8,6 +8,7 @@ import net.osmand.data.MapObject
 import net.osmand.osm.PoiType
 import net.osmand.osm.edit.Entity.EntityType
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.Version
 import net.osmand.plus.mine.search.ARTICLE
 import net.osmand.plus.mine.search.KNOWN_ON_MAP
 import net.osmand.plus.mine.search.KnownPlace
@@ -27,7 +28,7 @@ import java.io.IOException
  */
 class KnownSigns(private val app: OsmandApplication) {
 
-	/** The signs of one map. [key]: which map, of what day, and in which language. [leftOut]: see [EngineOverlays.setKnown]. */
+	/** The signs of one map. [key]: which map, of what day, in which language, and what app has read it. [leftOut]: see [EngineOverlays.setKnown]. */
 	private class Part(val key: String, val count: Int, val leftOut: Map<Long, Int>, val features: String) {
 
 		val map: String get() = key.substringBefore(BETWEEN)
@@ -187,7 +188,8 @@ class KnownSigns(private val app: OsmandApplication) {
 
 	private fun headOf(lines: String) = "$VERSION ${lines.length} ${lines.hashCode()}"
 
-	private fun keyOf(map: File, language: String) = listOf(map.path, map.lastModified(), language).joinToString(BETWEEN)
+	/** With the version of the app: another one may know of better signs. Until it has read the map it shows those from before. */
+	private fun keyOf(map: File, language: String) = listOf(map.path, map.lastModified(), language, Version.getAppVersion(app)).joinToString(BETWEEN)
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(KnownSigns::class.java)
