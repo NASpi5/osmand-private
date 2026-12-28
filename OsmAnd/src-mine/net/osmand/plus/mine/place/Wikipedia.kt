@@ -16,6 +16,7 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -53,8 +54,9 @@ class PlaceArticle(
  * that have an article to it. Google Maps shows both at the top of a place's sheet.
  *
  * Asked for when the sheet of such a place is pulled up, never for a place that is only tapped. Wikimedia learns
- * which article that was, as if it had been opened in a browser. The switch is on our settings page. What was
- * answered is kept on the phone for a day, so that a place looked at again shows at once.
+ * which article that was, as if it had been opened in a browser. A list of places found has a small picture of those
+ * that are on the screen (FoundPhotos). The switch is on our settings page. What was answered is kept on the phone for
+ * a day, so that a place looked at again shows at once.
  *
  * One for the whole app, at MapScreenPlugin: two of them would write to the same store on the phone.
  */
@@ -109,6 +111,20 @@ class Wikipedia(context: Context) {
 				LOG.info("Place: nothing from Wikipedia, ${e.javaClass.simpleName}")
 				null
 			}
+		}
+	}
+
+	/** The addresses of a small picture for each place with one of these numbers that has one. Null when nothing came. */
+	suspend fun smallPhotos(numbers: List<String>): Map<String, String>? = withContext(Dispatchers.IO) {
+		try {
+			val answer = json("https://www.wikidata.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail%7Cname&pilimit=50" +
+				"&pithumbsize=$ROW_PIXELS&titles=" + numbers.joinToString("%7C") { Uri.encode(it) } + COMMON)
+			val pages = answer?.optJSONObject("query")?.optJSONArray("pages") ?: JSONArray()
+			List(pages.length()) { pages.optJSONObject(it) ?: JSONObject() }.filter { isPhoto(it.optString("pageimage")) }
+				.associate { it.optString("title") to it.optJSONObject("thumbnail")?.optString("source").orEmpty() }.filterValues { it.isNotEmpty() }
+		} catch (e: IOException) {
+			LOG.info("Places: no pictures from Wikidata, ${e.javaClass.simpleName}")
+			null
 		}
 	}
 
@@ -282,6 +298,8 @@ class Wikipedia(context: Context) {
 		const val LEAST_TEXT = 40
 		const val MOST_LETTERS = 80
 		const val STRIP_PIXELS = 480
+		/** Of the picture in a row of a list: a width that Wikimedia has ready. */
+		const val ROW_PIXELS = 250
 		const val PICTURE_BYTES = 40 * 1024 * 1024
 		const val CACHE_BYTES = 40L * 1024 * 1024
 		const val TIMEOUT_SECONDS = 8L

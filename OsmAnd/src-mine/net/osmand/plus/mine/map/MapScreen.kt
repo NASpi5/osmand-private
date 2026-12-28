@@ -76,7 +76,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val hudContainer: View = activity.findViewById(R.id.map_hud_container)
 	private val hud: MapHudLayout = activity.findViewById(R.id.map_hud_layout)
 	private val lastFix = LastFix(app)
-	private val foundList = FoundList(activity, plugin.searchPins, lastFix, ::openFound, ::findWayTo,
+	private val foundList = FoundList(activity, plugin.searchPins, lastFix, plugin.wikipedia, ::openFound, ::findWayTo,
 		{ addStop(it.location, describe(it)) }, ::clearSearch)
 	private val placeKinds = PlaceKinds { app.resources.openRawResource(R.raw.mine_kinds) }
 	private val mapCover = MapCover(app)

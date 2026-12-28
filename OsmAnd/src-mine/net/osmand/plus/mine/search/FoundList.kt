@@ -22,6 +22,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
+import net.osmand.plus.mine.place.Wikipedia
 
 /** What the list shows. */
 class FoundListState {
@@ -59,7 +60,7 @@ class FoundListState {
  *
  * [onAddStop]: a place that was found on a trip is to be one of its stops.
  */
-class FoundList(private val activity: MapActivity, private val pins: SearchPinsLayer, private val lastFix: LastFix,
+class FoundList(private val activity: MapActivity, private val pins: SearchPinsLayer, private val lastFix: LastFix, val wikipedia: Wikipedia,
 	private val onOpen: (Amenity) -> Unit, private val onDirections: (Amenity) -> Unit, private val onAddStop: (Amenity) -> Unit,
 	private val onClose: () -> Unit) {
 
@@ -68,6 +69,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private val app = activity.getApp()
 	private val reader = FoundPlaces(app)
+	val photos = FoundPhotos(wikipedia)
 	private val openNow = reader.filterOf(Wish.OPEN_NOW)
 	private var scope: CoroutineScope? = null
 	private var reading: Job? = null
@@ -265,8 +267,9 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	/** Works out when a place closes or opens next, once its row is on the screen. */
+	/** The row of a place is on the screen: works out when that closes or opens next, and asks for its picture. */
 	suspend fun readNext(place: FoundPlace) {
+		scope?.let { photos.ask(it, place, state.places) }
 		if (place.isOpen != null && place.next == null) {
 			place.next = withContext(Dispatchers.Default) { reader.next(place.place) }
 		}

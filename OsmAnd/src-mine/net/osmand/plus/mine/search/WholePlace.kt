@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.search
 
+import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.City
@@ -34,6 +35,7 @@ class WholePlace(private val activity: MapActivity) {
 	/** A place has been asked for. Its sheet takes the map there as soon as it knows its height, with the zoom that is set here. */
 	fun onOpened() {
 		menu.mapZoom = zoomFor(menu.mapZoom) ?: return
+		LOG.info("Search page: all of the place is shown, by its line, zoom ${menu.mapZoom}")
 	}
 
 	/** The line around the open place has come after its sheet. The map goes to all of it, unless it was moved by hand meanwhile. */
@@ -48,6 +50,7 @@ class WholePlace(private val activity: MapActivity) {
 		if (isThere && zoom !in menu.mapZoom..menu.mapZoom + 1) {
 			menu.mapZoom = zoom
 			menu.centerMarkerLocation()
+			LOG.info("Search page: all of the place is shown, by its line that has come, zoom $zoom")
 		}
 	}
 
@@ -74,6 +77,7 @@ class WholePlace(private val activity: MapActivity) {
 	}
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(WholePlace::class.java)
 		const val NEAREST_ZOOM = 17
 		const val FARTHEST_ZOOM = 3
 		const val CITY_ZOOM = 11

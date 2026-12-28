@@ -46,9 +46,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.SheetHeight
+import net.osmand.plus.mine.place.Picture
 import net.osmand.plus.mine.place.hoursText
 import kotlin.math.roundToInt
 
@@ -210,9 +213,23 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 						style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 			}
+			if (list.photos.mayHave(found)) {
+				Photo(found, list)
+			}
 			if (list.state.tripTitle != null) StopButton(found, list) else WayButton(found, list)
 		}
 		HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.outlineVariant)
+	}
+}
+
+@Composable
+private fun Photo(found: FoundPlace, list: FoundList) {
+	val modifier = Modifier.padding(start = 12.dp).size(60.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+	val address = list.photos.addressOf(found)
+	if (address == null) {
+		Box(modifier)
+	} else {
+		Picture(list.wikipedia, address, stringResource(R.string.mine_found_photo, found.name), modifier, ContentScale.Crop)
 	}
 }
 
