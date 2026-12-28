@@ -7,6 +7,7 @@ Android drops input that an app is too slow for. The run fails if a check still 
 import collections, os, pathlib, sys, time, traceback
 
 from device import *
+from journeys import JourneyServer, is_trip
 from screen import *
 from traffic import TrafficServer
 

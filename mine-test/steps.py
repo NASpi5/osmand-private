@@ -3172,6 +3172,11 @@ def _():
     back()
     back()
 
+# How long until the first ride of a journey leaves, or at what time it does
+LEAVES = r"((in \d+ min|now)( \(.*\))?(, \d+ min.*)?|\d{1,2}:\d{2}.*) from .*"
+# The sign on the headline of the directions while public transport is chosen: its own way to choose the time
+AT_ONCE = "Leave now"
+
 def journeys(car_route_first):
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     since = now()
@@ -3187,26 +3192,32 @@ def journeys(car_route_first):
     # The car's "(5:20 AM)" has no dash
     if car_route_first:
         wait_for(ROUTE, 90)
+        # The journeys are asked for with the directions, so the tab has its time beside those of the other ways to travel
+        times = until(lambda: tab_times(nodes()).get("Public transport") and tab_times(nodes()), 40)
+        check("the tab of public transport has its time before it is opened", times, tab_times(nodes()))
+        shot("transit-before")
     listed = tap_for("Public transport", JOURNEY, 60, tries=2)
     if not listed and find("Try again") and tap("Try again", 1):
         listed = wait_for(JOURNEY, 60)
-    time.sleep(2)
+    live = until(lambda: [n.get("text") for n in shown(nodes(), r".*\((on time|early|delayed)\).*", text_only=True)], 30)
     shot("transit")
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
-    # With four times the row is wider than the screen: the tab that is chosen is there as a whole, "30 min", not "30"
-    tab = [n for n in shown(found, "Public transport") if n.get("content-desc")]
-    said = [bounds(n) for n in shown(found, TIME, text_only=True) if tab and bounds(tab[0])[0] <= middle(n)[0] <= bounds(tab[0])[2]
-            and bounds(tab[0])[1] <= middle(n)[1] <= bounds(tab[0])[3]]
     check("the tab of public transport tells how long the quickest takes",
-          not listed or "Public transport" in tab_times(found) and said and said[0][2] - said[0][0] >= 90,
-          f"{tab_times(found)}, {said}")
+          not listed or "Public transport" in tab_times(found), tab_times(found))
     if not listed:
         # Nothing of the rest can be seen
         return
+    said = [n.get("text") for n in shown(found, LEAVES, text_only=True)]
+    check("each says in how many minutes its first ride leaves, and from where", len(said) >= 2, said)
+    check("and how that stands to the timetable, live", live, live and live[0])
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
-    tap_for("Leave now", "Arrive by")
+    # The first of them is on the map above the sheet
+    above = (0, CARD_FOOT, 1080, (top_of(found, "Public transport", text_only=True) or 1160) - 110)
+    line = until(lambda: coloured(TFL, above, 3) >= 1500 and coloured(TFL, above, 3), 30)
+    check("the first is on the map above them", line, (line or coloured(TFL, above, 3), above))
+    tap_for(AT_ONCE, "Arrive by")
     shot("transit-time")
     check("leave now, depart at or arrive by", all(find(p) for p in ("Depart at", "Arrive by")))
     # The clock stands at the time it is now: the journeys then have to end by now
@@ -3220,35 +3231,155 @@ def journeys(car_route_first):
     # Minutes of the day: just after midnight a journey that ends at 23:54 is in time for 00:06
     check("journeys that arrive by the chosen time",
           by and ends and all((by[0] - end) % 1440 < 720 for end in ends), f"{ends} by {by}")
-    tap_for("Arrive by .*", "Leave now")
-    tap_for("Leave now", JOURNEY, 60)
+    tap_for("Arrive by .*", AT_ONCE)
+    tap_for(AT_ONCE, JOURNEY, 60)
     tap_for(JOURNEY, LEG, 20)
+    time.sleep(1)
     shot("transit-legs")
     found = dump("transit-legs")
-    check("a journey opens into its legs", shown(found, r"Walk \d+ min") and rows(found, LEG) >= 2)
+    check("a journey opens into its parts", shown(found, r"Walk \d+ min.*") and rows(found, LEG) >= 2,
+          [n.get("text") for n in shown(found, LEG, text_only=True)])
     up = pull_up((540, 1900, 540, 700), JOURNEY)
     shot("transit-full")
     dump("transit-full")
     check("the journeys come up with the finger", *up)
-    tap("Show on map", 5)
-    wait_map((0, 330, 1080, 1400))
+    finger.move((540, 700, 540, 1700), ms=400, hold=150)
+    time.sleep(3)
+    # A tap beside the sheet leaves the whole map to the journey, as to the route of a car
+    sh("input tap 60 800")
+    gone = wait_gone("Public transport", 20)
+    time.sleep(3)
     shot("transit-on-map")
-    lines = logged(r"TfL journey on the map: (\d+) legs, (\d+) points", since)
+    dump("transit-on-map")
+    lines = logged(r"Journey on the map: (\d+) legs, (\d+) points", since)
     check("the journey is given to the map", lines and int(lines[-1][2]) > 10, lines and lines[-1][0])
-    line = coloured(TFL, (0, 330, 1080, 1400), 3)
-    check("its lines show on the map", line >= 3000, line)
-    tap("Driving|Car", 4)
-    back()
-    back()
+    if on_engine():
+        signs = engine_said(r"signs of a journey on the map, (\d+)", since)
+        check("with the names of its stops and its lines", signs and int(signs[-1][1]) >= 3, signs and signs[-1][0])
+    line = coloured(TFL, (0, 330, 1080, 2200), 3)
+    check("the whole map shows it once the sheet is out of the way", gone and line >= 3000, (gone, line))
+    back(1)
+    wait_for("Public transport", 20)
+    tap("Driving", 4)
+    tap("Close", 3)
+    at_map()
 
-@step("transit", 250, "transit transit-time transit-arrive transit-legs transit-full transit-on-map")
+@step("transit", 330, "transit-before transit transit-time transit-arrive transit-legs transit-full transit-on-map")
 def _():
     journeys(car_route_first=True)
 
-@step("transit early", 250, "", extra=True)
+@step("transit early", 330, "", extra=True)
 def _():
     """Public transport chosen while the car's route is still being worked out."""
     journeys(car_route_first=False)
+
+def set_elsewhere(on):
+    """The settings page, with the switch of public transport outside London as asked for."""
+    at_map()
+    tap_for("Menu", "All tools")
+    if not tap_for("Settings", "Distance units"):
+        return False
+    name = "Public transport outside London"
+    for _ in range(4):
+        if find(name):
+            break
+        finger.move((540, 1900, 540, 1000), ms=400, hold=150)
+        time.sleep(1)
+    if switch(nodes(), name) != on:
+        tap(name, 2)
+    return until(lambda: switch(nodes(), name) == on, 10)
+
+@step("other city", 520, "other-offer other-journeys other-opened other-on-map other-none other-settings other-off", extra=True)
+def _():
+    """Public transport outside London, which TfL knows nothing of. Transitous could plan the trip: the card says so and
+    what it would get to know, and nothing is asked before the button is tapped. Then the journeys are there as in London.
+    From a server of the test's own in the place of the real one."""
+    station, ground = (53.4774, -2.2309), (53.4631, -2.2913)
+    server = JourneyServer()
+    settings = f"/data/data/{PKG}/shared_prefs/mapsand_transit.xml"
+    offer = r"Look for journeys online\?"
+    try:
+        stop()
+        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
+        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
+           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        # Manchester Piccadilly to Old Trafford
+        adb("emu", "geo", "fix", str(station[1]), str(station[0]))
+        fresh()
+        since = now()
+        follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
+        wait_for("Old Trafford", 60)
+        tap_for(SHEET, "Public transport.*", 30, text_only=True)
+        offered = tap_for("Public transport.*", offer, 40, tries=2)
+        time.sleep(8)
+        shot("other-offer")
+        found = dump("other-offer")
+        told = [n.get("text") for n in shown(found, ".*Transitous.*", text_only=True)]
+        check("outside London the card says who could plan the trip, and what that service gets to know",
+              offered and any("start and the end of the trip" in t for t in told) and shown(found, "Turn on"), told)
+        check("nothing is asked before the button is tapped", not server.asked, len(server.asked))
+        tap("Turn on", 1)
+        came = wait_for(JOURNEY, 40)
+        time.sleep(3)
+        shot("other-journeys")
+        found = dump("other-journeys")
+        said = [n.get("text") for n in shown(found, LEAVES, text_only=True)]
+        check("then the journeys are there", came and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+        check("with what leaves next, on time or delayed",
+              any(re.match(r"in \d+ min \(on time\), \d+ min \(delayed\) from Palace Theatre", t) for t in said), said)
+        check("and with the names of the lines", shown(found, "250", text_only=True)
+              and shown(found, "Red Line|TransPennine Express|Yellow Line", text_only=True))
+        check("the tab has the time of the quickest", tab_times(found).get("Public transport"), tab_times(found))
+        check("the service gets the trip, the app's name and where its code is, and nothing else",
+              server.asked and all(is_trip(given, station, ground) for _, given, _ in server.asked)
+              and all(re.fullmatch(r"Mapsand/[\w.-]+ \(https://github\.com/NASpi5/osmand-private\)", agent)
+                      for _, _, agent in server.asked), server.asked and server.asked[-1][1:])
+        check("once", len(server.asked) == 1, len(server.asked))
+        tap_for(JOURNEY, LEG, 20)
+        time.sleep(1)
+        shot("other-opened")
+        found = dump("other-opened")
+        check("a journey opens into its parts", shown(found, r"Walk \d+ min.*") and shown(found, "towards The Trafford Centre.*"),
+              [n.get("text") for n in shown(found, LEG, text_only=True)])
+        sh("input tap 60 800")
+        gone = wait_gone("Public transport.*", 20)
+        time.sleep(4)
+        shot("other-on-map")
+        lines = logged(r"Journey on the map: (\d+) legs, (\d+) points", since)
+        signs = engine_said(r"signs of a journey on the map, (\d+)", since)
+        check("and is on the map with its stops and its line", gone and lines and int(lines[-1][2]) > 10
+              and signs and int(signs[-1][1]) == 3, (lines and lines[-1][0], signs and signs[-1][0]))
+        back(1)
+        wait_for("Public transport.*", 20)
+        # Where nobody has put a timetable
+        server.empty = True
+        tap("Refresh", 1)
+        none = wait_for("No journey found", 40)
+        shot("other-none")
+        dump("other-none")
+        check("where the service knows of no journey the card says so", none and find("Try again"))
+        tap("Close", 3)
+        # The switch on the settings page takes it back
+        shown_on = set_elsewhere(True)
+        off = shown_on and set_elsewhere(False)
+        shot("other-settings")
+        back()
+        asked = len(server.asked)
+        follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
+        wait_for("Old Trafford", 60)
+        tap_for(SHEET, "Public transport.*", 30, text_only=True)
+        offered = tap_for("Public transport.*", offer, 40, tries=2)
+        time.sleep(5)
+        shot("other-off")
+        check("the settings switch it off again, and nothing more is asked", off and offered and len(server.asked) == asked,
+              (shown_on, off, offered, len(server.asked) - asked))
+        tap("Close", 3)
+    finally:
+        stop()
+        server.close()
+        sh(f"rm -f {settings}")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
 
 @step("menu", 240, "menu menu-all layers layers-transit transit-map configure-map")
 def _():

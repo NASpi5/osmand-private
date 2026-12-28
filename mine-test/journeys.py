@@ -1,0 +1,88 @@
+"""Transitous for the tests: journeys from a server of their own, so that none is asked of the real one, which volunteers
+run. What it answers is what the real one said on 28 Dec 2026 of the way from Manchester Piccadilly to Old Trafford
+(journeys_manchester.json, without what the app does not read), with its times moved to now. No bus was live at that hour:
+here two of them are. The timetables are those of the operators (Bus Open Data Service, National Rail), the ways on foot
+OpenStreetMap's."""
+import json
+import re
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+PATH = "/api/v6/plan"
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+# What the app is to send: the trip, and how many journeys with how long a walk
+SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostTransitTime"}
+# The minutes until one has to set off for the first journey, and by how many the two buses are late
+AHEAD, LATE = 2, (0, 4)
+
+def answer():
+    """The journeys as from now: the first sets off in AHEAD minutes."""
+    said = json.loads((Path(__file__).parent / "journeys_manchester.json").read_text(encoding="utf-8"))
+    first = min(datetime.strptime(it["startTime"], STAMP) for it in said["itineraries"])
+    start = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=AHEAD)
+    late = list(LATE)
+    for it in said["itineraries"]:
+        for leg in it["legs"]:
+            by = 0
+            if leg.get("displayName") == "250" and len(it["legs"]) == 3 and late:
+                leg["realTime"], by = True, late.pop(0)
+            for key in ("startTime", "endTime"):
+                leg[key] = (datetime.strptime(leg[key], STAMP) - first + start + timedelta(minutes=by)).strftime(STAMP)
+            for key in ("scheduledStartTime", "scheduledEndTime"):
+                leg[key] = (datetime.strptime(leg[key], STAMP) - first + start).strftime(STAMP)
+        it["startTime"], it["endTime"] = it["legs"][0]["startTime"], it["legs"][-1]["endTime"]
+    return json.dumps(said).encode()
+
+class JourneyServer:
+    """Answers on this machine, which the emulator knows as 10.0.2.2."""
+
+    def __init__(self):
+        # When, what was asked for, and by whom
+        self.asked = []
+        # Without any journey, as where nobody has put a timetable there
+        self.empty = False
+        outer = self
+
+        class Answer(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self):
+                parts = urlsplit(self.path)
+                given = {name: values[0] for name, values in parse_qs(parts.query).items()}
+                outer.asked.append((time.time(), given, self.headers.get("User-Agent", "")))
+                if parts.path != PATH:
+                    return self.answer(404, b"{}")
+                self.answer(200, b'{"itineraries": []}' if outer.empty else answer())
+
+            def answer(self, code, body):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @property
+    def address(self):
+        return f"http://10.0.2.2:{self.server.server_port}{PATH}"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+def is_trip(given, start, end, near=0.003):
+    """Whether that and nothing else was asked for: the way from start to end, each (latitude, longitude)."""
+    def at(text, place):
+        found = re.fullmatch(r"(-?\d+\.\d+),(-?\d+\.\d+)", text or "")
+        return found and all(abs(float(a) - b) <= near for a, b in zip(found.groups(), place))
+    return set(given) == SENT and at(given["fromPlace"], start) and at(given["toPlace"], end)
