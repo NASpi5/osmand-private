@@ -4,7 +4,7 @@
 #
 # The names are regular expressions. The place is only told where another one goes by the same name: it has to be within a
 # kilometre of there, or within so many metres ("51.5074,-0.1278 20000"). "@" moves the phone. The lab begins at Trafalgar Square.
-# "+" types a text out, word by word, and "*" lists what there is of each kind of places.
+# "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 
 [Kinds of places]
 coffee | Coffee | list
@@ -188,7 +188,7 @@ uniqlo | Uniqlo | list
 starbucks soho | Starbucks.* | list
 lego store | .*LEGO.* | list,place
 m&m world | M&M.?s.* | place | 51.5106,-0.1318
-hard rock cafe | Hard Rock Cafe | list,place
+hard rock cafe | (The )?Hard Rock Cafe | list,place
 zara | Zara | list
 h&m | H&M | list
 apple store | Apple.* | list,place
@@ -265,6 +265,14 @@ lester square | Leicester Square | place | 51.5105,-0.1301
 leicester sq station | Leicester Square.* | place | 51.5113,-0.1281
 soho | Soho | place | 51.5137,-0.1337
 camden | Camden.* | place | 51.5410,-0.1433 2500
+canary | Canary Wharf.* | place | 51.5050,-0.0200 1500
+notting | Notting Hill.* | place | 51.5090,-0.2040 1500
+covent | Covent Garden.* | place | 51.5117,-0.1240 1500
+shepherds | Shepherd.?s Bush.* | place,list
+crystal | Crystal Palace.* | place,list
+elephant | Elephant (and|&) Castle.* | place,list
+swiss | Swiss Cottage.* | place,list
+stoke | Stoke.* | place
 camden town | Camden Town | place | 51.5390,-0.1426
 london | London | place | 51.5074,-0.1278 20000
 soho, london | Soho | place | 51.5137,-0.1337
@@ -628,7 +636,7 @@ wembley s | Wembley Stadium.* | list,place
 tottenham c | Tottenham Court Road.* | list,place
 liverpool s | (London )?Liverpool Street.* | list,place
 gatw | (London )?Gatwick.* | list,place
-stanst | (London )?Stansted.* | list,place
+stansted | (London )?Stansted.* | list,place
 pari | Paris | list,place
 edinb | Edinburgh.* | list,place
 manch | Manchester.* | list,place
@@ -662,7 +670,7 @@ haridresser | Hairdressers | list
 vegetarain restaurant | Vegetarian and vegan | list
 
 [More chains]
-costa coffee | Costa Coffee | list
+costa coffee | Costa( Coffee)? | list
 caffe nero | Caff. Nero | list
 cafe nero | Caff. Nero | list
 leon | Leon | list,place
@@ -912,6 +920,11 @@ leeds | Leeds | place | 53.8008,-1.5491 15000
 sheffield | Sheffield | place | 53.3811,-1.4701 15000
 newcastle | Newcastle.* | place
 nottingham | Nottingham | place | 52.9548,-1.1581 15000
+boston | Boston | place | 42.3601,-71.0589 20000
+lancaster | Lancaster.* | place | 54.0490,-2.8010 15000
+halifax | Halifax.* | list,place
+perth | Perth.* | place | 56.3950,-3.4370 15000
+restaurants in lancaster | Restaurants in Lancaster | list
 cornwall | Cornwall | place | 50.4000,-4.9000 60000
 lake district | Lake District.* | place | 54.5000,-3.0900 40000
 snowdon | Snowdon.* | place | 53.0685,-4.0763 5000
@@ -979,3 +992,21 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 [Each kind]
 @ 51.5080,-0.1281
 * what London has of each kind of places
+? Mildreds
+? Bubala
+? Tofu Vegan
+? The Gate
+? Dishoom
+? Shadwell
+? Cutty Sark
+? Canary Wharf
+? Dalston Kingsland
+? The Admiralty
+? Roundhouse
+? Royal Albert Hall
+? KOKO
+? O2 Academy
+? 100 Club
+? Ronnie Scott
+? Southbank Centre
+? Heathrow

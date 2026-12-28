@@ -253,10 +253,11 @@ internal class SearchList(private val question: Question, private val around: La
 	 * And with a Costa on each corner "costa" is not on its way to Costa Rica.
 	 */
 	private val lead: SearchResult? by lazy {
-		val best = finds.world.firstOrNull { !isOnPhone(it) && (typed.isNamed(it) || typed.begins(nameOf(it))) }
-		val isNamed = best != null && typed.isNamed(best)
+		val first = finds.world.firstOrNull { !isOnPhone(it) && (typed.isNamed(it) || typed.begins(nameOf(it))) }
+		val isNamed = first != null && typed.isNamed(first)
+		val best = if (isNamed) finds.world.filter { !isOnPhone(it) && typed.isNamed(it) }.maxByOrNull(::weightOf) else first
 		when {
-			best == null || lengthOf(best) < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH) -> null
+			best == null || lengthOf(best) < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH) || town != null -> null
 			isBrand || !isNamed && (brand != null || isHalfWord(best) || named.any { isNear(it.location, around, CLOSE_METRES) }) -> null
 			sights.any { it.isNamed || !isNamed } -> null
 			fitting.any { place -> (if (isNamed) place in named else ranking.begins(place)) && isNear(place.location, around, HERE_METRES)
@@ -273,13 +274,15 @@ internal class SearchList(private val question: Question, private val around: La
 	/**
 	 * The part of town that has more to its name, where nothing known is called just that: Camden Town with "camden", though there is a
 	 * bar. All else that is known by such a name has to be in it: with "high" High Barnet is not meant, but one of the High Streets may be.
+	 * And what is far away and called just that is no better known: Camden in New Jersey is not, but nobody means Boston Manor with "boston".
 	 */
 	private val town: SearchResult? by lazy {
-		if (chain != null || named.any(::isKnownHere)) {
+		if (isBrand || ofOneName(shops, ranking, LEAST_CHAIN) != null || named.any(::isKnownHere)) {
 			null
 		} else {
 			val all = fitting.filter { ranking.leads(it) && (isPartOfTown(it) || isNotable(it)) && isNear(it.location, around, AROUND_METRES) }
-			all.firstOrNull(::isPartOfTown)?.takeIf { first -> all.all { isNear(it.location, first.location, AREA_METRES) } }
+			all.firstOrNull(::isPartOfTown)?.takeIf { first -> all.all { isNear(it.location, first.location, AREA_METRES) }
+				&& all.maxOf(::fameOf) >= (named.maxOfOrNull(::fameOf) ?: 0) }
 		}
 	}
 
@@ -291,6 +294,9 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** The name is that of a chain. */
 	private val isBrand: Boolean get() = brand?.let { ranking.isNamed(it.first) } == true
+
+	/** "Burger King" and "pizza ex" are shops of that name, and neither burgers near a King nor pizza in Exeter. */
+	private val isOfBrand: Boolean get() = question.isMaybeName && !question.isByComma && brand != null
 
 	/** What was typed ends within a word of its name, and something around here has that as a word: a "green" is not Greenwich. */
 	private fun isHalfWord(place: SearchResult): Boolean =
@@ -319,7 +325,8 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** The name of a chain that was typed, or its beginning, or of the places of that name around another place. */
 	val chain: Chain? by lazy {
-		if (isChoosing || question.kind != null || isName || question.isByComma && lead != null) null else chainAtSpot() ?: chainByName()
+		if (isChoosing || !isOfBrand && (question.kind != null || isName) || question.isByComma && lead != null) null
+		else chainAtSpot() ?: chainByName()
 	}
 
 	private val spots: List<SearchResult> by lazy(::findSpots)
@@ -333,12 +340,12 @@ internal class SearchList(private val question: Question, private val around: La
 	 * that is called just that.
 	 */
 	val isName: Boolean by lazy {
-		question.isMaybeName && !question.isByComma && (isCalled || (finds.tiled.any(typed::begins) || finds.world.any(typed::isNamed))
+		question.isMaybeName && !question.isByComma && (isCalled || isOfBrand || (finds.tiled.any(typed::begins) || finds.world.any(typed::isNamed))
 			&& (question.kind == null || !isSpotKnown || !NameRanking(question.where).isNamed(spots[0])))
 	}
 
 	/** The same once nothing can change it: what follows the kind may still turn out to be known. */
-	val isSurelyName: Boolean get() = isName && (isCalled || question.kind == null || question.where.isEmpty() || finds.spots?.finished == true)
+	val isSurelyName: Boolean get() = isName && (isCalled || isOfBrand || question.kind == null || question.where.isEmpty() || finds.spots?.finished == true)
 
 	/** Where the places of the kind may be meant to be near to, the first most likely. */
 	val spotPlaces: List<SearchResult> get() = if (isName) emptyList() else spots
@@ -497,6 +504,9 @@ internal class SearchList(private val question: Question, private val around: La
 	/** How much Wikipedia has to say on a place of the world, which tells how well known it is. */
 	private fun lengthOf(place: SearchResult): Int = (place.`object` as OnlinePlace).articleLength
 
+	/** Of the towns of one name that at hand is meant, if no other is far better known: Lancaster is in Lancashire, but Boston in America. */
+	private fun weightOf(place: SearchResult): Double = lengthOf(place) / (1 + distanceTo(place) / FAR_LAND_METRES)
+
 	/** The phone's maps have the part of the world where that is. */
 	private fun isOnPhone(place: SearchResult): Boolean = (place.`object` as OnlinePlace).isOnPhone
 
@@ -632,7 +642,7 @@ internal class SearchList(private val question: Question, private val around: La
 		val sights = sightsFor(asked, candidates, finds.worldSpots)
 		val far = finds.worldSpots.filter { !isOnPhone(it) && asked.begins(it)
 			&& lengthOf(it) >= if (asked.isNamed(it)) TOWN_LENGTH else FAMOUS_LENGTH }
-		val (named, begun) = far.partition(asked::isNamed)
+		val (named, begun) = far.sortedByDescending { if (asked.isNamed(it)) weightOf(it) else 0.0 }.partition(asked::isNamed)
 		// The world has more to say on a town far away than the phone's map of the world: where it is
 		val known = close.sortedBy { !name.isNamed(it) }.map { place -> named.firstOrNull { isSame(it, place) } ?: place }
 		val all = sights.filter { it.isNamed }.map { it.result } + (if (close.any(name::isNamed)) known + named else named + known) +
@@ -660,7 +670,7 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** Several places of one brand, or of one name and kind where nothing better known goes by it: each pub called The Crown. */
 	private fun chainByName(): Chain? {
-		val isKnown = sights.isNotEmpty() || lead != null || begun.isNotEmpty() || named.any(::isKnownHere)
+		val isKnown = sights.isNotEmpty() || lead != null || town != null || begun.isNotEmpty() || named.any(::isKnownHere)
 		// "odeon cinema" is each Odeon, also those that have the name of a square after it
 		ofOneBrand(called, NameRanking(question.called), LEAST_CHAIN)?.takeIf { !isKnown }?.let { (name, places) ->
 			return Chain(name, name, places.sortedBy(::distanceTo))
@@ -755,7 +765,10 @@ internal class SearchList(private val question: Question, private val around: La
 			return first
 		}
 		val all = fitting.filter { (ranking.almostNames(it) || isNotable(it) && ranking.begins(it)) && isNear(it.location, around, AROUND_METRES) }
-		return first.takeIf { it in all && all.all { place -> isNear(place.location, it.location, SAME_SPOT_METRES) } }
+		// A "high commission" is there for each of a dozen countries
+		fun kindOf(place: SearchResult) = (place.`object` as? Amenity)?.subType?.substringBefore(';')
+		val isOneOfMany = fitting.count { ranking.leads(it) && kindOf(it) == kindOf(first) && !isNear(it.location, first.location, SAME_SPOT_METRES) } > 1
+		return first.takeIf { !isOneOfMany && it in all && all.all { place -> isNear(place.location, it.location, SAME_SPOT_METRES) } }
 	}
 
 	/** The place that is of the name and the kind, or the first of those around one spot. */
@@ -831,6 +844,7 @@ internal class SearchList(private val question: Question, private val around: La
 		/** A part of a town and its station, and all that is named after that part. */
 		const val SAME_AREA_METRES = 1500.0
 		const val AREA_METRES = 2500.0
+		const val FAR_LAND_METRES = 1_000_000.0
 		/** The second place of a name is not meant from here on, and this many times farther than the first. */
 		const val FAR_METRES = 3000.0
 		const val FAR_TIMES = 5

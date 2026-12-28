@@ -639,12 +639,21 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
 		val place = known ?: told.second
-		val description = if (place is Amenity && !place.isRouteTrack) shared.describe(place) else told.first
+		val description = when {
+			place is Amenity && !place.isRouteTrack -> shared.describe(place)
+			result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET -> addressOf(result, told.first)
+			else -> told.first
+		}
 		close()
 		mapSearch.clear()
 		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: result.preferredZoom, description,
 			SearchHistoryHelper.createHistoryObject(place, result))
 		known?.let(details::complete)
+	}
+
+	/** As its row says it: OsmAnd calls 48 Doughty Street "Doughty Street (Camden Town) 48". */
+	private fun addressOf(result: SearchResult, told: PointDescription): PointDescription = texts.describe(result).let { said ->
+		PointDescription(PointDescription.POINT_TYPE_ADDRESS, said.detail.ifEmpty { null }, said.title).apply { iconName = told.iconName }
 	}
 
 	/**

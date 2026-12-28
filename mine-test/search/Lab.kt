@@ -33,6 +33,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '[' -> section = line.trim('[', ']')
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
 				line[0] == '*' -> if (part == 1) eachKind()
+				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '+' -> {
@@ -58,6 +59,17 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			val places = host.nearest(kind)
 			say("kind  ${kind.title}: ${if (places.isEmpty()) "NONE" else places.size.toString()}  " + places.take(3).joinToString("; ") {
 				"${host.words.nameOf(it).ifEmpty { "(no name)" }} ${"%.1f".format(Locale.US, MapUtils.getDistance(it.location, host.here) / 1000)} km" })
+		}
+	}
+
+	/** All that the maps say of the places of a name: which of OsmAnd's types and keys a kind of places has to go by. */
+	private fun tellOf(name: String) {
+		val places = host.named(name)
+		say("\nknown  $name: ${places.size} places")
+		for (place in places.take(3)) {
+			say("       ${place.name}, ${place.subType}, ${place.travelEloNumber}, ${place.location}: " + place.additionalInfoKeys
+				.filterNot { it.startsWith("name:") || it.startsWith("wiki") || it.startsWith("description") || it.startsWith("travel") || it.startsWith("content") }
+				.joinToString("; ") { "$it=${place.getAdditionalInfo(it).orEmpty().take(60)}" })
 		}
 	}
 

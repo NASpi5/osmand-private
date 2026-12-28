@@ -54,6 +54,17 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		return emptyList()
 	}
 
+	/** What goes by that name around there. */
+	fun named(name: String, at: LatLon): List<Amenity> {
+		val area = MapUtils.calculate31Bbox(at.latitude, at.longitude, WIDTHS.last())
+		val x = MapUtils.get31TileNumberX(at.longitude)
+		val y = MapUtils.get31TileNumberY(at.latitude)
+		return readers.flatMap { reader ->
+			if (reader.containsPoiData()) reader.searchPoiByName(BinaryMapIndexReader.buildSearchPoiRequest(x, y, name,
+				area.left.toInt(), area.right.toInt(), area.top.toInt(), area.bottom.toInt(), null)) else emptyList()
+		}.filter { it.location != null && it.name.orEmpty().contains(name, ignoreCase = true) }.sortedBy { MapUtils.getDistance(it.location, at) }
+	}
+
 	fun covers(at: LatLon): Boolean = regions.getRegionsToDownload(at.latitude, at.longitude, ArrayList()).any { name ->
 		files.any { it.name.startsWith(name, ignoreCase = true) }
 	}

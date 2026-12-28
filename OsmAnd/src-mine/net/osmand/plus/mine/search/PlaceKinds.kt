@@ -21,7 +21,8 @@ class PlaceKind internal constructor(
 	private val maybe: List<String>,
 	marks: List<String>,
 	/** Of these places the best known are wanted, not the nearest: museums. */
-	val isByFame: Boolean = false
+	val isByFame: Boolean = false,
+	private val isSport: Boolean = false
 ) {
 	private class Mark(val tag: String, val value: String?)
 
@@ -41,6 +42,10 @@ class PlaceKind internal constructor(
 	/** Whether a place that OsmAnd has under one of the types is one. */
 	fun accepts(place: Amenity): Boolean {
 		val kinds = place.subType.orEmpty().split(';')
+		if (isSport && kinds.any { it in PUBS }) {
+			// Tennis is on the screen there, and no court is in the yard
+			return false
+		}
 		if (kinds.any { it in types }) {
 			return true
 		}
@@ -76,6 +81,7 @@ class PlaceKind internal constructor(
 
 	private companion object {
 		val NAY = setOf("no", "none", "limited", "")
+		val PUBS = setOf("pub", "bar")
 	}
 }
 
@@ -158,7 +164,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private fun read(line: String, heading: String, isShown: Boolean, isByFame: Boolean): Entry {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
-		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame),
+		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame, heading == SPORT),
 			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
 	}
 
@@ -203,6 +209,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private companion object {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
+		const val SPORT = "Sport"
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
 		const val VOWELS = "aeiou"
 	}

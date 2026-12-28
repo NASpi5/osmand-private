@@ -111,6 +111,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	fun nearest(kind: PlaceKind): List<Amenity> = reader.submit(Callable { maps.nearest(kind, here) }).get()
 
+	fun named(name: String): List<Amenity> = reader.submit(Callable { maps.named(name, here) }).get()
+
 	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
 
 	/** What stands there with the key that is pressed: see [QuickRows]. */

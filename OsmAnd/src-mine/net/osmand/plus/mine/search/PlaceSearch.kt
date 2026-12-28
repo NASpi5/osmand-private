@@ -222,15 +222,18 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
 				// A café on a street that somebody has misspelt on the map is no reason to leave a "wimbeldon" as it is
-				val fits = results.take(ranked.fitting).any { isPlace(it) && ranking.fitsByName(it) }
-				if (!fits && !isCutTried && !isCorrection && withoutEnd(text) != text) {
-					// The other way: "co op" as it stands, and "wembley st" as the beginning of a stadium
+				val fitting = results.take(ranked.fitting).filter { isPlace(it) && ranking.fitsByName(it) }
+				val fits = fitting.isNotEmpty()
+				if ((!fits || !isCut && ranked.beginning == 0) && !isCutTried && !isCorrection && withoutEnd(text) != text) {
+					// The other way: "co op" as it stands, and "wembley st" as the beginning of a stadium, though there is a St Joseph's
 					isCut = !isCut
 					isCutTried = true
 					search(text)
 					return
 				}
-				var next = correction(results, fits)
+				// The list has what begins with "waitr", and the engine knows no such word: the key was pressed too early
+				val isBegun = fitting.any { place -> before.any { it === place } }
+				var next = correction(results, fits, isBegun)
 				val other = if (typing) asWhole(fits, next) else asBegun(fits, results)
 				if (other != null) {
 					kept = next
@@ -317,11 +320,11 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				return text.trimEnd()
 			}
 
-			/** The corrected spelling to search next, or null. */
-			private fun correction(results: List<SearchResult>, fits: Boolean): String? {
+			/** The corrected spelling to search next, or null. [isBegun]: the last word is the beginning of one that places have in their names. */
+			private fun correction(results: List<SearchResult>, fits: Boolean, isBegun: Boolean): String? {
 				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
 				// While it is typed, a text that finds a place by its name is taken as it stands, and so is one that was not typed to its end
-				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !((typing || !text.endsWith(' ')) && fits)) {
+				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !((typing || isBegun || !text.endsWith(' ')) && fits)) {
 					withEnd(suggested, text).takeIf { it.trim() !in tried }?.let { return it }
 				}
 				return if (fits) null else saidNext()
@@ -362,7 +365,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val LEAST_BEFORE_END = 3
 
 		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
-		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "me", "to", "of", "by", "op", "uk", "eu", "bp", "kx", "hq", "tv", "pc")
+		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "uk", "eu", "bp", "kx", "hq", "tv", "pc")
 
 		private fun isPlace(result: SearchResult): Boolean = result.objectType != ObjectType.SUGGESTION
 

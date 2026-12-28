@@ -43,10 +43,10 @@ Tapas | | tapas bar | restaurant, bar, cafe | cuisine=tapas, ~tapas
 *Breakfast | | brunch, full english, breakfast place | cafe, restaurant | cuisine=breakfast, cuisine=brunch, ~breakfast, ~brunch
 Bubble tea | | boba, boba tea | cafe, fast_food, tea, beverages | cuisine=bubble_tea, ~bubble, ~boba
 Desserts | | dessert, dessert shop, waffle, crepe, pancake, doughnut, donut | cafe, fast_food, restaurant, ice_cream | cuisine=dessert, cuisine=waffle, cuisine=crepe, cuisine=pancake, cuisine=donut, cuisine=cake, ~dessert, ~waffle, ~crepe, ~donut, ~doughnut
-*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant | restaurant, cafe, fast_food | diet_vegan, diet_vegetarian, ~vegan, ~vegetarian
-Gluten free food | | gluten free, gluten free restaurant, gluten free cafe, coeliac, celiac | restaurant, cafe, fast_food, pub | diet_gluten_free, ~gluten
-Halal food | | halal, halal restaurant | restaurant, cafe, fast_food | diet_halal, ~halal
-Kosher food | | kosher, kosher restaurant | restaurant, cafe, fast_food | diet_kosher, ~kosher
+*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant | restaurant, cafe, fast_food | diet_vegan_filter, diet_vegetarian_filter, ~vegan, ~vegetarian
+Gluten free food | | gluten free, gluten free restaurant, gluten free cafe, coeliac, celiac | restaurant, cafe, fast_food, pub | diet_gluten_free_filter, ~gluten
+Halal food | | halal, halal restaurant | restaurant, cafe, fast_food | diet_halal_filter, ~halal
+Kosher food | | kosher, kosher restaurant | restaurant, cafe, fast_food | diet_kosher_filter, ~kosher
 Italian restaurants | | italian, italian food, pasta | restaurant, fast_food, cafe | cuisine=italian, cuisine=pasta, ~trattoria, ~osteria
 Chinese restaurants | | chinese, chinese food, chinese takeaway, dim sum | restaurant, fast_food | cuisine=chinese, cuisine=cantonese, cuisine=taiwanese
 Indian restaurants | | indian, indian food, indian takeaway, curry, curry house | restaurant, fast_food | cuisine=indian, cuisine=curry, cuisine=pakistani, ~tandoori, ~curry
@@ -177,7 +177,7 @@ Cable cars | aerialway_station | cable car, gondola
 Bus stations | bus_station | bus station, coach station
 Taxis | taxi | taxi, taxi rank, cab, minicab
 Piers and ferries | ferry_terminal, pier | ferry, pier, river bus, boat, boat trip, river boat, river cruise, thames clippers, uber boat
-Airports | aerodrome | airport
+^Airports | aerodrome | airport
 *Petrol stations | fuel | petrol, petrol station, gas, gas station, fuel, diesel, filling station
 *EV charging | charging_station | ev charger, ev charging station, charger, charging, charging station, charging point, charge point, electric car charger, electric car charging
 *Car parks | parking | car park, parking, car parking, parking lot, parking space
