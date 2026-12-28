@@ -10,7 +10,10 @@ import java.util.Locale
 import kotlin.system.exitProcess
 
 /** A text of texts.txt, with what is to come of it. */
-private class Wanted(val typed: String, val name: Regex, val keys: Set<String>, val at: LatLon?, val metres: Double)
+private class Wanted(val typed: String, val name: Regex, val keys: Set<String>, val at: LatLon?, val metres: Double, val what: Regex?)
+
+/** What the search key brings: a [place], or a list with [places], if these are known by then. */
+private class Taken(val key: String, val title: String, val place: SearchResult? = null, val places: List<SearchResult> = emptyList())
 
 /** The search lab: what the search page of the app makes of a list of texts. See README.md. [part] of so many [parts] of them. */
 private class Lab(private val host: LabHost, private val answers: OnlineAnswers, private val out: File, private val part: Int,
@@ -21,6 +24,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private var all = 0
 	private val firsts = ArrayList<Long>()
 	private val wrong = ArrayList<String>()
+	private val early = ArrayList<String>()
 
 	fun run(texts: List<String>, only: String) {
 		// As the app does it when its search page opens for the first time
@@ -51,6 +55,9 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		say("\n$good of $all as wanted. First results after ${firsts.getOrNull(firsts.size / 2)} ms (median), ${firsts.lastOrNull()} ms at most")
 		if (wrong.isNotEmpty()) {
 			say("Not as wanted: " + wrong.joinToString(", "))
+		}
+		if (early.isNotEmpty()) {
+			say("Named after something else, and all the same among the first: " + early.joinToString(", "))
 		}
 	}
 
@@ -95,8 +102,9 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 
 	private fun read(line: String): Wanted {
 		val parts = line.split(" | ").map { it.trim() }
-		val (at, metres) = if (parts.size > 3) place(parts[3]) else null to 0.0
-		return Wanted(parts[0], Regex(parts[1], RegexOption.IGNORE_CASE), parts[2].split(',').toSet(), at, metres)
+		val (at, metres) = parts.getOrNull(3)?.takeIf { it != "-" }?.let(::place) ?: (null to 0.0)
+		return Wanted(parts[0], Regex(parts[1], RegexOption.IGNORE_CASE), parts[2].split(',').toSet(), at, metres,
+			parts.getOrNull(4)?.let { Regex(it, RegexOption.IGNORE_CASE) })
 	}
 
 	/** "51.5074,-0.1278 20000" */
@@ -109,9 +117,10 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		val typed = host.search(wanted.typed, false)
 		val sent = host.search(wanted.typed, true)
 		val rows = typed?.rows.orEmpty()
-		val isListed = rows.take(3).any { wanted.name.matches(host.words.titleOf(it)) && isThere(it, wanted) }
-		val (key, title, place) = keyOf(wanted.typed, sent)
-		val isTaken = key in wanted.keys && wanted.name.matches(title) && (place == null || isThere(place, wanted))
+		val isListed = rows.take(FIRST).any { wanted.name.matches(host.words.titleOf(it)) && isThere(it, wanted) }
+		val taken = keyOf(wanted.typed, sent)
+		val place = taken.place
+		val isTaken = taken.key in wanted.keys && wanted.name.matches(taken.title) && (place == null || isThere(place, wanted)) && isMeant(taken, wanted)
 		all++
 		if (typed != null && typed.firstMillis >= 0) {
 			firsts.add(typed.firstMillis)
@@ -121,10 +130,23 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		} else {
 			wrong.add(wanted.typed)
 		}
+		if (rows.take(FIRST).any(::isNamedAfter) && rows.count { !isNamedAfter(it) } >= FIRST) {
+			early.add(wanted.typed)
+		}
 		say("${if (isListed && isTaken) "ok   " else "WRONG"} ${wanted.typed}" + (typed?.corrected?.let { " (as \"${it.trim()}\")" }.orEmpty()) +
-			"  row ${if (isListed) "yes" else "NO"}, key ${if (isTaken) "yes" else "NO"}: $key \"$title\"${place?.let { " (${host.words.detailOf(it)})" }.orEmpty()}; " +
-			"first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
-		say("      " + rows.take(5).joinToString("; ") { "${host.words.titleOf(it)} (${host.words.detailOf(it)})" })
+			"  row ${if (isListed) "yes" else "NO"}, key ${if (isTaken) "yes" else "NO"}: ${taken.key} \"${taken.title}\"" +
+			place?.let { " (${host.words.detailOf(it)})" }.orEmpty() +
+			"; first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
+		say("      " + tell(rows.take(5)) + if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+	}
+
+	private fun tell(places: List<SearchResult>): String =
+		places.joinToString("; ") { "${host.words.titleOf(it)} (${host.words.detailOf(it)})" }
+
+	/** Not the bus stop that has its name from a museum. For a list the first of it counts. */
+	private fun isMeant(taken: Taken, wanted: Wanted): Boolean {
+		val first = taken.place ?: taken.places.firstOrNull()
+		return if (wanted.what != null) first != null && wanted.what.containsMatchIn(tell(listOf(first))) else first == null || !isNamedAfter(first)
 	}
 
 	/** What means nothing, or not yet. The page reads it all the same, and an empty field when one of the recents is opened. */
@@ -145,21 +167,21 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		wanted.at == null || place.location != null && MapUtils.getDistance(place.location, wanted.at) <= wanted.metres
 
 	/** What the page would do: see [SearchPage]. */
-	private fun keyOf(text: String, sent: Outcome?): Triple<String, String, SearchResult?> {
+	private fun keyOf(text: String, sent: Outcome?): Taken {
 		val choice = sent?.choice
 		return when {
-			sent == null -> Triple("no end", "", null)
-			sent.isAskedOnline -> Triple("online", "", null)
-			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Triple("list", host.words.titleOf(choice.result), null)
-			choice is Choice.Open -> Triple("place", host.words.titleOf(choice.result), choice.result)
-				.let { (key, title, place) -> host.wayOf(text, title)?.let { Triple("way", it, place) } ?: Triple(key, title, place) }
+			sent == null -> Taken("no end", "")
+			sent.isAskedOnline -> Taken("online", "")
+			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Taken("list", host.words.titleOf(choice.result))
+			choice is Choice.Open -> host.words.titleOf(choice.result).let { title ->
+				host.wayOf(text, title)?.let { Taken("way", it, choice.result) } ?: Taken("place", title, choice.result) }
 			choice is Choice.ShowAll -> {
 				val places = choice.results.filter { it.`object` is Amenity }
 				val best = choice.results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }
-				if (places.size > 1 && (best?.`object` is Amenity || best?.objectType == ObjectType.POI_TYPE)) Triple("list", choice.title, null)
-					else if (best == null) Triple("nothing", "", null) else Triple("place", host.words.titleOf(best), best)
+				if (places.size > 1 && (best?.`object` is Amenity || best?.objectType == ObjectType.POI_TYPE)) Taken("list", choice.title, places = places)
+					else if (best == null) Taken("nothing", "") else Taken("place", host.words.titleOf(best), best)
 			}
-			else -> Triple("nothing", "", null)
+			else -> Taken("nothing", "")
 		}
 	}
 
@@ -198,6 +220,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 
 	private companion object {
 		const val MOST_MILLIS = 6000
+		/** So many rows are in view above the keyboard. */
+		const val FIRST = 3
 	}
 }
 

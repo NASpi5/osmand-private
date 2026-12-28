@@ -36,6 +36,10 @@ class OnlinePlace(
 	/** A town, a part of one or a country: something to be in. Wikipedia has a zoom of 15 for a sight that it knows no size of. */
 	val isTown: Boolean get() = zoom < if (isFromWikipedia) 15 else 16
 
+	/** The same place with one more name. */
+	fun called(another: String) = OnlinePlace(name, otherNames + another, kind, detail, location, zoom, isPostcode, id, address, tags,
+		articleLength, isOnPhone, outline)
+
 	/** The same place with what OpenStreetMap knows of it. Of a town Wikipedia has more to say than "City", and it has no address. */
 	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isTown) kind else details.kind, detail, location, zoom, id = id,
 		address = if (isTown) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,

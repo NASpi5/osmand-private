@@ -172,13 +172,19 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			/**
 			 * A building with a name of its own is on the map as a place and as a house, and the engine makes one of the two and
 			 * calls it by its number: "30" for 30 St Mary Axe. The place is what was asked for, if that is its name. The same with
-			 * the end of a street that has an article, and the other street there: "St Martin's Place" for Charing Cross Road.
+			 * the end of a street that has an article, and the other street there: "St Martin's Place" for Charing Cross Road. And
+			 * Trafalgar Square is the square before it is the road around that.
 			 */
 			private fun asPlace(result: SearchResult): SearchResult {
-				val place = result.spatialResult?.unitedObject?.syntheticAmenity
-				val isOther = result.objectType == ObjectType.HOUSE
-					|| result.objectType == ObjectType.STREET && !ranking.fits(result.localeName.orEmpty())
-				if (!isOther || place == null || !ranking.fits(place.name.orEmpty())) {
+				val place = result.spatialResult?.unitedObject?.syntheticAmenity ?: return result
+				val name = result.localeName.orEmpty().substringBefore(" (")
+				val isPlace = when (result.objectType) {
+					ObjectType.HOUSE -> true
+					ObjectType.STREET -> !ranking.fits(name) || wordsOf(place.name.orEmpty()) == wordsOf(name)
+						&& place.subType.orEmpty().split(';').any { it.isNotEmpty() && it != ARTICLE }
+					else -> false
+				}
+				if (!isPlace || !ranking.fits(place.name.orEmpty())) {
 					return result
 				}
 				return result.apply {
@@ -370,6 +376,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val MAX_CORRECTIONS = 3
 		private const val LEAST_BEGUN = 2
 		private const val LEAST_BEFORE_END = 3
+
+		/** The type of a place that the map has for no more than its article. */
+		private const val ARTICLE = "wiki_place"
 
 		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
 		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "uk", "eu", "bp", "kx", "hq", "tv", "pc")

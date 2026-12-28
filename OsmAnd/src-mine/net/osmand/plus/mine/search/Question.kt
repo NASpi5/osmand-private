@@ -43,7 +43,8 @@ data class Question(
 	val halfWish: String = "",
 	/**
 	 * Where the way begins and ends, if the text has both: "King's Cross to Heathrow", "directions to Heathrow from Camden". If it
-	 * [isRoute], a way is surely meant, and the question is that for its end. Else all of it may be a name: "Farm to Fork".
+	 * [isRoute], a way is surely meant, and the question is that for its end. Else all of it may be a name: "Farm to Fork". Of
+	 * "Camden to" there is no end yet, and it may become Camden Town.
 	 */
 	val from: String = "",
 	val to: String = "",
@@ -159,15 +160,18 @@ class Questions(private val kinds: PlaceKinds) {
 				|| way.second.singleOrNull()?.lowercase() in NOWHERE && asked(way.first) != null)
 			return if (isNone) whole else whole.copy(from = asked.from, to = asked.to, travel = travel)
 		}
-		// On its way to be one: "from King's Cross" and "King's Cross to" are King's Cross still
+		// On its way to be one: "from King's Cross" and "from King's Cross to" are King's Cross still
+		val isAsked = isRoute || isWord(words.firstOrNull().orEmpty(), FROM)
 		if (words.size > 1 && isWord(words[0], FROM)) {
 			isRoute = false
 			words = words.drop(1)
 		}
+		var from = ""
 		if (words.size > 1 && (isWord(words.last(), TO) && words[words.size - 2].lowercase() !in BEFORE_TO || isRoute && isWord(words.last(), FROM))) {
-			words = words.dropLast(1)
+			val start = words.dropLast(1)
+			if (isAsked || asked(start) != null) words = start else from = start.joinToString(" ")
 		}
-		return read(words, isNearMe, wishes).copy(isRoute = isRoute, travel = travel)
+		return read(words, isNearMe, wishes).copy(isRoute = isRoute, travel = travel, from = from)
 	}
 
 	/** What is asked for at the end of a way: "nearest Tesco" of "King's Cross to the nearest Tesco". */

@@ -162,17 +162,31 @@ internal class NameRanking(query: String) {
 			is MapObject -> thing.getNamesMap(false).none { (language, name) -> name == alternate && LANGUAGE.matches(language) }
 			else -> true
 		}
-		return (if (isName) alternate!!.split(';') else emptyList()) + listOfNotNull(withoutTown(result))
+		return (if (isName) alternate!!.split(';') else emptyList()) + withoutTown(result)
 	}
 
-	/** "London Heathrow Airport" is Heathrow Airport to those who are there, and "London Victoria" is Victoria. */
-	private fun withoutTown(result: SearchResult): String? {
+	/**
+	 * "London Heathrow Airport" is Heathrow Airport to those who are there, and Heathrow to most. "London Victoria" is Victoria, and what
+	 * the map calls "Imperial College London" is the Imperial College.
+	 */
+	private fun withoutTown(result: SearchResult): List<String> {
 		val name = result.localeName.orEmpty()
-		val town = name.substringBefore(' ')
-		return name.drop(town.length + 1).takeIf {
-			it.isNotEmpty() && (town == LONDON || result.cityName.orEmpty().startsWith(town)) && (isStation(result) || isAirport(result))
+		if (' ' !in name || result.`object` !is Amenity) {
+			return emptyList()
 		}
+		val first = name.substringBefore(' ')
+		val last = name.substringAfterLast(' ')
+		val isAirport = isAirport(result)
+		val here = if ((isAirport || isStation(result)) && isTown(first, result)) name.drop(first.length + 1) else name
+		val before = name.dropLast(last.length + 1).trimEnd(',')
+		return listOfNotNull(here.takeIf { it != name },
+			here.removeSuffix(AIRPORT).takeIf { isAirport && it != here && it.length >= LEAST_OF_AIRPORT },
+			// But the Museum of London is no "Museum of"
+			before.takeIf { isTown(last, result) && ' ' in it && it.substringAfterLast(' ').lowercase() !in BEFORE_TOWN })
 	}
+
+	private fun isTown(word: String, result: SearchResult): Boolean =
+		word == LONDON || word.length >= LEAST_OF_TOWN && result.cityName.orEmpty().startsWith(word)
 
 	private fun group(name: List<String>): Int = when {
 		name.isEmpty() -> REST
@@ -210,6 +224,11 @@ internal class NameRanking(query: String) {
 		const val SAME_SPOT_M = 200
 		const val LEAST_BUT_S = 4
 		const val LONDON = "London"
+		const val AIRPORT = " Airport"
+		/** London City Airport is not "City". */
+		const val LEAST_OF_AIRPORT = 5
+		const val LEAST_OF_TOWN = 3
+		val BEFORE_TOWN = setOf("of", "in", "at", "for", "from", "near", "to", "by", "and", "&", "the", "-", "|", "greater", "central")
 
 		/** The keys that OsmAnd's maps have the other names of a place under. */
 		val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")

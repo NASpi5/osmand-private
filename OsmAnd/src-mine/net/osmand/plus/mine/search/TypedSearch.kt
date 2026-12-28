@@ -44,6 +44,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** What the phone is asked for: the name without the words around it. The space tells that its last word is complete. */
 	private val name = if (question.name.isEmpty() || question.asked == typed) text else question.asked + if (submitted) " " else ""
 
+	/** What a service online is asked for: of a way where it ends. */
+	private val asked = if (question.isRoute) question.name else typed
+
 	/** More words than the phone can look for at once, if they are not all of one name: its search joins each with each. */
 	private val isLong = question.where.isNotEmpty() && question.isMaybeName && question.name.count { it == ' ' } >= MOST_WORDS
 
@@ -62,12 +65,12 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	fun start() {
 		host.isSearching = true
-		host.online = services.offers(typed)
+		host.online = services.offers(asked)
 		val ways = host.ways
 		when {
 			question.from.isEmpty() || host.isChoosing -> findPlaces()
 			// Where it begins has a place, or nobody knows of any
-			ways.isStartKnown(question, submitted) && (question.isRoute || ways.startOf(question) == null) -> findPlaces()
+			question.to.isNotEmpty() && ways.isStartKnown(question, submitted) && (question.isRoute || ways.startOf(question) == null) -> findPlaces()
 			question.isRoute || ways.isNoName(question) -> findStart()
 			else -> findWhole()
 		}
@@ -76,10 +79,12 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** A text with a "to" in it is a way, unless something goes by all of it: "Farm to Fork". Not a path from Richmond to Hampton Court. */
 	private fun findWhole() = host.find(name, around, !submitted, corrects = false) { news ->
 		when {
-			news.results.take(news.fitting).any { (it.`object` as? Amenity)?.isRouteTrack != true } -> findPlaces()
+			// Nor is it one for being nearly spelled like one
+			news.results.take(news.fitting).any { it.objectType != ObjectType.SUGGESTION && (it.`object` as? Amenity)?.isRouteTrack != true } ->
+				findPlaces()
 			news.finished -> {
 				host.ways.keepNoName(question)
-				if (host.ways.startOf(question) != null) host.again(text, submitted, began) else findStart()
+				if (question.to.isEmpty() || host.ways.startOf(question) != null) host.again(text, submitted, began) else findStart()
 			}
 		}
 	}
@@ -108,8 +113,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		if (!services.isOn) {
 			return
 		}
-		if (services.isPostcode(typed)) {
-			ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(typed) }
+		if (services.isPostcode(asked)) {
+			ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(asked) }
 			return
 		}
 		if (question.kind == null || question.isMaybeName) {

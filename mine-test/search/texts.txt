@@ -3,7 +3,9 @@
 #   typed | what one of the first three rows is called | what the search key brings: list, place | where that is
 #
 # The names are regular expressions. The place is only told where another one goes by the same name: it has to be within a
-# kilometre of there, or within so many metres ("51.5074,-0.1278 20000"). "@" moves the phone. The lab begins at Trafalgar Square.
+# kilometre of there, or within so many metres ("51.5074,-0.1278 20000"), "-" for none. After it may stand what the thing is that
+# opens, or the first of the list: part of "Heathrow Airport (aerodrome;wiki_place, 22.9 km)". What only has its name from something
+# else, as a bus stop has, is wrong where that is not said. "@" moves the phone. The lab begins at Trafalgar Square.
 # "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 # "~" leaves each house of a street out, one after the other, and tells how far off its place is worked out from the others.
 # "!" is a text that means nothing, or not yet: it only has to come to an end.
@@ -210,12 +212,12 @@ v&a | (Victoria (and|&) Albert Museum|V&A.*) | place | 51.4966,-0.1722
 victoria and albert museum | Victoria (and|&) Albert Museum | place | 51.4966,-0.1722
 tate modern | Tate Modern | place | 51.5076,-0.0994
 tate modrn | Tate Modern | place | 51.5076,-0.0994
-tate | Tate.* | place,list
+tate | Tate.* | place,list | - | Tate (Modern|Britain)
 royal | Royal.* | place,list
 science | Science Museum | place,list
 natural | Natural History Museum | place | 51.4967,-0.1764
 trafalgar | Trafalgar.* | place | 51.5080,-0.1281
-tower | Tower.* | place,list
+tower | Tower.* | place,list | - | Tower (of London|Bridge) .*(castle|attraction|monument)
 strand | (The )?Strand | place,list | 51.5110,-0.1200 1000
 the strand | (The )?Strand | place,list | 51.5110,-0.1200 1000
 the monument | (The )?Monument.* | place | 51.5101,-0.0860
@@ -257,28 +259,28 @@ st pauls cathedral | St.? Paul.s Cathedral | place | 51.5138,-0.0984
 saint pauls cathedral | St.? Paul.s Cathedral | place | 51.5138,-0.0984
 westminster abbey | Westminster Abbey | place | 51.4993,-0.1273
 westminister abbey | Westminster Abbey | place | 51.4993,-0.1273
-trafalgar square | Trafalgar Square | place | 51.5080,-0.1281
+trafalgar square | Trafalgar Square | place | 51.5080,-0.1281 | \((square|attraction)|world: Public square
 trafalgar sq | Trafalgar Square | place,list | 51.5080,-0.1281
 trafalger square | Trafalgar Square | place | 51.5080,-0.1281
 piccadilly circus | Piccadilly Circus | place | 51.5100,-0.1348
 picadilly circus | Piccadilly Circus | place | 51.5100,-0.1348
-leicester square | Leicester Square | place | 51.5105,-0.1301
+leicester square | Leicester Square | place | 51.5105,-0.1301 | \((square|attraction)|world: .*square
 lester square | Leicester Square | place | 51.5105,-0.1301
 leicester sq station | Leicester Square.* | place | 51.5113,-0.1281
 soho | Soho | place | 51.5137,-0.1337
-camden | Camden.* | place | 51.5410,-0.1433 2500
+camden | Camden Town | place | 51.5410,-0.1433 2500
 canary | Canary Wharf.* | place | 51.5050,-0.0200 1500
 notting | Notting Hill.* | place | 51.5090,-0.2040 1500
 covent | Covent Garden.* | place | 51.5117,-0.1240 1500
 shepherds | Shepherd.?s Bush.* | place,list
-crystal | Crystal Palace.* | place,list
+crystal | Crystal Palace.* | place,list | - | world|station|suburb
 elephant | Elephant (and|&) Castle.* | place,list
 swiss | Swiss Cottage.* | place,list
 stoke | Stoke.* | place
 camden town | Camden Town | place | 51.5390,-0.1426
 london | London | place | 51.5074,-0.1278 20000
 soho, london | Soho | place | 51.5137,-0.1337
-westminster | (City of )?Westminster.* | place | 51.4995,-0.1330 3000
+westminster | (City of )?Westminster | place | 51.4995,-0.1330 3000
 kingston | Kingston.* | place | 51.4100,-0.3000 3000
 wembley | Wembley.* | place | 51.5560,-0.2900 3000
 richmond | Richmond.* | place | 51.4610,-0.3030 2000
@@ -297,7 +299,7 @@ emirates stadium | Emirates Stadium | place | 51.5549,-0.1084
 stamford bridge | Stamford Bridge | place | 51.4817,-0.1910
 the o2 | The O2( Arena)? | place | 51.5030,0.0032
 royal albert hall | Royal Albert Hall | place | 51.5010,-0.1774
-heathrow | (London )?Heathrow( Airport)?.* | place | 51.4700,-0.4543 4000
+heathrow | (London )?Heathrow( Airport)?.* | place | 51.4700,-0.4543 4000 | aerodrome|world: .*airport
 heathrow airport | (London )?Heathrow Airport.* | place | 51.4700,-0.4543 4000
 heathrow terminal 5 | .*Terminal 5.* | place,list | 51.4720,-0.4890 1500
 gatwick | (London )?Gatwick( Airport)?.* | place | 51.1537,-0.1821 4000
@@ -306,11 +308,11 @@ kings cross | (London )?King.s Cross.* | place | 51.5308,-0.1238
 kings cross station | (London )?King.s Cross.* | place | 51.5308,-0.1238
 kings x station | (London )?King.s Cross.* | place | 51.5308,-0.1238
 st pancras | (London )?St.? Pancras.* | place | 51.5320,-0.1263
-st pancreas station | (London )?St.? Pancras.* | place | 51.5320,-0.1263
+st pancreas station | (London )?St.? Pancras.* | place | 51.5320,-0.1263 | railway_station
 euston | (London )?Euston.* | place | 51.5282,-0.1337
 paddington | (London )?Paddington.* | place | 51.5160,-0.1760
 paddington station | (London )?Paddington.* | place | 51.5160,-0.1760
-paddigton station | (London )?Paddington.* | place | 51.5160,-0.1760
+paddigton station | (London )?Paddington.* | place | 51.5160,-0.1760 | railway_station
 victoria | (London )?Victoria.* | place | 51.4952,-0.1439
 victoria station | (London )?Victoria.* | place | 51.4952,-0.1439
 waterloo | (London )?Waterloo.* | place | 51.5031,-0.1132
@@ -340,7 +342,7 @@ hamleys | Hamleys.* | list,place
 british library | (The )?British Library | place | 51.5299,-0.1271
 ucl | (University College London|UCL).* | place | 51.5246,-0.1340
 kings college london | King.?s College.* | place,list
-imperial college | Imperial College.* | place,list | 51.4988,-0.1749
+imperial college | Imperial College.* | place,list | 51.4988,-0.1749 | university
 london school of economics | (London School of Economics.*|LSE.*) | place,list | 51.5145,-0.1160
 st thomas hospital | St.? Thomas.? Hospital | place | 51.4988,-0.1187
 great ormond street hospital | Great Ormond Street Hospital.* | place | 51.5222,-0.1199
@@ -606,17 +608,17 @@ picc | Piccadilly.* | list,place
 piccad | Piccadilly.* | list,place
 cove | (Covent Garden|Cove).* | list,place
 covent | Covent Garden.* | list,place
-oxfo | Oxford.* | list,place
-buck | Buckingham.*|Buck.* | list,place
-westm | Westminster.* | list,place
-camde | Camden.* | list,place
+oxfo | Oxford|Oxford (Circus|Street) | list,place
+buck | Buckingham Palace | list,place
+westm | Westminster|Westminster Abbey|Palace of Westminster | list,place
+camde | Camden Town | list,place
 greenw | Greenwich.* | list,place
 hampst | Hampstead.* | list,place
 batters | Battersea.* | list,place
-trafal | Trafalgar.* | list,place
+trafal | Trafalgar Square | list,place | - | \((square|attraction)|world: Public square
 harro | Harrods.*|Harrow.* | list,place
 selfr | Selfridges.* | list,place
-wembl | Wembley.* | list,place
+wembl | Wembley|Wembley Stadium | list,place
 shored | Shoreditch.* | list,place
 stratf | Stratford.* | list,place
 wimbl | Wimbledon.* | list,place
@@ -627,8 +629,8 @@ canar | Canary Wharf.* | list,place
 hackn | Hackney.* | list,place
 brixt | Brixton.* | list,place
 clapham j | Clapham Junction.* | list,place
-kings c | (London )?King.?s Cross.*|King.?s College.* | list,place
-leicester s | Leicester Square.* | list,place
+kings c | (London )?King.?s Cross.* | list,place
+leicester s | Leicester Square.* | list,place | - | \((square|attraction)|world: .*square|railway_station
 british m | (The )?British Museum | list,place
 natural h | Natural History Museum | list,place
 tower b | Tower Bridge.* | list,place
@@ -649,9 +651,9 @@ national g | National Gallery | list,place
 lond | London.* | list,place
 londo | London.* | list,place
 soh | Soho.* | list,place
-vict | (London )?Victoria.* | list,place
+vict | (London )?Victoria( station)? | list,place | 51.4952,-0.1439
 kensi | Kensington.* | list,place
-isling | Islington.* | list,place
+isling | Islington | list,place
 clap | Clapham.* | list,place
 clapha | Clapham.* | list,place
 science m | Science Museum | list,place
@@ -666,15 +668,15 @@ borough m | Borough Market | list,place
 camden m | Camden (Lock )?Market.* | list,place
 covent g | Covent Garden.* | list,place
 oxford s | Oxford Street.* | list,place
-oxford c | Oxford Circus.* | list,place
+oxford c | Oxford Circus.* | list,place | - | station|world: Road junction
 piccadilly c | Piccadilly Circus.* | list,place
-trafalgar s | Trafalgar Square.* | list,place
+trafalgar s | Trafalgar Square | list,place | - | \((square|attraction)|world: Public square
 buckingham p | Buckingham Palace.* | list,place
 canary w | Canary Wharf.* | list,place
 kings cr | (London )?King.?s Cross.* | list,place
 covent ga | Covent Garden.* | list,place
 tower br | Tower Bridge.* | list,place
-oxford ci | Oxford Circus.* | list,place
+oxford ci | Oxford Circus.* | list,place | - | station|world: Road junction
 oxford st | Oxford Street.* | list,place
 green pa | (The )?Green Park.* | list,place
 british mu | (The )?British Museum | list,place
@@ -706,7 +708,7 @@ gatw | (London )?Gatwick.* | list,place
 stansted | (London )?Stansted.* | list,place
 pari | Paris | list,place
 edinb | Edinburgh.* | list,place
-manch | Manchester.* | list,place
+manch | Manchester | list,place | 53.4808,-2.2426 8000
 new yo | New York.* | list,place
 eiffel t | Eiffel Tower.* | list,place
 
@@ -779,7 +781,7 @@ odeon | O(deon|DEON).* | list,place
 vue | Vue.* | list,place
 curzon | Curzon.* | list,place
 picturehouse | .*Picturehouse.* | list,place
-everyman | Everyman.* | list,place
+everyman | Everyman.* | list | - | cinema
 hub by premier inn | hub by Premier Inn.* | list,place
 ibis | ibis.* | list
 holiday inn | Holiday Inn.* | list
@@ -879,7 +881,7 @@ vauxhall | Vauxhall.* | place | 51.4860,-0.1240 1500
 lewisham | Lewisham.* | place | 51.4600,-0.0120 2500
 twickenham | Twickenham.* | place | 51.4490,-0.3370 2500
 shepherds bush | Shepherd.s Bush.* | place | 51.5050,-0.2230 1500
-crystal palace | Crystal Palace.* | place | 51.4200,-0.0750 2500
+crystal palace | Crystal Palace.* | place | 51.4200,-0.0750 2500 | world: Residential|station|suburb
 barking | Barking.* | place | 51.5390,0.0810 3000
 fleet street | Fleet Street.* | list,place | 51.5142,-0.1080 1500
 bond street | (New |Old )?Bond Street.* | list,place | 51.5130,-0.1470 1500
@@ -888,13 +890,13 @@ whitehall | Whitehall.* | list,place | 51.5040,-0.1265 1500
 edgware road | Edgware Road.* | list,place
 kingsland road | Kingsland Road.* | list,place | 51.5370,-0.0765 2000
 charing cross road | Charing Cross Road.* | list,place | 51.5130,-0.1290 1500
-charing cross | (London )?Charing Cross.* | place | 51.5080,-0.1247
+charing cross | (London )?Charing Cross.* | place | 51.5080,-0.1247 | railway_station
 columbia road | Columbia Road.* | list,place | 51.5290,-0.0700 1500
 millennium bridge | Millennium Bridge | place | 51.5097,-0.0985
 marble arch | Marble Arch.* | place | 51.5131,-0.1589
 embankment | (Victoria )?Embankment.* | list,place | 51.5074,-0.1223 2500
 south kensington | South Kensington.* | place | 51.4941,-0.1738 1500
-tower hill | Tower Hill.* | place | 51.5098,-0.0766
+tower hill | Tower Hill | place | 51.5098,-0.0766 | station|world: Area
 st james park | St.? James.?s?.? Park.* | place | 51.5010,-0.1340 1500
 green park | (The )?Green Park.* | place | 51.5050,-0.1430 1500
 primrose hill | Primrose Hill.* | place | 51.5396,-0.1607 1500
@@ -912,13 +914,13 @@ horse guards | Horse ?Guards.* | place,list | 51.5045,-0.1286
 hms belfast | HMS Belfast.* | place | 51.5066,-0.0814
 cenotaph | (The )?Cenotaph.* | place | 51.5027,-0.1260
 thames barrier | Thames Barrier.* | place | 51.4970,0.0370 1500
-lords | Lord.?s.* | place,list
+lords | Lord.?s( Cricket Ground)? | place | 51.5298,-0.1722
 lords cricket ground | Lord.?s( Cricket Ground)?.* | place | 51.5294,-0.1727
 the oval | (The )?(Kia )?Oval.* | place | 51.4837,-0.1150 1500
 twickenham stadium | (Twickenham|Allianz) Stadium.* | place | 51.4560,-0.3415
 tottenham hotspur stadium | Tottenham Hotspur Stadium.* | place | 51.6043,-0.0662
 london stadium | (London|Olympic) Stadium.* | place | 51.5386,-0.0166
-imperial war museum | Imperial War Museum.* | place | 51.4958,-0.1087
+imperial war museum | Imperial War Museum.* | place | 51.4958,-0.1087 | \(museum
 churchill war rooms | .*Churchill.* | place | 51.5022,-0.1293
 national maritime museum | National Maritime Museum.* | place | 51.4810,-0.0056
 design museum | (The )?Design Museum.* | place | 51.4998,-0.2002
@@ -928,7 +930,7 @@ royal academy | Royal Academy.* | place | 51.5093,-0.1395 2500
 tate britain | Tate Britain.* | place | 51.4911,-0.1278
 national portrait gallery | National Portrait Gallery.* | place | 51.5094,-0.1281
 serpentine | (The )?Serpentine.* | place,list | 51.5050,-0.1700 1500
-globe theatre | .*Globe.* | place | 51.5081,-0.0972
+globe theatre | Shakespeare.s Globe.* | place | 51.5081,-0.0972
 national theatre | (Royal )?National Theatre.* | place | 51.5071,-0.1141
 old vic | (The )?Old Vic.* | place | 51.5022,-0.1096
 sadlers wells | Sadler.?s Wells.* | place | 51.5294,-0.1062
@@ -945,14 +947,14 @@ seven dials | Seven Dials.* | place,list | 51.5138,-0.1270
 neals yard | Neal.?s Yard.* | place,list | 51.5144,-0.1264
 guys hospital | Guy.?s.*Hospital.* | place | 51.5035,-0.0870
 royal free hospital | (The )?Royal Free.*Hospital.* | place | 51.5532,-0.1653
-city hall | City Hall.* | place,list
+city hall | City Hall.* | place,list | 51.5070,0.0165
 bank of england | Bank of England.* | place | 51.5141,-0.0889
 bank of england museum | Bank of England Museum.* | place | 51.5141,-0.0889
 london luton airport | (London )?Luton Airport.* | place | 51.8747,-0.3683 5000
 city airport | London City Airport.* | place | 51.5048,0.0495 1500
 london gatwick | (London )?Gatwick.* | place | 51.1537,-0.1821 4000
 london heathrow | (London )?Heathrow.* | place | 51.4700,-0.4543 4000
-heathrow terminal 2 | .*Terminals? 2.* | place,list
+heathrow terminal 2 | .*Terminals? 2.* | place,list | - | station|terminal[;,]
 heathrow express | Heathrow Express.* | place,list
 london victoria | (London )?Victoria.* | place | 51.4952,-0.1439
 london paddington | (London )?Paddington.* | place | 51.5160,-0.1760
@@ -1014,7 +1016,7 @@ jfk airport | John F. Kennedy International Airport | place | 40.6413,-73.7781 6
 gare du nord | Gare du Nord.* | place | 48.8809,2.3553
 disneyland paris | Disneyland( Park)?.*Paris.*|Disneyland Park.* | place | 48.8700,2.7800 5000
 leaning tower of pisa | Leaning Tower of Pisa | place | 43.7230,10.3966
-la rambla | (La )?Rambla.* | place,list
+la rambla | (La )?Rambla.* | place,list | 41.3810,2.1730 2000
 camp nou | .*Camp Nou.* | place | 41.3809,2.1228
 old trafford | Old Trafford.* | place | 53.4631,-2.2913 2000
 anfield | Anfield.* | place | 53.4308,-2.9608 2000
@@ -1057,7 +1059,7 @@ broadway market | Broadway Market.* | place,list
 maltby street market | Maltby Street.* | place,list
 
 [Stations by their names]
-seven sisters | Seven Sisters.* | place
+seven sisters | Seven Sisters.* | place | 51.5822,-0.0750 | station|world: District
 tottenham hale | Tottenham Hale.* | place
 highbury and islington | Highbury (&|and) Islington.* | place
 canada water | Canada Water.* | place
@@ -1176,7 +1178,7 @@ canterbury | Canterbury | place
 dover | Dover | place
 margate | Margate | place
 whitstable | Whitstable | place
-st ives | St\.? Ives.* | place
+st ives | St\.? Ives.* | place | 50.2110,-5.4800 5000
 bournemouth | Bournemouth | place
 southampton | Southampton | place
 portsmouth | Portsmouth | place
@@ -1202,7 +1204,7 @@ windsor | Windsor.* | place
 brighton pier | Brighton.*Pier | place
 alton towers | Alton Towers.* | place
 legoland | Legoland.* | place
-bicester village | Bicester Village.* | place
+bicester village | Bicester Village | place | 51.8917,-1.1560 | world: Shopping
 
 [Around Camden]
 @ 51.5392,-0.1426

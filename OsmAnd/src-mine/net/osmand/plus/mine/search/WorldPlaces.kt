@@ -115,8 +115,9 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 			val pages = told.optJSONArray("pages") ?: JSONArray()
 			val ways = told.optJSONArray("redirects") ?: JSONArray()
 			val names = namesOf(ways)
-			return Told(List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }
-				.mapNotNull { readPlace(it, names[it.optString("title")].orEmpty()) }, pages.length() + ways.length() < MOST_PAGES)
+			val places = List(pages.length()) { pages.getJSONObject(it) }.sortedBy { it.optInt("index", MOST_PAGES) }
+				.mapNotNull { readPlace(it, names[it.optString("title")].orEmpty()) }
+			return Told(places.mapIndexed { i, place -> asAirport(place, places.take(i)) }, pages.length() + ways.length() < MOST_PAGES)
 		} catch (e: JSONException) {
 			throw IOException("no answer that can be read", e)
 		}
@@ -129,6 +130,12 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 	private fun namesOf(ways: JSONArray): Map<String, List<String>> =
 		List(ways.length()) { ways.getJSONObject(it) }.filter { !it.has("tofragment") && !it.optString("from").endsWith(')') }
 			.groupBy({ it.optString("to") }, { it.optString("from") })
+
+	/** "Heathrow" is the airport, and not the hamlet that was there before. But Luton is the town, which is told of [before] its airport. */
+	private fun asAirport(place: OnlinePlace, before: List<OnlinePlace>): OnlinePlace {
+		val name = place.name.removeSuffix(AIRPORT)
+		return if (name == place.name || before.any { it.name == name }) place else place.called(name)
+	}
 
 	/**
 	 * Where the thing is that an article is about. Most say so. One that does not may still have a single spot in its text, and of
@@ -199,6 +206,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		/** What Wikipedia says of a place if nobody has told it more. */
 		const val UNTOLD_METRES = 1000.0
 		const val LANDMARK_ZOOM = 16
+		const val AIRPORT = " Airport"
 		const val EARTH_METRES = 40_075_017.0
 		/** How many tiles are side by side on a phone. */
 		const val SCREEN_TILES = 1.6

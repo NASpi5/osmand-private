@@ -16,9 +16,14 @@ internal class Ways(private val questions: Questions) {
 	/** A text with a "to" in it that no place on the phone has for its name, nor for the beginning of it. */
 	private var noName: String? = null
 
-	/** What the text asks for: where the way ends, once it is known to be one. */
+	/** What the text asks for: where the way ends, once it is known to be one. "King's Cross to" is King's Cross until then. */
 	fun read(text: String): Question = questions.read(text).let { question ->
-		if (isMaybe(question) && isNoName(question) && startOf(question) != null) questions.endOf(question) else question
+		when {
+			!isMaybe(question) || !isNoName(question) -> question
+			question.to.isEmpty() -> questions.read(question.from)
+			startOf(question) != null -> questions.endOf(question)
+			else -> question
+		}
 	}
 
 	/** It may be a name as well as a way: "Farm to Fork". */
