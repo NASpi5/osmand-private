@@ -119,7 +119,7 @@ private val NAMED_AFTER = setOf("information", "information_guidepost", "bicycle
 	"bicycle_parking", "taxi", "charging_station", "power_substation", "power_transformer", "pumping_station", "telephone_exchange",
 	"telecom_exchange", "surveillance", "street_cabinet", "boundary_stone", "historic_milestone", "survey_point", "clock", "post_box",
 	"telephone", "bench", "drinking_water", "water_point", "water_tap", "vending_machine", "defibrillator", "recycling", "parcel_locker",
-	"emergency_access_point", "ticket", "ticket_validator", "elevator", "toilets", "atm")
+	"emergency_access_point", "ticket", "ticket_validator", "elevator", "toilets", "atm", "entrance", "entrance_main")
 
 private val NAMED_AFTER_IF_UNKNOWN = setOf("tunnel", "bridge", "memorial")
 
@@ -266,7 +266,12 @@ internal class SearchList(private val question: Question, private val around: La
 	}
 
 	/** What is looked for most by the name or by one that begins with it, as the maps have it, in the order that the list had with the key. */
-	private val known: List<SearchResult> by lazy { finds.known(searched).mapNotNull { place -> fitting.firstOrNull(place::isAlso) }.distinct() }
+	private val known: List<SearchResult> by lazy {
+		// Oxford Circus is the station, and not the board there that the article is linked to as well
+		finds.known(searched).mapNotNull { place ->
+			fitting.filter(place::isAlso).let { all -> all.firstOrNull { !isNamedAfter(it) } ?: all.firstOrNull() }
+		}.distinct()
+	}
 
 	/** What may be one of a chain: no part of a town, and no stop. */
 	private val shops: List<SearchResult> by lazy {

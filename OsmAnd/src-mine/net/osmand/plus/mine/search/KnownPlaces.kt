@@ -10,6 +10,9 @@ import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 
+/** Two things on the map this near to each other that one article is linked to are one place. */
+private const val SAME_NUMBER_METRES = 2000.0
+
 /**
  * One of the [KnownPlaces], as a row of the list. Of its place it has no more than a row tells: once it is tapped, that is looked up
  * on its map. [points]: how well known it is, see [KnownPlaceReader]. That [isGuess] where the map has no more than what kind of place it is.
@@ -42,7 +45,7 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 
 	/** Something else on a map is this place too. [more]: what being this kind of place adds to how well that is known. */
 	fun unite(other: KnownPlace, more: Int = 0) {
-		if (isAlso(other)) {
+		if (isThis(other.`object`)) {
 			return
 		}
 		points = when {
@@ -54,8 +57,18 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 		others = others + other.`object` + other.others
 	}
 
-	/** The search of the maps has found the same place. A street that has an article comes as one with it. */
+	/**
+	 * The search of the maps has found the same place. A street that has an article comes as one with it. And of the square and the road around it
+	 * that the article on Trafalgar Square is linked to that search makes one, by the number of the other.
+	 */
 	fun isAlso(place: SearchResult): Boolean = isThis(place.`object`) || isThis(place.spatialResult?.unitedObject?.syntheticAmenity)
+		|| isOfSameArticle(place)
+
+	private fun isOfSameArticle(place: SearchResult): Boolean {
+		val number = (`object` as? Amenity)?.wikidata?.ifEmpty { null } ?: return false
+		return number == (place.`object` as? Amenity)?.wikidata
+			&& place.location?.let { MapUtils.getDistance(it, location) <= SAME_NUMBER_METRES } == true
+	}
 
 	private fun isThis(thing: Any?): Boolean = isSame(thing, `object`) || others.any { isSame(thing, it) }
 
@@ -217,6 +230,5 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		const val SERVED = "public_transport_station"
 		const val SAME_TOWN_METRES = 8000.0
 		const val SAME_STATION_METRES = 500.0
-		const val SAME_NUMBER_METRES = 2000.0
 	}
 }
