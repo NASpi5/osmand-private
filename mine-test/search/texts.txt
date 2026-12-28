@@ -970,7 +970,8 @@ soho resta | Restaurants in Soho | list
 soho restaur | Restaurants in Soho | list
 camden pizz | Pizza in Camden.* | list
 shoreditch coff | Coffee in Shoreditch | list
-brixton superm | (Supermarkets|Groceries) in Brixton | list
+brixton superm | (Supermarkets|Groceries) in Brixton|Brixton Super.* | place,list
+hackney superm | (Supermarkets|Groceries) in Hackney | list
 greenwich museu | Museums in Greenwich | list
 kings cross hote | Hotels (in|near) .*King's Cross.* | list
 islington pharm | Pharmacies in Islington | list
@@ -989,10 +990,8 @@ london zo | London Zoo | place | 51.5353,-0.1534
 british mus | British Museum | place | 51.5194,-0.1270
 science mus | Science Museum | place | 51.4978,-0.1745
 natural history mus | Natural History Museum | place | 51.4967,-0.1764
-monmouth cof | Monmouth Coffee.* | place,list
+monmouth cof | (Monmouth Coffee.*|monmouth cof) | place,list
 westfield shopp | Westfield.* | place,list
-notting hill car | Notting Hill Carnival.*|Notting Hill.* | place,list,online,nothing
-the crown pu | The Crown.* | place,list
 new cross ga | New Cross Gate.* | place
 abbey roa | Abbey Road.* | place,list
 universal studios | Universal Studios.*|Universal.* | place,list

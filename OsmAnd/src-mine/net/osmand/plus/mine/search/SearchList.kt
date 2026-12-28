@@ -510,7 +510,12 @@ internal class SearchList(private val question: Question, private val around: La
 		val kind = question.calledKind
 		// "Pubs Victoria Park" are pubs
 		val isKindFirst = question.kind != null && question.name.removeSuffix(question.where).trimEnd().endsWith('s', ignoreCase = true)
-		val isAsked = kind != null && !isStationAsked && !isKindFirst && if (isChainCalled) kind.isWide else !isWholeName
+		val isAsked = kind != null && !isKindFirst && when {
+			// With "leicester square stati" the phone finds what has that in its name, and that station is called "Leicester Square"
+			isStationAsked -> called.none { isStation(it) }
+			isChainCalled -> kind.isWide
+			else -> !isWholeName
+		}
 		if (isAsked) calledName.split(' ').dropWhile(::isPraise).joinToString(" ").ifEmpty { null } else null
 	}
 
@@ -523,7 +528,8 @@ internal class SearchList(private val question: Question, private val around: La
 	 * London Museum with "london museums". But with "camden markets" that is Camden Market.
 	 */
 	private fun isWhole(place: SearchResult): Boolean {
-		val name = if (place.`object` is OnlinePlace) typed else ranking
+		// The phone looks for a "Soho theatre" where it knows of no "Soho theatres"
+		val name = if (place.`object` is OnlinePlace || searched.equals(question.name.dropLast(1), ignoreCase = true)) typed else ranking
 		return !question.isMany || name.beginsToTheLetter(place)
 			|| question.isManyAsOne && name.isNamed(place) && isNear(place.location, around, HERE_METRES)
 	}
@@ -549,7 +555,7 @@ internal class SearchList(private val question: Question, private val around: La
 	 * all of a part of town goes by it: with "rio cinema" nobody is on the way to Rio, but there may well be a restaurant that is called "Soho".
 	 */
 	fun isToBeAt(spot: SearchResult): Boolean {
-		val alone = nameAlone ?: return false
+		val alone = nameAlone?.takeIf { !isStationAsked } ?: return false
 		val name = NameRanking(alone)
 		val isPlace = isTown(spot) || isNotable(spot) || isWellKnown(spot) || spot.`object` is OnlinePlace
 			|| spot.objectType == ObjectType.STREET && ' ' in alone
@@ -898,8 +904,13 @@ internal class SearchList(private val question: Question, private val around: La
 		val isFirst = a.`object` is OnlinePlace
 		val place = (if (isFirst) a else b).`object` as? OnlinePlace
 		if (place == null) {
-			return b.objectType == ObjectType.HOUSE && a.`object` is Amenity && isNear(a.location, b.location, SAME_PLACE_METRES)
-				&& words.titleOf(a).equals(words.titleOf(b), ignoreCase = true)
+			val metres = when {
+				b.objectType == ObjectType.HOUSE -> SAME_PLACE_METRES
+				// A hotel as its house and once more as its entrance, and the two stops of a bus
+				b.`object` is Amenity && kindOf(a) == kindOf(b) -> SAME_HOUSE_METRES
+				else -> return false
+			}
+			return a.`object` is Amenity && isNear(a.location, b.location, metres) && words.titleOf(a).equals(words.titleOf(b), ignoreCase = true)
 		}
 		val other = if (isFirst) b else a
 		if (numberOf(a) != null && numberOf(b) != null) {
@@ -958,13 +969,17 @@ internal class SearchList(private val question: Question, private val around: La
 		val isFound = sights.any { it.isNamed } || named.isNotEmpty() || close.any(name::isNamed)
 		val taken = ArrayList<SearchResult>()
 		for (place in all) {
-			if (taken.size < MOST_SPOTS && (!isFound || name.begins(place) || asked.begins(place))
+			if (taken.size < MOST_SPOTS && (!isFound || (name.begins(place) || asked.begins(place)) && (taken.isEmpty() || isAlsoMeant(place, taken[0])))
 				&& taken.none { isNear(it.location, place.location, SAME_SPOT_METRES) }) {
 				taken.add(place)
 			}
 		}
 		return taken
 	}
+
+	/** Who looks for restaurants in Soho does not mean SoHo in New York, nor those near the Soho Coffee Company. But there may be more than one Newport. */
+	private fun isAlsoMeant(place: SearchResult, first: SearchResult): Boolean = isNear(place.location, first.location, HERE_METRES) && (isNotable(place)
+		|| place.`object` is OnlinePlace) || place.`object` is OnlinePlace && first.`object` is OnlinePlace && weightOf(place) * 2 >= weightOf(first)
 
 	private fun chainAtSpot(): Chain? {
 		val place = finds.spot ?: return null
@@ -1162,8 +1177,9 @@ internal class SearchList(private val question: Question, private val around: La
 			val same = all.indexOfFirst { isSame(it, row) }
 			if (same < 0) {
 				all.add(row)
-			} else if (isFromWikipedia(all[same]) && row.`object` is OnlinePlace && !isFromWikipedia(row)) {
-				// OpenStreetMap knows the address and the hours of a place, Wikipedia only what it is
+			} else if (isFromWikipedia(all[same]) && row.`object` is OnlinePlace && !isFromWikipedia(row)
+				// OpenStreetMap knows the address and the hours of a place, Wikipedia only what it is. And of two on the phone one has an article
+				|| all[same].`object` is Amenity && row.`object` is Amenity && !isWellKnown(all[same]) && isWellKnown(row)) {
 				all[same] = row
 			}
 		}
@@ -1231,6 +1247,7 @@ internal class SearchList(private val question: Question, private val around: La
 		const val CLOSE_METRES = 5000.0
 		/** A place from online this near a place of the same name on the phone is that place. */
 		const val SAME_PLACE_METRES = 300.0
+		const val SAME_HOUSE_METRES = 100.0
 		const val SAME_TOWN_METRES = 8000.0
 		const val SAME_SPOT_METRES = 1000.0
 		/** A part of a town and its station, and all that is named after that part. */

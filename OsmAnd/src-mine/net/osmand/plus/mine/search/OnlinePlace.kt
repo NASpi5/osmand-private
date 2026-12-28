@@ -44,13 +44,16 @@ class OnlinePlace(
 	 */
 	val isTown: Boolean get() = zoom < (if (isFromWikipedia) SIGHT_ZOOM else 16) && !isPast
 
+	/** One to be in. An airport and a park have an address, and are on the phone's maps like other places. */
+	val isArea: Boolean get() = isTown && !isSpot
+
 	/** The same place with one more name. */
 	fun called(another: String) = OnlinePlace(name, otherNames + another, kind, detail, location, zoom, isPostcode, id, address, tags,
 		articleLength, isOnPhone, outline, isSpot)
 
 	/** The same place with what OpenStreetMap knows of it. Of a town Wikipedia has more to say than "City", and it has no address. */
-	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isTown) kind else details.kind, detail, location, zoom, id = id,
-		address = if (isTown) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
+	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isArea) kind else details.kind, detail, location, zoom, id = id,
+		address = if (isArea) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
 		outline = details.outline, isSpot = isSpot)
 
 	companion object {

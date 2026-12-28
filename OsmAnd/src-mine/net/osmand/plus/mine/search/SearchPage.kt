@@ -781,7 +781,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		mapSearch.clear()
 		Thread({
 			val at = place.location
-			val known = if (place.isPostcode || place.isTown) null else shared.find(place)
+			val known = if (place.isPostcode || place.isArea) null else shared.find(place)
 			app.runInUIThread {
 				when {
 					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)

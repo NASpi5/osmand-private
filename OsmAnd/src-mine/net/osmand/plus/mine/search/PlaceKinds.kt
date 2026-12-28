@@ -159,15 +159,18 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** The same for the end of a text: "soho resta". Of several kinds one that most people ask for, and then the one that is said soonest. */
 	fun halfSaid(text: String): PlaceKind? {
 		val typed = wordsOf(text).joinToString(" ")
-		val most = typed.length * 2
-		return known.filter { isBegun(it, typed, most) }.minWithOrNull(compareBy({ !it.isShown }, { entry ->
-			entry.phrases.filter { it.length <= most && it.startsWith(typed) }.minOf { it.length } }))?.kind
+		// "resta" is half of a restaurant, if not of "restaurants"
+		val most = typed.length * 2 + 1
+		fun begun(entry: Entry) = entry.phrases.filter { it.length <= most && it.startsWith(typed) && it.removeSuffix("s").length < most }
+		return known.filter { typed.length >= leastFor(it) && begun(it).isNotEmpty() }
+			.minWithOrNull(compareBy({ !it.isShown }, { entry -> begun(entry).minOf { it.length } }))?.kind
 	}
 
 	/** With "cam" somebody is on the way to Camden: a kind that few ask for waits for a letter more than the others. */
 	private fun isBegun(entry: Entry, typed: String, most: Int): Boolean =
-		typed.length >= (if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1)
-			&& entry.phrases.any { it.length <= most && it.startsWith(typed) }
+		typed.length >= leastFor(entry) && entry.phrases.any { it.length <= most && it.startsWith(typed) }
+
+	private fun leastFor(entry: Entry): Int = if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1
 
 	/** The kinds of shops by what stands before that word: "bike" of the bike shops. */
 	private val byGoods: Map<String, PlaceKind> by lazy {
