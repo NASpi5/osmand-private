@@ -50,7 +50,9 @@ TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 
 # The Circle line, which has no rails of its own: other lines run over all of them
 CIRCLE = (0xFF, 0xD3, 0x00)
 # OtherRoutesLayer's lines
-OTHER_ROUTE = [(0x9a, 0xa5, 0xb8)]
+OTHER_ROUTE = [(0xb4, 0xcb, 0xf5)]
+# The dot where the phone was last, by day
+LOCATION_GREY = [(0xa6, 0xa6, 0xa6)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
 # The switch of the new map engine in the layers sheet
 ENGINE = "New map engine"
@@ -1861,7 +1863,7 @@ def _():
     check("all that the map knows of the place is behind More details", shown(found, "Leisure"))
     at_map()
 
-@step("directions", 270, "directions directions-full navigation navigation-later navigation-stopped")
+@step("directions", 300, "directions directions-here directions-full navigation navigation-later navigation-stopped")
 def _():
     since = now()
     if not find("Art gallery.*"):
@@ -1886,8 +1888,20 @@ def _():
         check("the engine draws the route", route, route and route[-1][0])
         marks = engine_said(r"marks on the map: (.*the end of a route.*?)(?: \{|$)", since)
         check("the engine draws where the route ends", marks, marks and marks[-1][1])
-        turns = engine_said(r"draws the arrows at the route's turns, (\d+) in view", since)
-        check("the engine draws the arrows at the turns", turns, turns and turns[-1][0])
+    # As in Google Maps, the layers and the search under the card, the location on the edge of the sheet
+    layers, search, location = (find(name) for name in ("Map layers", "Search along the route", "My location"))
+    check("round buttons beside the directions: layers, search, location", layers and search and location
+          and CARD_FOOT < layers[1] < search[1] < location[1] < (high or 0), (layers, search, location))
+    if location:
+        locate(True)
+        dot()
+        sh("input tap {} {}".format(*location))
+        time.sleep(3)
+        wait_map(ABOVE_WAYS, 30)
+        at, middle_ = dot(), (540, (CARD_FOOT + (high or 1760)) // 2)
+        shot("directions-here")
+        check("the location button shows where the phone is, in the map above the sheet",
+              at and near(at, middle_, 90), f"{at}, the middle is {middle_}")
     pull_up((540, 1830, 540, 830), "Driving")
     shot("directions-full")
     dump("directions-full")
@@ -1904,6 +1918,9 @@ def _():
     check("distances in yards and miles", not metric(found), metric(found))
     check("the route ahead on the map", coloured(ROUTE_LINE, (0, 480, 1080, 1950)) >= 5000)
     if on_engine():
+        # On the way and not before, as in Google Maps
+        turns = engine_said(r"draws the arrows at the route's turns, (\d+) in view", since)
+        check("the engine draws the arrows at the turns", turns, turns and turns[-1][0])
         # The new engine's map leans back while it follows a trip, and is level again afterwards
         check("the engine's map leans back to follow the trip", engine_said("leans back to follow the trip", since))
     time.sleep(6)
@@ -2190,8 +2207,9 @@ def _():
     taken = False
     # The line of a route is thick: a road or a sign of the map that has its colour somewhere is not
     all_grey = set(grey)
-    thick = [(x, y) for x, y in grey
-             if sum((x + dx, y + dy) in all_grey for dx in range(-12, 13, 6) for dy in range(-12, 13, 6)) >= 10]
+    # The round buttons lie over the map at its right side
+    thick = [(x, y) for x, y in grey if x < 860
+             and sum((x + dx, y + dy) in all_grey for dx in range(-12, 13, 6) for dy in range(-12, 13, 6)) >= 10]
     if thick and blue:
         # Where it is furthest from the route
         x, y = max(thick[::3], key=lambda g: min((g[0] - b[0]) ** 2 + (g[1] - b[1]) ** 2 for b in blue[::3]))
@@ -2483,6 +2501,84 @@ def _():
     back(3)
     # The steps after this one find the map on the location again
     tap("My location", 4)
+    at_map()
+
+@step("indoors", 480, "indoors-by-network indoors-by-gps indoors-notice indoors-grey", extra=True)
+def _():
+    """A phone that GPS does not reach finds itself by its network location, and where that is off as well it is where it was last:
+    a blue dot, and a grey one, as in Google Maps. The emulator has no such location, so providers for tests take the place of both."""
+    at_map()
+    stop()
+    uid = sh("id -u").strip()
+    sh(f"appops set {uid} android:mock_location allow")
+    def provider(name, what, more=""):
+        return sh(f"cmd location providers {what} {name} {more} 2>&1").strip()
+    def fix(name, at, wide):
+        provider(name, "set-test-provider-location", f"--location {at[0]},{at[1]} --accuracy {wide}")
+    def grey():
+        return screen().dot_of(LOCATION_GREY, DOT_BOX)
+    piccadilly, trafalgar = (51.5101, -0.1340), (51.5080, -0.1281)
+    try:
+        said = [provider(name, what, more) for name in ("gps", "network")
+                for what, more in (("add-test-provider", ""), ("set-test-provider-enabled", "true"))]
+        say(f"providers for tests: {said}")
+        locate(True)
+        since = now()
+        launch(6)
+        wait_for(SEARCH_BAR, 60)
+        def by_network():
+            fix("network", piccadilly, 20)
+            time.sleep(1)
+            return logged(r"Location: by network now, (\d+) m wide", since)
+        found = until(by_network, 60)
+        # GPS under a roof: a fix now and then, and that a hundred metres off
+        for _ in range(4):
+            fix("gps", trafalgar, 150)
+            fix("network", piccadilly, 20)
+            time.sleep(1)
+        tap("My location", 2)
+        for _ in range(3):
+            fix("gps", trafalgar, 150)
+            fix("network", piccadilly, 20)
+            time.sleep(1)
+        wait_map(seconds=40, located=True)
+        at, by_gps = dot(), logged("Location: by gps now", since)
+        shot("indoors-by-network")
+        check("indoors the place is that of the network location, also with wide fixes of GPS in between",
+              found and at and near(at, (540, 1184), 60) and not by_gps, (at, len(by_gps)))
+        # Out in the street
+        def by_good_gps():
+            fix("gps", trafalgar, 8)
+            time.sleep(1)
+            return logged(r"Location: by gps now, (\d+) m wide", since)
+        there = until(by_good_gps, 40)
+        fix("gps", trafalgar, 8)
+        last = time.time()
+        wait_map(seconds=30, located=True)
+        shot("indoors-by-gps")
+        check("GPS takes over once it is good", there, there and there[-1][0])
+        # Two minutes without a fix
+        provider("network", "set-test-provider-enabled", "false")
+        time.sleep(max(0, last + 123 - time.time()))
+        old = until(grey, 40)
+        tap("My location", 1)
+        told = wait_for("GPS alone is not enough indoors.*", 8)
+        shot("indoors-notice")
+        found = dump("indoors-notice")
+        check("two minutes after the last fix the dot is grey", old, old)
+        check("the location button tells of the setting that finds the phone indoors", told and shown(found, "Settings", text_only=True))
+        stop()
+        launch(6)
+        wait_for(SEARCH_BAR, 60)
+        tap("My location", 4)
+        old = until(grey, 40)
+        shot("indoors-grey")
+        check("a start without any fix has a grey dot where the phone was last", old and near(old, (540, 1184), 60), old)
+    finally:
+        for name in ("gps", "network"):
+            provider(name, "remove-test-provider")
+        sh(f"appops set {uid} android:mock_location default")
+        fresh()
     at_map()
 
 @step("typos", 110, "typos")
