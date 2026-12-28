@@ -12,6 +12,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.clientNameFor
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,11 +62,11 @@ class PlaceArticle(
  *
  * One for the whole app, at MapScreenPlugin: two of them would write to the same store on the phone.
  */
-class Wikipedia(context: Context) {
+class Wikipedia(private val app: OsmandApplication) {
 
 	// The app is not up yet when the plugins are made
-	private val store by lazy { File(context.cacheDir, "wikipedia") }
-	private val preferences by lazy { context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
+	private val store by lazy { File(app.cacheDir, "wikipedia") }
+	private val preferences by lazy { app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE) }
 
 	/** By [keyOf]. */
 	private val articles = LruCache<String, PlaceArticle>(MOST_ARTICLES)
@@ -274,7 +276,7 @@ class Wikipedia(context: Context) {
 	/** What the address answers; null when there is nothing. */
 	private fun <T> ask(address: String, read: (ResponseBody) -> T?): T? {
 		// Wikimedia wants to know which app asks. It is the same for every phone
-		val request = Request.Builder().url(address).header("User-Agent", "Mapsand, a map app for Android").build()
+		val request = Request.Builder().url(address).header("User-Agent", clientNameFor(app, Uri.parse(address).host.orEmpty())).build()
 		client.newCall(request).execute().use { response ->
 			if (response.code == 404) {
 				return null

@@ -18,7 +18,7 @@ import kotlin.math.log2
  * Google Maps has them with the first letters, and the maps on the phone have only what is in their area.
  *
  * Wikipedia knows where the places are that it has articles on, and its search of titles is made for this. It wants no
- * more than one question at a time, and few a minute from an app that does not say who is behind it. So a question goes
+ * more than one question at a time, and to know who is behind an app that asks often (clientName). So a question goes
  * out when the typing pauses, later the more there were in the last minute, never twice, and not at all for a while when
  * it says that it has had enough. What it said to the first letters serves for those that follow: see [remembered]. What is
  * typed goes with a question, and nothing else: not where the phone or the map is. A text with a number in it, which may be
@@ -45,7 +45,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		@Synchronized get() {
 			val now = SystemClock.elapsedRealtime()
 			val count = asked.count { now - it <= MINUTE_MILLIS }
-			return PAUSES[count.coerceAtMost(PAUSES.lastIndex)]
+			return PAUSES[(count / 10).coerceAtMost(PAUSES.lastIndex)]
 		}
 
 	/** Whether that may be such a name. Not "the": nothing can be told by that. */
@@ -197,11 +197,11 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		const val LEAST_LETTERS = 3
 		const val MOST_PAGES = 10
 		const val TIMEOUT_MILLIS = 3000
-		/** Wikimedia allows ten to those who do not say how to write to them. */
-		const val MOST_A_MINUTE = 9
+		/** Wikimedia allows two hundred to those who say who they are. */
+		const val MOST_A_MINUTE = 60
 		const val MINUTE_MILLIS = 60_000L
-		/** By how many questions there were in the last minute: who types slowly pauses after each letter. */
-		val PAUSES = longArrayOf(250, 250, 250, 350, 450, 600, 800, 1000)
+		/** By how many tens of questions there were in the last minute: who types slowly pauses after each letter. */
+		val PAUSES = longArrayOf(150, 150, 200, 300, 450, 600)
 		const val MOST_KEPT = 60
 		const val QUIET_SECONDS = 60
 		const val MOST_QUIET_SECONDS = 600

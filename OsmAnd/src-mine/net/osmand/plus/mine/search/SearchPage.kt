@@ -29,6 +29,7 @@ import net.osmand.data.SpecialPointType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.clientNameFor
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
@@ -135,7 +136,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
 	private val kindIcons = KindIcons(app)
-	private val answers = OnlineAnswers()
+	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers, cover::has)
 	private val onlinePlaces = OnlinePlaces(app)

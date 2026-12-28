@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.search
 
 import androidx.annotation.WorkerThread
+import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -10,9 +11,9 @@ class RefusedException(val code: Int, val waitSeconds: Int?) : IOException("answ
 
 /**
  * Asks the services of the search online. What they answered is kept while the app runs, so that the same question does
- * not go out twice.
+ * not go out twice. [nameFor]: what the app calls itself to the service at a host.
  */
-class OnlineAnswers {
+class OnlineAnswers(private val nameFor: (String) -> String = { PLAIN_CLIENT_NAME }) {
 
 	/** The last ones, by what was asked. */
 	private val answers = object : LinkedHashMap<String, String>(16, 0.75f, true) {
@@ -26,13 +27,13 @@ class OnlineAnswers {
 	@WorkerThread
 	fun ask(address: String, timeoutMillis: Int): String? {
 		known(address)?.let { return it }
-		val connection = URL(address).openConnection() as HttpURLConnection
+		val url = URL(address)
+		val connection = url.openConnection() as HttpURLConnection
 		try {
 			connection.connectTimeout = timeoutMillis
 			connection.readTimeout = timeoutMillis
 			connection.setRequestProperty("Accept", "application/json")
-			// Which app asks, and the same for every phone
-			connection.setRequestProperty("User-Agent", "Mapsand, a map app for Android")
+			connection.setRequestProperty("User-Agent", nameFor(url.host))
 			val code = connection.responseCode
 			if (code == HttpURLConnection.HTTP_NOT_FOUND) {
 				return null

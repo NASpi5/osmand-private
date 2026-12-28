@@ -10,3 +10,9 @@ import net.osmand.plus.Version
  */
 fun clientName(app: OsmandApplication): String =
 	"Mapsand/${Version.getAppVersion(app).ifEmpty { "0" }} (https://github.com/NASpi5/osmand-private)"
+
+/** The same for whatever service is at that [host]: all but Wikipedia learn only which app it is, the same for every phone. */
+fun clientNameFor(app: OsmandApplication, host: String): String =
+	if (host == "wikipedia.org" || host.endsWith(".wikipedia.org")) clientName(app) else PLAIN_CLIENT_NAME
+
+const val PLAIN_CLIENT_NAME = "Mapsand, a map app for Android"
