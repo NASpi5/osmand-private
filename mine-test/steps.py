@@ -1581,6 +1581,43 @@ def _():
           and got[2] == ["Bakeries"], got)
     tap_for("Clear", SEARCH_BAR)
 
+@step("wishes", 420, "wishes-dogs wishes-dogs-off wishes-all-night wishes-near wishes-begun", extra=True)
+def _():
+    """What the places are to have can be said along with their kind, ahead of it or behind it. The list begins with the
+    filter for that turned on, and a tap turns it off like any other. Words on their way to it are offered some."""
+    is_on = lambda found, name: [n for n in shown(found, name, text_only=True) if "true" in (n.get("selected"), n.get("checked"))]
+    count = lambda found: next((int(re.sub(r"\D", "", n.get("text"))) for n in shown(found, PLACES)), 0)
+    def ask(words, title, name, picture):
+        since = typed(words)
+        listed = row(title)
+        enter()
+        got = until(brought, 40)
+        pinned = pins_drawn(since)
+        wait_map(ABOVE_LIST, 40)
+        shot(picture)
+        found = dump(picture)
+        good = listed and got and got[0] == "list" and re.fullmatch(title, (got[2] or [""])[0]) and is_on(found, name) and pinned
+        return good and pinned[3] == count(found), (listed, got, count(found), bool(is_on(found, name)), pinned and pinned[3]), found
+    good, told, found = ask("dog friendly pubs", "Pubs where dogs are allowed", "Dogs allowed", "wishes-dogs")
+    check("dog friendly pubs are the pubs with that filter on, in the list and on the map", good, told)
+    few = count(found)
+    tap("Dogs allowed", 2, text_only=True)
+    more = until(lambda: [c for c in [count(nodes())] if c > few], 20)
+    shot("wishes-dogs-off")
+    check("a tap on the filter gives the others back", few and more, (few, more))
+    good, told, found = ask("24 hour gym near me", "Gyms near me open 24 hours", "Open 24 hours", "wishes-all-night")
+    says = [n.get("text") for n in found if re.match("(Open|Closed)( ·|$| 24)", n.get("text") or "") and bounds(n)[1] > 1500]
+    check("a 24 hour gym is one that is open all day and night", good and says and all(s == "Open 24 hours" for s in says), (told, says))
+    good, told, found = ask("pubs with a garden near kings cross", "Pubs near .*King.s Cross.* with outdoor seating", "Outdoor seating", "wishes-near")
+    check("pubs with a garden near a station are looked for around that", good and min(row_distances(found, (600, 1200, 1080, 2330)) or [0]) > 1500, told)
+    typed("pubs with")
+    offered = row("Pubs with outdoor seating", 20, 4)
+    shot("wishes-begun")
+    dump("wishes-begun")
+    check("words on their way to it are offered some", offered, result_rows(nodes())[:5])
+    back(2)
+    at_map()
+
 # What the app's log says once OpenStreetMap was asked for more on the open place
 TOLD = r"Search page: (no )?details of a place from online"
 
