@@ -17,6 +17,7 @@ import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.place.Wikipedia
+import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.plugins.OsmandPlugin
@@ -49,6 +50,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
+
+	/** What people look for most by its name. */
+	val knownMaps = KnownMaps(app)
 
 	private val enginePlaces = EnginePlacesLayer(app)
 

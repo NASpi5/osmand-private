@@ -48,6 +48,12 @@ internal interface SearchHost {
 	/** Runs that on another thread, one question to a service after the other. */
 	fun ask(question: () -> Unit)
 
+	/** The maps have more to say to that search, and it is not the [current one][isCurrent] any more: another letter has been typed. */
+	fun isLate(search: TypedSearch)
+
+	/** What many people look for by that name, or by one that it is the beginning of. It is in memory: see [KnownPlaces]. */
+	fun known(name: String, around: LatLon): List<SearchResult>
+
 	/** What goes by the name on the maps: see [PlaceFinder]. [corrects]: by one that is written much like it as well. */
 	fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean = true, onFound: (Found) -> Unit)
 

@@ -90,7 +90,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -109,6 +109,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
 	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
+	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
 	private val routeButtons = RouteButtons(activity, routePoints, ::openLayers, routeList::addStop, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
@@ -221,6 +222,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
+		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
 		phoneTurn.attach()
 
 		layersButton.setShown(false)
@@ -238,6 +240,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		quickStart.giveUp()
 		transit.detach()
 		hudContainer.removeCallbacks(warmUpDirections)
+		hudContainer.removeCallbacks(readKnownPlaces)
 		directions.tabs.stop()
 		routeList.detach()
 		routePoints.detach()
@@ -858,6 +861,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val HERE_METRES = 250.0
 		/** By then the sheet of a place is where it belongs, and so is the map. */
 		const val WARM_UP_MILLIS = 900L
+		/** By then the map is on the screen. */
+		const val KNOWN_PLACES_MILLIS = 2500L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,

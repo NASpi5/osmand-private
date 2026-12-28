@@ -28,7 +28,10 @@ internal class Outcome(
 	/** The app would have asked OpenStreetMap's service for the name. */
 	val isAskedOnline: Boolean,
 	val millis: Long,
-	val firstMillis: Long
+	val firstMillis: Long,
+	/** What the list has with the key, before the maps are asked, and how long that takes. */
+	val foreseen: List<SearchResult>,
+	val foreseenMicros: Long
 )
 
 /** Runs the searches of the app on a computer, one after the other, from wherever the phone is said to be. */
@@ -38,7 +41,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
 	override val kinds = PlaceKinds { kindsFile.inputStream() }
-	private val search = PlaceSearch(kinds::isWord) { block -> thread.execute(block) }
+	private val search = PlaceSearch(kinds, maps.known::nearly) { block -> thread.execute(block) }
 
 	var here = LatLon(51.5080, -0.1281)
 
@@ -61,6 +64,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	private var corrected: String? = null
 	private var began = 0L
 	private var firstMillis = -1L
+	private var foreseen = emptyList<SearchResult>()
+	private var foreseenMicros = 0L
 
 	override var online = Online.OFF
 		set(value) {
@@ -84,6 +89,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			isSubmitted = submitted
 			isReading = 0
 			firstMillis = -1
+			foreseen = emptyList()
+			foreseenMicros = 0
 			outcome = waited
 			began = System.nanoTime()
 			if (!submitted) {
@@ -117,8 +124,21 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			// It has to be known before it starts: what it asks for looks at once whether it is still wanted
 			val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
 			current = typed
+			if (!submitted) {
+				foresee(typed)
+			}
 			typed.start()
 		}
+	}
+
+	private fun foresee(typed: TypedSearch) {
+		val from = System.nanoTime()
+		if (typed.foresee(null)) {
+			foreseen = rows
+		}
+		foreseenMicros = (System.nanoTime() - from) / 1000
+		// How soon the maps have something is counted by itself
+		firstMillis = -1
 	}
 
 	override fun again(text: String, submitted: Boolean, began: Long) = begin(text, submitted)
@@ -173,7 +193,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	private fun end(choice: Choice?) {
-		outcome.complete(Outcome(above.map { it.result } + rows, corrected, choice, isAskedOnline, millis(), firstMillis))
+		outcome.complete(Outcome(above.map { it.result } + rows, corrected, choice, isAskedOnline, millis(), firstMillis,
+			foreseen, foreseenMicros))
 	}
 
 	override fun around(isNearMe: Boolean): LatLon = here
@@ -185,6 +206,10 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override fun post(block: () -> Unit) = thread.execute(block)
 
 	override fun ask(question: () -> Unit) = asker.execute(question)
+
+	override fun isLate(search: TypedSearch) = Unit
+
+	override fun known(name: String, around: LatLon): List<SearchResult> = maps.known.named(name, around)
 
 	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
 		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, corrects, onFound)

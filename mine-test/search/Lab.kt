@@ -23,6 +23,11 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private var good = 0
 	private var all = 0
 	private val firsts = ArrayList<Long>()
+
+	/** Of what the list has with the key: how many texts it has something for, whose first row stays, and all of whose first three do. */
+	private val withKey = IntArray(3)
+	private val keyMicros = ArrayList<Long>()
+	private val gone = ArrayList<String>()
 	private val wrong = ArrayList<String>()
 	private val early = ArrayList<String>()
 
@@ -53,6 +58,13 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		}
 		firsts.sort()
 		say("\n$good of $all as wanted. First results after ${firsts.getOrNull(firsts.size / 2)} ms (median), ${firsts.lastOrNull()} ms at most")
+		keyMicros.sort()
+		say("With the key ${withKey[0]} of ${keyMicros.size} texts have something in the list: for ${withKey[1]} the first of it stays the first, " +
+			"for ${withKey[2]} all of the first $FIRST stay among those. It takes ${keyMicros.getOrNull(keyMicros.size / 2)} microseconds (median), " +
+			"${keyMicros.lastOrNull()} at most")
+		if (gone.isNotEmpty()) {
+			say("There with the key, and not in the end: " + gone.joinToString("; "))
+		}
 		if (wrong.isNotEmpty()) {
 			say("Not as wanted: " + wrong.joinToString(", "))
 		}
@@ -125,6 +137,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		if (typed != null && typed.firstMillis >= 0) {
 			firsts.add(typed.firstMillis)
 		}
+		typed?.let { compare(wanted.typed, it) }
 		if (isListed && isTaken) {
 			good++
 		} else {
@@ -138,6 +151,22 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			place?.let { " (${host.words.detailOf(it)})" }.orEmpty() +
 			"; first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
 		say("      " + tell(rows.take(5)) + if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+	}
+
+	/** What is in the list with the key and what is there in the end. */
+	private fun compare(text: String, outcome: Outcome) {
+		keyMicros.add(outcome.foreseenMicros)
+		val before = outcome.foreseen
+		if (before.isEmpty()) {
+			return
+		}
+		fun keyOf(row: SearchResult) = host.words.titleOf(row).lowercase() to (row.location?.let { MapUtils.getDistance(it, host.here).toInt() / 300 } ?: 0)
+		val after = outcome.rows.map(::keyOf)
+		withKey[0]++
+		if (keyOf(before[0]) == after.firstOrNull()) withKey[1]++
+		if (before.take(FIRST).all { keyOf(it) in after.take(FIRST) }) withKey[2]++
+		before.take(FIRST).filter { keyOf(it) !in after }.takeIf { it.isNotEmpty() }?.let { gone.add("$text: ${tell(it)}") }
+		say("      with the key: ${tell(before.take(FIRST))}")
 	}
 
 	private fun tell(places: List<SearchResult>): String =

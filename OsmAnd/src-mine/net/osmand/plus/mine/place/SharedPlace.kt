@@ -79,6 +79,15 @@ class SharedPlace(private val app: OsmandApplication) {
 				.minByOrNull { MapUtils.getDistance(it.location, place.location) }
 	}
 
+	/** All that the phone's maps have to tell of a place of which only a part is at hand. */
+	@WorkerThread
+	fun complete(place: Amenity): Amenity = try {
+		app.resourceManager.let { it.amenitySearcher.searchDetailedObject(place, it.defaultAmenitySearchSettings) }?.syntheticAmenity
+	} catch (e: Exception) {
+		LOG.error("A place cannot be read", e)
+		null
+	} ?: place
+
 	/** What is on the phone's maps around there and has not closed. Nothing if they cannot be read: a link still opens as a point. */
 	private fun near(pin: LatLon): List<Amenity> = try {
 		val resources = app.resourceManager

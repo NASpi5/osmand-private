@@ -9,9 +9,9 @@ import net.osmand.search.core.spatial.SpatialTextSearchAPI
  * Searches the offline maps, starting at once: OsmAnd's own search page first waits 0.7 s after
  * every key. A new search stops the one before it. The search itself is [PlaceSearch], for the text as it is [spelledOut].
  */
-class PlaceFinder(private val app: OsmandApplication, kinds: PlaceKinds) {
+class PlaceFinder(private val app: OsmandApplication, kinds: PlaceKinds, known: KnownMaps) {
 
-	private val search = PlaceSearch(kinds::isWord) { block -> app.runInUIThread { block() } }.apply {
+	private val search = PlaceSearch(kinds, { name, around -> known.places.nearly(name, around) }) { block -> app.runInUIThread { block() } }.apply {
 		nameOf = { part ->
 			when (part) {
 				is QuickSearchHelper.SearchIndexItemApi -> "regions"

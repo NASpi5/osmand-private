@@ -185,7 +185,7 @@ internal class SearchList(private val question: Question, private val around: La
 	 */
 	private val own: Found? = finds.found?.takeUnless { news ->
 		news.corrected && (finds.tiled.isNotEmpty() && news.searched.trim() != finds.tiledName || finds.world.any {
-			!isOnPhone(it) && (isKnownAs(asTyped, it) || asTyped.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH) }
+			!isOnPhone(it) && (isKnownAs(asTyped, it) && !isOutdone(it, news.searched) || asTyped.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH) }
 			// The same with a kind of places after it: "eiffel tower restaurant"
 			|| question.called.isNotEmpty() && finds.worldSpots.any { NameRanking(question.calledPlainly).isNamed(it) && lengthOf(it) >= TOWN_LENGTH })
 	}
@@ -204,7 +204,8 @@ internal class SearchList(private val question: Question, private val around: La
 	private val ranking = NameRanking(searched)
 
 	/** What the places of the world are named after: what was typed, or its corrected spelling where one goes by that and none by the other. */
-	private val typed: NameRanking = if (isCorrected && finds.world.none { isKnownAs(asTyped, it) } && finds.world.any(ranking::isNamed)) ranking else asTyped
+	private val typed: NameRanking = if (isCorrected && finds.world.none { isKnownAs(asTyped, it) && !isOutdone(it, searched) }
+		&& finds.world.any(ranking::isNamed)) ranking else asTyped
 
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
 	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
@@ -693,6 +694,7 @@ internal class SearchList(private val question: Question, private val around: La
 			&& (typed.isNamed(it) || typed.begins(nameOf(it)) || named.isEmpty() && chain == null) }
 			.sortedWith(compareBy({ isPast(it) }, { typed.distance(it) })).take(MOST_OF_WORLD).forEach(rows::add)
 		stops.take(MOST_STOPS).forEach(rows::add)
+		own?.asTyped.orEmpty().filter(::isWanted).take(MOST_AS_TYPED).forEach(rows::add)
 		places.forEach(rows::add)
 		// Another spelling is worth a row where nothing goes by this one
 		if (named.isEmpty() && called.isEmpty() && finds.world.none(typed::isNamed)) {
@@ -825,6 +827,10 @@ internal class SearchList(private val question: Question, private val around: La
 	/** It has that name for its own, or is known by it: few have heard that Eastport in Newfoundland was once called Brigton. */
 	private fun isKnownAs(name: NameRanking, place: SearchResult): Boolean =
 		name.isNamed(place) && (name.isNamed(nameOf(place)) || lengthOf(place) >= TOWN_LENGTH)
+
+	/** Stretham is a village far from here, and Wikipedia has more to say on Streatham, which it lists for that as well. */
+	private fun isOutdone(place: SearchResult, corrected: String): Boolean = NameRanking(corrected).let { name ->
+		finds.world.any { isOnPhone(it) && name.isNamed(it) && weightOf(it) > weightOf(place) } }
 
 	/** How much Wikipedia has to say on a place of the world, which tells how well known it is. */
 	private fun lengthOf(place: SearchResult): Int = (place.`object` as OnlinePlace).articleLength
@@ -1297,13 +1303,14 @@ internal class SearchList(private val question: Question, private val around: La
 		const val MOST_EARLY_LETTERS = 5
 		const val MOST_OF_WORLD = 3
 		const val MOST_STOPS = 10
+		const val MOST_AS_TYPED = 10
 		const val MOST_OTHERS = 5
 		const val LEAST_CHAIN = 3
 		const val MANY = 10
 		val ROADS = setOf("street", "st", "road", "rd", "lane", "ln", "avenue", "ave", "crescent", "terrace", "drive", "close", "mews", "row")
-		/** What a road around it, along it or over it has its name from, and people go to rather than to that. */
 		/** Of these there are several in each part of a town, though one may have an article: "dalston nightclub" is any of them. */
 		val COMMON = listOf("nightclub", "music_venue", "playground", "hostel")
+		/** What a road around it, along it or over it has its name from, and people go to rather than to that. */
 		val ROAD_PLACES = STREET_PLACES + "bridge"
 		val PARTS = setOf(CityType.CITY, CityType.TOWN, CityType.SUBURB, CityType.BOROUGH, CityType.DISTRICT)
 	}

@@ -7,6 +7,7 @@ import net.osmand.search.SearchUICore.SearchResultCollection
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.search.core.spatial.SpatialTextSearchAPI
+import net.osmand.util.MapUtils
 
 /** What a search has found so far. */
 class Found(
@@ -26,7 +27,9 @@ class Found(
 	val fitting: Int = 0,
 	val beginning: Int = 0,
 	/** How many of the first [results] have the name, or are what the engine would show first without it. */
-	val likely: Int = 0
+	val likely: Int = 0,
+	/** Of a [corrected] text what has that in its name as it was typed. */
+	val asTyped: List<SearchResult> = emptyList()
 ) {
 	/** Without those that only have a word of the text here and there. */
 	val best: List<SearchResult> get() = results.take(likely)
@@ -42,10 +45,10 @@ class NameLanguages(val app: String, val map: String, val transliterate: Boolean
  * Searches the offline maps for a typed text, and once more with its spelling corrected where the first
  * search says so: what [PlaceFinder] runs in the app. A new search stops the one before it. Nothing of
  * Android in here, so that the search lab (mine-test/search) runs the very same search on a computer.
- * [isWord]: people look for places by that word, though the maps may not have it. [post] runs a block on the thread that asks for
- * the searches.
+ * [kinds]: people look for places by their words, though the maps may not have them. [nearly]: the name that is meant by a misspelt one,
+ * if many people look for that around there: see [KnownPlaces]. [post] runs a block on the thread that asks for the searches.
  */
-internal class PlaceSearch(private val isWord: (String) -> Boolean, private val post: (() -> Unit) -> Unit) {
+internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (String, LatLon) -> String?, private val post: (() -> Unit) -> Unit) {
 
 	/** What a part of the engine's searches is called in the timings: the app knows its own parts by name. */
 	var nameOf: (Any?) -> String? = { null }
@@ -127,6 +130,11 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 		// The spellings of names the text may have been written from hearing, and those of them searched
 		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked))).iterator()
 		private val saidTried = hashSetOf<String>()
+
+		/** What everybody around here knows by a name that is written much like the text. A "resturant" is no name. */
+		private val near: String? by lazy {
+			asked.trim().takeIf { corrects && kinds.named(it) == null && kinds.misspelt(it) == null }?.let { nearly(it, around) }
+		}
 
 		fun search(text: String) {
 			tried.add(text.trim())
@@ -216,12 +224,30 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 				// The engine keeps most of what it finds back for "Show more". Its order is that of what it shows first
 				val results = house.with(collection?.currentSearchResults.orEmpty())
 				val ranked = ranking.rank(withBefore(results).sortedBy { it.spatialSearchVisibleLevel })
+				// Of a name that is about to be corrected nothing is shown as it stands
+				val isDoubtful = isDoubtful(ranked)
 				post {
 					if (!cancelled) {
-						if (finished) finish(ranked) else tell(ranked, false)
+						if (finished) finish(ranked, isDoubtful) else if (!isDoubtful) tell(ranked, false)
 					}
 				}
 			}
+
+			/**
+			 * What goes by the text as it stands is hardly known, and one slip away from it is what everybody knows: "holburn" is Holborn, though
+			 * there is a Holburne Close, and "marleybone" is Marylebone, though that is how a café there writes it.
+			 */
+			private fun isDoubtful(ranked: NameRanking.Ranked): Boolean {
+				if (text.trim() != asked.trim() || near == null) {
+					return false
+				}
+				val there = ranked.results.take(ranked.fitting).filter { isPlace(it) && !isNamedAfter(it) }
+				return there.none { place -> ranking.isNamed(place) && (isHere(place) || isNotable(place)) || ranking.begins(place) && isNotable(place) && isHere(place) }
+					&& there.count { ranking.leads(it) && isHere(it) } < LEAST_NAMED
+			}
+
+			private fun isHere(place: SearchResult): Boolean =
+				place.location == null || MapUtils.getDistance(place.location, around) <= HERE_METRES
 
 			private fun withBefore(results: List<SearchResult>): List<SearchResult> {
 				if (before.isEmpty() || text.trim() != asked.trim()) {
@@ -232,9 +258,13 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 				return results + before.filter { keyOf(it) !in there }
 			}
 
-			private fun finish(ranked: NameRanking.Ranked) {
+			private fun finish(ranked: NameRanking.Ranked, isDoubtful: Boolean) {
 				if (!corrects) {
 					return tell(ranked, true)
+				}
+				if (isDoubtful) {
+					uncorrected = ranked
+					return search(withEnd(near.orEmpty(), text))
 				}
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
@@ -298,7 +328,7 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 					typedFinds = if (isCorrection) emptyList() else ranked.results
 				}
 				onFound(Found(ranked.results, finished, text, isCorrection, millis(), if (finished) parts.toString() else "",
-					ranked.fitting, ranked.beginning, ranked.likely))
+					ranked.fitting, ranked.beginning, ranked.likely, uncorrected?.takeIf { isCorrection }?.run { results.take(fitting) }.orEmpty()))
 			}
 
 			/**
@@ -354,7 +384,7 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 				val words = text.trim().split(' ')
 				val others = suggested.split(' ')
 				return if (words.size != others.size) suggested
-					else words.indices.joinToString(" ") { if (words[it] != others[it] && isWord(words[it])) words[it] else others[it] }
+					else words.indices.joinToString(" ") { if (words[it] != others[it] && kinds.isWord(words[it])) words[it] else others[it] }
 			}
 
 			/**
@@ -388,6 +418,10 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 
 		// The text asked for counts as one of those tried
 		private const val MAX_CORRECTIONS = 3
+
+		/** So many of a name are no slip on the map. */
+		private const val LEAST_NAMED = 2
+		private const val HERE_METRES = 100_000.0
 		private const val LEAST_BEGUN = 2
 		private const val LEAST_BEFORE_END = 3
 

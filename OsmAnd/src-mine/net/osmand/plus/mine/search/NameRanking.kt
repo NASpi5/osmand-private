@@ -25,6 +25,9 @@ internal class NameRanking(query: String) {
 	/** It has more than one word. */
 	val isLong: Boolean get() = typed.size > 1
 
+	/** The word of it that tells most. Empty for a text without words. */
+	val longest: String get() = typed.maxByOrNull { it.length }.orEmpty()
+
 	/**
 	 * The results with those first that have the name, how many these are, and how many of them begin with it. [likely]:
 	 * these and what the engine itself would show first.
@@ -56,7 +59,13 @@ internal class NameRanking(query: String) {
 		typed.isNotEmpty() && result.objectType != ObjectType.SUGGESTION && group(result) == STARTS
 
 	/** The same for a name alone. */
-	fun begins(name: String): Boolean = typed.isNotEmpty() && group(coreOf(name)) == STARTS
+	fun begins(name: String): Boolean = begins(coreOf(name))
+
+	/** The same for the words of a name: see [coreOf]. */
+	fun begins(words: List<String>): Boolean = typed.isNotEmpty() && group(words) == STARTS
+
+	/** And as [fits]. */
+	fun fits(words: List<String>): Boolean = typed.isNotEmpty() && group(words) != REST
 
 	/** True for a result whose name has more to it, but begins with the very words: "British Museum" with "british", and not "Greenwich" with "green". */
 	fun leads(result: SearchResult): Boolean = (listOf(nameOf(result)) + otherNames(result)).any { leads(it) }
@@ -88,6 +97,9 @@ internal class NameRanking(query: String) {
 
 	/** The same for a name alone. */
 	fun isNamed(name: String): Boolean = typed.isNotEmpty() && isWhole(name)
+
+	/** The same for the words of a name: see [coreOf]. */
+	fun isNamed(words: List<String>): Boolean = typed.isNotEmpty() && isWhole(words)
 
 	/** True for a result with a name that begins with each letter of what was typed: not for the London Museum with "london museums". */
 	fun beginsToTheLetter(result: SearchResult): Boolean = typed.isNotEmpty() && (listOf(nameOf(result)) + otherNames(result)).any { name ->
@@ -169,31 +181,8 @@ internal class NameRanking(query: String) {
 			is MapObject -> thing.getNamesMap(false).none { (language, name) -> name == alternate && LANGUAGE.matches(language) }
 			else -> true
 		}
-		return (if (isName) alternate!!.split(';') else emptyList()) + withoutTown(result)
+		return (if (isName) alternate!!.split(';') else emptyList()) + namesWithoutTown(result)
 	}
-
-	/**
-	 * "London Heathrow Airport" is Heathrow Airport to those who are there, and Heathrow to most. "London Victoria" is Victoria, and what
-	 * the map calls "Imperial College London" is the Imperial College.
-	 */
-	private fun withoutTown(result: SearchResult): List<String> {
-		val name = result.localeName.orEmpty()
-		if (' ' !in name || result.`object` !is Amenity) {
-			return emptyList()
-		}
-		val first = name.substringBefore(' ')
-		val last = name.substringAfterLast(' ')
-		val isAirport = isAirport(result)
-		val here = if ((isAirport || isStation(result)) && isTown(first, result)) name.drop(first.length + 1) else name
-		val before = name.dropLast(last.length + 1).trimEnd(',')
-		return listOfNotNull(here.takeIf { it != name },
-			here.removeSuffix(AIRPORT).takeIf { isAirport && it != here && it.length >= LEAST_OF_AIRPORT },
-			// But the Museum of London is no "Museum of"
-			before.takeIf { isTown(last, result) && ' ' in it && it.substringAfterLast(' ').lowercase() !in BEFORE_TOWN })
-	}
-
-	private fun isTown(word: String, result: SearchResult): Boolean =
-		word == LONDON || word.length >= LEAST_OF_TOWN && result.cityName.orEmpty().startsWith(word)
 
 	private fun group(name: List<String>): Int = when {
 		name.isEmpty() -> REST
@@ -217,30 +206,13 @@ internal class NameRanking(query: String) {
 		else -> false
 	}
 
-	/** The words that tell a name from others: "Marks and Spencer" is written "Marks & Spencer", and nobody types "The". */
-	private fun coreOf(text: String): List<String> {
-		val words = wordsOf(text)
-		val core = words.filterIndexed { i, word -> word != "and" && !(i == 0 && word == "the") }
-		return core.ifEmpty { words }
-	}
-
 	private companion object {
 		const val STARTS = 0
 		const val WORDS = 1
 		const val REST = 2
 		const val SAME_SPOT_M = 200
 		const val LEAST_BUT_S = 4
-		const val LONDON = "London"
-		const val AIRPORT = " Airport"
-		/** London City Airport is not "City". */
-		const val LEAST_OF_AIRPORT = 5
-		const val LEAST_OF_TOWN = 3
-		val BEFORE_TOWN = setOf("of", "in", "at", "for", "from", "near", "to", "by", "and", "&", "the", "-", "|", "greater", "central")
-
-		/** The keys that OsmAnd's maps have the other names of a place under. */
-		val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")
 		val COMPANY_KEYS = listOf(Amenity.BRAND, Amenity.OPERATOR)
-		val LANGUAGE = Regex("[a-z]{2,3}([-_].+)?")
 
 		val SHORT = LONG_WORDS.mapValues { setOf(it.value) } + mapOf("st" to setOf("street", "saint"), "dr" to setOf("drive", "doctor"),
 			"av" to setOf("avenue"), "ln" to setOf("lane"), "blvd" to setOf("boulevard"), "saint" to setOf("st"),
@@ -250,6 +222,50 @@ internal class NameRanking(query: String) {
 
 		val JOINING = setOf("a", "an", "and", "around", "at", "by", "in", "me", "near", "nearby", "of", "on", "the", "to")
 	}
+}
+
+/** The keys that OsmAnd's maps have the other names of a place under. */
+internal val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")
+
+/** The key of a name in another language. */
+internal val LANGUAGE = Regex("[a-z]{2,3}([-_].+)?")
+
+/**
+ * "London Heathrow Airport" is Heathrow Airport to those who are there, and Heathrow to most. "London Victoria" is Victoria, and what
+ * the map calls "Imperial College London" is the Imperial College.
+ */
+internal fun namesWithoutTown(result: SearchResult): List<String> {
+	val name = result.localeName.orEmpty()
+	if (' ' !in name || result.`object` !is Amenity) {
+		return emptyList()
+	}
+	val first = name.substringBefore(' ')
+	val last = name.substringAfterLast(' ')
+	val isAirport = isAirport(result)
+	val here = if ((isAirport || isStation(result)) && isTown(first, result)) name.drop(first.length + 1) else name
+	val before = name.dropLast(last.length + 1).trimEnd(',')
+	return listOfNotNull(here.takeIf { it != name },
+		here.removeSuffix(AIRPORT).takeIf { isAirport && it != here && it.length >= LEAST_OF_AIRPORT },
+		// But the Museum of London is no "Museum of"
+		before.takeIf { isTown(last, result) && ' ' in it && it.substringAfterLast(' ').lowercase() !in BEFORE_TOWN })
+}
+
+private fun isTown(word: String, result: SearchResult): Boolean =
+	word == LONDON || word.length >= LEAST_OF_TOWN && result.cityName.orEmpty().startsWith(word)
+
+private const val LONDON = "London"
+private const val AIRPORT = " Airport"
+
+/** London City Airport is not "City". */
+private const val LEAST_OF_AIRPORT = 5
+private const val LEAST_OF_TOWN = 3
+private val BEFORE_TOWN = setOf("of", "in", "at", "for", "from", "near", "to", "by", "and", "&", "the", "-", "|", "greater", "central")
+
+/** The words that tell a name from others: "Marks and Spencer" is written "Marks & Spencer", and nobody types "The". */
+internal fun coreOf(text: String): List<String> {
+	val words = wordsOf(text)
+	val core = words.filterIndexed { i, word -> word != "and" && !(i == 0 && word == "the") }
+	return core.ifEmpty { words }
 }
 
 /** "King's Cross St. Pancras" and "kings cross st pancras" give the same words. */

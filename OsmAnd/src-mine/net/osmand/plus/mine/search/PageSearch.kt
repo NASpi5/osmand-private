@@ -38,6 +38,10 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override fun ask(question: () -> Unit) = page.asker.execute(question)
 
+	override fun known(name: String, around: LatLon): List<SearchResult> = page.known.places.named(name, around)
+
+	override fun isLate(search: TypedSearch) = page.isLate(search)
+
 	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
 		page.finder.find(name, around, typing, corrects, onFound)
 

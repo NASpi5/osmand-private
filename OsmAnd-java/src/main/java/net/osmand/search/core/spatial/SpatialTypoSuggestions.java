@@ -31,7 +31,8 @@ import net.osmand.util.SearchAlgorithms;
  * that names at most MAX_OBJECTS objects is corrected to a word one edit away that names RATIO times as many objects
  * (any number when it names none). The rule was chosen on query logs and synthetic typos, see osmandapp/OsmAnd#5409.
  */
-class SpatialTypoSuggestions {
+// Mapsand: public, as is soundOf(), for the names that the app has in memory
+public class SpatialTypoSuggestions {
 
 	// a shorter word has too many neighbours
 	// Mapsand: 3, was 4, for "hyde prk". A word of three letters that is a name ("pub", "inn") names more than
@@ -312,7 +313,7 @@ class SpatialTypoSuggestions {
 	}
 
 	// Mapsand: the consonants, as they are said, and where the first vowel stands between them: Barkley is no Brockley
-	static String soundOf(String word) {
+	public static String soundOf(String word) {
 		StringBuilder b = new StringBuilder(word.length() + 1);
 		boolean vowel = false;
 		for (int i = 0; i < word.length(); i++) {

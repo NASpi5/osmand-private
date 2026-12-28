@@ -1812,6 +1812,84 @@ swimming near me | Swimming.* near me.* | list
 spa | Spas?.* | list
 massage | Massage.* | list
 
+[Misspelt, written down before they were tried]
+@ 51.5080,-0.1281
+leister square | Leicester Square.* | place,list | 51.5103,-0.1301 500
+picadilly circus | Piccadilly Circus.* | place | 51.5101,-0.1340 500
+trafalger square | Trafalgar Square.* | place | 51.5080,-0.1281 500
+buckinham palace | Buckingham Palace.* | place | 51.5014,-0.1419 800
+westminister abbey | Westminster Abbey.* | place | 51.4994,-0.1273 600
+kensingtion palace | Kensington Palace.* | place | 51.5058,-0.1877 800
+kensinton gardens | Kensington Gardens.* | place | 51.5069,-0.1790 1500
+natural histry museum | Natural History Museum.* | place | 51.4967,-0.1764 600
+sience museum | Science Museum.* | place | 51.4978,-0.1745 600
+brittish library | British Library.* | place | 51.5300,-0.1270 600
+oxford cirus | Oxford Circus.* | place,list | 51.5152,-0.1418 500
+tottenham cort road | Tottenham Court Road.* | place | 51.5165,-0.1310 1000
+warren steet | Warren Street.* | place | 51.5247,-0.1384 500
+gooch street | Goodge Street.* | place | 51.5205,-0.1347 500
+russel square | Russell Square.* | place | 51.5218,-0.1265 700
+farrington | Farringdon.* | place | 51.5203,-0.1053 900
+moorgat | Moorgate.* | place | 51.5186,-0.0886 800
+old steet station | Old Street.* | place | 51.5258,-0.0876 500
+liverpol street station | .*Liverpool Street.* | place | 51.5178,-0.0823 700
+algate east | Aldgate East.* | place | 51.5152,-0.0722 500
+whitchapel | Whitechapel.* | place | 51.5194,-0.0600 1500
+bethnel green | Bethnal Green.* | place | 51.5270,-0.0550 1800
+shoreditch high steet | Shoreditch High Street.* | place | 51.5234,-0.0752 900
+hoxten | Hoxton.* | place | 51.5300,-0.0800 1500
+dalstone junction | Dalston Junction.* | place | 51.5461,-0.0751 700
+stok newington | Stoke Newington.* | place | 51.5620,-0.0730 2000
+finsberry park | Finsbury Park.* | place | 51.5650,-0.1040 1500
+highgat cemetery | Highgate Cemetery.* | place | 51.5670,-0.1470 800
+hampsted heath | Hampstead Heath.* | place | 51.5600,-0.1650 2500
+primerose hill | Primrose Hill.* | place | 51.5400,-0.1590 1500
+regents prak | Regent.?s Park.* | place | 51.5300,-0.1530 1500
+padington | (London )?Paddington.* | place | 51.5160,-0.1760 900
+bayswarter | Bayswater.* | place | 51.5120,-0.1880 1300
+portobelo road | Portobello Road.* | place | 51.5150,-0.2050 1500
+hammersmyth | Hammersmith.* | place | 51.4927,-0.2240 1500
+putny bridge | Putney Bridge.* | place | 51.4670,-0.2110 900
+wimbeldon common | Wimbledon Common.* | place | 51.4330,-0.2350 2500
+richmand park | Richmond Park.* | place | 51.4420,-0.2740 3000
+twickenam stadium | (Twickenham|Allianz) Stadium.* | place | 51.4560,-0.3415 900
+kingston apon thames | Kingston upon Thames.* | place | 51.4100,-0.3000 3000
+surbitton | Surbiton.* | place | 51.3930,-0.3040 2000
+croyden | .*Croydon.* | place | 51.3730,-0.0980 3000
+bricston | Brixton.* | place | 51.4600,-0.1150 1500
+clapam common | Clapham Common.* | place | 51.4580,-0.1500 1500
+balam | Balham.* | place | 51.4430,-0.1520 1200
+dulich village | Dulwich Village.* | place | 51.4500,-0.0860 1500
+cristal palace | Crystal Palace.* | place | 51.4200,-0.0750 2000
+catfod | Catford.* | place | 51.4450,-0.0200 2000
+blackheth | Blackheath.* | place | 51.4650,0.0090 2000
+canning twon | Canning Town.* | place | 51.5140,0.0080 1200
+stratferd | Stratford.* | place | 51.5410,-0.0030 1500
+leytonston | Leytonstone.* | place | 51.5680,0.0080 2000
+wallthamstow central | Walthamstow Central.* | place | 51.5830,-0.0195 700
+wembly stadium | Wembley Stadium.* | place | 51.5560,-0.2796 900
+ealling broadway | Ealing Broadway.* | place | 51.5150,-0.3010 900
+acten | Acton.* | place | 51.5080,-0.2700 2500
+emirats stadium | Emirates Stadium.* | place | 51.5549,-0.1084 700
+saint pankras | (London )?St\.? Pancras.* | place | 51.5300,-0.1260 900
+tower brige | Tower Bridge.* | place | 51.5055,-0.0754 600
+london brige station | London Bridge.* | place | 51.5050,-0.0860 600
+milenium bridge | Millennium Bridge.* | place | 51.5095,-0.0985 600
+shakespears globe | Shakespeare.?s Globe.* | place | 51.5081,-0.0972 500
+saint pauls cathederal | St\.? Paul.?s Cathedral.* | place | 51.5138,-0.0984 500
+cutty sarc | Cutty Sark.* | place | 51.4828,-0.0096 600
+royal obsevatory | Royal Observatory.* | place | 51.4769,-0.0005 1200
+gatwik | .*Gatwick.* | place | 51.1537,-0.1821 5000
+stanstead airport | .*Stansted.* | place | 51.8860,0.2389 5000
+liverpole | Liverpool.* | place | 53.4084,-2.9916 10000
+manchestor | Manchester.* | place | 53.4808,-2.2426 10000
+brigton | Brighton.* | place | 50.8225,-0.1372 8000
+cambrige | Cambridge.* | place | 52.2053,0.1218 8000
+windser castle | Windsor Castle.* | place | 51.4839,-0.6044 2000
+barcelonna | Barcelona.* | place | 41.3874,2.1686 10000
+amsterdamm | Amsterdam.* | place | 52.3676,4.9041 10000
+collosseum | Colosseum.* | place | 41.8902,12.4922 1500
+
 [What means nothing yet]
 !
 ! near me

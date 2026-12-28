@@ -118,7 +118,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 	val point: FavouritePoint?)
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
-class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
+class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
 	private val onDirections: (AskedWay) -> Unit) {
 
@@ -126,7 +126,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
 
 	internal val app = activity.getApp()
-	internal val finder = PlaceFinder(app, kinds)
+	internal val finder = PlaceFinder(app, kinds, known)
 	internal val nearby = NearestPlaces(app, tiles)
 	internal val routeSearch = RouteSearch(app)
 	internal val foundPlaces = FoundPlaces(app)
@@ -148,9 +148,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val asker: Executor get() = askerThread
 	private val askerThread = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
 
-	/** The search for the text in the field; null while that is still being typed. */
+	/** The search for the text in the field. Null for one that was left with what it had found. */
 	@Volatile
 	private var searching: TypedSearch? = null
+
+	/** The same, as long as it waits for the typing to pause. */
+	private var waiting: TypedSearch? = null
 	private val host by lazy { PageSearch(this) }
 	private val handler = Handler(Looper.getMainLooper())
 
@@ -167,7 +170,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		setContent { SearchPageUi(this@SearchPage) }
 	}
 
-	private val searchTyped = Runnable { search(query, submitted = false) }
+	private val searchTyped = Runnable { begin() }
 	private val hide = Runnable { view.visibility = View.GONE }
 
 	private val closeOnBack = object : OnBackPressedCallback(false) {
@@ -250,6 +253,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			ways.clear()
 			finder.warmUp(lastFix.origin())
 		}
+		known.prepare(lastFix.origin())
 		loadSuggestions()
 		view.visibility = View.VISIBLE
 		// Keys go to the page from now on, not to the map behind it; the field then takes them
@@ -400,7 +404,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun onQueryChanged() {
 		handler.removeCallbacks(searchTyped)
 		// What is still on its way from online is for a text that is no more
+		val before = searching
 		searching = null
+		waiting = null
 		state.online = services.offers(query)
 		state.chain = null
 		val link = pastedLink(query)
@@ -415,15 +421,21 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				state.online = Online.OFF
 			}
 		} else {
-			// The list follows the typing at once. What was found before stays while it has the name that is typed now, and
-			// all of it where there would be nothing else, until the search has its say
+			// The list follows the typing at once
 			val question = read(query)
-			val ranking = NameRanking(question.name)
 			showAbove(question)
-			val fitting = state.results.filter { it.`object` !is KindSearch && ranking.fits(it) }
-			if (fitting.isNotEmpty() || state.quick.isNotEmpty()) {
-				state.results = fitting
-				state.onlineAt = fitting.size
+			val search = TypedSearch(host, query, submitted = false)
+			searching = search
+			waiting = search
+			if (!search.foresee(before)) {
+				// What was found before stays while it has the name that is typed now, and all of it where there would be nothing else,
+				// until the search has its say
+				val ranking = NameRanking(question.name)
+				val fitting = state.results.filter { it.`object` !is KindSearch && ranking.fits(it) }
+				if (fitting.isNotEmpty() || state.quick.isNotEmpty()) {
+					state.results = fitting
+					state.onlineAt = fitting.size
+				}
 			}
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
@@ -511,17 +523,31 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun stopSearch() {
 		searching = null
+		waiting = null
 		finder.cancel()
 		nearby.cancel()
 		routeSearch.cancel()
 	}
 
 	private fun search(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) {
-		nearby.cancel()
-		routeSearch.cancel()
 		val search = TypedSearch(host, text, submitted, began)
 		searching = search
-		search.start()
+		waiting = search
+		begin(began)
+	}
+
+	/** The typing has paused, or the search key was pressed. */
+	private fun begin(began: Long = SystemClock.elapsedRealtime()) {
+		val search = waiting ?: return
+		waiting = null
+		nearby.cancel()
+		routeSearch.cancel()
+		search.start(began)
+	}
+
+	/** The maps have more to say to what was in the field before the last key. What of that has the name that is there now is of use still. */
+	internal fun isLate(search: TypedSearch) {
+		waiting?.foresee(search)
 	}
 
 	/** Whether the text in the field is still the one of that search. */
@@ -532,10 +558,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The places of the name in the field are looked for online too. */
 	fun searchOnline() {
 		hideKeyboard()
-		if (searching == null) {
-			handler.removeCallbacks(searchTyped)
-			search(query, submitted = false)
-		}
+		handler.removeCallbacks(searchTyped)
+		if (searching == null) search(query, submitted = false) else begin()
 		searching?.askForNames()
 	}
 
@@ -740,10 +764,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (findWay(result.location, titleOf(result))) {
 			return
 		}
-		val online = result.`object` as? OnlinePlace
-		if (online != null) {
-			openOnlinePlace(online)
-			return
+		when (val place = result.`object`) {
+			is OnlinePlace -> return openOnlinePlace(place)
+			is Amenity -> if (result is KnownPlace) return openKnownPlace(place)
 		}
 		val told = QuickSearchListItem.getPointDescriptionObject(app, result)
 		// Oxford Street has an article, and that has pictures
@@ -763,6 +786,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, description,
 			SearchHistoryHelper.createHistoryObject(place, result))
 		known?.let(details::complete)
+	}
+
+	/** Of a well-known place no more is in memory than its row tells. The rest is on its map. */
+	private fun openKnownPlace(place: Amenity) {
+		close()
+		mapSearch.clear()
+		Thread({
+			val all = shared.complete(place)
+			app.runInUIThread { openPlace(host.toResult(all)) }
+		}, "Known place").start()
 	}
 
 	/** As its row says it: OsmAnd calls 48 Doughty Street "Doughty Street (Camden Town) 48". */

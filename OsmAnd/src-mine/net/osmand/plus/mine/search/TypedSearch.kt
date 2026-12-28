@@ -31,7 +31,7 @@ import kotlin.concurrent.thread
  * search for where it ends: see [Ways].
  */
 internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean,
-	private val began: Long = SystemClock.elapsedRealtime()) {
+	private var began: Long = SystemClock.elapsedRealtime()) {
 
 	private enum class Service { NAMES, POSTCODES, WORLD, WORLD_SPOTS }
 
@@ -50,8 +50,16 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** More words than the phone can look for at once, if they are not all of one name: its search joins each with each. */
 	private val isLong = question.where.isNotEmpty() && question.isMaybeName && question.name.count { it == ' ' } >= MOST_WORDS
 
+	/** It has a place after what is looked for, and that is looked up first: "pubs near King's Cross". */
+	private val isSpotFirst = question.where.isNotEmpty() && (!question.isMaybeName || isLong)
+
 	private val finds = Finds()
 	private var isAtSpotKnown = !question.isAddress
+
+	/** What the list had with the last key: see [foresee]. */
+	private var foreseen: Found? = null
+	private var rowsWithKey = 0
+	private var isStarted = false
 
 	/** The place that the nearest of a kind are looked for around. */
 	private var nearestTo: SearchResult? = null
@@ -66,18 +74,58 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	private var listed = false
 	private var isDone = false
 
-	fun start() {
+	/** Goes to the maps, and online. [from]: when the wait for that began. */
+	fun start(from: Long = began) {
+		began = from
+		isStarted = true
 		host.isSearching = true
 		host.online = services.offers(asked)
-		val ways = host.ways
 		when {
-			question.from.isEmpty() || host.isChoosing -> findPlaces()
-			// Where it begins has a place, or nobody knows of any
-			question.to.isNotEmpty() && ways.isStartKnown(question, submitted) && (question.isRoute || ways.startOf(question) == null) -> findPlaces()
-			question.isRoute || ways.isNoName(question) -> findStart()
+			isForPlaces -> findPlaces()
+			question.isRoute || host.ways.isNoName(question) -> findStart()
 			else -> findWhole()
 		}
 	}
+
+	/** It is no way whose beginning is still to be found: where that begins has a place, or nobody knows of any. */
+	private val isForPlaces: Boolean get() = question.from.isEmpty() || host.isChoosing
+		|| question.to.isNotEmpty() && host.ways.isStartKnown(question, submitted) && (question.isRoute || host.ways.startOf(question) == null)
+
+	/**
+	 * What there is before the maps are asked: what many people look for by that name, and of what the search for the letters [before] has
+	 * found that which still has it. So the list goes with the typing, in the order that it will have. False if there is nothing of that.
+	 * It may be asked for once more when that search has found more.
+	 */
+	fun foresee(before: TypedSearch?): Boolean {
+		val text = spelledOut(if (isSpotFirst) question.where.substringBefore(',').trim() else question.name)
+		if (text.isBlank() || question.isAddress || !isForPlaces) {
+			return false
+		}
+		val ranking = NameRanking(text)
+		val last = before?.finds?.run { if (before.isSpotFirst) spots else found }?.takeIf { !it.corrected }?.results.orEmpty()
+			.filter { it.objectType != ObjectType.SUGGESTION && ranking.fits(it) }
+		val news = withMore(Found(last, false, text, false, 0), host.known(text, around))
+		foreseen = news
+		if (isSpotFirst) finds.spots = news else finds.found = news
+		before?.question?.takeIf { question.kind != null && it.kind == question.kind && it.wishes == question.wishes && it.isNearMe == question.isNearMe
+			&& it.where.isEmpty() && question.where.isEmpty() }?.let { finds.nearest = before.finds.nearest }
+		if (services.isOn && host.world.takes(text)) {
+			keep(host.world.remembered(text).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
+		}
+		rowsWithKey = show()
+		return listed
+	}
+
+	/** With those of the [places] that are not there yet. */
+	private fun withMore(news: Found, places: List<SearchResult>): Found {
+		val there = news.results.flatMapTo(HashSet()) { listOfNotNull(it.`object`, it.spatialResult?.unitedObject?.syntheticAmenity) }
+		val ranked = NameRanking(news.searched).rank(news.results + places.filter { it.`object` !in there })
+		return Found(ranked.results, news.finished, news.searched, news.corrected, news.millis, news.parts, ranked.fitting, ranked.beginning,
+			ranked.likely, news.asTyped)
+	}
+
+	/** Until the maps have told all, the list keeps what it had with the last key. */
+	private fun withForeseen(news: Found): Found = foreseen?.takeIf { !news.finished && !news.corrected }?.let { withMore(news, it.results) } ?: news
 
 	/** A text with a "to" in it is a way, unless something goes by all of it: "Farm to Fork". Not a path from Richmond to Hampton Court. */
 	private fun findWhole() = host.find(name, around, !submitted, corrects = false) { news ->
@@ -111,7 +159,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			}
 			return
 		}
-		if (question.where.isNotEmpty() && (!question.isMaybeName || isLong)) findSpots() else findNames()
+		if (isSpotFirst) findSpots() else findNames()
 		question.kind?.takeIf { question.where.isEmpty() }?.let { findNearest(it) }
 		if (!services.isOn) {
 			return
@@ -168,7 +216,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun findNames() {
 		host.find(name, around, !submitted) { news ->
-			finds.found = news
+			finds.found = withForeseen(news)
+			if (!isCurrent()) {
+				return@find host.isLate(this)
+			}
 			val alone = if (news.finished && finds.called == null) list().nameAlone else null
 			// What goes by both words is not all of it
 			if (alone == null) {
@@ -278,7 +329,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 		// Soho of "Soho, London"
 		host.find(question.where.substringBefore(',') + if (submitted) " " else "", around, !submitted) { news ->
-			finds.spots = news
+			finds.spots = if (isSpotFirst) withForeseen(news) else news
+			if (!isCurrent()) {
+				return@find host.isLate(this)
+			}
 			show()
 			if (news.finished) {
 				when {
@@ -473,18 +527,20 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	private fun list(question: Question = this.question) =
 		SearchList(question, around, finds, host.kinds, host.words, above, host.isChoosing)
 
-	private fun show() {
+	/** How many places the list has now. */
+	private fun show(): Int {
 		val list = list()
 		val rows = list.rows
 		// The old list stays until there is something to put in its place
 		if (rows.isEmpty() && !isSearched && finds.found?.finished != true) {
-			return
+			return 0
 		}
 		host.show(list, list.searched.takeIf { list.isCorrected && rows.isNotEmpty() }, !listed)
 		listed = true
-		if (firstMillis < 0 && rows.isNotEmpty()) {
+		if (isStarted && firstMillis < 0 && rows.isNotEmpty()) {
 			firstMillis = SystemClock.elapsedRealtime() - began
 		}
+		return rows.size
 	}
 
 	private fun toResult(place: OnlinePlace): SearchResult = SearchResult().apply {
@@ -505,6 +561,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			"${all.sumOf { it.likely } + if (question.isAddress) finds.atSpot.size else 0} found" +
 			(if (all.any { it.corrected }) ", spelling corrected" else "") +
 			(if (all.any { news -> news.results.any { MissingHouse.isAbout(it) } }) ", a house by those next to it" else "") +
+			(if (rowsWithKey > 0) ", $rowsWithKey in the list with the key" else "") +
 			// What the wait felt like: when the list first had something in it
 			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
 		host.report(told, all.joinToString(" || ") { it.parts })

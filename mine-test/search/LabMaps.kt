@@ -3,6 +3,7 @@ package net.osmand.plus.mine.search
 import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.binary.BinaryMapIndexReader.SearchPoiTypeFilter
 import net.osmand.data.Amenity
+import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
 import net.osmand.map.OsmandRegions
 import net.osmand.osm.AbstractPoiType
@@ -32,6 +33,22 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 	/** The engine reads the others on a thread of its own. */
 	private val readers = open()
+
+	private val knownOf = LinkedHashMap<BinaryMapIndexReader, List<KnownPlace>>()
+	private val told = ArrayList<String>()
+
+	/** What the app reads once its search page is there: see [KnownPlaces]. */
+	val known: KnownPlaces = open().let { maps ->
+		val reader = KnownPlaceReader(types, core.searchSettings.setLangs("en", "", false))
+		val before = used()
+		for (map in maps) {
+			val began = System.nanoTime()
+			knownOf[map] = reader.read(map)
+			told.add("known places of ${map.file.name} (${map.file.length() shr 20} MB): ${knownOf[map]?.size} in ${millisSince(began)} ms")
+		}
+		val began = System.nanoTime()
+		KnownPlaces(knownOf.values.flatten()).also { told.add("known places: ${it.size} put in order in ${millisSince(began)} ms, ${used() - before} kB in all") }
+	}
 
 	private fun open(): List<BinaryMapIndexReader> = files.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }
 
@@ -65,25 +82,35 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		}.filter { it.location != null && it.name.orEmpty().contains(name, ignoreCase = true) }.sortedBy { MapUtils.getDistance(it.location, at) }
 	}
 
-	/** How many places [KnownPlaces] keeps, and what reading them costs. */
+	private fun used(): Long {
+		repeat(3) { System.gc() }
+		return Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 10
+	}
+
+	private fun millisSince(began: Long): Long = (System.nanoTime() - began) / 1_000_000
+
+	/** What reading the known places costs, and whether what their facts make of them is what the search of the maps says that they are. */
 	fun tellKnown(say: (String) -> Unit) {
-		val runtime = Runtime.getRuntime()
-		fun used(): Long {
-			repeat(3) { System.gc() }
-			return (runtime.totalMemory() - runtime.freeMemory()) shr 10
-		}
-		for (reader in open()) {
-			val before = used()
-			val began = System.nanoTime()
-			val known = KnownPlaces().read(reader)
-			val millis = (System.nanoTime() - began) / 1_000_000
-			val places = known.filterIsInstance<Amenity>()
-			say("known places of ${reader.file.name} (${reader.file.length() shr 20} MB): ${known.size} in $millis ms, ${used() - before} kB; " +
-				"towns " + known.filterIsInstance<net.osmand.data.City>().groupingBy { it.type }.eachCount() + ", stations ${places.count { isStation(it) }}" +
-				", fame " + listOf(901, 1000, 1200, 1500, 2000, 2400).joinToString { least -> "$least+ ${places.count { it.travelEloNumber >= least }}" } +
-				", other names ${places.sumOf { it.getNamesMap(true).size }}, facts ${places.sumOf { it.additionalInfoKeys.size }}")
-			say("  " + places.sortedByDescending { it.travelEloNumber }.filterIndexed { i, _ -> i % (places.size / 40 + 1) == 0 }
-				.joinToString("; ") { "${it.name} ${it.travelEloNumber} ${it.subType}" })
+		told.forEach(say)
+		for ((map, all) in knownOf) {
+			val places = all.filter { it.`object` is Amenity }
+			if (places.isEmpty()) {
+				continue
+			}
+			val sample = places.sortedByDescending { it.fame }.filterIndexed { i, _ -> i % (places.size / SAMPLE + 1) == 0 }
+			say("  " + sample.filterIndexed { i, _ -> i % 10 == 0 }.joinToString("; ") { "${it.localeName} ${it.fame} ${(it.`object` as Amenity).subType}" })
+			var same = 0
+			var sameFirst = 0
+			val others = ArrayList<String>()
+			for (place in sample) {
+				val light = place.`object` as Amenity
+				val records = map.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(place.location, NEAR, -1, ALL, null)).filter { it.id == light.id }
+				val full = BaseDetailsObject(records, "en").syntheticAmenity
+				val (mine, its) = listOf(light, full).map { it.subType.orEmpty().split(';').filter { type -> type != "wiki_place" } }
+				if (mine.toSet() == its.toSet()) same++
+				if (mine.firstOrNull() == its.firstOrNull()) sameFirst++ else others.add("${place.localeName}: $mine, not $its")
+			}
+			say("  of ${sample.size} of them $same have the same kinds as in the search, $sameFirst the same one first. Others: " + others.take(40).joinToString("; "))
 		}
 	}
 
@@ -111,6 +138,13 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 	}
 
 	private companion object {
+		const val SAMPLE = 400
+		const val NEAR = 60
+		val ALL = object : SearchPoiTypeFilter {
+			override fun accept(type: PoiCategory, subcategory: String): Boolean = true
+
+			override fun isEmpty(): Boolean = false
+		}
 		val WIDTHS = listOf(700, 3000, 12_000, 40_000)
 		const val LEAST = 6
 	}
