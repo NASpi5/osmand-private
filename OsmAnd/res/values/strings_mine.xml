@@ -393,13 +393,13 @@
 	<string name="mine_transit_walk_far" translatable="false">Walk %1$s (%2$s)</string>
 	<string name="mine_transit_disrupted" translatable="false">Disruption</string>
 	<string name="mine_transitous_offer" translatable="false">Look for journeys online?</string>
-	<string name="mine_transitous_offer_about" translatable="false">Outside London, journeys with their times come from Transitous, a free service run by volunteers. It gets the start and the end of the trip, the time, your IP address and the public web address of this app's source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
+	<string name="mine_transitous_offer_about" translatable="false">Outside London, journeys with their times come from Transitous, a free service run by volunteers. It gets the start and the end of the trip, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
 	<string name="mine_transitous_turn_on" translatable="false">Turn on</string>
 	<string name="mine_transitous_who" translatable="false">Who runs it</string>
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
-	<string name="mine_transitous_setting_about" translatable="false">Journeys with their times from Transitous. It gets the start and the end of a trip, the time, your IP address and the public web address of this app's source code.</string>
+	<string name="mine_transitous_setting_about" translatable="false">Journeys with their times from Transitous. It gets the start and the end of a trip, the time, your IP address and the public web address of this app\'s source code.</string>
 	<string name="mine_departures" translatable="false">Departures</string>
 	<string name="mine_departures_loading" translatable="false">Loading departures</string>
 	<string name="mine_departures_failed" translatable="false">Departures unavailable</string>
