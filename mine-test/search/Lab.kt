@@ -33,6 +33,10 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private val gone = ArrayList<String>()
 	private val wrong = ArrayList<String>()
 	private val early = ArrayList<String>()
+
+	/** How many texts have something else for the search key when they are typed word by word, and those that are not as wanted then. */
+	private var others = 0
+	private val wrongInWords = ArrayList<String>()
 	private val reasons = Why { "${host.words.titleOf(it)} (${host.words.detailOf(it)}, ${fameOf(it)})" }
 	private var isAllAsked = true
 
@@ -75,6 +79,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		if (wrong.isNotEmpty()) {
 			say("Not as wanted: " + wrong.joinToString(", "))
 		}
+		say("Typed word by word $others texts have something else for the search key" + if (wrongInWords.isEmpty()) "" else
+			", and ${wrongInWords.size} are not as wanted: " + wrongInWords.joinToString(", "))
 		if (early.isNotEmpty()) {
 			say("Named after something else, and all the same among the first: " + early.joinToString(", "))
 		}
@@ -136,10 +142,10 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		val typed = host.search(wanted.typed, false)
 		val sent = host.search(wanted.typed, true)
 		val rows = typed?.rows.orEmpty()
-		val isListed = rows.take(FIRST).any { wanted.name.matches(host.words.titleOf(it)) && isThere(it, wanted) }
+		val isListed = isListed(rows, wanted)
 		val taken = keyOf(wanted.typed, sent)
 		val place = taken.place
-		val isTaken = taken.key in wanted.keys && wanted.name.matches(taken.title) && (place == null || isThere(place, wanted)) && isMeant(taken, wanted)
+		val isTaken = isTaken(taken, wanted)
 		all++
 		if (typed != null && typed.firstMillis >= 0) {
 			firsts.add(typed.firstMillis)
@@ -162,6 +168,42 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			place?.let { " (${host.words.detailOf(it)})" }.orEmpty() +
 			"; first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
 		say("      " + tell(rows.take(5)) + if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+		tryInWords(wanted, taken, isListed && isTaken)
+	}
+
+	private fun isListed(rows: List<SearchResult>, wanted: Wanted): Boolean =
+		rows.take(FIRST).any { wanted.name.matches(host.words.titleOf(it)) && isThere(it, wanted) }
+
+	private fun isTaken(taken: Taken, wanted: Wanted): Boolean = taken.key in wanted.keys && wanted.name.matches(taken.title)
+		&& (taken.place == null || isThere(taken.place, wanted)) && isMeant(taken, wanted)
+
+	/**
+	 * The same once more as people type it: there is a search for what stands there after each of the words, or after half of a single one, and the
+	 * list goes on from that. In the end it has to be what it was at [once].
+	 */
+	private fun tryInWords(wanted: Wanted, once: Taken, isRight: Boolean) {
+		val text = wanted.typed
+		val ends = text.indices.filter { text[it] == ' ' && text[it - 1] != ' ' }.ifEmpty { listOf(text.length / 2) }.filter { it in 1 until text.length }
+		answers.isListing = false
+		ends.forEachIndexed { i, end -> host.search(text.take(end), false, goesOn = i > 0) }
+		answers.isListing = true
+		val typed = host.search(text, false, goesOn = ends.isNotEmpty())
+		val sent = host.search(text, true)
+		val rows = typed?.rows.orEmpty()
+		val taken = keyOf(text, sent)
+		val isStill = isListed(rows, wanted) && isTaken(taken, wanted)
+		val isSame = taken.key == once.key && taken.title == once.title && taken.places.size == once.places.size
+		if (isStill != isRight || !isSame) {
+			others++
+			say("      word by word: ${if (isStill) "as wanted" else "WRONG"}, ${taken.key} \"${taken.title}\"" +
+				taken.place?.let { " (${host.words.detailOf(it)})" }.orEmpty() + "; ${tell(rows.take(FIRST))}" +
+				if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+		}
+		if (isRight && !isStill) {
+			wrongInWords.add(text)
+			explain("$text, word by word", typed)
+			explain("$text, word by word, with the search key", sent)
+		}
 	}
 
 	private fun explain(text: String, outcome: Outcome?) {

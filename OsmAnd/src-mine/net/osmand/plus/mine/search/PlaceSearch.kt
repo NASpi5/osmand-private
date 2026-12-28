@@ -137,6 +137,15 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		}
 
 		fun search(text: String) {
+			if (text.none(Char::isLetterOrDigit)) {
+				// No place is called "'", and the engine would go through all that have one in their names
+				post {
+					if (!cancelled) {
+						onFound(Found(emptyList(), true, text, false, millis()))
+					}
+				}
+				return
+			}
 			tried.add(text.trim())
 			core.updateSettings(core.searchSettings
 				.setOriginalLocation(around)

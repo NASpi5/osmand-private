@@ -70,6 +70,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	private var foreseenMicros = 0L
 	private var list: SearchList? = null
 
+	/** The search for the letters before. */
+	private var last: TypedSearch? = null
+
 	override var online = Online.OFF
 		set(value) {
 			field = value
@@ -82,8 +85,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			endIfDone()
 		}
 
-	/** Null if it does not come to an end. */
-	fun search(text: String, submitted: Boolean): Outcome? {
+	/** Null if it does not come to an end. [goesOn]: the text is the last one with more to it, and the list has that still. */
+	fun search(text: String, submitted: Boolean, goesOn: Boolean = false): Outcome? {
 		val waited = CompletableFuture<Outcome>()
 		thread.execute {
 			rows = emptyList()
@@ -97,9 +100,10 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			list = null
 			outcome = waited
 			began = System.nanoTime()
-			if (!submitted) {
+			if (!submitted && !goesOn) {
 				// Each text is typed into an empty field
 				ways.clear()
+				last = null
 			}
 			begin(text, submitted)
 		}
@@ -116,7 +120,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
-	private fun begin(text: String, submitted: Boolean) {
+	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
 		val question = ways.read(text)
 		above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) }
 		val own = ownPlace(question.name)
@@ -129,7 +133,10 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
 			current = typed
 			if (!submitted) {
-				foresee(typed)
+				if (!isAgain) {
+					foresee(typed)
+				}
+				last = typed
 			}
 			typed.start()
 		}
@@ -137,7 +144,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	private fun foresee(typed: TypedSearch) {
 		val from = System.nanoTime()
-		if (typed.foresee(null)) {
+		if (typed.foresee(last)) {
 			foreseen = rows
 		}
 		foreseenMicros = (System.nanoTime() - from) / 1000
@@ -145,7 +152,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		firstMillis = -1
 	}
 
-	override fun again(text: String, submitted: Boolean, began: Long) = begin(text, submitted)
+	override fun again(text: String, submitted: Boolean, began: Long) = begin(text, submitted, isAgain = true)
 
 	/** Two that everybody knows. */
 	override fun ownPlace(name: String): SearchResult? = OWN[name.lowercase()]?.let { at ->
