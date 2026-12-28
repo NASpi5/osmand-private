@@ -2328,6 +2328,58 @@ def _():
     tap("Cancel", 3)
     at_map()
 
+def film(name, act, seconds=12):
+    """What the screen shows from act() on, as a film beside the screenshots: what moves and when, for whoever tunes it."""
+    there = f"/sdcard/{name}.mp4"
+    recorder = subprocess.Popen(["adb", "shell", f"screenrecord --size 540x1200 --bit-rate 8000000 --time-limit {seconds} {there}"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    act()
+    try:
+        recorder.wait(timeout=seconds + 40)
+    except subprocess.TimeoutExpired:
+        recorder.kill()
+    time.sleep(1)
+    adb("pull", there, str(OUT / f"{name}.mp4"))
+    sh(f"rm -f {there}")
+
+MODES = ("Driving", "Cycling", "Walking", "Public transport")
+
+@step("way opens", 420, "way-far", extra=True)
+def _():
+    """Films of the directions as they open, as another mode is taken and as they are left; then the tabs of a long trip."""
+    open_gallery()
+    locate(True)
+    wait_map(ABOVE_SHEET)
+    # Meanwhile the sheet of the place has found out how long it takes to go there
+    time.sleep(8)
+    at = find(SHEET, text_only=True)
+    if at:
+        film("way-opens", lambda: sh("input tap {} {}".format(*at)), 14)
+    wait_for(ROUTE, 90)
+    until(lambda: len(tab_times(nodes())) >= 3, 90, every=3)
+    for mode in ("Cycling", "Walking", "Driving"):
+        at = find(mode)
+        if at:
+            film(f"way-{mode.lower()}", lambda: sh("input tap {} {}".format(*at)), 10)
+    film("way-left", lambda: back(0), 6)
+    at_map()
+    # Hours by bicycle and on foot: with those the tabs were wider than the screen, and the last of them was off it
+    follow("geo:51.4036,-0.3378?q=51.4036,-0.3378(Hampton Court)")
+    wait_for("Hampton Court.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    times = until(lambda: [t for t in [tab_times(nodes())] if len(t) >= 3], 150, every=3)
+    shot("way-far")
+    found = dump("way-far")
+    tabs = {mode: bounds(shown(found, mode)[0]) for mode in MODES if shown(found, mode)}
+    settings = shown(found, "Route options")
+    end = bounds(settings[0])[0] if settings else 1080
+    check("each way to go has its tab on the screen, also with the times of a long trip",
+          times and len(tabs) == len(MODES) and all(x2 - x1 >= 100 and x2 <= end for x1, _, x2, _ in tabs.values()),
+          (times and times[0], tabs, end))
+    tap("Cancel", 3)
+    at_map()
+
 def row_distances(found, box=(0, 0, 1080, 1400)):
     """How far the places on the search page are, by their rows from the top, in metres. Not the map's scale
     bar, which stays in the screen's dump under the page."""
