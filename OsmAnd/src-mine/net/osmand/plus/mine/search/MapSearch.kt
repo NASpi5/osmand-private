@@ -162,7 +162,10 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		handler.postDelayed(showSearching, QUICK_MILLIS)
 		val now = Calendar.getInstance()
 		// With a petrol station or two in view the next ones are wanted as well, and so are those further out that are open
-		findType(type, box, around, LEAST_PLACES, { wishes.isEmpty() || reader.has(it, wishes, now) }) { places ->
+		val counts: ((Amenity) -> Boolean)? = if (wishes.isEmpty()) null else { place -> reader.has(place, wishes, now) }
+		findType(type, box, around, LEAST_PLACES, counts) { found ->
+			// The list leaves out what is closed, and all that is not wished for
+			val places = if (counts == null) found else list.state.places.map { it.place }
 			// On its way to that area, the map has nothing to fit
 			if (around == null || places.count { box.containsLatLon(it.location) } < minOf(LEAST_SEEN, places.size)) {
 				fitPins(around, LEAST_SEEN)
@@ -235,7 +238,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
-		counts: (Amenity) -> Boolean = { true }, onShown: (List<Amenity>) -> Unit) {
+		counts: ((Amenity) -> Boolean)? = null, onShown: (List<Amenity>) -> Unit) {
 		typeFinder.find(type, box, least, counts = counts) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false

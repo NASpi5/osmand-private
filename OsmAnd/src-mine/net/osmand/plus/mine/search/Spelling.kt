@@ -44,12 +44,17 @@ internal fun inLongWords(text: String): String {
 
 /**
  * What people call a shop or a bank, where that is farther from the name on it than any count of wrong letters: "maccies" is
- * McDonald's. The words of the text up to there give way to that name. And "french embassy" is the Embassy of France.
+ * McDonald's. The words of the text up to there give way to that name. "french embassy" is the Embassy of France, and "lhr"
+ * is Heathrow Airport.
  */
 internal fun asWritten(words: List<String>): List<String> {
 	for (count in minOf(words.size, MOST_SAID) downTo 1) {
 		val written = WRITTEN[wordsOf(words.take(count).joinToString(" ")).joinToString(" ")] ?: continue
 		return written.split(' ') + words.drop(count)
+	}
+	val airport = AIRPORTS[words[0].lowercase()]
+	if (airport != null && (words.size == 1 || words[1].equals("airport", ignoreCase = true))) {
+		return airport.split(' ') + words.drop(2)
 	}
 	val country = if (words.size == 2 && words[1].equals(EMBASSY, ignoreCase = true)) COUNTRIES[words[0].lowercase()] else null
 	return if (country == null) words else "$EMBASSY of $country".split(' ')
@@ -72,6 +77,16 @@ private val WRITTEN = mapOf(
 ).flatMap { (name, said) -> said.split(", ").map { wordsOf(it).joinToString(" ") to name } }.toMap()
 
 private val MOST_SAID = WRITTEN.keys.maxOf { it.count { letter -> letter == ' ' } + 1 }
+
+/** The codes on a boarding pass and a suitcase, but for those that are the beginning of something else: Manchester's is "man". */
+private val AIRPORTS = mapOf("lhr" to "Heathrow", "lgw" to "Gatwick", "stn" to "Stansted", "ltn" to "Luton", "lcy" to "London City",
+	"bhx" to "Birmingham", "lpl" to "Liverpool John Lennon", "lba" to "Leeds Bradford", "ncl" to "Newcastle International", "brs" to "Bristol",
+	"jfk" to "John F. Kennedy International", "ewr" to "Newark Liberty International", "lax" to "Los Angeles International",
+	"sfo" to "San Francisco International", "yyz" to "Toronto Pearson International", "cdg" to "Paris Charles de Gaulle",
+	"bcn" to "Barcelona", "agp" to "Málaga", "pmi" to "Palma de Mallorca", "ibz" to "Ibiza", "fco" to "Rome Fiumicino",
+	"mxp" to "Milan Malpensa", "muc" to "Munich", "zrh" to "Zurich", "gva" to "Geneva", "cph" to "Copenhagen", "osl" to "Oslo",
+	"dxb" to "Dubai International", "hkg" to "Hong Kong International", "hnd" to "Haneda", "nrt" to "Narita International"
+).mapValues { "${it.value} Airport" }
 
 private const val EMBASSY = "embassy"
 

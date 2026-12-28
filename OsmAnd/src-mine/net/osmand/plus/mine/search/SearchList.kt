@@ -532,7 +532,8 @@ internal class SearchList(private val question: Question, private val around: La
 		world.filter(::isOnPhone).mapNotNull { sight ->
 			val isNamed = name.isNamed(sight)
 			if (lengthOf(sight) < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH) || !isNamed && !name.begins(sight)) null
-			else Sight(asOnPhone(sight, name, places) ?: sight, isNamed, true)
+			// Of a part of London the phone has no more than the name
+			else Sight(if (isTown(sight)) sight else asOnPhone(sight, name, places) ?: sight, isNamed, true)
 		}.sortedBy { !it.isNamed }
 
 	/**
@@ -661,10 +662,12 @@ internal class SearchList(private val question: Question, private val around: La
 		val far = finds.worldSpots.filter { !isOnPhone(it) && asked.begins(it)
 			&& lengthOf(it) >= if (asked.isNamed(it)) TOWN_LENGTH else FAMOUS_LENGTH }
 		val (named, begun) = far.sortedByDescending { if (asked.isNamed(it)) weightOf(it) else 0.0 }.partition(asked::isNamed)
-		// The world has more to say on a town far away than the phone's map of the world: where it is
-		val known = close.sortedBy { !name.isNamed(it) }.map { place -> named.firstOrNull { isSame(it, place) } ?: place }
+		// Cash machines in Soho are not in the café that is called so. And the world has more to say on a town far away than the
+		// phone's map of the world: where it is
+		val known = close.sortedWith(compareBy({ !name.isNamed(it) }, { question.isInside && !isTown(it) }, { !isNear(it.location, around, HERE_METRES) }))
+			.map { place -> named.firstOrNull { isSame(it, place) } ?: place }
 		// Nobody looks for restaurants in a pub called the Lancaster
-		val isHere = close.any { name.isNamed(it) && (!question.isInside || isTown(it) || isStation(it)) }
+		val isHere = close.any { name.isNamed(it) && isNear(it.location, around, HERE_METRES) && (!question.isInside || isTown(it) || isStation(it)) }
 		val all = sights.filter { it.isNamed }.map { it.result } + (if (isHere) known + named else named + known) +
 			sights.map { it.result } + begun + other
 		val isFound = sights.any { it.isNamed } || named.isNotEmpty() || close.any(name::isNamed)

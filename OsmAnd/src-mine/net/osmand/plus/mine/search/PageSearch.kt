@@ -48,7 +48,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 				onFound(places.map { it.place }.filter(::has), true)
 			}
 		} else {
-			page.nearby.find(kind, spot ?: around(isNearMe), ::has) { places -> onFound(places.filter(::has), false) }
+			page.nearby.find(kind, spot ?: around(isNearMe), if (wishes.isEmpty()) null else ::has) { places -> onFound(places.filter(::has), false) }
 		}
 	}
 

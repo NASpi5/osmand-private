@@ -8,13 +8,14 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.TileAmenity
 import java.io.IOException
 import kotlin.concurrent.thread
+import kotlin.math.pow
 
 /**
  * The address, the hours, the telephone number and the website of a place that no map on the phone has, and the line around
  * it. OpenStreetMap knows them, and is asked once the sheet of the place is open: this then tells them as well.
  */
 class OnlineDetails(private val activity: MapActivity, private val services: OnlineSearch, private val places: OnlinePlaces,
-	private val language: () -> String) {
+	private val whole: WholePlace, private val language: () -> String) {
 
 	/** For a place that the tiles of the map have named. One without a name cannot be asked for. */
 	fun ask(place: TileAmenity) {
@@ -33,7 +34,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 	fun find(place: OnlinePlace) {
 		if (services.isOn) {
 			// The larger it is, the farther apart its middles may be
-			find(place, place.name, if (place.isTown) TOWN_METRES * (1 shl (TOWN_ZOOM - place.zoom).coerceIn(0, MOST_STEPS)) else SIGHT_METRES)
+			find(place, place.name, if (place.isTown) TOWN_METRES * 2.0.pow((TOWN_ZOOM - place.zoom).coerceIn(-1, MOST_STEPS)) else SIGHT_METRES)
 		}
 	}
 
@@ -66,6 +67,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		if (menu.isVisible && at == place.location) {
 			val told = places.open(place)
 			menu.update(at, PointDescription(PointDescription.POINT_TYPE_POI, told.name), told)
+			whole.onOutline()
 		}
 	}
 
@@ -76,7 +78,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		const val SIGHT_METRES = 1000.0
 		const val SPOT_METRES = 300.0
 		const val TOWN_METRES = 15_000.0
-		/** That is for a town as large as this, and twice as far for each zoom from farther out, to that of a country. */
+		/** That is for a town as large as this, half as far for a part of one, and twice as far for each zoom from farther out. */
 		const val TOWN_ZOOM = 12
 		const val MOST_STEPS = 5
 	}

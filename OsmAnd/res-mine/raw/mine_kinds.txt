@@ -36,14 +36,15 @@ Steak | | steakhouse, steak house, steak restaurant, grill | restaurant, pub | c
 Seafood | | seafood restaurant, fish restaurant, oyster, oyster bar | restaurant, fast_food | cuisine=seafood, cuisine=fish, ~seafood, ~oyster
 Juice bars | | juice, juice bar, smoothie, smoothie bar | cafe, fast_food, restaurant, beverages | cuisine=juice, cuisine=smoothie, ~juice, ~smoothie
 Salads | | salad, salad bar | restaurant, fast_food, cafe | cuisine=salad, ~salad
-Dumplings | | dumpling, gyoza, bao, bao bun | restaurant, fast_food | ~dumpling, ~gyoza, ~bao, ~jiaozi
+Dumplings | | dumpling, gyoza | restaurant, fast_food | ~dumpling, ~gyoza, ~jiaozi
+Bao buns | | bao, bao bun, steamed bun | restaurant, fast_food | ~bao
 Poke bowls | | poke, poke bowl, hawaiian | restaurant, fast_food, cafe | cuisine=hawaiian, ~poke
 Soups | | soup | restaurant, fast_food, cafe | cuisine=soup, ~soup
 Tapas | | tapas bar | restaurant, bar, cafe | cuisine=tapas, ~tapas
 *Breakfast | | brunch, full english, breakfast place | cafe, restaurant | cuisine=breakfast, cuisine=brunch, ~breakfast, ~brunch
 Bubble tea | | boba, boba tea | cafe, fast_food, tea, beverages | cuisine=bubble_tea, ~bubble, ~boba
 Desserts | | dessert, dessert shop, waffle, crepe, pancake, doughnut, donut | cafe, fast_food, restaurant, ice_cream | cuisine=dessert, cuisine=waffle, cuisine=crepe, cuisine=pancake, cuisine=donut, cuisine=cake, ~dessert, ~waffle, ~crepe, ~donut, ~doughnut
-*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant, vegan cafe | restaurant, cafe, fast_food | diet_vegan_filter, diet_vegetarian_filter, ~vegan, ~vegetarian, !brand_wikidata
+*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant, vegan cafe | restaurant, cafe, fast_food | diet_vegan_filter, diet_vegetarian_filter, ~vegan, ~vegetarian, !top_index_brand
 Gluten free food | | gluten free, gluten free restaurant, gluten free cafe, coeliac, celiac | restaurant, cafe, fast_food, pub | diet_gluten_free_filter, ~gluten
 Halal food | | halal, halal restaurant | restaurant, cafe, fast_food | diet_halal_filter, ~halal
 Kosher food | | kosher, kosher restaurant | restaurant, cafe, fast_food | diet_kosher_filter, ~kosher

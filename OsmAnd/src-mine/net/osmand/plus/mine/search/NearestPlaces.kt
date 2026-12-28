@@ -10,8 +10,8 @@ class NearestPlaces(private val app: OsmandApplication, tiles: TilePlaces) {
 
 	private val finder = TypeFinder(app, tiles)
 
-	/** Calls [onFound] on the UI thread with those around the spot, the nearest first: some at least that [counts]. */
-	fun find(kind: PlaceKind, around: LatLon, counts: (Amenity) -> Boolean, onFound: (List<Amenity>) -> Unit) {
+	/** Calls [onFound] on the UI thread with those around the spot, the nearest first: some at least that [counts], if it is not null. */
+	fun find(kind: PlaceKind, around: LatLon, counts: ((Amenity) -> Boolean)?, onFound: (List<Amenity>) -> Unit) {
 		val box = app.osmandMap.mapView.rotatedTileBox
 		box.setLatLonCenter(around.latitude, around.longitude)
 		box.setZoom(ZOOM)

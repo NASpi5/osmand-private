@@ -26,17 +26,24 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		override fun publish(place: Amenity): Boolean = !cancelled
 
 		override fun isCancelled(): Boolean = cancelled
+
+		/** The same for those only that [counts]. */
+		fun only(counts: (Amenity) -> Boolean) = object : ResultMatcher<Amenity> {
+			override fun publish(place: Amenity): Boolean = !cancelled && counts(place)
+
+			override fun isCancelled(): Boolean = cancelled
+		}
 	}
 
 	private var current: Search? = null
 
 	/**
 	 * Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has fewer than [least]
-	 * that [counts]; and whether there may be others, which only a connection would have told. No more tiles of the map are
-	 * read once they had [enough].
+	 * that [counts], or fewer than that at all if it is null; and whether there may be others, which only a connection would
+	 * have told. No more tiles of the map are read once they had [enough].
 	 */
 	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, enough: Int = ENOUGH_IN_TILES,
-		counts: (Amenity) -> Boolean = { true }, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
+		counts: ((Amenity) -> Boolean)? = null, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		cancel()
 		val search = Search()
 		current = search
@@ -55,14 +62,18 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		current = null
 	}
 
-	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, enough: Int, counts: (Amenity) -> Boolean,
+	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, enough: Int, counts: ((Amenity) -> Boolean)?,
 		onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		thread(name = "TypeFinder") {
 			var places = emptyList<Amenity>()
+			var counted = 0
 			var isUnsure = false
 			for (widening in WIDENINGS) {
+				if (widening.isForNone && counted > 0) {
+					break
+				}
 				// Further out there is only a spread of them: those close by stay
-				places = (places + read(search, type, box, widening)).distinctBy { (it.id ?: it.location) to it.type?.keyName }
+				places = (places + read(search, type, box, widening, counts)).distinctBy { (it.id ?: it.location) to it.type?.keyName }
 				if (widening === WIDENINGS.first() && type is KindFilter && !search.cancelled && tiles.isFor(box.centerLatLon)) {
 					try {
 						places = (places + readTiles(search, type.kind, box, enough)).distinctBy { it.id ?: it.location }
@@ -70,7 +81,8 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 						isUnsure = true
 					}
 				}
-				if (search.cancelled || places.size >= least && places.count(counts) >= least) {
+				counted = if (counts == null) places.size else places.count(counts)
+				if (search.cancelled || places.size >= least && counted >= least) {
 					break
 				}
 			}
@@ -84,14 +96,18 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		}
 	}
 
-	private fun read(search: Search, type: PoiUIFilter, box: RotatedTileBox, widening: Widening): List<Amenity> {
+	private fun read(search: Search, type: PoiUIFilter, box: RotatedTileBox, widening: Widening, counts: ((Amenity) -> Boolean)?): List<Amenity> {
 		val area = box.copy()
 		area.increasePixelDimensions((box.pixWidth * widening.margin).roundToInt(),
 			(box.pixHeight * widening.margin).roundToInt())
 		val bounds = area.latLonBounds
 		// Below zoom 16 the map files give one place per tile three zooms further in: every 16 dp here
 		val zoom = (box.zoom + 1 - widening.zoomsOut).coerceAtLeast(1)
-		return type.searchAmenities(bounds.top, bounds.left, bounds.bottom, bounds.right, zoom, search, true)
+		fun read(matcher: ResultMatcher<Amenity>) =
+			type.searchAmenities(bounds.top, bounds.left, bounds.bottom, bounds.right, zoom, matcher, true)
+		val spread = read(search)
+		// The one place may be closed, and that next to it open
+		return if (counts == null || zoom >= CLOSE_ZOOM) spread else spread + read(search.only(counts))
 	}
 
 	/** The tiles have a city's restaurants by the thousand: further out one of them stands for those next to it, as above. */
@@ -116,14 +132,15 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 				.thenByDescending { if (it.wikidata.isNullOrEmpty()) 0 else it.travelEloNumber }
 				.thenBy { MapUtils.getDistance(it.location, center) })
 
-	/** Part of the screen to add on each side, and how many zooms further out that looks. */
-	private class Widening(val margin: Double, val zoomsOut: Int)
+	/** Part of the screen to add on each side, and how many zooms further out that looks. [isForNone]: only if there is nothing yet. */
+	private class Widening(val margin: Double, val zoomsOut: Int, val isForNone: Boolean = false)
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(TypeFinder::class.java)
 
-		// A little more than the screen, so a small move shows pins too; further only if there are none
-		val WIDENINGS = listOf(Widening(0.25, 0), Widening(1.5, 2), Widening(5.5, 4))
+		// A little more than the screen, so a small move shows pins too; further only if there are none. The last is all of a
+		// town and more: for the zoo, and the pharmacy that is open at night
+		val WIDENINGS = listOf(Widening(0.25, 0), Widening(1.5, 2), Widening(5.5, 4), Widening(25.0, 6, isForNone = true))
 		const val CLOSE_ZOOM = 16
 		const val ENOUGH_IN_TILES = 40
 	}

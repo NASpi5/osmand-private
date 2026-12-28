@@ -119,7 +119,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers, cover::has)
 	private val onlinePlaces = OnlinePlaces(app)
-	private val details = OnlineDetails(activity, services, onlinePlaces, ::language)
+	private val whole = WholePlace(activity)
+	private val details = OnlineDetails(activity, services, onlinePlaces, whole, ::language)
 	private val recentSearches = RecentSearches(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches, texts)
 	private val shared = SharedPlace(app)
@@ -256,6 +257,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun showPlace(at: LatLon, zoom: Int, description: PointDescription?, place: Any?, addToHistory: Boolean = true) {
 		app.settings.setMapLocationToShow(at.latitude, at.longitude, zoom, description, addToHistory, place)
 		activity.readLocationToShow()
+		whole.onOpened()
 		// The map can have the place a few steps from where the search has it
 		openedAt = activity.contextMenu.latLon
 	}
@@ -646,7 +648,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		close()
 		mapSearch.clear()
-		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: result.preferredZoom, description,
+		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, description,
 			SearchHistoryHelper.createHistoryObject(place, result))
 		known?.let(details::complete)
 	}

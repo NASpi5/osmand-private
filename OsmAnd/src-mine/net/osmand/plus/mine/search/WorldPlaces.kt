@@ -157,12 +157,22 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		val short = name.replace(STATION, "")
 		val location = LatLon(latitude, longitude)
 		return OnlinePlace(name.ifEmpty { title }, (listOf(title, short) + otherNames).filter { it.isNotEmpty() && it != name }.distinct(), "",
-			about.replaceFirstChar { it.titlecase() }, location, zoom(at.optDouble("dim", 0.0), latitude),
+			about.replaceFirstChar { it.titlecase() }, location,
+			zoom(at.optDouble("dim", UNTOLD_METRES).takeIf { it != UNTOLD_METRES } ?: sizeOf(about), latitude),
 			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"),
 			isOnPhone = covers(location))
 	}
 
-	/** Wikipedia says how many metres of the world a place needs. */
+	/**
+	 * How many metres of the world a town or a country needs, by what Wikipedia calls it: "Capital and largest city of Germany". It has
+	 * a number for that as well, but for Berlin and for Soho that is the thousand of any place that nobody gave one. 0 for all else.
+	 */
+	private fun sizeOf(about: String): Double {
+		val word = AREA.find(about)?.groupValues?.get(1)?.lowercase() ?: return 0.0
+		return SIZES.entries.first { word in it.value }.key
+	}
+
+	/** By how many metres of the world a place needs. */
 	private fun zoom(metres: Double, latitude: Double): Int {
 		if (metres <= 0) {
 			return LANDMARK_ZOOM
@@ -183,11 +193,22 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		const val MOST_KEPT = 60
 		const val QUIET_SECONDS = 60
 		const val MOST_QUIET_SECONDS = 600
+		/** What Wikipedia says of a place if nobody has told it more. */
+		const val UNTOLD_METRES = 1000.0
 		const val LANDMARK_ZOOM = 16
 		const val EARTH_METRES = 40_075_017.0
 		/** How many tiles are side by side on a phone. */
 		const val SCREEN_TILES = 1.6
 		val LANGUAGE = Regex("[a-z]{2,3}")
+		val SIZES = mapOf(1_000_000.0 to setOf("country"), 150_000.0 to setOf("state", "region", "province"), 60_000.0 to setOf("county"),
+			30_000.0 to setOf("island", "archipelago"), 15_000.0 to setOf("city", "city-state", "capital", "municipality"),
+			5000.0 to setOf("town", "township", "borough", "commune", "resort"),
+			2000.0 to setOf("district", "area", "suburb", "village", "hamlet", "neighborhood", "neighbourhood", "quarter", "enclave", "parish",
+				"settlement", "community", "locality"))
+		/** "Area of London, England", "Market town in Kent". But not "Park in the town of Windsor", and no "City hall". */
+		val AREA = Regex("^(?:(?!(?:in|of|at|near|on|within|by|for|from|the|and|that|which|serving|school|theme)\\b)[\\p{L}-]+ ){0,4}(" +
+			SIZES.values.flatten().joinToString("|") { if (it == "resort") "(?<=seaside |coastal |ski |spa )resort" else it } +
+			")(?= (?:in|of|on|off|within|and|to)\\b|,|$)", RegexOption.IGNORE_CASE)
 		val STATION = Regex(" (tube |underground |railway |metro |train |bus |coach |light rail |tram |overground |dlr )*station$", RegexOption.IGNORE_CASE)
 		/** What Wikipedia calls the kinds of things that have just one spot. */
 		val PLACES = setOf("airport", "city", "isle", "mountain", "railwaystation", "waterbody")

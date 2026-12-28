@@ -1054,9 +1054,38 @@ live music | Music venues.* | list
 vegan food near me | Vegetarian and vegan near me.* | list
 
 [By other names]
-lhr | .*Heathrow.* | place,list
-jfk | .*(Kennedy|JFK).* | place,list
-cdg | .*Charles de Gaulle.* | place,list
+lhr | .*Heathrow.* | place | 51.4700,-0.4543 4000
+lhr airport | .*Heathrow.* | place | 51.4700,-0.4543 4000
+lgw | .*Gatwick.* | place | 51.1537,-0.1821 4000
+stn | .*Stansted.* | place | 51.8850,0.2350 5000
+ltn | .*Luton.* | place | 51.8747,-0.3683 5000
+lcy | London City Airport.* | place | 51.5048,0.0495 1500
+bhx | .*Birmingham.* | place | 52.4539,-1.7480 5000
+lpl | .*Liverpool.* | place | 53.3336,-2.8497 5000
+lba | .*Leeds.* | place | 53.8659,-1.6606 5000
+ncl | .*Newcastle.* | place | 55.0375,-1.6917 5000
+brs | .*Bristol.* | place | 51.3827,-2.7191 5000
+jfk | .*(Kennedy|JFK).* | place | 40.6413,-73.7781 6000
+ewr | .*Newark.* | place | 40.6895,-74.1745 6000
+lax | .*Los Angeles.* | place | 33.9416,-118.4085 6000
+sfo | .*San Francisco.* | place | 37.6213,-122.3790 6000
+yyz | .*Toronto.* | place | 43.6777,-79.6248 6000
+cdg | .*Charles de Gaulle.* | place | 49.0097,2.5479 6000
+bcn | .*Barcelona.* | place | 41.2974,2.0833 6000
+agp | .*M[aá]laga.* | place | 36.6749,-4.4991 6000
+pmi | .*Palma.* | place | 39.5517,2.7388 6000
+ibz | .*Ibiza.* | place | 38.8729,1.3731 6000
+fco | .*Rome.* | place | 41.8003,12.2389 6000
+mxp | .*Malpensa.* | place | 45.6301,8.7281 6000
+muc | .*Munich.* | place | 48.3538,11.7861 6000
+zrh | .*Zurich.* | place | 47.4582,8.5555 6000
+gva | .*Geneva.* | place | 46.2370,6.1092 6000
+cph | .*Copenhagen.* | place | 55.6180,12.6561 6000
+osl | .*Oslo.* | place | 60.1976,11.1004 6000
+dxb | .*Dubai.* | place | 25.2532,55.3657 6000
+hkg | .*Hong Kong.* | place | 22.3080,113.9185 6000
+hnd | .*Haneda.* | place | 35.5494,139.7798 6000
+nrt | .*Narita.* | place | 35.7720,140.3929 6000
 munich | Munich | place
 münchen | M(u|ü)n.* | place
 cologne | Cologne | place

@@ -149,6 +149,12 @@ def dot():
 def moved(before, after):
     return before and after and (after[0] - before[0], after[1] - before[1])
 
+def pins_moved(before, after, top=330):
+    """By how much most of the red pins have moved between two captures of the screen."""
+    were, are = (spots(seen, [PIN_RED], (0, top, 1080, 2000)) for seen in (before, after))
+    ways_ = Counter((b[0] - a[0], b[1] - a[1]) for a in were for b in are)
+    return ways_.most_common(1)[0][0] if ways_ else None
+
 def list_glide(speed):
     """How far an Android list goes on after a finger that left it at this speed, in pixels: OverScroller's
     way of 0.015 friction on this screen."""
@@ -1237,7 +1243,7 @@ def _():
     wait_map(ABOVE_LIST)
     shot("search-pins-later")
     check("pins still there with the map's labels", red() >= PINS, red())
-    start = dot()
+    start, before = dot(), screen()
     # Not so far that the dot is at the edge of the screen after it. And the finger rests well before it lifts:
     # a busy emulator hears of its last moves late, takes the finger for one that left at speed, and the map
     # glides on with the dot
@@ -1245,7 +1251,8 @@ def _():
     time.sleep(3)
     shot("search-moved")
     found = dump("search-moved")
-    way = moved(start, dot())
+    # The dot can lie under the name of a pin, which goes with the map as well
+    way = moved(start, dot()) or pins_moved(before, screen())
     check("the map moves with the finger under the pins", near(way, (-400, -300), 60), way)
     check("the list of the places makes room for a map that is moved", (top_of(found, PLACES) or 0) > 2000)
     check("offer to search this area", shown(found, "Search this area"))
