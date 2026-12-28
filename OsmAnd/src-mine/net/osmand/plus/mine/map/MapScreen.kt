@@ -134,6 +134,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** What the open sheet is of. */
 	private var openPlace: Any? = null
 
+	/** Directions from where the phone is, while the user is asked whether the app may know that. */
+	private var waitingWay: AskedWay? = null
+
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
 
@@ -604,7 +607,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
-	fun openDirections() = click(R.id.map_route_info_button)
+	/** Without a place that they are to lead to, the page that finds one comes first: OsmAnd opens its sheet with nothing in it yet. */
+	fun openDirections() {
+		val routing = app.routingHelper
+		if (routing.isRoutePlanningMode || routing.isFollowingMode || routing.isPauseNavigation || app.targetPointsHelper.pointToNavigate != null) {
+			click(R.id.map_route_info_button)
+		} else {
+			searchPage.openForWay(state.night)
+		}
+	}
 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
@@ -716,6 +727,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Directions to a place whose sheet is not open. */
 	private fun findWay(way: AskedWay) {
 		if (way.from == null && !OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
+			waitingWay = way
 			ActivityCompat.requestPermissions(activity,
 				arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
 				OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION)
@@ -732,6 +744,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		targets.navigateToPoint(way.to, true, -1, way.name)
 		activity.mapActions.enterRoutePlanningModeGivenGpx(null, way.mode(app), way.from, way.fromName, true, true, MenuState.HEADER_ONLY, null)
 		tidyMap.showDirections()
+	}
+
+	/** The user has answered whether the app may know where the phone is: directions from there go on now. */
+	fun onLocationAllowed(isAllowed: Boolean) {
+		val way = waitingWay
+		waitingWay = null
+		if (way != null && isAllowed) {
+			findWay(way)
+		}
 	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */

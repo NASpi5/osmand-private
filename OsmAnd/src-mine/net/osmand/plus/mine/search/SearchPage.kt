@@ -96,6 +96,9 @@ class SearchPageState {
 	 */
 	var routePoint by mutableStateOf<PointType?>(null)
 
+	/** Directions are asked for, and [routePoint] is the end of them that is being chosen. They open once their end is known. */
+	var newWay by mutableStateOf<NewWay?>(null)
+
 	/** A trip is under way: a kind of places, and a name that several have, are looked for along its route. */
 	var isOnTrip by mutableStateOf(false)
 
@@ -105,6 +108,9 @@ class SearchPageState {
 
 /** Where a way begins: the place, or the words for it, if nothing goes by them. */
 class WayStart(val title: String, val isKnown: Boolean)
+
+/** Where directions begin whose end is still to be chosen. [from]: null for where the phone is. */
+class NewWay(val from: LatLon? = null, val fromName: String? = null)
 
 /** Home or work, with its place once it has one. [hint] stands in the empty field while that is chosen. */
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
@@ -231,6 +237,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.night = night
 		state.choosing = null
 		state.routePoint = point
+		state.newWay = null
 		state.isOnTrip = app.routingHelper.isFollowingMode
 		if (text != query.trim()) {
 			state.results = emptyList()
@@ -253,6 +260,47 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			LOG.info("Search page: opened for a point of a route, $point")
 		}
 	}
+
+	/**
+	 * Directions without a place that they lead to: the page asks for it at once, with where they begin above it, as Google Maps
+	 * does. OsmAnd opens its sheet of directions for that, with nothing in it yet.
+	 */
+	fun openForWay(night: Boolean, way: NewWay = NewWay(), point: PointType = PointType.TARGET) {
+		open("", night, point)
+		state.newWay = way
+	}
+
+	/** The other end of the new way is to be chosen. */
+	fun chooseEnd(point: PointType) {
+		state.routePoint = point
+		setText("")
+	}
+
+	/** An end of the new way is known: with the start the page goes on to ask for the other one. */
+	private fun choose(way: NewWay, point: PointType, at: LatLon?, name: String?) {
+		if (point == PointType.START) {
+			state.newWay = NewWay(at, name)
+			chooseEnd(PointType.TARGET)
+		} else if (at != null) {
+			close()
+			mapSearch.clear()
+			LOG.info("Search page: directions to a place that was asked for" + if (way.from != null) ", from another" else "")
+			onDirections(AskedWay(at, describe(name), way.from, if (way.from != null) describe(way.fromName) else null))
+		}
+	}
+
+	/** Without a name OsmAnd looks up what is there. */
+	private fun describe(name: String?) =
+		PointDescription(if (name == null) PointDescription.POINT_TYPE_LOCATION else PointDescription.POINT_TYPE_ADDRESS, name.orEmpty())
+
+	/** An end of the new way is a spot on the map. Back from there leads to the page as it was. */
+	private fun chooseOnMap(way: NewWay, point: PointType) = SpotOnMap(point == PointType.START) { spot ->
+		when {
+			spot == null -> openForWay(state.night, way, point)
+			point == PointType.START -> openForWay(state.night, NewWay(spot))
+			else -> choose(way, point, spot, null)
+		}
+	}.ask(activity)
 
 	/** As it was left, with what it had found. */
 	fun reopen(night: Boolean) = open(query.trim(), night)
@@ -299,9 +347,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The arrow of a row: its words go into the field, and the typing goes on after them. */
 	fun fill(text: String) = setText(text.trim() + " ")
 
-	/** Out of the choice of home or work first, then out of the page. */
+	/** Out of the choice of home or work first, or of where a new way begins, then out of the page. */
 	fun back() {
-		if (state.choosing == null) {
+		if (state.newWay != null && state.routePoint == PointType.START) {
+			chooseEnd(PointType.TARGET)
+		} else if (state.choosing == null) {
 			close()
 		} else {
 			state.choosing = null
@@ -579,6 +629,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun choose(point: PointType, result: SearchResult) {
 		// OsmAnd adds what it is: "London, City"
 		val name = titleOf(result)
+		state.newWay?.let {
+			return choose(it, point, result.location, name)
+		}
 		// A stop comes where the route passes by it, before or after those that are there. OsmAnd puts it behind them
 		val index = if (isStop) routeSearch.stopsBefore(result.location) else null
 		close()
@@ -611,9 +664,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION)
 			return
 		}
+		val here = app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) }
+		state.newWay?.let { way ->
+			return if (point == PointType.START) choose(way, point, null, null) else choose(way, point, here, app.getString(R.string.mine_your_location))
+		}
 		close()
 		val targets = app.targetPointsHelper
-		val here = app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) }
 		when {
 			// A route starts at the location unless it has a start of its own
 			point == PointType.START -> if (targets.pointToStart != null) {
@@ -634,8 +690,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The point is set by a tap on the map: OsmAnd's own screen for that. */
 	fun chooseOnMap() {
 		val point = state.routePoint ?: return
+		val way = state.newWay
 		close()
-		activity.mapRouteInfoMenu.selectOnScreen(point)
+		if (way != null) chooseOnMap(way, point) else activity.mapRouteInfoMenu.selectOnScreen(point)
 	}
 
 	private fun openType(result: SearchResult) {
@@ -775,7 +832,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val routePoint = state.routePoint
 		if (routePoint != null) {
 			// Home or work as a point of the route; one that has no place yet is not offered there
-			if (point != null) {
+			val way = state.newWay
+			if (point != null && way != null) {
+				choose(way, routePoint, LatLon(point.latitude, point.longitude), shortcut.title)
+			} else if (point != null) {
 				close()
 				activity.mapRouteInfoMenu.selectAddress(shortcut.title, LatLon(point.latitude, point.longitude),
 					routePoint)

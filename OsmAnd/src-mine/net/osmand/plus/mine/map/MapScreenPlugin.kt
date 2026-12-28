@@ -5,6 +5,7 @@ import android.graphics.PointF
 import android.view.View
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
+import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -180,6 +181,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Where the tip of a place's pin goes when its sheet reaches up to [edge], or [otherwise]. */
 	fun pinOver(edge: Int, otherwise: Int): Int = screen?.takeIf { isActive }?.pinOver(edge) ?: otherwise
+
+	override fun handleRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+		if (requestCode == OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION) {
+			screen?.onLocationAllowed(OsmAndLocationProvider.isLocationPermissionAvailable(app))
+		}
+	}
 
 	override fun newRouteIsCalculated(newRoute: Boolean) {
 		screen?.routeFound()

@@ -110,7 +110,7 @@ private fun PointRow(name: String, change: String, onClick: () -> Unit, sign: @C
 
 /** The blue dot of the phone's location, or a ring for a start or a stop somewhere else. */
 @Composable
-private fun StartSign(isHere: Boolean) {
+internal fun StartSign(isHere: Boolean) {
 	val colors = MaterialTheme.colorScheme
 	val blue = colors.primary
 	val ring = colors.onSurfaceVariant

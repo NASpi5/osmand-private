@@ -1,0 +1,34 @@
+package net.osmand.plus.mine.search
+
+import net.osmand.data.LatLon
+import net.osmand.plus.R
+import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.dialogs.selectlocation.ILocationSelectionHandler
+import net.osmand.plus.dialogs.selectlocation.SelectLocationController
+import net.osmand.plus.dialogs.selectlocation.extractor.CenterMapLatLonExtractor
+
+/**
+ * An end of a way that is chosen by moving the map under a pin: OsmAnd's screen for that. It has directions open for it;
+ * here there are none yet. [onChosen] gets null if the screen was left without a choice.
+ */
+class SpotOnMap(private val isStart: Boolean, private val onChosen: (LatLon?) -> Unit) : ILocationSelectionHandler<LatLon> {
+
+	private var spot: LatLon? = null
+
+	fun ask(activity: MapActivity) = SelectLocationController.showDialog(activity, CenterMapLatLonExtractor(), this)
+
+	override fun getCenterPointIcon(mapActivity: MapActivity): Any = mapActivity.mapLayers.navigationLayer.let {
+		if (isStart) it.startPointIcon else it.pointToNavigateIcon
+	}
+
+	override fun getCenterPointLabel(mapActivity: MapActivity): String? = null
+
+	override fun getDialogTitle(mapActivity: MapActivity): String =
+		mapActivity.getString(if (isStart) R.string.mine_choose_start else R.string.mine_choose_destination)
+
+	override fun onLocationSelected(mapActivity: MapActivity, location: LatLon) {
+		spot = location
+	}
+
+	override fun onScreenClosed(mapActivity: MapActivity, selected: Boolean) = onChosen(spot)
+}

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +64,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
+import net.osmand.plus.mine.directions.StartSign
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
@@ -90,7 +94,8 @@ fun SearchPageUi(page: SearchPage) {
 		) {
 			Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
 				Column(Modifier.windowInsetsPadding(insets)) {
-					SearchField(page)
+					val way = state.newWay
+					if (way != null) WayFields(page, way) else SearchField(page)
 					Box(Modifier.fillMaxWidth().height(2.dp)) {
 						if (state.searching) {
 							LinearProgressIndicator(Modifier.fillMaxSize())
@@ -127,6 +132,76 @@ private fun RemoveDialog(recent: Recent, page: SearchPage) {
 @Composable
 private fun SearchField(page: SearchPage) {
 	val colors = MaterialTheme.colorScheme
+	Surface(
+		modifier = Modifier
+			.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
+			.fillMaxWidth()
+			.height(56.dp),
+		shape = CircleShape,
+		color = colors.surface,
+		border = BorderStroke(1.dp, colors.outlineVariant)
+	) {
+		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+			BackArrow(page)
+			Input(page)
+		}
+	}
+}
+
+@Composable
+private fun BackArrow(page: SearchPage) {
+	IconButton(onClick = { page.back() }) {
+		Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+			tint = MaterialTheme.colorScheme.onSurfaceVariant)
+	}
+}
+
+/** The two ends of a way that is asked for, as Google Maps has them: what is typed goes into the one that is being chosen. */
+@Composable
+private fun WayFields(page: SearchPage, way: NewWay) {
+	val isStart = page.state.routePoint == PointType.START
+	val start = way.fromName ?: stringResource(if (way.from == null) R.string.mine_your_location else R.string.mine_dropped_pin)
+	Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)) {
+		BackArrow(page)
+		Column(Modifier.weight(1f)) {
+			WayField(isStart, start, stringResource(R.string.mine_route_change_start), page,
+				onClick = { page.chooseEnd(PointType.START) }) { StartSign(way.from == null) }
+			Spacer(Modifier.height(8.dp))
+			WayField(!isStart, stringResource(R.string.mine_choose_destination), stringResource(R.string.mine_route_change_end), page,
+				onClick = { page.chooseEnd(PointType.TARGET) }) {
+				Icon(painterResource(R.drawable.ic_action_marker_dark), null, Modifier.size(24.dp), tint = colorResource(R.color.mine_pin))
+			}
+		}
+	}
+}
+
+@Composable
+private fun WayField(isChosen: Boolean, name: String, change: String, page: SearchPage, onClick: () -> Unit, sign: @Composable () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Surface(
+		modifier = Modifier.fillMaxWidth().height(WAY_FIELD_HEIGHT),
+		shape = RoundedCornerShape(12.dp),
+		color = colors.surface,
+		border = BorderStroke(if (isChosen) 2.dp else 1.dp, if (isChosen) colors.primary else colors.outlineVariant)
+	) {
+		val whole = if (isChosen) Modifier else Modifier.clickable(onClickLabel = change, onClick = onClick)
+		Row(whole.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+			sign()
+			Spacer(Modifier.width(6.dp))
+			if (isChosen) {
+				Input(page)
+			} else {
+				Text(name, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+					overflow = TextOverflow.Ellipsis)
+			}
+		}
+	}
+}
+
+/** The text that is typed, with the microphone or the cross after it. */
+@Composable
+private fun RowScope.Input(page: SearchPage) {
+	val colors = MaterialTheme.colorScheme
 	val text = page.state.text
 	val focus = remember { FocusRequester() }
 	val keyboard = LocalSoftwareKeyboardController.current
@@ -144,50 +219,33 @@ private fun SearchField(page: SearchPage) {
 			}
 		}
 	}
-	Surface(
-		modifier = Modifier
-			.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
-			.fillMaxWidth()
-			.height(56.dp),
-		shape = CircleShape,
-		color = colors.surface,
-		border = BorderStroke(1.dp, colors.outlineVariant)
-	) {
-		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = { page.back() }) {
-				Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
-					tint = colors.onSurfaceVariant)
-			}
-			Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-				if (text.text.isEmpty()) {
-					Text(page.hint(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-				}
-				BasicTextField(
-					value = text,
-					onValueChange = page::onTextEdited,
-					modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
-					textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-					keyboardActions = KeyboardActions(onSearch = { page.submit() }),
-					singleLine = true,
-					cursorBrush = SolidColor(colors.primary)
-				)
-			}
-			if (text.text.isEmpty() && page.voice.isThere) {
-				IconButton(onClick = page.voice::listen) {
-					Icon(painterResource(R.drawable.ic_action_micro_dark), stringResource(R.string.mine_voice_search), tint = colors.primary)
-				}
-			}
-			if (text.text.isNotEmpty()) {
-				IconButton(onClick = {
-					page.setText("")
-					focus.requestFocus()
-					keyboard?.show()
-				}) {
-					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear),
-						tint = colors.onSurfaceVariant)
-				}
-			}
+	Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+		if (text.text.isEmpty()) {
+			Text(page.hint(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+		}
+		BasicTextField(
+			value = text,
+			onValueChange = page::onTextEdited,
+			modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
+			textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+			keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+			keyboardActions = KeyboardActions(onSearch = { page.submit() }),
+			singleLine = true,
+			cursorBrush = SolidColor(colors.primary)
+		)
+	}
+	if (text.text.isEmpty() && page.voice.isThere) {
+		IconButton(onClick = page.voice::listen) {
+			Icon(painterResource(R.drawable.ic_action_micro_dark), stringResource(R.string.mine_voice_search), tint = colors.primary)
+		}
+	}
+	if (text.text.isNotEmpty()) {
+		IconButton(onClick = {
+			page.setText("")
+			focus.requestFocus()
+			keyboard?.show()
+		}) {
+			Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear), tint = colors.onSurfaceVariant)
 		}
 	}
 }
@@ -478,4 +536,5 @@ private val OUTCOMES = mapOf(
 private const val APOSTROPHES = "'’ʼ"
 private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
 private const val FOCUS_TRIES = 5
+private val WAY_FIELD_HEIGHT = 48.dp
 private const val FOCUS_CHECK_MS = 120L
