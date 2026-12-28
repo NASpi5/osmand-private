@@ -1258,7 +1258,7 @@ broadway market | Broadway Market.* | place,list
 maltby street market | Maltby Street.* | place,list
 
 [Stations by their names]
-seven sisters | Seven Sisters.* | place | 51.5822,-0.0750 | station|world: District
+seven sisters | Seven Sisters.* | place | 51.5822,-0.0750 | station|world: District|neighbourhood
 tottenham hale | Tottenham Hale.* | place
 highbury and islington | Highbury (&|and) Islington.* | place
 canada water | Canada Water.* | place

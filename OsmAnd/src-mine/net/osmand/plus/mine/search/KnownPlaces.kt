@@ -115,11 +115,9 @@ internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<Str
 
 	/** The chain with many shops around here that the name is that of, or the beginning: Tesco with "tes", and Tesco Express with "tesco ex". */
 	fun chain(name: String): String? {
-		if (name.length < LEAST_OF_CHAIN) {
-			return null
-		}
 		val ranking = NameRanking(name)
-		val begun = chains.filter { (chain, count) -> count >= LEAST_SHOPS && ranking.begins(chain) }.ifEmpty { return null }
+		val begun = chains.filter { (chain, count) -> count >= LEAST_SHOPS && if (name.length < LEAST_OF_CHAIN) ranking.isNamed(chain) else ranking.begins(chain) }
+			.ifEmpty { return null }
 		// Of Tesco Express and Tesco Extra each is a Tesco
 		val first = begun.maxBy { it.value }.key
 		val words = first.split(' ')
@@ -149,6 +147,7 @@ internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<Str
 				place.names.any(ranking::isNamed) -> begun.add(place to points + BY_WHOLE_NAME - BY_OTHER_NAME)
 				place.ownNames.any { it.size == typed.size && isBegun(it) } && isHere(place, around) -> begun.add(place to points + BY_ALMOST_NAME)
 				place.ownNames.any(::isBegun) -> begun.add(place to points)
+				place.names.any { it.size == typed.size && isBegun(it) } && isHere(place, around) -> begun.add(place to points + BY_ALMOST_NAME - BY_OTHER_NAME)
 				// And with "swiss" few think of the Swiss Re Building, which is 30 St Mary Axe now
 				place.names.any(::isBegun) -> begun.add(place to points - BY_OTHER_NAME)
 				typed.last().length >= LEAST_INSIDE && place.points >= KNOWN_TO_ALL && ranking.fits(place.localeName.orEmpty()) ->
@@ -238,7 +237,7 @@ internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<Str
 		const val LEAST_INSIDE = 4
 		/** Fewer are like too many names. */
 		const val LEAST_LETTERS = 5
-		/** Two letters are the beginning of any chain, and so few shops are none that everybody knows. */
+		/** Two letters are the beginning of any chain, if they are not all of its name as with BP, and so few shops are none that everybody knows. */
 		const val LEAST_OF_CHAIN = 3
 		const val LEAST_SHOPS = 10
 		const val STATION = "station"

@@ -64,6 +64,9 @@ data class Question(
 	/** Many of a kind are asked for: "Covent Garden hotels" are not the Covent Garden Hotel. */
 	val isMany: Boolean get() = (calledKind ?: kind) != null && name.endsWith('s', ignoreCase = true)
 
+	/** The same with the place behind the kind: "pubs Victoria Park". */
+	val isManyFirst: Boolean get() = kind != null && name.removeSuffix(where).trimEnd().endsWith('s', ignoreCase = true)
+
 	/** But who says "Camden markets" may well mean Camden Market. */
 	val isManyAsOne: Boolean get() = (calledKind ?: kind)?.let { kind -> AS_ONE.any(kind::mayBe) } == true
 

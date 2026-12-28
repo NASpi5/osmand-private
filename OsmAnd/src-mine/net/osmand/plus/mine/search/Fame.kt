@@ -21,8 +21,9 @@ internal fun fameOf(place: SearchResult): Int =
  * place is known no better than as something to see. [types]: all that it is.
  */
 internal fun fameOf(place: Amenity, types: Collection<String> = place.subType.orEmpty().split(';')): Int {
-	// The maps know how often people read about BP as well, but the house where its offices are has no article
-	val read = if (ARTICLE in types) readingOf(place) else 0
+	// The maps know how often people read about BP as well, but the house where its offices are has no article. A town of the map of the
+	// world has that number for itself
+	val read = if (ARTICLE in types || types.any(::isTownType)) readingOf(place) else 0
 	// And of a church they know nothing else
 	val seen = if (place.travelElo.isNullOrEmpty()) maxOf(read, place.travelEloNumber) else place.travelEloNumber
 	val kinds = types.filter { it.isNotEmpty() && it !in NO_KINDS }

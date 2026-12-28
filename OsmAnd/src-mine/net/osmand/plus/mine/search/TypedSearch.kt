@@ -5,7 +5,6 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.City.CityType
-import net.osmand.data.LatLon
 import net.osmand.data.Street
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -68,6 +67,13 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** The place that the nearest of a kind are looked for around. */
 	private var nearestTo: SearchResult? = null
 
+	/**
+	 * What the text is taken for until the maps have told what goes by all of it: "soho restau" is on its way to the restaurants in Soho, and
+	 * where that is everybody knows. See [foreseeSpot].
+	 */
+	private var atKnown: Question? = null
+	private var knownSpots: Found? = null
+
 	/** What the world was asked for last to be near to: a late answer for something else is of no use. */
 	private var spotName = ""
 
@@ -111,14 +117,74 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val news = withMore(Found(last, false, text, false, 0), finds.known(text))
 		foreseen = news
 		if (isSpotFirst) finds.spots = news else finds.found = news
-		before?.question?.takeIf { question.kind != null && it.kind == question.kind && it.wishes == question.wishes && it.isNearMe == question.isNearMe
-			&& it.where.isEmpty() && question.where.isEmpty() }?.let { finds.nearest = before.finds.nearest }
 		if (services.isOn && host.world.takes(text)) {
 			keep(host.world.remembered(text).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
 		}
+		foreseeSpot()
+		takeNearest(before)
 		rowsWithKey = show()
 		return listed
 	}
+
+	/**
+	 * Where the kind of places is wanted, if that is a well-known place around here: with "soho restau" and "pizza soho" the list has what it
+	 * will have, and those that are nearest to there are looked for at once. Not if one place may be called all of that, as the Soho Theatre is.
+	 */
+	private fun foreseeSpot() {
+		atKnown = null
+		knownSpots = null
+		nearestTo = null
+		val kind = question.kind ?: question.calledKind
+		if (kind == null || host.isChoosing || question.isByComma) {
+			return
+		}
+		if (isSpotFirst) {
+			nearestTo = list().spotPlaces.firstOrNull()?.takeIf(::isNotable)
+			return
+		}
+		val isKindFirst = question.kind != null
+		val name = if (isKindFirst) question.where else list().nameAlone.orEmpty()
+		val isMany = if (isKindFirst) question.isManyFirst else question.isMany
+		if (name.length < LEAST_SPOT || question.isManyAsOne || !kind.isSold && !isMany || isKindFirst && (finds.found?.beginning ?: 0) > 0) {
+			return
+		}
+		val there = if (isKindFirst) question else question.asKindAt(name)
+		val text = spelledOut(name)
+		val spots = withMore(Found(emptyList(), false, text, false, 0), finds.known(text))
+		val ranking = NameRanking(text)
+		val spot = list(there, finds.at(spots)).spotPlaces.firstOrNull()?.takeIf { place ->
+			(ranking.isNamed(place) && isNotable(place) || ranking.leads(place) && isTown(place)) && (place.`object` as? Amenity)?.let(kind::accepts) != true
+				&& MapUtils.getDistance(place.location, around) <= AROUND_METRES
+		} ?: return
+		if (isKindFirst || list(question, finds.at(spots)).isToBeAt(spot)) {
+			atKnown = there
+			knownSpots = spots
+			nearestTo = spot
+		}
+	}
+
+	/** The nearest of the kind are the same as with the last key, if they are to be where they were to be then. */
+	private fun takeNearest(before: TypedSearch?) {
+		val now = atKnown ?: question
+		val last = before?.run { atKnown ?: question }
+		val isSame = now.kind != null && last?.kind == now.kind && last?.wishes == now.wishes && last?.isNearMe == now.isNearMe
+		val isThere = if (now.where.isEmpty()) last?.where?.isEmpty() == true else isAtSame(nearestTo, before?.nearestTo)
+		finds.nearest = if (isSame && isThere) before?.finds?.nearest.orEmpty() else emptyList()
+	}
+
+	/** It turned out that something goes by all of the text, or that nothing of the kind is wanted there. */
+	private fun forgetSpot() {
+		if (atKnown != null) {
+			atKnown = null
+			if (finds.spots == null || list().spotPlaces.isEmpty()) {
+				finds.nearest = emptyList()
+				nearestTo = null
+			}
+		}
+	}
+
+	private fun isAtSame(place: SearchResult?, other: SearchResult?): Boolean =
+		place != null && other != null && MapUtils.getDistance(place.location, other.location) <= SAME_SPOT_METRES
 
 	/** With those of the [places] that are not there yet. */
 	private fun withMore(news: Found, places: List<SearchResult>): Found {
@@ -173,8 +239,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			}
 			return
 		}
+		val now = atKnown ?: question
+		now.kind?.takeIf { now.where.isEmpty() || nearestTo != null }?.let { findNearest(it, nearestTo) }
 		if (isSpotFirst) findSpots() else findNames()
-		question.kind?.takeIf { question.where.isEmpty() }?.let { findNearest(it) }
 		if (!services.isOn) {
 			return
 		}
@@ -237,6 +304,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			val alone = if (news.finished && finds.called == null) list().nameAlone else null
 			// What goes by both words is not all of it
 			if (alone == null) {
+				if (news.finished && question.kind == null) {
+					forgetSpot()
+				}
 				show()
 			}
 			if (news.finished) {
@@ -298,16 +368,14 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		if (news?.finished != true || name == null || host.isChoosing) {
 			return false
 		}
-		val before = finds.spots
 		val there = question.asKindAt(name)
-		finds.spots = news
-		val spot = list(there).spotPlaces.firstOrNull()
-		if (spot != null && list().isToBeAt(spot)) {
-			question = there
-			return true
+		val spot = list(there, finds.at(news)).spotPlaces.firstOrNull()
+		if (spot == null || !list().isToBeAt(spot)) {
+			return false
 		}
-		finds.spots = before
-		return false
+		finds.spots = news
+		question = there
+		return true
 	}
 
 	/**
@@ -376,9 +444,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val place = list.spotPlaces.firstOrNull() ?: return
 		val kind = question.kind
 		if (kind != null && !host.isChoosing) {
-			if (place !== nearestTo) {
-				nearestTo = place
-				findNearest(kind, place.location)
+			if (!isAtSame(place, nearestTo)) {
+				// Those that are there by now are near to something else
+				finds.nearest = emptyList()
+				findNearest(kind, place)
 			}
 		} else if (question.what.isNotEmpty() && place !== finds.spot) {
 			finds.spot = place
@@ -444,11 +513,15 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 	}
 
-	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. */
-	private fun findNearest(kind: PlaceKind, spot: LatLon? = null) = host.findNearest(kind, question.wishes, spot, question.isNearMe) { places, isOnWay ->
-		if (isCurrent()) {
-			finds.nearest = places.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult)
-			show()
+	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. [place]: what they are to be near to. */
+	private fun findNearest(kind: PlaceKind, place: SearchResult?) {
+		nearestTo = place
+		host.findNearest(kind, question.wishes, place?.location, question.isNearMe) { places, isOnWay ->
+			// Something else may be meant by now
+			if (isCurrent() && nearestTo === place) {
+				finds.nearest = places.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult)
+				show()
+			}
 		}
 	}
 
@@ -538,12 +611,13 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		finish()
 	}
 
-	private fun list(question: Question = this.question) =
+	private fun list(question: Question = this.question, finds: Finds = this.finds) =
 		SearchList(question, around, finds, host.kinds, host.words, above, host.isChoosing)
 
 	/** How many places the list has now. */
 	private fun show(): Int {
-		val list = list()
+		val there = atKnown?.takeIf { finds.spots == null && !isSearched }
+		val list = knownSpots?.let { spots -> there?.let { list(it, finds.at(spots)) } } ?: list()
 		val rows = list.rows
 		// The old list stays until there is something to put in its place
 		if (rows.isEmpty() && !isSearched && finds.found?.finished != true) {
@@ -569,6 +643,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** The phone has had its say. */
 	private fun end() {
 		isSearched = true
+		forgetSpot()
 		val all = listOfNotNull(finds.spots, finds.called.takeIf { it !== finds.spots }, finds.found)
 		// Never the text itself: the log may be handed on
 		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, " +
@@ -614,6 +689,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		const val MOST_WORDS = 5
 		/** The map is elsewhere from here on. */
 		const val ELSEWHERE_METRES = 50_000.0
+		/** As far as a town and its suburbs go. */
+		const val AROUND_METRES = 40_000.0
+		const val SAME_SPOT_METRES = 200.0
 		const val MOST_AT_SPOT = 50
 		/** How far from the middle of a postcode a place of it is, in the country at most, and from that of a town. */
 		const val POSTCODE_METRES = 1500.0
