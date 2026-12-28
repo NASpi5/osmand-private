@@ -131,9 +131,21 @@ object EngineOverlays {
 	internal var pins = collection("")
 		private set
 
-	/** The quiet map of a search: of the places of the map itself, stations only. */
-	var quiet = false
-		private set
+	/** What wants few signs of the map's own around it: the pins of a search, the ways of the directions, a trip by car. */
+	enum class Quiet { SEARCH, WAY, TRIP }
+
+	/** Which of the places of the map itself show. Of stations there are always all. */
+	enum class PlacesShown { ALL, BEST_KNOWN, NONE }
+
+	private val quietFor = HashSet<Quiet>()
+
+	/** One of the best known may be under a pin. But the directions have the pins of a search taken away. */
+	val placesShown: PlacesShown get() = when {
+		Quiet.WAY in quietFor -> PlacesShown.BEST_KNOWN
+		Quiet.SEARCH in quietFor -> PlacesShown.NONE
+		quietFor.isNotEmpty() -> PlacesShown.BEST_KNOWN
+		else -> PlacesShown.ALL
+	}
 
 	/** [features]: what [Lines] has made, empty for none. */
 	fun setLines(owner: Int, features: String) {
@@ -314,9 +326,8 @@ object EngineOverlays {
 		}
 	}
 
-	fun setQuiet(quiet: Boolean) {
-		if (this.quiet != quiet) {
-			this.quiet = quiet
+	fun setQuiet(by: Quiet, on: Boolean) {
+		if (if (on) quietFor.add(by) else quietFor.remove(by)) {
 			listener?.onDetails()
 		}
 	}

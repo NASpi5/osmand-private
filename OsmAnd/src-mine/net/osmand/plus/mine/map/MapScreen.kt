@@ -32,6 +32,7 @@ import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.RouteButtons
 import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
+import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
 import net.osmand.plus.mine.navigation.NavigationPanels
@@ -409,6 +410,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// The pins of this round may be drawn already
 			activity.refreshMap()
 		}
+		// So a route stands out, and on foot there is still something to go by
+		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode)
+		EngineOverlays.setQuiet(EngineOverlays.Quiet.TRIP, following && routing.appMode.isDerivedRoutingFrom(ApplicationMode.CAR))
 		quickStart.follow()
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0

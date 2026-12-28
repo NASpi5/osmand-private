@@ -359,7 +359,7 @@ internal class EngineHost private constructor(
 		get() = transitShown
 	private var bareShown = false
 	private var cyclingShown = false
-	private var quietShown = false
+	private var placesShown = EngineOverlays.PlacesShown.ALL
 
 	private var started = false
 	private var resumed = false
@@ -2157,7 +2157,7 @@ internal class EngineHost private constructor(
 
 	/**
 	 * Public transport lines and cycleways show as OsmAnd's settings say, so there is one switch for both
-	 * engines. During a search the places of the map itself stay away, but for stations.
+	 * engines. During a search the places of the map itself stay away, but for stations, and beside a route all but the best known.
 	 */
 	private fun showDetails(always: Boolean) {
 		// While the app starts OsmAnd may not have read its map styles, which say what there is to show: the
@@ -2169,23 +2169,28 @@ internal class EngineHost private constructor(
 		val transit = transport.isShowAnyTransport
 		val bare = transit && EngineTransit.isBare(tileView.rotatedTileBox)
 		val cycling = app.routeLayersHelper.isCycleRoutesEnabled
-		val quiet = EngineOverlays.quiet
+		val places = EngineOverlays.placesShown
 		if (!always && detailsKnown && transit == transitShown && bare == bareShown && cycling == cyclingShown
-			&& quiet == quietShown) {
+			&& places == placesShown) {
 			return
+		}
+		if (places != placesShown) {
+			LOG.info("Map engine: places of the map itself: $places")
 		}
 		detailsKnown = true
 		transitShown = transit
 		bareShown = bare
 		cyclingShown = cycling
-		quietShown = quiet
+		placesShown = places
 		for (layer in detailLayers) {
 			val id = layer.id
 			val show = when {
 				id.startsWith(BARE_TRANSIT_LAYERS) -> bare
 				id.startsWith(TRANSIT_LAYERS) -> transit
 				id.startsWith(CYCLING_LAYERS) -> cycling
-				else -> !quiet || id.startsWith(STATION_LAYERS)
+				id.startsWith(STATION_LAYERS) -> true
+				id == BEST_KNOWN_LAYER -> places != EngineOverlays.PlacesShown.NONE
+				else -> places == EngineOverlays.PlacesShown.ALL
 			}
 			layer.setProperties(PropertyFactory.visibility(if (show) Property.VISIBLE else Property.NONE))
 		}
@@ -2371,6 +2376,7 @@ internal class EngineHost private constructor(
 		private const val PLACE_LAYERS = "poi-"
 		private const val KNOWN_LAYERS = "poi-known"
 		private const val KNOWN_DOTS = "poi-known-dot"
+		private const val BEST_KNOWN_LAYER = "poi-known-top"
 		/** The condition of the layers of places while nothing is left out of them (make_style.py, NOTHING_LEFT_OUT). */
 		private const val NOTHING_LEFT_OUT = "[\"match\",[\"id\"],[0],false,true]"
 		/** Two signs of one place are apart from here on. */
