@@ -60,8 +60,8 @@ class SpatialTypoSuggestions {
 	static final int TWO_EDITS_MIN_OBJECTS = 20;
 	// Mapsand: see suggestion()
 	static final int OMITTED_WEIGHT = 8;
-	// Mapsand: a word with fewer consonants is said like too many others
-	static final int LEAST_SOUND = 3;
+	// Mapsand: a word with fewer consonants, and the mark for its first vowel, is said like too many others
+	static final int LEAST_SOUND = 4;
 
 	private final SpatialSearchContext ctx;
 	// words one edit away from a token and the number of objects they name, counted while its atoms are read
@@ -311,21 +311,29 @@ class SpatialTypoSuggestions {
 				&& !name.equals(typed) && sound.equals(soundOf(name));
 	}
 
-	// Mapsand: the first letter and the consonants after it, as they are said
+	// Mapsand: the consonants, as they are said, and where the first vowel stands between them: Barkley is no Brockley
 	static String soundOf(String word) {
 		StringBuilder b = new StringBuilder(word.length() + 1);
+		boolean vowel = false;
 		for (int i = 0; i < word.length(); i++) {
 			char c = word.charAt(i);
 			char next = i + 1 < word.length() ? word.charAt(i + 1) : ' ';
 			char before = i > 0 ? word.charAt(i - 1) : ' ';
 			char said = c;
-			if (i > 0 && "aeiouy".indexOf(c) >= 0) {
+			if ("aeiouy".indexOf(c) >= 0) {
+				if (!vowel) {
+					b.append('*');
+					vowel = true;
+				}
 				continue;
 			} else if (c == 'h' && i > 0) {
 				// "Peckam": it is only said where it makes another letter of the one before
 				if ("cst".indexOf(before) < 0) {
 					continue;
 				}
+			} else if (c == 't' && next == 'c' && i + 2 < word.length() && word.charAt(i + 2) == 'h' || c == 'p' && before == 'm' && "st".indexOf(next) >= 0) {
+				// "Shordich", "Hamsted"
+				continue;
 			} else if (c == 'c' && next != 'h') {
 				said = "eiy".indexOf(next) >= 0 ? 's' : 'k';
 			} else if (c == 'q') {

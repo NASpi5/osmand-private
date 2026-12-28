@@ -339,7 +339,9 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 
 			/** The corrected spelling to search next, or null. [isBegun]: the last word is the beginning of one that places have in their names. */
 			private fun correction(results: List<SearchResult>, fits: Boolean, isBegun: Boolean): String? {
-				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()?.let(::withKnown)
+				// What is only a guess itself is right as it stands, or not at all: "soho pizza" in one word is none for "Szpecesz"
+				val suggested = if (text.trim() in saidTried) null
+					else results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()?.let(::withKnown)
 				// While it is typed, a text that finds a place by its name is taken as it stands, and so is one that was not typed to its end
 				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !((typing || isBegun || !text.endsWith(' ')) && fits)) {
 					withEnd(suggested, text).takeIf { it.trim() !in tried }?.let { return it }
@@ -417,7 +419,9 @@ internal class PlaceSearch(private val isWord: (String) -> Boolean, private val 
 				return emptyList()
 			}
 			val stem = words[at].dropLast(4)
-			return CESTER.map { end -> words.toMutableList().also { it[at] = stem + end }.joinToString(" ") }
+			// "Wooster" is Worcester
+			val towns = if (stem.endsWith("oo")) listOf(stem.dropLast(1) + "rcester") else CESTER.map { stem + it }
+			return towns.map { town -> words.toMutableList().also { it[at] = town }.joinToString(" ") }
 		}
 
 		/** "saint pauls" is St Paul's on the maps of England, and "st malo" is Saint-Malo in France. */
