@@ -580,7 +580,7 @@ public class RouteLayer extends BaseRouteLayer implements IContextMenuProvider {
 				// that the map can move between two tellings. They are worked out a few times a second and
 				// not at every frame, as it takes a walk along all that is left of the route
 				draw = false;
-				if (!drawTurnArrows) {
+				if (!drawTurnArrows || !net.osmand.plus.mine.engine.MapEngine.hasTurns(route)) {
 					net.osmand.plus.mine.engine.MapEngine.showTurns(null);
 				} else if (net.osmand.plus.mine.engine.MapEngine.turnsDue(route, route.getCurrentRoute(),
 						tileBox.getZoom())) {

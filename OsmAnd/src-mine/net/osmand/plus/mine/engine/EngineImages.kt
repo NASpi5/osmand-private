@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
  * icons on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
  * and dots of a search, the signs of saved places, the flags of map markers, the bubbles with the times of the
- * ways to go, the names of the lines of a journey. The names say what to draw, colours included;
+ * ways to go, the dots of those that are walked, the names of the lines of a journey. The names say what to draw, colours included;
  * mine-style/make_style.py writes them, [EngineOverlays.Saved] those of saved places, [EngineOverlays.Markers]
  * those of markers, [EngineOverlays.Times] those of times and [EngineOverlays.Signs] those of lines.
  */
@@ -43,6 +43,7 @@ internal class EngineImages(private val context: Context) {
 			name.startsWith(SAVED) -> saved(name.split('/'))
 			name.startsWith(MARKER) -> flag(name.substring(MARKER.length))
 			name.startsWith(TRACK) -> trackEnd(name.substring(TRACK.length))
+			name.startsWith(STEP) -> step(name.split('/'))
 			name.startsWith(TIME) -> time(name.split('/', limit = 4))
 			name.startsWith(LINE) -> line(name.split('/', limit = 3))
 			name.startsWith(POI) -> place(name.split('/'))
@@ -166,6 +167,23 @@ internal class EngineImages(private val context: Context) {
 		else -> null
 	}
 
+	/** step/colour/edge: one of the dots of a way that is walked. */
+	private fun step(parts: List<String>): Bitmap? {
+		if (parts.size != 3) {
+			return null
+		}
+		val size = (STEP_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		val middle = size / 2f
+		paint.color = Color.parseColor(parts[2])
+		canvas.drawCircle(middle, middle, middle, paint)
+		paint.color = Color.parseColor(parts[1])
+		canvas.drawCircle(middle, middle, middle - STEP_EDGE_DP * density, paint)
+		return bitmap
+	}
+
 	/** time/look/side/text: how long a way to go takes, in a bubble with its tip on the way. */
 	private fun time(parts: List<String>): Bitmap? =
 		if (parts.size == 4) timeArt.draw(parts[1], parts[2] == TO_RIGHT, parts[3]) else null
@@ -260,6 +278,7 @@ internal class EngineImages(private val context: Context) {
 		const val SAVED = "saved/"
 		const val MARKER = "marker/"
 		const val TRACK = "track/"
+		const val STEP = "step/"
 		const val TIME = "time/"
 
 		/** The side of its place that the bubble with a time lies on. */
@@ -289,6 +308,9 @@ internal class EngineImages(private val context: Context) {
 		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
 		private const val TURN_HEAD_WIDTH_DP = 11f
 		private const val TURN_HEAD_HEIGHT_DP = 9f
+
+		private const val STEP_DP = 10f
+		private const val STEP_EDGE_DP = 1.5f
 
 		private const val PLACE_DP = 19f
 		private const val PLACE_EDGE_DP = 1f

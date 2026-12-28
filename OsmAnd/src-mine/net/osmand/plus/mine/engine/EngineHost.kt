@@ -1978,6 +1978,9 @@ internal class EngineHost private constructor(
 		}
 	}
 
+	/** OsmAnd's route layer, whenever it draws a route that the engine has: see [EngineRoute.hasTurns]. */
+	fun hasTurns(planned: RouteCalculationResult): Boolean = !destroyed && route.hasTurns(planned)
+
 	/** OsmAnd's route layer, whenever it draws a route that the engine has: see [EngineRoute.turnsDue]. */
 	fun turnsDue(planned: RouteCalculationResult, current: Int, zoom: Int): Boolean =
 		!destroyed && route.turnsDue(planned, current, zoom)

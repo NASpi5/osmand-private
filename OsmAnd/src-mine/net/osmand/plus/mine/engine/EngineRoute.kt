@@ -9,6 +9,7 @@ import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.routing.RouteCalculationResult
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.views.layers.RouteActionPoint
 import net.osmand.util.MapUtils
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -41,6 +42,9 @@ internal class EngineRoute(
 
 	private var route: RouteCalculationResult? = null
 	private var colour = 0
+
+	/** The route is one on foot: a row of dots. */
+	private var isWalked = false
 
 	/** The point of the route where the near part ends and the far part begins. */
 	private var split = 0
@@ -115,6 +119,7 @@ internal class EngineRoute(
 		val before = from
 		this.route = route
 		this.colour = opaque
+		isWalked = isWalked(route)
 		from = first
 		latitude = placeLatitude
 		longitude = placeLongitude
@@ -143,6 +148,11 @@ internal class EngineRoute(
 		}
 		return true
 	}
+
+	/** Whether the route has arrows at its turns: on a trip, as in Google Maps, and not on the dots of one on foot. */
+	fun hasTurns(route: RouteCalculationResult): Boolean = app.routingHelper.isFollowingMode && !isWalked(route)
+
+	private fun isWalked(route: RouteCalculationResult) = route.appMode?.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) == true
 
 	/**
 	 * Whether the arrows at the turns are to be worked out again. OsmAnd walks all that is left of the route
@@ -297,11 +307,23 @@ internal class EngineRoute(
 	/**
 	 * The route's points from [begin] to [end] as lines, after the place at [headLatitude], [headLongitude] if
 	 * there is one. Dotted where the route is not on a road: from where the trip starts to the road, and from
-	 * the road to where it ends.
+	 * the road to where it ends. On foot it is dots all the way, told from their far end: there they begin, and
+	 * those ahead of the phone stay where they are when it moves on.
 	 */
 	private fun lines(made: EngineOverlays.Lines, locations: List<Location>, begin: Int, end: Int,
 		headLatitude: Double, headLongitude: Double, colour: Int) {
 		val edge = ColorUtils.blendARGB(colour, Color.BLACK, EDGE_DARKEN) or OPAQUE
+		if (isWalked) {
+			made.begin(ON_FOOT, colour, edge)
+			for (i in end downTo begin) {
+				made.point(locations[i].latitude, locations[i].longitude)
+			}
+			if (!headLatitude.isNaN() && !headLongitude.isNaN()) {
+				made.point(headLatitude, headLongitude)
+			}
+			made.end()
+			return
+		}
 		var open: String? = null
 		if (!headLatitude.isNaN() && !headLongitude.isNaN()) {
 			open = ON_ROAD
@@ -342,6 +364,7 @@ internal class EngineRoute(
 		const val TURNS_SOURCE = "mapsand-turns"
 		const val ON_ROAD = "route"
 		const val OFF_ROAD = "walk"
+		const val ON_FOOT = "foot"
 		const val TURN = "turn"
 		const val TURN_HEAD = "head"
 

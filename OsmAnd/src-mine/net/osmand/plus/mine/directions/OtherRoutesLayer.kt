@@ -10,13 +10,14 @@ import net.osmand.core.jni.VectorLinesCollection
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.routing.RouteCalculationResult
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.base.OsmandMapLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
 import net.osmand.util.MapUtils
 
-/** The other routes in grey, under the chosen one, and on the new engine's map how long each takes. A tap on one chooses it. */
+/** The other routes in a light blue, under the chosen one, and on the new engine's map how long each takes. A tap on one chooses it. */
 class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : OsmandMapLayer(context) {
 
 	private var drawn = emptyList<RouteCalculationResult>()
@@ -77,7 +78,7 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 				.setIsHidden(false)
 				.setLineId(index + 1)
 				.setLineWidth(WIDTH_DP * scale)
-				.setFillColor(NativeUtilities.createFColorARGB(GREY))
+				.setFillColor(NativeUtilities.createFColorARGB(FILL))
 				.setOutlineWidth((WIDTH_DP + 2 * EDGE_DP) * scale)
 				.setOutlineColor(NativeUtilities.createFColorARGB(EDGE))
 				.setApproximationEnabled(false)
@@ -92,7 +93,8 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	private fun showOnEngine(shown: List<RouteCalculationResult>) {
 		val made = EngineOverlays.Lines()
 		for (route in shown) {
-			made.begin("other", GREY, EDGE)
+			val isWalked = route.appMode?.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) == true
+			made.begin(if (isWalked) "other-foot" else "other", FILL, EDGE)
 			for (location in route.immutableAllLocations) {
 				made.point(location.latitude, location.longitude)
 			}
@@ -130,8 +132,8 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	override fun drawInScreenPixels(): Boolean = false
 
 	private companion object {
-		const val GREY = 0xFF9AA5B8.toInt()
-		const val EDGE = 0xFF6B778C.toInt()
+		const val FILL = 0xFFB4CBF5.toInt()
+		const val EDGE = 0xFF6D8FD0.toInt()
 		const val WIDTH_DP = 5.0
 		const val EDGE_DP = 1.0
 		const val REACH_DP = 16f

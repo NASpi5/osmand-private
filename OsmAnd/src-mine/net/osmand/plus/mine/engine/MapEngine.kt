@@ -278,6 +278,10 @@ object MapEngine {
 		current?.showTurns(arrows)
 	}
 
+	/** Whether the engine shows such arrows on this route now: [EngineRoute.hasTurns]. */
+	@JvmStatic
+	fun hasTurns(route: RouteCalculationResult): Boolean = current?.hasTurns(route) ?: false
+
 	/**
 	 * Whether OsmAnd's route layer is to work out the arrows at the turns again and hand them over
 	 * ([showTurns]): [EngineRoute.turnsDue]. It asks at each of its drawings.

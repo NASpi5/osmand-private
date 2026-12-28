@@ -103,8 +103,9 @@ COLOURS = {
     "text_suburb": ("#5b6670", "#9aa6b0"),
     "text_house": ("#8a949e", "#75818b"),
     "pin_name": ("#a50e0e", "#f6aea9"),
-    "other_route": ("#9aa5b8", "#7f8ba0"),
-    "other_route_edge": ("#6b778c", "#56627a"),
+    "other_route": ("#b4cbf5", "#5b74a8"),
+    "other_route_edge": ("#6d8fd0", "#3a4f7d"),
+    "other_walk": ("#9ba0a6", "#7d858d"),
     "shield": ("#ffffff", "#3a454d"),
     "shield_edge": ("#9aa3ad", "#5b6771"),
     "shield_text": ("#2c353d", "#e3e8ec"),
@@ -458,15 +459,23 @@ def make(night, satellite=False):
     add("mapsand-track-end", "symbol", source="mapsand-tracks", minzoom=6, filter=["==", ["get", "kind"], "end"],
         layout={"icon-image": ["get", "image"], "icon-allow-overlap": True, "icon-ignore-placement": True})
 
-    # ---- Our lines: the other routes of a trip in grey, a public transport journey in its lines' colours ----
+    # What is walked is dots, as in Google Maps. Images along the line and not a dashed line: that begins anew in every
+    # tile, and has a dot cut in half where two of them meet. The app draws the image (EngineImages)
+    def footsteps(layer_id, source, kind, fill):
+        add(layer_id, "symbol", source=source, filter=["==", ["get", "kind"], kind],
+            layout={"symbol-placement": "line", "symbol-spacing": 19,
+                    "icon-image": ["concat", "step/", fill, "/" + colour("halo")], "icon-padding": 0,
+                    "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True})
+
+    # ---- Our lines: the other routes of a trip in a light blue, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes
     lines = {"source": "mapsand-lines", "layout": round_line}
     add("mapsand-route-other-edge", "line", filter=["==", ["get", "kind"], "other"], **lines,
         paint={"line-color": colour("other_route_edge"), "line-width": 7})
     add("mapsand-route-other", "line", filter=["==", ["get", "kind"], "other"], **lines,
         paint={"line-color": colour("other_route"), "line-width": 5})
-    add("mapsand-walk", "line", filter=["==", ["get", "kind"], "walk"], **lines,
-        paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 4, "line-dasharray": [0.01, 2]})
+    footsteps("mapsand-route-other-foot", "mapsand-lines", "other-foot", colour("other_walk"))
+    footsteps("mapsand-walk", "mapsand-lines", "walk", ["get", "colour"])
     add("mapsand-ride-edge", "line", filter=["==", ["get", "kind"], "ride"], **lines,
         paint={"line-color": ["to-color", ["get", "edge"]], "line-width": 8})
     add("mapsand-ride", "line", filter=["==", ["get", "kind"], "ride"], **lines,
@@ -485,6 +494,8 @@ def make(night, satellite=False):
     for part, route in parts:
         add("mapsand-route" + part + "-line", "line", filter=["==", ["get", "kind"], "route"], **route,
             paint={"line-color": ["to-color", ["get", "colour"]], "line-width": widths(8, 3.5, 12, 5.5, 16, 7.5, 20, 12)})
+    for part, route in parts:
+        footsteps("mapsand-route" + part + "-foot", route["source"], "foot", ["get", "colour"])
     # The arrows at the turns of the route, white on its line: a line through the turn, and a head where it
     # ends, turned the way the route goes on (EngineRoute.showTurns)
     turns = {"source": "mapsand-turns"}
