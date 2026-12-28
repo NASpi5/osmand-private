@@ -260,6 +260,9 @@ internal class SearchList(private val question: Question, private val around: La
 	private val typed: NameRanking = if (isCorrected && finds.world.none { isKnownAs(asTyped, it) && !isOutdone(it, searched) }
 		&& finds.world.any(ranking::isNamed)) ranking else asTyped
 
+	/** What stands before the kind, if all around here know where that is. Up here, since [isWhole] asks for it while the lists below are made. */
+	private val calledSpot: SearchResult? by lazy { if (question.calledKind == null) null else knownSpot(question.called) }
+
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
 	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
 
@@ -765,9 +768,6 @@ internal class SearchList(private val question: Question, private val around: La
 		question.begunKind?.takeIf { !isChoosing && chain == null }?.let { kind ->
 			knownSpot(question.begun)?.let { words.rowOf(kind, question, it) } }
 	}
-
-	/** What stands before the kind, if all around here know where that is. */
-	private val calledSpot: SearchResult? by lazy { if (question.calledKind == null) null else knownSpot(question.called) }
 
 	/** What all around here know by that name: Soho, or Victoria station. */
 	private fun knownSpot(name: String): SearchResult? {

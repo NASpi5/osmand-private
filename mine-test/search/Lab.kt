@@ -365,6 +365,12 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 
 /** Maps, the folder of the repo, where to write, which texts, if not all, and which part of them: "2/4". */
 fun main(args: Array<String>) {
+	// The app would have closed. And the lab would wait for the end of that search, and of the next one, for hours
+	Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+		println("FAILED on the thread \"${thread.name}\": the app would have closed")
+		e.printStackTrace()
+		Runtime.getRuntime().halt(4)
+	}
 	val (maps, repo, out) = args.take(3).map(::File)
 	val here = File(repo, "mine-test/search")
 	val res = File(repo, "OsmAnd/res")
