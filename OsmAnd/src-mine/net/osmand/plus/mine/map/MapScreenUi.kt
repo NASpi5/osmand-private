@@ -96,7 +96,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 				Column(Modifier.fillMaxWidth().onSizeChanged { state.barFoot = top + it.height }) {
 					SearchBar(state, screen)
 					AnimatedVisibility(visible = state.chipsVisible && !screen.isListFull, enter = fadeIn(), exit = fadeOut()) {
-						Chips(state, screen)
+						Chips(screen)
 					}
 				}
 				AnimatedVisibility(
@@ -223,7 +223,7 @@ private fun MissingPill() {
 }
 
 @Composable
-private fun Chips(state: MapScreenState, screen: MapScreen) {
+private fun Chips(screen: MapScreen) {
 	Row(
 		modifier = Modifier
 			.horizontalScroll(rememberScrollState())
@@ -231,31 +231,26 @@ private fun Chips(state: MapScreenState, screen: MapScreen) {
 		horizontalArrangement = Arrangement.spacedBy(8.dp)
 	) {
 		MapCategory.entries.forEach { category ->
-			Chip(stringResource(category.titleId), RenderingIcons.getBigIconResourceId(category.iconKey),
-				selected = state.category == category) { screen.toggleCategory(category) }
+			Chip(stringResource(category.titleId), RenderingIcons.getBigIconResourceId(category.iconKey)) { screen.showCategory(category) }
 		}
-		Chip(stringResource(R.string.mine_more), R.drawable.ic_overflow_menu_white, selected = false) { screen.openKinds() }
+		Chip(stringResource(R.string.mine_more), R.drawable.ic_overflow_menu_white) { screen.openKinds() }
 	}
 }
 
 /** [iconId]: 0 for none. */
 @Composable
-private fun Chip(title: String, @DrawableRes iconId: Int, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	val background by animateColorAsState(if (selected) colors.primary else colors.surface, label = "chip")
-	val foreground = if (selected) colors.onPrimary else colors.onSurface
-	Surface(onClick = onClick, shape = CircleShape, color = background, shadowElevation = 2.dp) {
+	Surface(onClick = onClick, shape = CircleShape, color = colors.surface, shadowElevation = 2.dp) {
 		Row(
 			modifier = Modifier.height(36.dp).padding(horizontal = 12.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			if (iconId != 0) {
-				Icon(painterResource(iconId), null, Modifier.size(18.dp),
-					tint = if (selected) foreground else colors.primary)
+				Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = colors.primary)
 				Spacer(Modifier.width(6.dp))
 			}
-			Text(title, color = foreground,
-				style = MaterialTheme.typography.labelLarge, maxLines = 1)
+			Text(title, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }

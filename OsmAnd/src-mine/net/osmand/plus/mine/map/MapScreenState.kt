@@ -27,7 +27,6 @@ class MapScreenState {
 
 	// The search on the map
 	var searchTitle by mutableStateOf<String?>(null)
-	var category by mutableStateOf<MapCategory?>(null)
 	var areaOffered by mutableStateOf(false)
 	var searchingArea by mutableStateOf(false)
 }

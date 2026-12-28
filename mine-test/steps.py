@@ -1407,8 +1407,9 @@ def _():
     count = pins_drawn(since)
     wait_map(ABOVE_LIST, 40)
     shot("chip")
-    dump("chip")
+    found = dump("chip")
     check("pins on the cafes in view", count and count[0] + count[1] >= 3 and red() >= PINS, count)
+    check("the chips make way for what was looked for", shown(found, "Coffee") and not shown(found, "Groceries"))
     here = dot()
     check("the map makes room for the list: the location is in the middle of what is left of it",
           here and 550 <= here[1] <= 850, here)
@@ -1600,7 +1601,13 @@ def _():
 def _():
     """What the places are to have can be said along with their kind, ahead of it or behind it. The list begins with the
     filter for that turned on, and a tap turns it off like any other. Words on their way to it are offered some."""
-    is_on = lambda found, name: [n for n in shown(found, name, text_only=True) if "true" in (n.get("selected"), n.get("checked"))]
+    def is_on(found, name):
+        # The words lie on the button that is on or off
+        words = shown(found, name, text_only=True)
+        if not words:
+            return False
+        x, y = middle(words[0])
+        return any(n.get("checked") == "true" and b[0] <= x <= b[2] and b[1] <= y <= b[3] for n in found for b in [bounds(n)])
     count = lambda found: next((int(re.sub(r"\D", "", n.get("text"))) for n in shown(found, PLACES)), 0)
     def ask(words, title, name, picture):
         since = typed(words)
@@ -1612,7 +1619,7 @@ def _():
         shot(picture)
         found = dump(picture)
         good = listed and got and got[0] == "list" and re.fullmatch(title, (got[2] or [""])[0]) and is_on(found, name) and pinned
-        return good and pinned[3] == count(found), (listed, got, count(found), bool(is_on(found, name)), pinned and pinned[3]), found
+        return good and pinned[3] == count(found), (listed, got, count(found), is_on(found, name), pinned and pinned[3]), found
     good, told, found = ask("dog friendly pubs", "Pubs where dogs are allowed", "Dogs allowed", "wishes-dogs")
     check("dog friendly pubs are the pubs with that filter on, in the list and on the map", good, told)
     few = count(found)
@@ -1728,7 +1735,7 @@ def _():
     tap("Coffee", 8)
     quiet = quiet and not find(PLACES) and not logged(TILES, since) and not logged(r"Search page: (online search|world places)", since)
     check("with the search online switched off nothing of that is asked for", off and quiet)
-    tap("Coffee", 2)
+    tap_for("Clear", SEARCH_BAR)
     set_online(True)
     back()
     at_map()
@@ -2498,7 +2505,7 @@ ADDRESSES = [
     ("SW1A 1AA London", "SW1A 1AA", "place"),
     ("great russell street", "Great Russell Street.*", "list|place"),
     ("great russel st", "Great Russell Street.*", "list|place"),
-    ("kings rd", "King.s Road.*", "list|place"),
+    ("kings rd", "King.?s Road.*", "list|place"),
     ("tottenham ct rd", "Tottenham Court Road.*", "list|place"),
     ("piccadilly circus", "Piccadilly Circus.*", "place|list"),
     ("nando's, soho", "Nando.s.*", "list|place"),

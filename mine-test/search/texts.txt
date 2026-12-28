@@ -953,6 +953,161 @@ old trafford | Old Trafford.* | place | 53.4631,-2.2913 2000
 anfield | Anfield.* | place | 53.4308,-2.9608 2000
 buckingham | Buckingham.* | place
 
+[One of a kind]
+padella | Padella.* | place,list
+dishoom shoreditch | Dishoom.* | place,list
+bao soho | Bao.* | place,list
+the wolseley | (The )?Wolseley.* | place
+hawksmoor | Hawksmoor.* | list,place
+flat iron | Flat Iron.* | list,place
+duck and waffle | Duck (&|and) Waffle.* | place,list
+monmouth coffee | Monmouth.* | list,place
+rough trade | Rough Trade.* | list,place
+daunt books | Daunt.* | list,place
+prince charles cinema | Prince Charles Cinema.* | place
+ministry of sound | Ministry of Sound.* | place
+fabric | Fabric.* | place,list
+electric ballroom | Electric Ballroom.* | place
+jazz cafe | (The )?Jazz Caf.* | place,list
+lyceum theatre | Lyceum Theatre.* | place
+apollo victoria | Apollo Victoria.* | place
+savoy | (The )?Savoy.* | place,list
+the ritz | (The )?Ritz.* | place,list
+claridges | Claridge.* | place
+lse | (The )?(London School of Economics|LSE).* | place,list
+soas | .*(SOAS|School of Oriental).* | place,list
+queen mary university | Queen Mary.* | place,list
+goldsmiths | Goldsmiths.* | place,list
+royal college of art | Royal College of Art.* | place,list
+kings college hospital | King.?s College Hospital.* | place,list
+st marys hospital | St\.? Mary.?s Hospital.* | place,list
+royal london hospital | (The )?Royal London Hospital.* | place,list
+chelsea and westminster hospital | Chelsea (&|and) Westminster Hospital.* | place,list
+moorfields | Moorfields.* | place,list
+uch | University College Hospital.* | place,list
+exmouth market | Exmouth Market.* | place,list
+broadway market | Broadway Market.* | place,list
+maltby street market | Maltby Street.* | place,list
+
+[Stations by their names]
+seven sisters | Seven Sisters.* | place
+tottenham hale | Tottenham Hale.* | place
+highbury and islington | Highbury (&|and) Islington.* | place
+canada water | Canada Water.* | place
+north greenwich | North Greenwich.* | place
+east croydon | East Croydon.* | place
+west ham | West Ham.* | place
+stockwell | Stockwell.* | place
+gospel oak | Gospel Oak.* | place
+finsbury park station | Finsbury Park.* | place
+vauxhall station | (London )?Vauxhall.* | place
+stratford station | Stratford.* | place
+canary wharf station | Canary Wharf.* | place,list
+tottenham court road station | Tottenham Court Road.* | place
+mornington crescent | Mornington Crescent.* | place
+chalk farm | Chalk Farm.* | place
+russell square | Russell Square.* | place
+goodge st | Goodge Street.* | place
+st johns wood | St\.? John.?s Wood.* | place
+gloucester rd | Gloucester Road.* | place
+high street kensington | High Street Kensington.* | place
+swis | Swiss Cottage.* | place,list
+big | (Big Ben|Elizabeth Tower) | place,list
+
+[Streets that are there more than once]
+church street | Church Street.* | place,list
+station road | Station Road.* | place,list
+park road | Park Road.* | place,list
+high road | High Road.* | place,list
+bond st | (New |Old )?Bond Street.* | place,list
+dean street | Dean Street.* | place,list | 51.5140,-0.1325
+frith street | Frith Street.* | place,list | 51.5140,-0.1318
+redchurch street | Redchurch Street.* | place,list
+lower marsh | Lower Marsh.* | place,list
+
+[Near something]
+italian near london bridge | Italian restaurants near London Bridge.* | list
+atm in soho | Cash machines in Soho.* | list
+hotels in covent garden | Hotels in Covent Garden.* | list
+pubs in richmond | Pubs in Richmond.* | list
+gyms in clapham | Gyms in Clapham.* | list
+cinema near me | Cinemas near me.* | list
+parking covent garden | Car parks .*Covent Garden.* | list
+coffee near st pauls | Coffee near St\.? Paul.* | list
+pub near waterloo | Pubs near (London )?Waterloo.* | list
+restaurants near the shard | Restaurants near The Shard.* | list
+toilets in hyde park | (Toilets|Public toilets) .*Hyde Park.* | list
+supermarket near euston | Supermarkets near .*Euston.* | list
+sushi in canary wharf | Sushi .*Canary Wharf.* | list
+vegan restaurants in camden | Vegetarian and vegan in Camden.* | list
+bike parking near kings cross | .* near King.?s Cross.* | list
+petrol near heathrow | Petrol stations near .*Heathrow.* | list
+hotels near gatwick | Hotels near .*Gatwick.* | list
+restaurants in manchester | Restaurants in Manchester | list
+pubs in oxford | Pubs in Oxford | list
+museums in berlin | Museums in Berlin | list
+beaches near brighton | Beaches near Brighton.* | list
+cafes in edinburgh | .* in Edinburgh | list
+overground station | Overground stations.* | list
+elizabeth line station | Elizabeth line stations.* | list
+live music | Music venues.* | list
+vegan food near me | Vegetarian and vegan near me.* | list
+
+[By other names]
+lhr | .*Heathrow.* | place,list
+jfk | .*(Kennedy|JFK).* | place,list
+cdg | .*Charles de Gaulle.* | place,list
+munich | Munich | place
+münchen | M(u|ü)n.* | place
+cologne | Cologne | place
+florence | Florence | place
+firenze | Florence|Firenze | place
+zurich | Z(u|ü)rich | place
+geneva | Geneva | place
+krakow | Krak(o|ó)w | place
+istanbul | Istanbul | place
+cairo | Cairo | place
+marrakech | Marrakes?c?h | place
+cape town | Cape Town | place
+toronto | Toronto | place
+chicago | Chicago | place
+las vegas | Las Vegas | place
+bali | Bali | place
+japan | Japan | place
+
+[Towns and sights of the country]
+canterbury | Canterbury | place
+dover | Dover | place
+margate | Margate | place
+whitstable | Whitstable | place
+st ives | St\.? Ives.* | place
+bournemouth | Bournemouth | place
+southampton | Southampton | place
+portsmouth | Portsmouth | place
+norwich | Norwich | place
+leicester | Leicester | place
+coventry | Coventry | place
+belfast | Belfast | place
+aberdeen | Aberdeen | place
+inverness | Inverness | place
+isle of wight | Isle of Wight | place
+isle of skye | (Isle of )?Skye | place
+peak district | Peak District.* | place
+ben nevis | Ben Nevis | place
+hadrians wall | Hadrian.?s Wall | place
+giants causeway | Giant.?s Causeway | place
+blackpool | Blackpool | place
+st albans | St\.? Albans.* | place
+watford | Watford | place
+guildford | Guildford | place
+reading | Reading | place
+slough | Slough | place
+windsor | Windsor.* | place
+brighton pier | Brighton.*Pier | place
+alton towers | Alton Towers.* | place
+legoland | Legoland.* | place
+bicester village | Bicester Village.* | place
+
 [Around Camden]
 @ 51.5392,-0.1426
 coffee | Coffee | list
@@ -992,21 +1147,19 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 [Each kind]
 @ 51.5080,-0.1281
 * what London has of each kind of places
-? Mildreds
-? Bubala
-? Tofu Vegan
-? The Gate
-? Dishoom
+? Pret A Manger
+? Caffè Nero
 ? Shadwell
 ? Cutty Sark
 ? Canary Wharf
+? Limehouse
 ? Dalston Kingsland
-? The Admiralty
-? Roundhouse
-? Royal Albert Hall
-? KOKO
-? O2 Academy
-? 100 Club
-? Ronnie Scott
-? Southbank Centre
-? Heathrow
+? Hackney Central
+? Tottenham Court Road
+? Whitechapel
+? Farringdon
+? East Croydon
+? Cadogan Hall
+? Wigmore Hall
+? Royal Festival Hall
+? Union Chapel

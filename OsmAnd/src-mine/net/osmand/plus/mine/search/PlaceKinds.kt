@@ -42,8 +42,8 @@ class PlaceKind internal constructor(
 	/** Whether a place that OsmAnd has under one of the types is one. */
 	fun accepts(place: Amenity): Boolean {
 		val kinds = place.subType.orEmpty().split(';')
-		if (isSport && kinds.any { it in PUBS }) {
-			// Tennis is on the screen there, and no court is in the yard
+		if (isSport && PUBS.any { it in kinds || place.getAdditionalInfo(it) != null }) {
+			// Tennis is on the screen there, and no court is in the yard. The map has such a pub once more, among the sports grounds
 			return false
 		}
 		if (kinds.any { it in types }) {

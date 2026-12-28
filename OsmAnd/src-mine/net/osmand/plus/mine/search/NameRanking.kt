@@ -56,9 +56,10 @@ internal class NameRanking(query: String) {
 	fun begins(name: String): Boolean = typed.isNotEmpty() && group(coreOf(name)) == STARTS
 
 	/** True for a result whose name has more to it, but begins with the very words: "British Museum" with "british", and not "Greenwich" with "green". */
-	fun leads(result: SearchResult): Boolean = typed.isNotEmpty() && (listOf(nameOf(result)) + otherNames(result)).any { name ->
-		coreOf(name).let { it.size > typed.size && isWhole(it.take(typed.size)) }
-	}
+	fun leads(result: SearchResult): Boolean = (listOf(nameOf(result)) + otherNames(result)).any { leads(it) }
+
+	/** The same for a name alone. */
+	fun leads(name: String): Boolean = typed.isNotEmpty() && coreOf(name).let { it.size > typed.size && isWhole(it.take(typed.size)) }
 
 	/** True for a result with nothing more to its name than what was typed is on its way to: Hackney with "hackn", and not Hackney Wick. */
 	fun almostNames(result: SearchResult): Boolean =

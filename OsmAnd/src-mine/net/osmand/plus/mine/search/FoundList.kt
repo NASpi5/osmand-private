@@ -244,6 +244,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 			return false
 		}
 		sheet.moveTo(SheetHeight.HALF)
+		// As under a finger, which takes the list to its beginning before the sheet comes down
+		state.version++
 		return true
 	}
 
@@ -290,8 +292,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 			.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
 			.take(MOST_FILTERS).map { it.key }
 		val hours = if (places.any { it.isOpen != null }) listOf(openNow) else emptyList()
-		// One that is on stays, so that it can be turned off
-		return (hours + offers + state.chosen).distinct()
+		// One that is on stays, so that it can be turned off, and is to be seen: the search may have asked for it
+		return (hours + state.chosen + offers).distinct()
 	}
 
 	private companion object {

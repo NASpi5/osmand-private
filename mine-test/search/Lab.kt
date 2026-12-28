@@ -66,7 +66,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private fun tellOf(name: String) {
 		val places = host.named(name)
 		say("\nknown  $name: ${places.size} places")
-		for (place in places.take(3)) {
+		for (place in places.sortedBy { it.subType.orEmpty().let { "stop" in it || "platform" in it } }.take(3)) {
 			say("       ${place.name}, ${place.subType}, ${place.travelEloNumber}, ${place.location}: " + place.additionalInfoKeys
 				.filterNot { it.startsWith("name:") || it.startsWith("wiki") || it.startsWith("description") || it.startsWith("travel") || it.startsWith("content") }
 				.joinToString("; ") { "$it=${place.getAdditionalInfo(it).orEmpty().take(60)}" })

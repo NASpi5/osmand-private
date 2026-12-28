@@ -156,7 +156,9 @@ private fun Filters(list: FoundList) {
 	if (state.filters.isEmpty()) {
 		return
 	}
-	LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+	val row = rememberLazyListState()
+	LaunchedEffect(state.filters) { row.scrollToItem(0) }
+	LazyRow(state = row, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 		items(state.filters, key = { it }) { filter ->
 			val isOn = filter in state.chosen
 			FilterChip(

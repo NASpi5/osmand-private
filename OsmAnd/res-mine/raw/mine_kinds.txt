@@ -43,7 +43,7 @@ Tapas | | tapas bar | restaurant, bar, cafe | cuisine=tapas, ~tapas
 *Breakfast | | brunch, full english, breakfast place | cafe, restaurant | cuisine=breakfast, cuisine=brunch, ~breakfast, ~brunch
 Bubble tea | | boba, boba tea | cafe, fast_food, tea, beverages | cuisine=bubble_tea, ~bubble, ~boba
 Desserts | | dessert, dessert shop, waffle, crepe, pancake, doughnut, donut | cafe, fast_food, restaurant, ice_cream | cuisine=dessert, cuisine=waffle, cuisine=crepe, cuisine=pancake, cuisine=donut, cuisine=cake, ~dessert, ~waffle, ~crepe, ~donut, ~doughnut
-*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant | restaurant, cafe, fast_food | diet_vegan_filter, diet_vegetarian_filter, ~vegan, ~vegetarian
+*Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant, vegan cafe | restaurant, cafe, fast_food | diet_vegan_filter, diet_vegetarian_filter, ~vegan, ~vegetarian, !brand_wikidata
 Gluten free food | | gluten free, gluten free restaurant, gluten free cafe, coeliac, celiac | restaurant, cafe, fast_food, pub | diet_gluten_free_filter, ~gluten
 Halal food | | halal, halal restaurant | restaurant, cafe, fast_food | diet_halal_filter, ~halal
 Kosher food | | kosher, kosher restaurant | restaurant, cafe, fast_food | diet_kosher_filter, ~kosher
@@ -168,9 +168,11 @@ Blood donation | blood_donation | blood donor, give blood
 Defibrillators | defibrillator | aed
 
 [Getting around]
-*Tube stations | | tube, underground, underground station, metro, metro station, subway, subway station | railway_station, public_transport_station | subway_station, station=subway
-*Train stations | halt | train, train station, railway station, rail station, station, overground station | railway_station | !station=subway, !station=light_rail
-DLR stations | | dlr, dlr station, light rail | railway_station, public_transport_station | station=light_rail
+*Tube stations | | tube, underground, underground station, metro, metro station, subway, subway station | railway_station, public_transport_station | subway_station, station=subway, network=London Underground
+*Train stations | halt | train, train station, railway station, rail station, station | railway_station | !station=subway, !station=light_rail
+Overground stations | | overground, overground station, london overground | railway_station, public_transport_station | network=London Overground
+Elizabeth line stations | | elizabeth line, elizabeth line station, crossrail | railway_station, public_transport_station | network=Elizabeth line
+DLR stations | | dlr, dlr station, docklands light railway, light rail | railway_station, public_transport_station | station=light_rail, network=Docklands Light Railway
 Tram stops | tram_stop | tram, tram stop
 Cable cars | aerialway_station | cable car, gondola
 *Bus stops | bus_stop, public_transport_platform | bus, bus stop
@@ -218,8 +220,8 @@ Public art | artwork | street art, sculpture, statue, mural, graffiti
 *^Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
 *^Theatres | theatre | theatre, theater, musical, west end show
 *Cinemas | cinema | cinema, movie, movies, film, movie theater
-*Music venues | music_venue | music venue, live music, concert, gig, concert hall
-Jazz clubs | | jazz, jazz club, jazz bar | music_venue, bar, pub, nightclub, restaurant | ~jazz, ~ronnie
+*Music venues | music_venue | music venue, live music, concert, gig, concert hall, live band | nightclub, theatre, arts_centre, pub, bar | live_music, ~music, ~concert, ~jazz, ~hall
+Jazz clubs | | jazz, jazz club, jazz bar | music_venue, bar, pub, nightclub, restaurant | ~jazz
 Comedy clubs | | comedy, comedy club, stand up comedy | theatre, music_venue, arts_centre, bar, pub, nightclub | theatre_genre=comedy, ~comedy
 ^Opera and ballet | | opera, opera house, ballet | theatre, arts_centre, music_venue | theatre_genre=opera, theatre_genre=ballet, ~opera, ~ballet
 *Nightclubs | nightclub | nightclub, night club, club, clubbing, disco

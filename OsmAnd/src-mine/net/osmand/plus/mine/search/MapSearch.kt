@@ -123,7 +123,6 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		} else {
 			showType(title, PoiUIFilter(app.poiTypes.getAnyPoiTypeByKey(category.poiKey) ?: return, app, ""))
 		}
-		state.category = category
 	}
 
 	/** The places of a kind: in view, or around what it says. On a trip those along the route, if it says nothing. */
@@ -187,7 +186,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		drop()
 		begin(title, wishes)
 		query = name
-		list.show(places, byDistance = false) { fitPins() }
+		// One Starbucks in view is not what somebody looks for all of them for
+		list.show(places, byDistance = false) { fitPins(least = LEAST_SEEN, bestFirst = true) }
 	}
 
 	/** What [find] knows along the route of the trip, in the order in which that comes by. [onNone]: there is nothing. */
@@ -319,10 +319,10 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	/** Some of the places come into view, with the spot [around] which they are, or on a trip with the phone. */
-	private fun fitPins(around: LatLon? = null, least: Int = 1) {
+	private fun fitPins(around: LatLon? = null, least: Int = 1, bestFirst: Boolean = least == 1) {
 		waitForMap()
 		pins.fit(covered(), list.covered,
-			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else around, least)
+			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else around, least, bestFirst)
 	}
 
 	/** No offer to search another area while the search itself moves the map. */
@@ -352,7 +352,6 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		handler.removeCallbacks(showSearching)
 		query = null
 		type = null
-		state.category = null
 		state.areaOffered = false
 		state.searchingArea = false
 	}

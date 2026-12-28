@@ -96,12 +96,12 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	/**
 	 * Moves the map so that the best matches are seen between its top [above] pixels, where the search bar and the
 	 * chips are, and its lower [below], where the list of them is. Where as many as [least] of them would be with the zoom as
-	 * it is, the map only makes room for the list: what was in its middle comes to the middle of the part that is left. If
-	 * that is more than one, those nearest to the middle are the ones to be seen, else the best. Not [from] a spot: that is
-	 * seen as well, whatever the zoom.
+	 * it is, the map only makes room for the list: what was in its middle comes to the middle of the part that is left. Else
+	 * the first of them are the ones to be seen if they come [bestFirst], or those nearest to the middle. Not [from] a spot:
+	 * that is seen as well, whatever the zoom.
 	 */
 	@JvmOverloads
-	fun fit(above: Int = 0, below: Int = 0, from: LatLon? = null, least: Int = 1) {
+	fun fit(above: Int = 0, below: Int = 0, from: LatLon? = null, least: Int = 1, bestFirst: Boolean = least == 1) {
 		if (places.isEmpty()) {
 			return
 		}
@@ -122,7 +122,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			return
 		}
 		val spots = places.map { it.location }.let { all ->
-			if (least == 1) all else (from ?: box.centerLatLon).let { spot -> all.sortedBy { MapUtils.getDistance(it, spot) } } }
+			if (bestFirst) all else (from ?: box.centerLatLon).let { spot -> all.sortedBy { MapUtils.getDistance(it, spot) } } }
 		val near = spots.take(FIT_PINS).filter { MapUtils.getDistance(it, spots[0]) <= FIT_RADIUS_M } + listOfNotNull(from)
 		// The part of the map that shows, and how far its middle is below the map's own, which is further down on a trip
 		val middle = if (hasRoom) (above + height - below) / 2 else height / 2

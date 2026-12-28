@@ -328,7 +328,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
 		state.layersVisible = state.barVisible && bottomShown
-		state.chipsVisible = state.layersVisible && mapSearch.query == null
+		// Not over what was looked for, which has filters of its own in the list
+		state.chipsVisible = state.layersVisible && state.searchTitle == null
 		// The location button stays over a place's sheet in its low state, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
 		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow())
@@ -680,13 +681,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			AndroidUtils.getCenterViewCoordinates(layersButton))
 	}
 
-	fun toggleCategory(category: MapCategory) {
-		if (state.category == category) {
-			clearSearch()
-		} else {
-			mapSearch.showCategory(category)
-		}
-	}
+	fun showCategory(category: MapCategory) = mapSearch.showCategory(category)
 
 	/** Like Google Maps: no compass while north is up, unless the profile says otherwise. */
 	private fun hideIdleCompass() {
