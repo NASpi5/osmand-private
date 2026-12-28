@@ -2,6 +2,8 @@
 # cold start when it is done again.
 
 SEARCH_BAR = "Search here"
+# The arrow of the page behind it. What stands at the end of its list is under the keyboard once there are places looked at before
+SEARCH_PAGE = "Back"
 # So many red pixels are at least three pins
 PINS = 8000
 # A place's name, kind and buttons, the map's search bar: what shows that a screen has come
@@ -1221,7 +1223,7 @@ def _():
 def _():
     # From the start: a sheet that a swipe opened would stay over the results
     fresh()
-    opened = tap_for(SEARCH_BAR, "More search options")
+    opened = tap_for(SEARCH_BAR, SEARCH_PAGE)
     shot("search-empty")
     found = dump("search-empty")
     check("search page", opened)
@@ -1279,7 +1281,7 @@ def _():
 @step("address", 135, "address-results address-place address-recent")
 def _():
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     type_text("10 downing street")
     # The field says it once
     until(lambda: rows(nodes(), "10 downing street") >= 2, 60)
@@ -1295,20 +1297,21 @@ def _():
     check("a red pin on it", screen().count(PIN_RED, (0, 330, 1080, 1800)) >= 1500)
     # OsmAnd keeps a house by its number alone, "10"
     tap_for("Clear", SEARCH_BAR)
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     time.sleep(1)
     shot("address-recent")
     before = recents(dump("address-recent"))
     check("the last searches have it by its street and number", before and before[0].lower().startswith("10 downing street"), before[:3])
-    back(1)
-    if find("More search options"):
-        # The keyboard was up
-        back(1)
+    # With nothing in the field
+    if before:
+        tap(re.escape(before[0]), 1, text_only=True)
+    check("and it opens from there", before and wait_for(SHEET, 60, text_only=True))
+    tap_for("Clear", SEARCH_BAR)
 
 @step("home", 60, "home")
 def _():
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     found = nodes()
     check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
     # Home stays set when the step is done again
@@ -1353,7 +1356,7 @@ def _():
         return shown(found, SEARCH_BAR) and shown(found, "Restaurants")
     def pin():
         return screen().count(PIN_RED, (0, 330, 1080, 1800))
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     type_text("national gallery")
     # The field says it once, then the place
     places = until(lambda: [found[1] for found in [shown(nodes(), "national gallery")] if len(found) > 1], 60)
@@ -1568,7 +1571,7 @@ def _():
     tap("Put .Coffee. into the search bar", 2)
     check("the arrow of a row puts its words into the search bar", until(lambda: plain(field_text()) == "coffee", 20), field_text())
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     listed = until(lambda: [r for r in recents(nodes()) if r == "Coffee open now"], 20)
     spot_ = [middle(n) for n in shown(nodes(), "Coffee open now", text_only=True)]
     if spot_:
@@ -2330,7 +2333,7 @@ def _():
     wait_map()
     # The search bar has the name of the place that the link opened
     tap_for("Clear", SEARCH_BAR)
-    opened = tap_for(SEARCH_BAR, "More search options")
+    opened = tap_for(SEARCH_BAR, SEARCH_PAGE)
     type_text("starbucks")
     until(lambda: rows(nodes(), "starbucks.*") >= 3, 60)
     time.sleep(3)
@@ -2348,7 +2351,7 @@ def _():
     """Two misspelt words, the second still being typed, find the place in one go, and the page says by which
     spelling. OsmAnd corrects one word a search."""
     at_map()
-    opened = tap_for(SEARCH_BAR, "More search options")
+    opened = tap_for(SEARCH_BAR, SEARCH_PAGE)
     since = now()
     type_text("britsh musem")
     until(lambda: rows(nodes(), "british museum.*") >= 1, 60)
@@ -2392,7 +2395,7 @@ def _():
     hits, firsts, alls = 0, [], []
     for typed, wanted in LAB:
         at_map()
-        tap_for(SEARCH_BAR, "More search options")
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
         since = now()
         type_text(typed)
         hit = bool(until(lambda: rows(nodes(), wanted) >= 1, 20))
@@ -2508,6 +2511,8 @@ ADDRESSES = [
     ("30 St Mary Axe, London EC3A 8BF", "30 St.? Mary Axe.*|.*Gherkin.*", "place"),
     ("British Museum, Great Russell St, London WC1B 3DG, United Kingdom", "(The )?British Museum", "place"),
     ("48 doughty street", "48 Doughty Street.*|.*Dickens.*", "place"),
+    # The map has no such number
+    ("33 gerrard street", "33 Gerrard Street", "place"),
     ("1 canada square", "(1|One) Canada Square.*", "place"),
     ("SW1A 1AA London", "SW1A 1AA", "place"),
     ("great russell street", "Great Russell Street.*", "list|place"),
@@ -2535,7 +2540,7 @@ def result_rows(found):
 def typed(text):
     """The search page with that text in its field. Returns when the typing began."""
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     since = now()
     type_text(text)
     return since
@@ -2600,7 +2605,7 @@ def understood(texts):
     hits, brings, firsts = 0, 0, []
     for typed, wanted, key in texts:
         at_map()
-        tap_for(SEARCH_BAR, "More search options")
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
         since = now()
         type_text(typed)
         good = lambda: any(re.fullmatch(wanted, row[0], re.I) for row in result_rows(nodes())[:3])
@@ -2621,6 +2626,13 @@ def understood(texts):
             firsts.append(first_)
         check(f"\"{typed}\"", hit and right, f"row {'yes' if hit else 'NO'}, key {'yes' if right else 'NO'}: {got}; "
               f"first after {first_} ms; rows: {listed[:5]}")
+        if not (hit and right):
+            shot("not-as-wanted-" + re.sub(r"\W+", "-", typed))
+            dump("not-as-wanted-" + re.sub(r"\W+", "-", typed))
+        about = [row_ for row_ in listed[:3] if len(row_) > 1 and row_[1].startswith("Approximate location")]
+        if typed == "33 gerrard street":
+            check("a house that the map lacks says that its place is about there",
+                  about and shown(nodes(), "Approximate location.*", text_only=True), listed[:3])
         back(2)
     at_map()
     firsts.sort()
@@ -2678,7 +2690,7 @@ def _():
     WORLD = r"Search page: world places, (\d+) found in (\d+) ms"
     def search(typed):
         at_map()
-        tap_for(SEARCH_BAR, "More search options")
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
         since = now()
         type_text(typed)
         until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
@@ -2760,7 +2772,7 @@ def _():
           seen and len(rows_) == 3 and not shown(found, r"(Open|Closed)( · .*)?", text_only=True), rows_)
     # The history has it as it was
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     kept_ = tap_for(far, SHEET, 30, text_only=True)
     pull_up((540, 2050, 540, 700), SHEET, text_only=True)
     told = kept_ and wait_for("Photo 1", 40)
@@ -2842,7 +2854,7 @@ def _():
     at_map()
     if not find(SEARCH_BAR):
         tap_for("Clear", SEARCH_BAR)
-    page = tap_for(SEARCH_BAR, "More search options")
+    page = tap_for(SEARCH_BAR, SEARCH_PAGE)
     type_text("Charles Dickens Museum https://goo.gl/maps/gupDXFcqNxS2")
     offered = wait_for("Open the place of this link", 20)
     shot("link-pasted")
@@ -2872,7 +2884,7 @@ def _():
 def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board
     at_map()
-    tap_for(SEARCH_BAR, "More search options")
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
     type_text("kings cross st pancras")
     # Not the field, which has no apostrophe
     listed = wait_for(r"King.s Cross St.? Pancras", 60)
