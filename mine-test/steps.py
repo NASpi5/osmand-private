@@ -1990,6 +1990,9 @@ def _():
     shot("along-over")
     dump("along-over")
     check("Back leaves the place, then the list, and the trip goes on", listed and over and not find(AHEAD), (listed, over))
+    if not find("Stop navigation"):
+        # One Back too many leaves the app, and a trip that goes on is in the way of all that follows
+        launch(4)
     tap_for("Stop navigation", SEARCH_BAR, 30)
 
 @step("planned stop", 300, "stop-kinds stop-list stop-added stop-second", extra=True)
@@ -2641,8 +2644,8 @@ def _():
     dump("online-postcode")
     check("a postcode is found as it is typed", told and int(told[-1][1]) == 1 and code, told and told[-1][0])
     back(3)
-    # The search key asks by itself where the phone knows nothing of that name
-    since = search("eiffel tower paris")
+    # The search key asks by itself where neither the phone nor Wikipedia knows of that name, as of an address far away
+    since = search("5 avenue anatole france paris")
     before = logged(r"Search page: online search", since)
     enter()
     told = until(lambda: logged(ASKED, since), 60)
@@ -2652,7 +2655,7 @@ def _():
     # The one place of that name opens at once, in a part of the world that the phone has no map of
     found = dump("online-key")
     check("the search key looks online for a name that the phone does not have, and opens it",
-          not before and told and int(told[-1][1]) > 0 and shown(found, "Eiffel Tower") and shown(found, SHEET, text_only=True),
+          not before and told and int(told[-1][1]) > 0 and shown(found, ".*(Anatole France|Eiffel).*") and shown(found, SHEET, text_only=True),
           told and told[-1][0])
     # Without a connection the page says so
     sh("svc wifi disable; svc data disable")
