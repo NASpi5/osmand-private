@@ -156,6 +156,14 @@ class PlaceKinds(private val open: () -> InputStream) {
 		return known.firstOrNull { isBegun(it, typed, typed.length * 2) }?.kind
 	}
 
+	/** The same for the end of a text: "soho resta". Of several kinds one that most people ask for, and then the one that is said soonest. */
+	fun halfSaid(text: String): PlaceKind? {
+		val typed = wordsOf(text).joinToString(" ")
+		val most = typed.length * 2
+		return known.filter { isBegun(it, typed, most) }.minWithOrNull(compareBy({ !it.isShown }, { entry ->
+			entry.phrases.filter { it.length <= most && it.startsWith(typed) }.minOf { it.length } }))?.kind
+	}
+
 	/** With "cam" somebody is on the way to Camden: a kind that few ask for waits for a letter more than the others. */
 	private fun isBegun(entry: Entry, typed: String, most: Int): Boolean =
 		typed.length >= (if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1)

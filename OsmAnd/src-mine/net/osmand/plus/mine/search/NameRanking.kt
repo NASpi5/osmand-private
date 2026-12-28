@@ -86,9 +86,9 @@ internal class NameRanking(query: String) {
 	/** The same for a name alone. */
 	fun isNamed(name: String): Boolean = typed.isNotEmpty() && isWhole(name)
 
-	/** True for a result that has a name with each letter of what was typed, and no other: not for the London Museum with "london museums". */
-	fun isNamedToTheLetter(result: SearchResult): Boolean =
-		typed.isNotEmpty() && (isToTheLetter(nameOf(result)) || otherNames(result).any(::isToTheLetter))
+	/** True for a result with a name that begins with each letter of what was typed: not for the London Museum with "london museums". */
+	fun beginsToTheLetter(result: SearchResult): Boolean = typed.isNotEmpty() && (listOf(nameOf(result)) + otherNames(result)).any { name ->
+		isToTheLetter(name) || coreOf(name).joinToString(" ").startsWith(phrase) }
 
 	/** True for a result that has that for its first name, and not for one of its others. */
 	fun isCalled(result: SearchResult): Boolean = typed.isNotEmpty() && isWhole(nameOf(result))

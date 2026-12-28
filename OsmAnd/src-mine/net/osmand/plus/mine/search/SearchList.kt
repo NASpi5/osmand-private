@@ -207,7 +207,7 @@ internal class SearchList(private val question: Question, private val around: La
 	private val typed: NameRanking = if (isCorrected && finds.world.none(asTyped::isNamed) && finds.world.any(ranking::isNamed)) ranking else asTyped
 
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
-	private val world: List<SearchResult> = finds.world.filter { !typed.isNamed(it) || isWhole(it) }
+	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
 
 	private val fitting: List<SearchResult> = finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0).filter(::isWanted)
 
@@ -516,14 +516,17 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** Something goes by all of the text, not only what has its name from something else. */
 	private val isWholeName: Boolean get() = finds.tiled.any(typed::begins) || world.any { typed.isNamed(it) && isSurelyWhole(it) }
-		|| fitting.any { ranking.begins(it) && !isNamedAfter(it) && (!ranking.isNamed(it) || isWhole(it)) }
+		|| fitting.any { ranking.begins(it) && !isNamedAfter(it) && isWhole(it) }
 
 	/**
-	 * A place that is called so may be meant: with "covent garden hotels" the Covent Garden Hotel is not, nor the London Museum with
-	 * "london museums". But with "camden markets" that is Camden Market.
+	 * A place that is called so may be meant, or whose name begins so: with "covent garden hotels" the Covent Garden Hotel is not, nor the
+	 * London Museum with "london museums". But with "camden markets" that is Camden Market.
 	 */
-	private fun isWhole(place: SearchResult): Boolean = !question.isMany || (if (place.`object` is OnlinePlace) typed else ranking).isNamedToTheLetter(place)
-		|| question.isManyAsOne && isNear(place.location, around, HERE_METRES)
+	private fun isWhole(place: SearchResult): Boolean {
+		val name = if (place.`object` is OnlinePlace) typed else ranking
+		return !question.isMany || name.beginsToTheLetter(place)
+			|| question.isManyAsOne && name.isNamed(place) && isNear(place.location, around, HERE_METRES)
+	}
 
 	/** A place of the world by such a name is that one: it is around here, or of a kind that each town has one of, as Boston University. */
 	private fun isSurelyWhole(place: SearchResult): Boolean =

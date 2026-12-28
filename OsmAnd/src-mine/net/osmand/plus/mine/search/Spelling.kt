@@ -110,10 +110,13 @@ private val COUNTRIES = mapOf("american" to "the United States", "argentine" to 
 
 /** "Baker Street 221b" is 221b Baker Street: in England the number of a house goes first, and so the maps have it. */
 internal fun withNumberFirst(words: List<String>): List<String> {
-	val isAddress = words.size > 2 && HOUSE_NUMBER.matches(words.last()) && words[words.size - 2].lowercase().removeSuffix(".") in STREETS
+	val isAddress = words.size > 2 && HOUSE_NUMBER.matches(words.last()) && isRoad(words[words.size - 2])
 		&& words.none { it !== words.last() && it.any { letter -> letter.isDigit() } }
 	return if (isAddress) listOf(words.last()) + words.dropLast(1) else words
 }
+
+/** Many a street ends so: "road", "Ave." */
+internal fun isRoad(word: String): Boolean = word.lowercase().removeSuffix(".") in STREETS
 
 private val HOUSE_NUMBER = Regex("\\d{1,4}[a-zA-Z]?")
 private val STREETS = setOf("street", "st", "road", "rd", "lane", "ln", "avenue", "ave", "square", "sq", "place", "pl", "gardens", "gdns",

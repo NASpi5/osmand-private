@@ -965,6 +965,39 @@ bangor cathedral | Bangor Cathedral | place | 53.2273,-4.1270
 central park | Central Park | place | 40.7812,-73.9665 5000
 madison square garden | Madison Square Garden | place | 40.7505,-73.9934
 
+[A kind that is only half typed]
+soho resta | Restaurants in Soho | list
+soho restaur | Restaurants in Soho | list
+camden pizz | Pizza in Camden.* | list
+shoreditch coff | Coffee in Shoreditch | list
+brixton superm | (Supermarkets|Groceries) in Brixton | list
+greenwich museu | Museums in Greenwich | list
+kings cross hote | Hotels (in|near) .*King's Cross.* | list
+islington pharm | Pharmacies in Islington | list
+paris restau | Restaurants in Paris | list
+euston stati | (London )?Euston.* | place | 51.5285,-0.1335
+leicester square stati | Leicester Square | place | 51.5113,-0.1281 | station
+waterloo stat | (London )?Waterloo.* | place | 51.5033,-0.1125
+covent gar | Covent Garden.* | place | 51.5120,-0.1230
+hyde par | Hyde Park | place | 51.5080,-0.1650 2000
+kew gar | Kew Gardens.*|Royal Botanic Gardens.* | place | 51.4780,-0.2950 1500
+camden mar | Camden Market | place | 51.5410,-0.1460 800
+camden loc | Camden Lock.* | place,list | 51.5410,-0.1460 800
+south ban | South Bank.* | place,list
+tower bri | Tower Bridge | place | 51.5055,-0.0754
+london zo | London Zoo | place | 51.5353,-0.1534
+british mus | British Museum | place | 51.5194,-0.1270
+science mus | Science Museum | place | 51.4978,-0.1745
+natural history mus | Natural History Museum | place | 51.4967,-0.1764
+monmouth cof | Monmouth Coffee.* | place,list
+westfield shopp | Westfield.* | place,list
+notting hill car | Notting Hill Carnival.*|Notting Hill.* | place,list,online,nothing
+the crown pu | The Crown.* | place,list
+new cross ga | New Cross Gate.* | place
+abbey roa | Abbey Road.* | place,list
+universal studios | Universal Studios.*|Universal.* | place,list
+hampstead hea | Hampstead Heath.* | place
+
 [A shop by its name, or by what it sells with letters turned round]
 sheo shop | Shoe shops | list
 gfit shop | Gift shops | list

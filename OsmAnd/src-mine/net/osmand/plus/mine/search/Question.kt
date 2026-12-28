@@ -37,7 +37,8 @@ data class Question(
 	val isPostcode: Boolean = false,
 	/**
 	 * What such a place is called, and what it is, if the name ends with a kind of places: "Leicester Square station" is a station
-	 * called "Leicester Square", and the maps have only that for its name. "Bank station" begins with one as well.
+	 * called "Leicester Square", and the maps have only that for its name. "Bank station" begins with one as well. Half of the kind is
+	 * enough: "Soho resta".
 	 */
 	val called: String = "",
 	val calledKind: PlaceKind? = null,
@@ -241,9 +242,8 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(name, asked.kind, where, isInside, !isInside && !joint.second, joint.second, isNearMe, wishes + asked.wishes)
 		}
 		// As many of the last words as are a kind: "tube station" rather than "station"
-		val at = (1 until words.size).firstOrNull { named(words.drop(it)) != null } ?: words.size
-		val called = if (at < words.size) words.take(at).joinToString(" ") else ""
-		val calledKind = if (at < words.size) named(words.drop(at)) else null
+		val (at, calledKind) = kindAtEnd(words) { named(it) } ?: halfKindAtEnd(words) ?: (words.size to null)
+		val called = if (calledKind != null) words.take(at).joinToString(" ") else ""
 		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
 		for (i in words.size - 1 downTo 1) {
 			val asked = asked(words.take(i)) ?: continue
@@ -277,6 +277,14 @@ class Questions(private val kinds: PlaceKinds) {
 		return Question(name, isNearMe = isNearMe, wishes = wishes, called = called, calledKind = calledKind,
 			isPostcode = POSTCODE_BEGINNING.matches(name))
 	}
+
+	private fun kindAtEnd(words: List<String>, kindOf: (List<String>) -> PlaceKind?): Pair<Int, PlaceKind>? =
+		(1 until words.size).firstNotNullOfOrNull { i -> kindOf(words.drop(i))?.let { i to it } }
+
+	/** "Soho resta" is on its way to be restaurants in Soho, but "42 Oxford Street" to no street food. */
+	private fun halfKindAtEnd(words: List<String>): Pair<Int, PlaceKind>? =
+		if (isRoad(words.last()) || words.any { word -> word.any(Char::isDigit) }) null
+		else kindAtEnd(words) { kinds.halfSaid(it.joinToString(" ")) }
 
 	/** Null for a text without a postcode, or with nothing else. */
 	private fun address(text: String): Question? {
