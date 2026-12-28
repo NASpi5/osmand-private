@@ -189,8 +189,13 @@ public class WidgetsVisibilityHelper {
 	}
 
 	public boolean shouldShowTopButtons() {
+		return shouldShowTopButtons(false);
+	}
+
+	// Mapsand: the search bar stays over the map while a place's sheet is half up (overContextMenu)
+	public boolean shouldShowTopButtons(boolean overContextMenu) {
 		return !isInAppearancePreviewMode()
-				&& !mapActivity.shouldHideTopControls()
+				&& (overContextMenu || !mapActivity.shouldHideTopControls())
 				&& !isInAttachToRoads()
 				&& !isTrackDetailsMenuOpened()
 				&& !isInChoosingRoutesMode()

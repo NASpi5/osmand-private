@@ -181,7 +181,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				val isPlace = when (result.objectType) {
 					ObjectType.HOUSE -> true
 					ObjectType.STREET -> !ranking.fits(name) || wordsOf(place.name.orEmpty()) == wordsOf(name)
-						&& place.subType.orEmpty().split(';').any { it.isNotEmpty() && it != ARTICLE }
+						&& place.subType.orEmpty().split(';').any { it in STREET_PLACES || it == BRIDGE && name.endsWith(" Bridge") }
 					else -> false
 				}
 				if (!isPlace || !ranking.fits(place.name.orEmpty())) {
@@ -377,8 +377,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val LEAST_BEGUN = 2
 		private const val LEAST_BEFORE_END = 3
 
-		/** The type of a place that the map has for no more than its article. */
-		private const val ARTICLE = "wiki_place"
+		/** What has a name before the road there has it. Abbey Road is no bridge, though a part of it is on one. */
+		private val STREET_PLACES = setOf("square", "attraction", "park", "garden", "marketplace", "mall")
+		private const val BRIDGE = "bridge"
 
 		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
 		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "uk", "eu", "bp", "kx", "hq", "tv", "pc")

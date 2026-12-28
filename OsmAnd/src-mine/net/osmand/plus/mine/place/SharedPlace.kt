@@ -10,6 +10,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.search.OnlinePlace
 import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.util.MapUtils
@@ -49,19 +50,8 @@ class SharedPlace(private val app: OsmandApplication) {
 		if (wanted.isEmpty()) {
 			return null
 		}
-		val resources = app.resourceManager
-		val area = MapUtils.calculateLatLonBbox(lat, lon, RADIUS_M)
-		// Without the place, the link still opens as a point
-		val near = try {
-			resources.amenitySearcher.searchAmenities(BinaryMapIndexReader.ACCEPT_ALL_POI_TYPE_FILTER, area,
-				false, resources.defaultAmenitySearchSettings.fileVisibility(), null)
-		} catch (e: Exception) {
-			LOG.error("No places read for a shared link", e)
-			return null
-		}
 		val pin = LatLon(lat, lon)
-		return near.asSequence()
-			.filter { it.location != null && !it.isClosed }
+		return near(pin).asSequence()
 			.mapNotNull { place -> match(place, wanted)?.let { place to it } }
 			.filter { (place, match) -> MapUtils.getDistance(place.location, pin) <= NEAR_M
 				|| match.headed && !place.wikidata.isNullOrEmpty() }
@@ -72,6 +62,32 @@ class SharedPlace(private val app: OsmandApplication) {
 				.thenBy { it.first.subType == HISTORIC_BUILDING }
 				.thenBy { MapUtils.getDistance(it.first.location, pin) })
 			?.first
+	}
+
+	/**
+	 * The phone's own version of a place that a service online has told of: what has its number at Wikidata or OpenStreetMap, or else just
+	 * its name, right there. A restaurant called 45 Park Lane is not Park Lane, and nor is the bus stop there.
+	 */
+	@WorkerThread
+	fun find(place: OnlinePlace): Amenity? {
+		val near = near(place.location).filter { !it.isRouteTrack }
+		val number = place.tags[Amenity.WIKIDATA]
+		val wanted = words(place.name)
+		return near.firstOrNull { number != null && it.wikidata == number } ?: near.firstOrNull { place.id != null && it.id == place.id }
+			?: near.filter { (number == null || it.wikidata.isNullOrEmpty()) && !isStationPart(it) && match(it, wanted)?.extra == 0
+				&& MapUtils.getDistance(it.location, place.location) <= NEAR_M }
+				.minByOrNull { MapUtils.getDistance(it.location, place.location) }
+	}
+
+	/** What is on the phone's maps around there and has not closed. Nothing if they cannot be read: a link still opens as a point. */
+	private fun near(pin: LatLon): List<Amenity> = try {
+		val resources = app.resourceManager
+		resources.amenitySearcher.searchAmenities(BinaryMapIndexReader.ACCEPT_ALL_POI_TYPE_FILTER,
+			MapUtils.calculateLatLonBbox(pin.latitude, pin.longitude, RADIUS_M), false,
+			resources.defaultAmenitySearchSettings.fileVisibility(), null).filter { it.location != null && !it.isClosed }
+	} catch (e: Exception) {
+		LOG.error("No places read around a pin", e)
+		emptyList()
 	}
 
 	/**

@@ -33,8 +33,11 @@ class OnlinePlace(
 ) {
 	val isFromWikipedia: Boolean get() = articleLength > 0
 
+	/** It is no more, or not yet: "Former hamlet in Harmondsworth, site of Heathrow Airport". */
+	val isPast: Boolean get() = isFromWikipedia && PAST.containsMatchIn(detail)
+
 	/** A town, a part of one or a country: something to be in. Wikipedia has a zoom of 15 for a sight that it knows no size of. */
-	val isTown: Boolean get() = zoom < if (isFromWikipedia) 15 else 16
+	val isTown: Boolean get() = zoom < (if (isFromWikipedia) 15 else 16) && !isPast
 
 	/** The same place with one more name. */
 	fun called(another: String) = OnlinePlace(name, otherNames + another, kind, detail, location, zoom, isPostcode, id, address, tags,
@@ -44,6 +47,11 @@ class OnlinePlace(
 	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isTown) kind else details.kind, detail, location, zoom, id = id,
 		address = if (isTown) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
 		outline = details.outline)
+
+	private companion object {
+		val PAST = Regex("^(former|demolished|defunct|disused|closed|abandoned|destroyed|ruined|proposed|planned|unbuilt)\\b|" +
+			"\\bdemolished\\b|, \\d{4}[–-]\\d{4}$", RegexOption.IGNORE_CASE)
+	}
 }
 
 /** The search online for a text: switched off or the text too short, offered, under way, or what came of it. */

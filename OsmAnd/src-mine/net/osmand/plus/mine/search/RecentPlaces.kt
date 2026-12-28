@@ -97,7 +97,8 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 			return texts.describe(result).let { Recent(result, it.title, it.detail, time) }
 		}
 		// OsmAnd calls whatever a route went to a destination, and not what it is
-		val kind = (if (place != null) placeKind(place) else entry.typeName ?: entry.name.typeName).orEmpty().trim()
+		// And Abbey Road is a street, not the bridge that has its article
+		val kind = (if (place != null && !entry.name.isAddress) placeKind(place) else entry.typeName ?: entry.name.typeName).orEmpty().trim()
 		val said = entry.name.name.orEmpty().trim()
 		val name = when {
 			// Told apart when it was written: see SharedPlace.describe

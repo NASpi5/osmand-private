@@ -325,7 +325,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 		state.night = button.isNight
 		state.barVisible = active && !following && !routeDialog
-				&& visibility.shouldShowTopButtons()
+				&& visibility.shouldShowTopButtons(isSheetHalf())
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
 		state.layersVisible = state.barVisible && bottomShown
@@ -423,6 +423,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** True while a place's sheet shows no more than its name, kind and buttons: its low state. */
 	private fun isSheetLow(): Boolean =
 		sheet() != null && activity.contextMenu.currentMenuState == MenuState.HEADER_ONLY
+
+	/** What was looked for stays to be read, and its cross at hand, until the sheet covers the map: as in Google Maps. */
+	private fun isSheetHalf(): Boolean =
+		sheet() != null && activity.contextMenu.currentMenuState == MenuState.HALF_SCREEN
 
 	/**
 	 * The round buttons stand on the top edge of a place's sheet and go with it, as in Google Maps: their own

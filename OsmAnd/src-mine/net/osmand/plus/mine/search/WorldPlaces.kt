@@ -139,11 +139,13 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 
 	/**
 	 * Where the thing is that an article is about. Most say so. One that does not may still have a single spot in its text, and of
-	 * an airport or a town that is where it is: Gatwick's article was like that. Of a person it could be a birthplace.
+	 * an airport or an "Ancient rock-cut historical city in Jordan" that is where it is: Petra's article is like that. Of a person it
+	 * could be a birthplace.
 	 */
 	private fun spotOf(page: JSONObject): JSONObject? {
 		val spots = page.optJSONArray("coordinates")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty()
-		return spots.firstOrNull { it.optBoolean("primary") } ?: spots.singleOrNull()?.takeIf { it.optString("type") in PLACES }
+		return spots.firstOrNull { it.optBoolean("primary") }
+			?: spots.singleOrNull()?.takeIf { it.optString("type") in PLACES || PLACE.containsMatchIn(page.optString("description")) }
 	}
 
 	private fun readPlace(page: JSONObject, otherNames: List<String>): OnlinePlace? {
@@ -223,9 +225,16 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		val STATION = Regex(" (tube |underground |railway |metro |train |bus |coach |light rail |tram |overground |dlr )*station$", RegexOption.IGNORE_CASE)
 		/** What Wikipedia calls the kinds of things that have just one spot. */
 		val PLACES = setOf("airport", "city", "isle", "mountain", "railwaystation", "waterbody")
+		/** "Opera house in Vienna, Austria", "Road junction in London". */
+		val PLACE = Regex("^(?:[\\p{L}'’-]+ ){0,4}(?:city|town|village|street|road|thoroughfare|avenue|boulevard|stretch|square|junction|park|" +
+			"gardens?|museum|gallery|theat(?:re|er)|opera|house|stadium|arena|venue|station|airport|church|cathedral|basilica|chapel|mosque|" +
+			"temple|synagogue|abbey|monastery|building|skyscraper|tower|high-rise|bridge|hotel|school|college|university|hospital|market|" +
+			"mall|cent(?:re|er)|palace|castle|fort|fortress|monument|memorial|beach|bay|island|lake|river|mountain|hill|waterfall|zoo|" +
+			"aquarium|library|cemetery|prison|mission|embassy|site|reservoir|canal|pier|harbou?r|tunnel)(?= (?:in|of|on|at|near|within)\\b|,|$)",
+			RegexOption.IGNORE_CASE)
 		/** Articles that have a spot on the map and are none: clubs, chains of shops, elections, battles, what happened in a year. */
 		val NO_PLACE = Regex("^\\d{4}\\b|\\bfire at\\b|(?<!mountain |island )\\bchain\\b(?! of (islands|islets|mountains|hills|lakes))|" +
-			"\\b(club|team|league|council(?! area)|constituency|election|battle|siege|war|attacks?|bombing|" +
+			"\\b(club|team|league|council(?! area)|constituency|electoral|election|battle|siege|war|attacks?|bombing|" +
 			"massacre|murders?|riots?|protests?|disaster|accident|incident|shootings?|crash|collision|derailment|explosion|earthquake|" +
 			"festival|event|tournament|championships?|season|film|album|song|novel|series|company|brand|retailer|corporation|multinational|" +
 			"conglomerate|manufacturer|airline|franchise|newspaper|magazine|regiment|brigade|dynasty|" +

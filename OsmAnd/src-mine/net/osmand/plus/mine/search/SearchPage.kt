@@ -680,13 +680,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val told = QuickSearchListItem.getPointDescriptionObject(app, result)
 		// Oxford Street has an article, and that has pictures
 		val article = result.spatialResult?.unitedObject?.syntheticAmenity?.takeIf {
-			result.objectType == ObjectType.STREET && !it.wikidata.isNullOrEmpty() && NameRanking(titleOf(result)).isNamed(it.name.orEmpty()) }
+			result.objectType == ObjectType.STREET && !it.wikidata.isNullOrEmpty() && NameRanking(it.name.orEmpty()).isNamed(titleOf(result)) }
 		(result.`object` as? TileAmenity)?.let(onlinePlaces::remember)
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
 		val place = known ?: article ?: told.second
 		val description = when {
-			place is Amenity && !place.isRouteTrack -> shared.describe(place)
+			place is Amenity && !place.isRouteTrack && place !== article -> shared.describe(place)
 			result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET -> addressOf(result, told.first)
 			else -> told.first
 		}
@@ -713,7 +713,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		mapSearch.clear()
 		Thread({
 			val at = place.location
-			val known = if (place.isPostcode || place.isTown) null else shared.find(place.name, at.latitude, at.longitude)
+			val known = if (place.isPostcode || place.isTown) null else shared.find(place)
 			app.runInUIThread {
 				when {
 					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)
