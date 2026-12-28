@@ -98,10 +98,10 @@ Health food shops | health_food, nutrition_supplements, herbalist | health food,
 Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store, chocolate, chocolate shop
 Butchers | butcher | meat, butcher shop
 *Off licences | alcohol, beverages | off license, liquor store, wine shop, wine, booze, alcohol, bottle shop
-*Markets | marketplace | street market, food market, farmers market, flea market
-*Shopping centres | mall | shopping center, shopping mall, mall, shopping
+*^Markets | marketplace | street market, food market, farmers market, flea market
+*^Shopping centres | mall | shopping center, shopping mall, mall, shopping
 Shops | department_store, mall, clothes, boutique, shoes, bag, leather, jewelry, watches, cosmetics, perfumery, gift, books, toys, games, video_games, electronics, computer, mobile_phone, telecommunication, camera, hifi, music, musical_instrument, video, sports, outdoor, skate, furniture, interior_decoration, houseware, kitchen, lighting, art, shop_craft, antiques, collector, anime, stationery, second_hand, charity, variety_store, confectionery, chocolate, tea, coffee, health_food, baby_goods, party, fabric, tobacco, e_cigarette, pet, hardware, doityourself, car, bicycle, optician | shop
-*Department stores | department_store | department store
+*^Department stores | department_store | department store
 *Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique, mens clothes, womens clothes, ladies clothes, kids clothes, childrens clothes, mens fashion, womens fashion, menswear, womenswear, mens clothes shop, womens clothes shop
 Shoe shops | shoes | shoe, shoe store
 Charity shops | charity | charity shop, thrift store, thrift shop
@@ -218,7 +218,7 @@ Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
 *Playgrounds | playground | playground, play area, play park, kids playground, childrens playground, kids play area, childrens play area
 Dog parks | dog_park | dog park, dog walking
 ^Nature reserves | nature_reserve | nature reserve, nature, wildlife
-Beaches | beach | beach, seaside
+^Beaches | beach | beach, seaside
 For children | playground, zoo, aquarium, theme_park, water_park, indoor_play, trampoline_park, miniature_golf | children, kids, kids activities, activities for kids, activities for children, things to do with kids, things to do with children, family activities, family day out
 Soft play | indoor_play, trampoline_park | soft play centre, indoor play, play centre, trampoline, trampoline park
 *^Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, what to do, things to see, what to see, places to visit, places to see, sights, sightseeing, landmark, tourist spot
@@ -232,7 +232,7 @@ Public art | artwork | street art, sculpture, statue, mural, graffiti
 *^Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
 *^Theatres | theatre | theatre, theater, musical, west end show
 *Cinemas | cinema | cinema, movie, movies, film, movie theater
-*Music venues | music_venue | music venue, live music, concert, gig, concert hall, live band | nightclub, theatre, arts_centre, pub, bar | live_music, ~music, ~concert, ~jazz, ~hall
+*^Music venues | music_venue | music venue, live music, concert, gig, concert hall, live band | nightclub, theatre, arts_centre, pub, bar | live_music, ~music, ~concert, ~jazz, ~hall
 Jazz clubs | | jazz, jazz club, jazz bar | music_venue, bar, pub, nightclub, restaurant | ~jazz
 Comedy clubs | | comedy, comedy club, stand up comedy | theatre, music_venue, arts_centre, bar, pub, nightclub | theatre_genre=comedy, ~comedy
 ^Opera and ballet | | opera, opera house, ballet | theatre, arts_centre, music_venue | theatre_genre=opera, theatre_genre=ballet, ~opera, ~ballet
@@ -288,7 +288,7 @@ Secondary schools | | secondary school, high school, grammar school | school | ~
 Language schools | language_school | language school, english course, language course
 Driving schools | driving_school | driving school, driving lessons, driving instructor
 Music schools | music_school | music school, music lessons, piano lessons
-*Universities | university, college | university, college
+*^Universities | university, college | university, college
 Nurseries | kindergarten, childcare | nursery, nursery school, childcare, preschool
 *Police stations | police | police, police station
 Fire stations | fire_station | fire station
@@ -301,4 +301,4 @@ Embassies | embassy, consulate, office_diplomatic | embassy, consulate
 Community centres | community_centre | community centre, village hall
 Conference centres | conference_centre, events_venue | conference centre, event venue, wedding venue, party venue
 Coworking | coworking_space | coworking, co working, coworking space, office space
-Cemeteries | cemetery, grave_yard | cemetery, graveyard
+^Cemeteries | cemetery, grave_yard | cemetery, graveyard

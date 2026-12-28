@@ -8,7 +8,8 @@
 # else, as a bus stop has, is wrong where that is not said. "@" moves the phone. The lab begins at Trafalgar Square.
 # "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 # "~" leaves each house of a street out, one after the other, and tells how far off its place is worked out from the others.
-# "!" is a text that means nothing, or not yet: it only has to come to an end.
+# "!" is a text that means nothing, or not yet: it only has to come to an end. And ">" has all that is to be in view of the list, with the
+# key that is pressed and in the end.
 
 [Kinds of places]
 coffee | Coffee | list
@@ -1952,3 +1953,32 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! directions from
 ! directions from soho
 ! directions from soho to
+
+[The best known of a kind]
+@ 51.5080,-0.1281
+> museums | British Museum | Victoria and Albert Museum | Natural History Museum
+> museum | British Museum | Victoria and Albert Museum | Natural History Museum
+> museums in london | British Museum | Natural History Museum
+> london museums | British Museum | Natural History Museum
+> parks | Hyde Park | St.? James.s Park | (The )?Regent.s Park
+> things to do | Buckingham Palace | British Museum | National Gallery
+> attractions | Buckingham Palace | British Museum | National Gallery
+> airports | (London )?Heathrow.* | London City Airport
+> churches | Westminster Abbey | St.? Paul.s Cathedral | St.? Martin-in-the-Fields
+> galleries | (The )?National Gallery | Tate Modern
+> theatres | Shakespeare.s Globe | Theatre Royal.*
+> stadiums | (Kia |The )*Oval | Stamford Bridge | Emirates Stadium
+> castles | Tower of London
+> zoo | (ZSL )?London Zoo
+> markets | Borough Market | Leadenhall Market
+> shopping centres | Battersea Power Station
+> department stores | Harrods | Fortnum & Mason | Liberty
+> universities | London School of Economics.* | University College London | Imperial College London
+> cemeteries | Highgate Cemetery
+> coffee | Caff.* Nero
+@ 51.3762,-0.0982
+> museums | Horniman Museum.* | Museum of Croydon
+> parks | Crystal Palace Park | Park Hill.*
+> stadiums | Selhurst Park
+> museums in croydon | Museum of Croydon
+@ 51.5080,-0.1281

@@ -53,6 +53,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '!' -> readOdd(line.drop(1).trim())
+				line[0] == '>' -> look(line.drop(1).trim())
 				line[0] == '+' -> {
 					// What Wikipedia has to say to half an address is not worth asking
 					answers.isListing = false
@@ -193,6 +194,27 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		return if (wanted.what != null) first != null && wanted.what.containsMatchIn(tell(listOf(first))) else first == null || !isNamedAfter(first)
 	}
 
+	/** "museums | British Museum | Natural History Museum": what is to be in view of the list, with the key that is pressed and in the end. */
+	private fun look(line: String) {
+		val parts = line.split(" | ").map { it.trim() }
+		val outcome = host.search(parts[0], false)
+		fun missing(rows: List<SearchResult>) = parts.drop(1).filter { name ->
+			rows.take(IN_VIEW).none { Regex(name, RegexOption.IGNORE_CASE).matches(host.words.titleOf(it)) } }
+		val foreseen = outcome?.foreseen.orEmpty()
+		val rows = outcome?.rows.orEmpty()
+		val (atOnce, inTheEnd) = missing(foreseen) to missing(rows)
+		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty()
+		all++
+		if (isRight) good++ else wrong.add(parts[0])
+		if (!isRight) {
+			explain(parts[0], outcome)
+		}
+		say("${if (isRight) "ok   " else "WRONG"} ${parts[0]}  in view" + (if (isRight) "" else ", but not with the key: $atOnce, not in the end: $inTheEnd") +
+			"; the key takes ${outcome?.foreseenMicros} microseconds")
+		say("      with the key: ${tell(foreseen.take(IN_VIEW))}")
+		say("      ${tell(rows.take(IN_VIEW))}")
+	}
+
 	/** What means nothing, or not yet. The page reads it all the same, and an empty field when one of the recents is opened. */
 	private fun readOdd(text: String) {
 		val isRead = try {
@@ -267,6 +289,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		const val MOST_MILLIS = 6000
 		/** So many rows are in view above the keyboard. */
 		const val FIRST = 3
+		/** And so many without it. */
+		const val IN_VIEW = 7
 	}
 }
 

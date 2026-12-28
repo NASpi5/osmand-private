@@ -73,6 +73,17 @@ internal fun isTown(place: MapObject): Boolean = place is City || place is Ameni
 
 internal fun isTownType(type: String): Boolean = type in TOWNS
 
+/** How far it is from the middle of a whole town to what is in it. Null for a part of one, and for all else. */
+internal fun reachOf(place: SearchResult): Double? {
+	val town = place.`object`
+	val types = (town as? Amenity)?.subType.orEmpty().split(';')
+	return when {
+		(town as? City)?.type == CityType.CITY || "city" in types -> CITY_REACH
+		(town as? City)?.type == CityType.TOWN || "town" in types -> TOWN_REACH
+		else -> null
+	}
+}
+
 /** Hotels are in a town, and not in an airport or a lake, however large it is: those are near to that. */
 internal fun isToBeIn(result: SearchResult): Boolean = isTown(result) && (result.`object` as? OnlinePlace)?.isSpot != true
 
@@ -136,6 +147,10 @@ private fun isBoundary(place: SearchResult): Boolean = (place.`object` as? City)
 /** How well known a place of the phone is: at all, and so well that people know it by its name. */
 private const val LEAST_FAME = 1000
 private const val KNOWN_FAME = 1500
+
+/** From the middle to the edge, in metres. */
+private const val CITY_REACH = 12_000.0
+private const val TOWN_REACH = 4_000.0
 
 private const val AIRPORT = "aerodrome"
 

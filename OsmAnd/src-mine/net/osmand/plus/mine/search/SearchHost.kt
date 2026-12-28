@@ -54,6 +54,9 @@ internal interface SearchHost {
 	/** What many people look for by that name, or by one that it is the beginning of. It is in memory: see [KnownPlaces]. */
 	fun known(name: String, around: LatLon): List<KnownPlace>
 
+	/** The best known of a kind of places, around there and no farther away than so many metres, or around here for null. In memory as well. */
+	fun knownOf(kind: PlaceKind, around: LatLon, within: Double?): List<KnownPlace>
+
 	/** The chain with many shops around there that the name is that of, or the beginning. In memory as well. */
 	fun chain(name: String): String?
 

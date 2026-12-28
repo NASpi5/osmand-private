@@ -169,7 +169,17 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val last = before?.run { atKnown ?: question }
 		val isSame = now.kind != null && last?.kind == now.kind && last?.wishes == now.wishes && last?.isNearMe == now.isNearMe
 		val isThere = if (now.where.isEmpty()) last?.where?.isEmpty() == true else isAtSame(nearestTo, before?.nearestTo)
-		finds.nearest = if (isSame && isThere) before?.finds?.nearest.orEmpty() else emptyList()
+		finds.nearest = if (isSame && isThere) before?.finds?.nearest.orEmpty() else bestKnown(now)
+	}
+
+	/** With some kinds of places people mean the best known, around here or in all of a town, if they say no more: see [PlaceKind.isByFame]. */
+	private fun bestKnown(question: Question): List<KnownPlace> {
+		val kind = question.kind?.takeIf { it.isByFame && question.wishes.isEmpty() && !question.isNearMe } ?: return emptyList()
+		if (question.where.isEmpty()) {
+			return host.knownOf(kind, around, null)
+		}
+		val town = nearestTo ?: return emptyList()
+		return reachOf(town)?.let { host.knownOf(kind, town.location, it) }.orEmpty()
 	}
 
 	/** It turned out that something goes by all of the text, or that nothing of the kind is wanted there. */
@@ -513,13 +523,18 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 	}
 
-	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. [place]: what they are to be near to. */
+	/**
+	 * Google Maps lists the next cafés under "Coffee", and the British Museum under "Museums", and so does this: they are there before the names
+	 * are. [place]: what they are to be near to.
+	 */
 	private fun findNearest(kind: PlaceKind, place: SearchResult?) {
 		nearestTo = place
 		host.findNearest(kind, question.wishes, place?.location, question.isNearMe) { places, isOnWay ->
 			// Something else may be meant by now
 			if (isCurrent() && nearestTo === place) {
-				finds.nearest = places.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult)
+				val best = if (isOnWay) emptyList() else bestKnown(atKnown ?: question)
+				val next = places.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST + best.size).map(host::toResult).filter { row -> best.none { it.isAlso(row) } }
+				finds.nearest = (best + next).take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST)
 				show()
 			}
 		}

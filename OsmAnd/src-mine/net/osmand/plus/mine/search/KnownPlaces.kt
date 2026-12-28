@@ -41,8 +41,11 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 		(ownNames + otherNames.orEmpty().map(::coreOf).filter { it.isNotEmpty() }).distinct()
 	}
 
-	/** How likely somebody [around] there means it: the farther away it is, the fewer think of it. */
-	fun pointsFrom(around: LatLon): Double = pointsFrom(around, location, points)
+	/**
+	 * How likely somebody [around] there means it: the farther away it is, the fewer think of it. What is [near] metres away has to be that
+	 * much better known than what is right here, see [BY_DISTANCE].
+	 */
+	fun pointsFrom(around: LatLon, near: Double = NEAR_METRES): Double = pointsFrom(around, location, points, near)
 
 	/** Something else on a map is this place too. [more]: what being this kind of place adds to how well that is known. */
 	fun unite(other: KnownPlace, more: Int = 0) {
@@ -86,8 +89,8 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 		/** Sydney is no farther from anybody's mind than Athens. */
 		private const val MOST_BY_DISTANCE = 2600.0
 
-		fun pointsFrom(around: LatLon, spot: LatLon, points: Int): Double =
-			points - minOf(log2(1 + MapUtils.getDistance(spot, around) / NEAR_METRES) * BY_DISTANCE, MOST_BY_DISTANCE)
+		fun pointsFrom(around: LatLon, spot: LatLon, points: Int, near: Double = NEAR_METRES): Double =
+			points - minOf(log2(1 + MapUtils.getDistance(spot, around) / near) * BY_DISTANCE, MOST_BY_DISTANCE)
 	}
 }
 
@@ -165,6 +168,18 @@ internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<Str
 	}
 
 	/**
+	 * The best known of that kind that somebody [around] there would go to, no farther away than [within] metres: with "museums" that is the
+	 * British Museum, and not the one next door. Those that take a journey are only told where there is none close by, as of the airports.
+	 */
+	fun ofKind(kind: PlaceKind, around: LatLon, within: Double = HERE_METRES): List<KnownPlace> {
+		val (close, farther) = all.map { it to MapUtils.getDistance(it.location, around) }
+			.filter { (place, metres) -> metres <= within && place.things.any { it is Amenity && kind.accepts(it) } }
+			.map { (place, metres) -> Triple(place, metres, place.pointsFrom(around, WALK_METRES)) }
+			.filter { it.third >= LEAST_OF_KIND }.sortedByDescending { it.third }.partition { it.second <= CLOSE_METRES }
+		return close.ifEmpty { farther }.take(MOST_OF_KIND).map { it.first }
+	}
+
+	/**
 	 * What is meant, if that name is misspelt: something that is written or said much like it, with the fewest slips, and of several with as
 	 * many what people around there think of first. Null if there is none, or if one of these is called just that.
 	 */
@@ -238,6 +253,11 @@ internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<Str
 		const val BY_WHOLE_NAME = 1500
 		const val BY_ALMOST_NAME = 500
 		const val HERE_METRES = 40_000.0
+		/** For one of many nobody goes as far as for the one that has the name. And what few know is worth no more than what is next to it. */
+		const val WALK_METRES = 2000.0
+		const val CLOSE_METRES = 10_000.0
+		const val LEAST_OF_KIND = 1000
+		const val MOST_OF_KIND = 5
 		const val BY_OTHER_NAME = 500
 		/** So well known is what a word somewhere in its name is enough for, and so many letters of that. */
 		const val KNOWN_TO_ALL = 2400

@@ -126,11 +126,14 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 
 	/** Places with a name first, and of those the ones known well enough for Wikidata, best known first; then the nearest. */
 	private fun rank(places: List<Amenity>, center: LatLon): List<Amenity> =
-		places.filter { it.location != null }.sortedWith(
-			compareBy<Amenity> { it.name.isNullOrEmpty() }
-				.thenBy { it.wikidata.isNullOrEmpty() }
-				.thenByDescending { if (it.wikidata.isNullOrEmpty()) 0 else it.travelEloNumber }
-				.thenBy { MapUtils.getDistance(it.location, center) })
+		places.filter { it.location != null }.map { it to fameByArticle(it) }.sortedWith(
+			compareBy<Pair<Amenity, Int>> { (place, _) -> place.name.isNullOrEmpty() }
+				.thenByDescending { (_, fame) -> fame }
+				.thenBy { (place, _) -> MapUtils.getDistance(place.location, center) }).map { it.first }
+
+	/** Read as one of its kind, a place does not say that it has an article. */
+	private fun fameByArticle(place: Amenity): Int =
+		if (place.wikidata.isNullOrEmpty()) 0 else fameOf(place, place.subType.orEmpty().split(';') + ARTICLE)
 
 	/** Part of the screen to add on each side, and how many zooms further out that looks. [isForNone]: only if there is nothing yet. */
 	private class Widening(val margin: Double, val zoomsOut: Int, val isForNone: Boolean = false)

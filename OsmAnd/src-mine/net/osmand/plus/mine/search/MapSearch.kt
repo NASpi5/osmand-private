@@ -167,7 +167,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		val now = Calendar.getInstance()
 		// With a petrol station or two in view the next ones are wanted as well, and so are those further out that are open
 		val counts: ((Amenity) -> Boolean)? = if (wishes.isEmpty()) null else { place -> reader.has(place, wishes, now) }
-		findType(type, box, around, LEAST_PLACES, counts) { found ->
+		// "Museums in London" are those that everybody goes to, "museums near Victoria station" are the nearest
+		findType(type, box, around, LEAST_PLACES, counts, isNearest = around != null && zoom >= AREA_ZOOM) { found ->
 			// The list leaves out what is closed, and all that is not wished for
 			val places = if (counts == null) found else list.state.places.map { it.place }
 			// On its way to that area, the map has nothing to fit
@@ -265,12 +266,12 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
-		counts: ((Amenity) -> Boolean)? = null, onShown: (List<Amenity>) -> Unit) {
+		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, onShown: (List<Amenity>) -> Unit) {
 		typeFinder.find(type, box, least, counts = counts) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
 			// The museums that everybody goes to, but the nearest petrol station
-			list.show(places, byDistance = around != null || (type as? KindFilter)?.kind?.isByFame != true, around) {
+			list.show(places, byDistance = isNearest || (type as? KindFilter)?.kind?.isByFame != true, around) {
 				if (places.isEmpty()) {
 					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
 				} else {
