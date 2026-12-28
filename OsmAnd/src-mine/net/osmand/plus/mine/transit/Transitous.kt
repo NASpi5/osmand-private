@@ -44,8 +44,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		return when (wish.route) {
 			// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
 			RouteWish.LESS_WALKING -> journeys(from, to, time, wish, SHORT_WALK_S).ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
-			// Then it takes only what the timetable says one gets into without a step. Few timetables say that of anything: without it the walks are
-			// still without steps
+			// Then it takes only what the timetable says one gets into without a step, and few timetables say that of anything. Without that the
+			// first walk and the last are still without steps
 			RouteWish.STEP_FREE -> journeys(from, to, time, wish, LONGEST_WALK_S)
 				.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = true) }
 			else -> journeys(from, to, time, wish, LONGEST_WALK_S)
@@ -61,10 +61,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 			address.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.joinToString(","))
 		}
 		if (wish.route == RouteWish.STEP_FREE) {
-			address.append("&pedestrianProfile=WHEELCHAIR")
-			if (!isUnsure) {
-				address.append("&useRoutedTransfers=true")
-			}
+			// Where it does not look for the ways between two rides either, it has times for these that only somebody quick on foot can keep
+			address.append("&pedestrianProfile=WHEELCHAIR").append(if (isUnsure) "&transferTimeFactor=$SLOW" else "&useRoutedTransfers=true")
 		}
 		time.at?.let { address.append("&time=").append(format(ASKED, it)).append("&arriveBy=").append(time.arriving) }
 		val answer = try {
@@ -221,6 +219,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		private const val MOST = 10
 		private const val LONGEST_WALK_S = 1500
 		private const val SHORT_WALK_S = 480
+		/** So many times as long as it says a change takes is the pace of a wheelchair, as it has that for the first walk and the last. */
+		private const val SLOW = 2.5
 		private const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
 		private const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
 		private const val CANCELLED = "Cancelled"

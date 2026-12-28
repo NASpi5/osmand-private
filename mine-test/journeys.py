@@ -19,7 +19,7 @@ SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostT
 # And what more if it is to be by certain means, and without steps: at first in vehicles too, which the real one knows of none there
 BY = {"transitModes"}
 STEP_FREE = {"pedestrianProfile", "useRoutedTransfers"}
-STEP_FREE_WALKS = {"pedestrianProfile"}
+STEP_FREE_WALKS = {"pedestrianProfile", "transferTimeFactor"}
 # The minutes until one has to set off for the first journey, and by how many the two buses are late
 AHEAD, LATE = 2, (0, 4)
 

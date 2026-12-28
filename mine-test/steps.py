@@ -3596,9 +3596,9 @@ def _():
         check("the service is asked for journeys by tram and without steps",
               is_trip(given, station, ground, wished=BY | STEP_FREE) and "TRAM" in given["transitModes"].split(",")
               and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
-        check("where it knows of no such tram, for walks without steps, and the card says that of the trams nothing is known",
+        check("where it knows of no such tram, for walks without steps and with time to change, and the card says what is not known",
               len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=BY | STEP_FREE_WALKS)
-              and shown(found, "The walks are step-free. The timetable does not say whether the vehicles are.", text_only=True),
+              and shown(found, "Step-free to the first stop and from the last. Nothing is known of the changes and the vehicles.", text_only=True),
               len(server.asked))
         chosen = "Tram and light rail, Step-free"
         check("then there is no bus among them, and the card says why", rows(found, JOURNEY) >= 2
