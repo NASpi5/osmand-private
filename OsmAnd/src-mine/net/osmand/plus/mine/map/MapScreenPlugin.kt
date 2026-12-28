@@ -217,6 +217,26 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		return true
 	}
 
+	/** OsmAnd has chosen the [cards] for its directions sheet: a way to go is told on the sheet itself. */
+	fun showCards(activity: MapActivity, cards: List<BaseCard>) {
+		screen?.takeIf { it.activity === activity }?.showCards(cards)
+	}
+
+	/**
+	 * OsmAnd is about to fit [part] of the map in above its directions sheet: into [width] by [height] pixels, from [top] on. True
+	 * if the map shows it so already, or is on its way there.
+	 */
+	fun isFitted(activity: MapActivity, part: QuadRect, width: Int, height: Int, top: Int): Boolean =
+		screen?.takeIf { it.activity === activity }?.isFitted(part, width, height, top) == true
+
+	/** A sheet of OsmAnd's is about to open. True if it comes by the [SheetGlide] that it asks for next: OsmAnd is not to slide it in. */
+	fun isSheetComing(activity: MapActivity): Boolean =
+		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.isComing() == true
+
+	/** What takes that [sheet] to its place, see [SheetGlide]. */
+	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End): SheetGlide? =
+		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end) }
+
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0
 

@@ -83,6 +83,23 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		open()
 		// On a trip the place has become a stop, or OsmAnd asks what it is to be
 		origin = place.takeIf { isPlanning }
+		showDirections()
+	}
+
+	/**
+	 * Directions were asked for: their sheet comes now, and takes the place of the one that is open ([SheetSwap]). OsmAnd shows
+	 * it with one of the next frames of its map: the other one had gone by then, and the bare map was there in between.
+	 */
+	fun showDirections() {
+		if (isPlanning && activity.mapRouteInfoMenu.needShowMenu()) {
+			activity.mapRouteInfoMenu.setVisible(true)
+			settle()
+		}
+	}
+
+	/** What OsmAnd has put off, sheets that go and come, is done at once: nothing is to see the map without them. */
+	private fun settle() {
+		activity.supportFragmentManager.executePendingTransactions()
 	}
 
 	/**
@@ -101,12 +118,16 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		return true
 	}
 
-	/** Out of the directions: by Back, and by the arrow in the card at the top. */
+	/** Out of the directions: by Back, and by the cross on their sheet. The place that they led to has its sheet back. */
 	fun leaveDirections() {
 		leaveOnBack.isEnabled = false
 		activity.mapActions.stopNavigationWithoutConfirm()
 		activity.mapRouteInfoMenu.resetRouteCalculation()
 		LOG.info("Tidy map: the directions are left, and the route with them")
+		val place = origin ?: return
+		origin = null
+		show(place)
+		settle()
 	}
 
 	/** Called before each frame of the window. */
@@ -122,6 +143,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		if (routing.isFollowingMode) {
 			origin = null
 		} else if (isLeft) {
+			// Left some other way than by leaveDirections
 			origin = null
 			handler.post { show(place) }
 		}

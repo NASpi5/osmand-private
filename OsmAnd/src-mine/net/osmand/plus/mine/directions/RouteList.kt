@@ -1,6 +1,8 @@
 package net.osmand.plus.mine.directions
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
@@ -8,14 +10,14 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.routepreparationmenu.AddPointBottomSheetDialog
 import net.osmand.plus.routepreparationmenu.ChooseRouteFragment
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -33,95 +35,176 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-/** A way to go as a line of the list. */
-class RouteLine(val way: RouteWay, val isRoute: Boolean, val time: String, val distance: String, val about: String,
-	val arrival: String)
+/**
+ * A way to go, in words. [rank]: how it does among the others, null without any; [via]: the road that tells it from them.
+ * [isRoute]: it is the one that is chosen.
+ */
+class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val distance: String, val arrival: String,
+	val rank: String?, val via: String?)
 
 /** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. */
 class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
+
+/** Why there is no way to list, and what can be done about it. */
+class RouteTrouble(val title: String, val about: String, val action: String, val act: () -> Unit)
 
 /** What the list of ways shows. */
 class RouteListState {
 	var lines by mutableStateOf(emptyList<RouteLine>())
 	/** The route is being worked out. The lines are those of the one before it, by another mode perhaps, or none. */
 	var finding by mutableStateOf(false)
+	/** It takes long enough for that to be shown. Most routes are there before anybody would notice. */
+	var isLate by mutableStateOf(false)
+	var trouble by mutableStateOf<RouteTrouble?>(null)
 	var climb by mutableStateOf<RouteClimb?>(null)
 	var steps by mutableStateOf(emptyList<RouteStep>())
 	/** All the steps are listed, however many. */
 	var allSteps by mutableStateOf(false)
+	/** The sheet is down: nothing of the list is to be seen. */
+	var isLow by mutableStateOf(false)
 	var night by mutableStateOf(false)
 }
 
 /**
- * The ways to go in OsmAnd's directions sheet, as Google Maps lists them: the time first, the other ways under the
- * route, a tap takes one of them; then what the hills are like, for a bicycle and on foot, and the steps. OsmAnd's
- * card shows one route, its distance first, with a chart of its heights for cars as well.
+ * The ways to go in OsmAnd's directions sheet, as Google Maps has them: the one that is chosen in short on the sheet itself
+ * ([DirectionsSheet]), the others under it, where a tap takes one of them; then what the hills are like, for a bicycle and on
+ * foot, and the steps. OsmAnd's card shows one route, its distance first, with a chart of its heights for cars as well.
+ *
+ * [chooseStart]: where the trip begins is asked for.
  */
-class RouteList(private val activity: MapActivity, private val routes: OtherRoutes) {
+class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val chooseStart: () -> Unit) {
 
 	val state = RouteListState()
+
+	/** The map is to show the ways as they are now: they are new. For the sheet to do once it knows how high it is. */
+	var wantsFit = false
 
 	private val app = activity.getApp()
 	private val routing: RoutingHelper get() = app.routingHelper
 	private val steps = RouteSteps(app)
 	private val worker: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "Route list") }
-	private var card: RouteListCard? = null
-	private var shown: ComposeView? = null
+	private val main = Handler(Looper.getMainLooper())
+	private val card = RouteListCard(activity, this)
+	private val view = lazy { keptComposeView(activity) { RouteListUi(this) } }
 
 	/** The route whose hills and steps are in the list, or on their way into it. */
 	private var told: RouteCalculationResult? = null
 
-	/** Where the trip in the list ends. */
+	/** Where the trip in the list ends, and where it begins. */
 	private var end: LatLon? = null
+	private var start: Location? = null
+
+	/** A route was being worked out since the list was last without trouble: what went wrong was that one. */
+	private var began = false
 
 	/** The step that the map is about to show. */
 	private var step: RouteStep? = null
 
-	/** A card for the sheet. Null on a trip along a track, of which OsmAnd's own card knows more. */
+	private val late = Runnable { state.isLate = state.finding }
+	private val giveUp = Runnable { giveUp() }
+
+	/** The card for the sheet. Null on a trip along a track, of which OsmAnd's own card knows more. */
 	fun card(night: Boolean): BaseCard? {
-		if (routing.currentGPXRoute != null) {
-			return null
-		}
 		state.night = night
 		refresh()
-		return RouteListCard(activity, this).also { card = it }
+		return if (routing.currentGPXRoute == null) card else null
 	}
 
 	/** Lists the ways as they are now. */
 	fun refresh() {
-		if (end != routing.finalLocation) {
-			// Another trip, or none: the last one says nothing about it
-			end = routing.finalLocation
+		// Without a destination the directions are being left: what they say stays on their sheet while that goes
+		val to = routing.finalLocation ?: return
+		val from = routing.lastFixedLocation
+		if (end != to || isElsewhere(from)) {
+			// Another trip: the last one says nothing about it
+			end = to
 			told = null
+			began = false
 			state.lines = emptyList()
 			state.steps = emptyList()
 			state.climb = null
+			state.trouble = null
 		}
+		start = from
 		val route = routing.route
-		state.finding = !route.isCalculated
-		if (state.finding) {
+		if (!route.isCalculated) {
+			find()
 			return
 		}
+		found()
 		val ways = routes.ways.takeIf { ways -> ways.any { it.route === route } } ?: listOf(RouteWay.of(route))
 		val fastest = ways.minOf { it.seconds }
 		val before = state.lines.size
 		state.lines = ways.map { line(it, it.route === route, ways.size > 1, fastest) }
 		if (told !== route) {
+			// Also one of the ways that the map shows already: it stays as it is then, see MapFit
+			wantsFit = true
 			told = route
 			tell(route)
 		} else if (state.lines.size != before) {
 			fitSheet()
-			if (before == 1) {
-				// The other ways are there: the map shows them all
-				fitMap()
-			}
+			wantsFit = true
 		}
 	}
 
-	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
-	private fun fitSheet() {
-		card?.setLayoutNeeded()
+	private fun isElsewhere(from: Location?): Boolean {
+		val before = start ?: return false
+		return from != null && before.distanceTo(from) > MOVED_METRES
 	}
+
+	/** There is no route now: one is being worked out, is about to be, or was not found. */
+	private fun find() {
+		if (!state.finding) {
+			state.finding = true
+			main.postDelayed(late, LATE_MILLIS)
+		}
+		main.removeCallbacks(giveUp)
+		if (routing.isRouteBeingCalculated) {
+			began = true
+			state.trouble = null
+		} else if (began && routing.lastRouteCalcErrorShort != null) {
+			giveUp()
+		} else if (state.trouble == null) {
+			// Between two attempts, or nothing is being done at all
+			main.postDelayed(giveUp, IDLE_MILLIS)
+		}
+	}
+
+	private fun found() {
+		main.removeCallbacks(late)
+		main.removeCallbacks(giveUp)
+		began = false
+		state.finding = false
+		state.isLate = false
+		state.trouble = null
+	}
+
+	/** Says why there is no way, in place of the list. */
+	private fun giveUp() {
+		if (routing.route.isCalculated || routing.isRouteBeingCalculated || routing.finalLocation == null || !routing.isRoutePlanningMode) {
+			return
+		}
+		main.removeCallbacks(late)
+		began = false
+		state.finding = false
+		state.isLate = false
+		state.lines = emptyList()
+		state.steps = emptyList()
+		state.climb = null
+		told = null
+		state.trouble = if (routing.lastFixedLocation == null) {
+			RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+				app.getString(R.string.mine_choose_start), chooseStart)
+		} else {
+			RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
+				app.getString(R.string.mine_way_try_again)) { routing.onSettingsChanged(true) }
+		}
+		// The sheet makes room for it
+		activity.mapRouteInfoMenu.updateMenu()
+	}
+
+	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
+	private fun fitSheet() = card.setLayoutNeeded()
 
 	private fun fitMap() {
 		activity.mapRouteInfoMenu.findMenuFragment()?.get()?.takeIf { it.isVisible }?.fitRouteToMap()
@@ -147,19 +230,16 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val following = routing.isFollowingMode && isRoute
 		val seconds = if (following) routing.leftTime else way.seconds
 		val metres = if (following) routing.leftDistance else way.metres
-		val about = ArrayList<String>()
-		if (amongOthers) {
-			val slower = ((way.seconds - fastest) / 60f).roundToInt()
-			about.add(when {
-				way.seconds == fastest -> app.getString(R.string.mine_way_fastest)
-				slower == 0 -> app.getString(R.string.mine_way_as_fast)
-				else -> app.getString(R.string.mine_way_slower, OsmAndFormatter.getFormattedDuration(slower * 60L, app))
-			})
+		val slower = ((way.seconds - fastest) / 60f).roundToInt()
+		val rank = when {
+			!amongOthers -> null
+			way.seconds == fastest -> app.getString(R.string.mine_way_fastest)
+			slower == 0 -> app.getString(R.string.mine_way_as_fast)
+			else -> app.getString(R.string.mine_way_slower, tripTime(app, slower * 60))
 		}
-		way.via?.let { about.add(app.getString(R.string.mine_way_via, it)) }
 		val arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
-		return RouteLine(way, isRoute, OsmAndFormatter.getFormattedDuration(seconds.toLong(), app),
-			OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), about.joinToString(" · "), arrival)
+		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), arrival, rank,
+			way.via?.let { app.getString(R.string.mine_way_via, it) })
 	}
 
 	/**
@@ -224,7 +304,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (!line.isRoute && !state.finding) {
 			// The mark goes over at once, the route a moment later
 			state.lines = state.lines.map {
-				RouteLine(it.way, it === line, it.time, it.distance, it.about, it.arrival)
+				RouteLine(it.way, it === line, it.seconds, it.distance, it.arrival, it.rank, it.via)
 			}
 			routes.choose(line.way.route)
 		}
@@ -258,39 +338,21 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		this.step = null
 	}
 
-	fun detach() = worker.shutdownNow()
-
-	/**
-	 * The view of the list. OsmAnd takes the cards off the sheet and makes new ones whenever anything about it
-	 * changes; the list stays the same view as long as the sheet is open, so nothing blinks.
-	 */
-	internal fun view(context: Context): View {
-		val view = shown ?: ComposeView(context).apply {
-			setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-			setContent { RouteListUi(this@RouteList) }
-			addOnAttachStateChangeListener(ForgetWithSheet(this))
-			shown = this
-		}
-		(view.parent as? ViewGroup)?.removeView(view)
-		return view
+	fun detach() {
+		main.removeCallbacks(late)
+		main.removeCallbacks(giveUp)
+		worker.shutdownNow()
 	}
 
-	/** The view belongs to one sheet: when that goes, and not only changes its cards, the next one needs its own. */
-	private inner class ForgetWithSheet(private val view: ComposeView) : View.OnAttachStateChangeListener {
-
-		override fun onViewAttachedToWindow(v: View) = Unit
-
-		override fun onViewDetachedFromWindow(v: View) {
-			app.runInUIThread {
-				if (shown === view && !view.isAttachedToWindow) {
-					shown = null
-				}
-			}
-		}
-	}
+	/** The view of the list: one for all the sheets that open, and for all the times that OsmAnd puts its cards on one anew. */
+	internal fun view(): View = view.value.also { (it.parent as? ViewGroup)?.removeView(it) }
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(RouteList::class.java)
+		/** A trip that begins so far from the last one to the same place is another. */
+		const val MOVED_METRES = 500f
+		const val LATE_MILLIS = 400L
+		const val IDLE_MILLIS = 700L
 		/** So much of the map around a step is shown, to each side. */
 		const val STEP_METRES = 90.0
 		const val METRES_A_DEGREE = 111_320.0
@@ -308,7 +370,7 @@ class RouteListCard(mapActivity: MapActivity, private val list: RouteList) : Map
 
 	override fun getCardLayoutId(): Int = 0
 
-	override fun inflate(ctx: Context): View = list.view(ctx)
+	override fun inflate(ctx: Context): View = list.view()
 
 	override fun updateContent() = Unit
 }

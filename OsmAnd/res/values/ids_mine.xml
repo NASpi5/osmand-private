@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- The parts of ours on OsmAnd's directions sheet -->
+	<item name="mine_directions_summary" type="id" />
+	<item name="mine_directions_foot" type="id" />
+</resources>

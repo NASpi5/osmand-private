@@ -13,6 +13,7 @@ import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.utils.UiUtilities
@@ -34,7 +35,7 @@ class TransitState {
 }
 
 /** London trips planned by TfL, shown in OsmAnd's directions sheet in place of its own public transport routes. */
-class TransitPlanner(private val activity: MapActivity, private val layer: TransitLayer) {
+class TransitPlanner(private val activity: MapActivity, private val layer: TransitLayer) : ModeTabs.TransitTime {
 
 	val state = TransitState()
 
@@ -93,16 +94,19 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	}
 
 	/** What the quickest journey of the trip that is planned takes, once TfL was asked for one; null before. */
-	fun minutes(): Int? {
-		val ends = ends() ?: return null
-		val start = from ?: return null
-		val end = to ?: return null
-		if (state.loading || MapUtils.getDistance(start, ends.first) > MOVED_M
-			|| MapUtils.getDistance(end, ends.second) > MOVED_M) {
-			return null
+	override val minutes: Int?
+		get() {
+			val ends = ends() ?: return null
+			val start = from ?: return null
+			val end = to ?: return null
+			if (state.loading || MapUtils.getDistance(start, ends.first) > MOVED_M
+				|| MapUtils.getDistance(end, ends.second) > MOVED_M) {
+				return null
+			}
+			return state.journeys.minOfOrNull { it.minutes }
 		}
-		return state.journeys.minOfOrNull { it.minutes }
-	}
+
+	override val isComing: Boolean get() = state.loading
 
 	fun load() {
 		val start = from ?: return

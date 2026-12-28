@@ -8,7 +8,6 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.routing.RouteCalculationResult
-import net.osmand.plus.utils.OsmAndFormatter
 import kotlin.math.cos
 
 /**
@@ -91,7 +90,7 @@ internal class RouteTimes(private val app: OsmandApplication) {
 		val room = box.pixWidth / 2 - ROOM_DP * box.density
 		val across = known.map { (it.middle!!.longitude - centre) * narrow * scale }
 		return known.mapIndexed { index, way ->
-			val text = OsmAndFormatter.getFormattedDuration(way.seconds.toLong(), app)
+			val text = tripTime(app, way.seconds)
 			val x = across[index]
 			val width = art.width(text)
 			val fitsRight = x + width <= room
@@ -108,7 +107,7 @@ internal class RouteTimes(private val app: OsmandApplication) {
 		const val ROOM_DP = 8f
 		/** The part of the free map that OsmAnd fits a route into, and the part of the screen between card and sheet. */
 		const val FITTED = 0.75
-		const val ABOVE_SHEET = 0.35
+		const val ABOVE_SHEET = 0.55
 		const val LEAST_DEGREES = 1e-5
 	}
 }

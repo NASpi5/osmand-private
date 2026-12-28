@@ -425,7 +425,15 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		}
 	}
 
+	/** Mapsand: the head of the sheet is ours, with the ways to travel and what the chosen one takes (mine.directions.DirectionsSheet) */
+	public boolean hasModeTabs() {
+		return modeTabs;
+	}
+
 	private void askMoveMenuToHalfScreen(@NonNull MapRouteInfoMenuFragment fragment) {
+		if (modeTabs) {
+			return; // Mapsand: how high the sheet is goes by what is on it, see mine.directions.DirectionsSheet
+		}
 		if (!menuAutoMovedAfterCalculationStarted && fragment.isVisible()) {
 			fragment.openMenuHalfScreen();
 			menuAutoMovedAfterCalculationStarted = true;
@@ -469,6 +477,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 
 	public void updateMenu() {
 		WeakReference<MapRouteInfoMenuFragment> fragmentRef = findMenuFragment();
+		if (fragmentRef != null && modeTabs && fragmentRef.get().isDismissing()) {
+			return; // Mapsand: what is on a sheet that goes stays there until it is gone
+		}
 		if (fragmentRef != null)
 			fragmentRef.get().updateInfo();
 	}
@@ -492,6 +503,10 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 	}
 
 	public void build(LinearLayout rootView) {
+		// Mapsand: our lists keep their view. Taken off and put back it would be measured anew each time
+		if (menuCards.size() == 1 && rootView.getChildCount() == 1 && rootView.getChildAt(0) == menuCards.get(0).getView()) {
+			return;
+		}
 		rootView.removeAllViews();
 		for (BaseCard card : menuCards) {
 			rootView.addView(card.build(rootView.getContext()));
@@ -546,6 +561,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		List<BaseCard> menuCards = new ArrayList<>();
 
 		boolean bottomShadowVisible = true;
+		BaseCard routeCard = null;
 		// Mapsand: TfL journeys around London in place of OsmAnd's own public transport routes
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
@@ -557,7 +573,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			bottomShadowVisible = false;
 		} else if (isBasicRouteCalculated()) {
 			// Mapsand: the ways to go, as Google Maps lists them (mine.directions.RouteList)
-			BaseCard routeCard = mine != null ? mine.routeCard(mapActivity, nightMode) : null;
+			routeCard = mine != null ? mine.routeCard(mapActivity, nightMode) : null;
 			if (routeCard == null) {
 				GpxFile gpx = GpxUiHelper.makeGpxFromRoute(routingHelper.getRoute(), app);
 				routeCard = new SimpleRouteCard(mapActivity, gpx);
@@ -637,7 +653,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			} else {
 				RouteCalculationCardState state = getRouteCalculationCardState(app, hasCalculatedMissingMaps);
 				// Mapsand: while nothing is amiss the list of ways holds its place, in grey (mine.directions.RouteList)
-				BaseCard routeCard = mine != null && (state == null || state == RouteCalculationCardState.AUTO_DEFAULT
+				routeCard = mine != null && (state == null || state == RouteCalculationCardState.AUTO_DEFAULT
 						|| state == RouteCalculationCardState.STANDARD_DEFAULT
 						|| state == RouteCalculationCardState.FAST_DEFAULT) && !hasCurrentMissingMaps(app)
 						&& !targetPointsHelper.hasTooLongDistanceToNavigate()
@@ -660,6 +676,12 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				menuCards.add(state != null
 						? new MissingMapsWarningCard(mapActivity, state)
 						: new MissingMapsWarningCard(mapActivity));
+			} else if (modeTabs && mine != null && targetPointsHelper.getPointToNavigate() != null
+					&& !routingHelper.isPublicTransportMode() && (routeCard = mine.routeCard(mapActivity, nightMode)) != null) {
+				// Mapsand: the route is about to be worked out, or there is none and the list says why
+				routeCard.setListener(this);
+				menuCards.add(routeCard);
+				bottomShadowVisible = false;
 			} else {
 				// Home/work card
 				HomeWorkCard homeWorkCard = new HomeWorkCard(mapActivity);
@@ -720,6 +742,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		this.menuCards = menuCards;
 		setBottomShadowVisible(bottomShadowVisible);
 		setupCards();
+		if (modeTabs && mine != null) {
+			mine.showCards(mapActivity, menuCards); // Mapsand
+		}
 	}
 
 	@Nullable

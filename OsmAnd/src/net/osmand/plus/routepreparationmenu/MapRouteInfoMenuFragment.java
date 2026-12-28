@@ -23,6 +23,7 @@ import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.base.ContextMenuFragment;
 import net.osmand.plus.download.DownloadIndexesThread.DownloadEvents;
 import net.osmand.plus.helpers.AndroidUiHelper;
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState;
 import net.osmand.plus.routing.RoutingHelper;
 import net.osmand.plus.track.fragments.TrackSelectSegmentBottomSheet.OnSegmentSelectedListener;
 import net.osmand.plus.utils.AndroidUtils;
@@ -45,6 +46,9 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 	private View modesLayout;
 
 	private int menuTitleHeight;
+	// Mapsand: takes the sheet to its place (mine.map.SheetSwap)
+	@Nullable
+	private net.osmand.plus.mine.map.SheetGlide glide;
 
 	@Override
 	public int getMainLayoutId() {
@@ -125,6 +129,11 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			modesLayoutListContainer = view.findViewById(R.id.modes_layout_list_container);
 			modesLayout = view.findViewById(R.id.modes_layout);
 
+			net.osmand.plus.mine.map.MapScreenPlugin screen = getMapScreen();
+			glide = screen == null ? null : screen.sheetGlide(mapActivity, getMainView(), getTopView(), view.findViewById(R.id.control_buttons),
+					new int[] {R.id.modes_layout, R.id.mine_directions_summary, R.id.mine_directions_foot, R.id.route_menu_cards_container},
+					savedInstanceState == null, this::onGlideEnd);
+
 			// Mapsand: a tap on another route, drawn in grey, takes it (mine.directions.OtherRoutes): this view
 			// lies over the map, which never hears of a tap here. Any other tap closes the sheet, as before
 			float[] tapped = new float[2];
@@ -134,8 +143,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 				return false;
 			});
 			view.setOnClickListener(v -> {
-				net.osmand.plus.mine.map.MapScreenPlugin mine =
-						net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				net.osmand.plus.mine.map.MapScreenPlugin mine = getMapScreen();
 				if (mine == null || !mine.takeRouteAt(tapped[0], tapped[1])) {
 					dismiss();
 				}
@@ -209,6 +217,9 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 	@Override
 	public void onDestroyView() {
 		super.onDestroyView();
+		if (glide != null) {
+			glide.stop();
+		}
 		if (menu != null) {
 			menu.onDismiss(this, getCurrentMenuState(), null, false);
 		}
@@ -223,18 +234,51 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 
 	@Override
 	protected void setViewY(int y, boolean animated, boolean adjustMapPos) {
-		super.setViewY(y, animated, adjustMapPos);
+		// Mapsand: by a glide, unless a finger takes it there
+		if (glide == null || !glide.move(y, !animated)) {
+			super.setViewY(y, animated, adjustMapPos);
+		}
 		updateToolbar();
 	}
 
 	@Override
 	protected void updateMainViewLayout(int posY) {
-		super.updateMainViewLayout(posY);
+		// Mapsand: on its way down the sheet is as high as it takes to reach the foot of the screen
+		super.updateMainViewLayout(glide != null ? glide.reach(posY) : posY);
 		updateToolbar();
+	}
+
+	/** Mapsand: OsmAnd takes the sheet somewhere itself, after a finger has let it go or at the tap on a button */
+	@Override
+	protected void animateMainView(int posY, boolean needCloseMenu, int previousMenuState, int newMenuState) {
+		if (glide != null) {
+			glide.leave(posY);
+		}
+		super.animateMainView(posY, needCloseMenu, previousMenuState, newMenuState);
+	}
+
+	/** Mapsand: the sheet is where it was to go. Cut: OsmAnd's own animation was under way, and its end is still to come */
+	private void onGlideEnd(int y, boolean isCut) {
+		super.updateMainViewLayout(y);
+		updateToolbar();
+		if (isCut) {
+			runLayoutListener();
+		}
+	}
+
+	/** Mapsand: while a trip is planned a swipe leaves the sheet low, as in Google Maps. OsmAnd closes the directions then */
+	@Override
+	protected boolean isHideable() {
+		RoutingHelper routingHelper = app.getRoutingHelper();
+		return menu == null || !menu.hasModeTabs() || !routingHelper.isRoutePlanningMode() || routingHelper.isFollowingMode()
+				|| app.getTargetPointsHelper().getPointToNavigate() == null;
 	}
 
 	@Override
 	protected int applyPosY(int currentY, boolean needCloseMenu, boolean needMapAdjust, int previousMenuState, int newMenuState, int dZoom, boolean animated) {
+		if (glide != null) {
+			glide.stop();
+		}
 		int y = super.applyPosY(currentY, needCloseMenu, needMapAdjust, previousMenuState, newMenuState, dZoom, animated);
 		if (needMapAdjust) {
 			adjustMapPosition(y);
@@ -250,6 +294,10 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			if (getViewY() <= getFullScreenTopPosY() || !isPortrait()) {
 				if (!nightMode) {
 					AndroidUiHelper.setStatusBarContentColor(view, true);
+				}
+				if (menu != null && menu.hasModeTabs()) {
+					// Mapsand: the sheet goes on up to the edge of the screen, see applyDayNightMode
+					return ColorUtilities.getCardAndListBackgroundColorId(nightMode);
 				}
 				return ColorUtilities.getDividerColorId(nightMode);
 			} else if (!nightMode) {
@@ -310,13 +358,20 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 	 * @return false when there is no route to fit
 	 */
 	public boolean fitRouteToMap() {
-		return adjustMapPosition(getMenuStatePosY(getCurrentMenuState()));
+		// Mapsand: a sheet that is all the way up leaves no map to fit it into. It is there once the sheet comes down
+		int state = getCurrentMenuState() == MenuState.FULL_SCREEN && isPortrait() ? MenuState.HALF_SCREEN : getCurrentMenuState();
+		return adjustMapPosition(getMenuStatePosY(state));
+	}
+
+	/** Mapsand */
+	@Nullable
+	private net.osmand.plus.mine.map.MapScreenPlugin getMapScreen() {
+		return net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
 	}
 
 	/** Mapsand: the card with the start and the destination lies over the top of the map, see RoutePoints */
 	private int getCoveredTopPx() {
-		net.osmand.plus.mine.map.MapScreenPlugin mine =
-				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		net.osmand.plus.mine.map.MapScreenPlugin mine = getMapScreen();
 		return mine != null ? mine.directionsTop() : 0;
 	}
 
@@ -353,6 +408,10 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 				tileBoxHeightPx -= coveredTopPx;
 			}
 			if (r.left != 0 && r.right != 0) {
+				net.osmand.plus.mine.map.MapScreenPlugin mine = getMapScreen();
+				if (mine != null && mine.isFitted(mapActivity, r, tileBoxWidthPx, tileBoxHeightPx, coveredTopPx)) {
+					return true; // Mapsand: a second movement to the same place would break off the first
+				}
 				mapActivity.getMapView().fitRectToMap(r.left, r.right, r.top, r.bottom, tileBoxWidthPx, tileBoxHeightPx,
 						coveredTopPx, menu.getRoutePoints(mapActivity));
 				return true;
@@ -414,6 +473,9 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 		View view = getView();
 		if (mapActivity == null || mainView == null || view == null) {
 			return;
+		}
+		if (menu != null && menu.hasModeTabs()) {
+			return; // Mapsand: a line under the tabs tells it, once it takes a while (mine.directions.DirectionsSheet)
 		}
 		boolean indeterminate = isPublicTransportMode() || !isOsmandRouting();
 		ProgressBar progressBar = mainView.findViewById(R.id.progress_bar);
@@ -485,7 +547,6 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 		updateNightMode();
 
 		int dividerColorId = ColorUtilities.getDividerColorId(isNightMode());
-		AndroidUtils.setBackground(ctx, view.findViewById(R.id.modes_layout_toolbar_container), dividerColorId);
 		AndroidUtils.setBackground(ctx, mainView.findViewById(R.id.dividerFromDropDown), dividerColorId);
 		AndroidUtils.setBackground(ctx, mainView.findViewById(R.id.toLayoutDivider), dividerColorId);
 		AndroidUtils.setBackground(ctx, mainView.findViewById(R.id.dividerButtons), dividerColorId);
@@ -496,6 +557,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 				R.drawable.route_info_trans_gradient_left_light, R.drawable.route_info_trans_gradient_left_dark);
 		// Mapsand: one sheet down to the buttons, not cards on grey
 		int sheetColorId = ColorUtilities.getCardAndListBackgroundColorId(isNightMode());
+		AndroidUtils.setBackground(ctx, view.findViewById(R.id.modes_layout_toolbar_container), sheetColorId);
 		AndroidUtils.setBackground(ctx, getBottomScrollView(), sheetColorId);
 		AndroidUtils.setBackground(ctx, getCardsContainer(), sheetColorId);
 
@@ -541,6 +603,12 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 					slideInAnim = isLayoutRtl ? R.anim.slide_in_right : R.anim.slide_in_left;
 					slideOutAnim = isLayoutRtl ? R.anim.slide_out_right : R.anim.slide_out_left;
 				}
+			}
+			// Mapsand: it takes the place of the sheet before it, or rises from the foot of the screen (mine.map.SheetSwap)
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (mine != null && mine.isSheetComing(mapActivity)) {
+				slideInAnim = 0;
 			}
 			mapActivity.getContextMenu().hideMenus();
 

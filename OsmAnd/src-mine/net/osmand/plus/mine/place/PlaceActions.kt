@@ -12,27 +12,15 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
@@ -44,6 +32,7 @@ import net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.transit.Departures
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
@@ -182,26 +171,7 @@ class PlaceActions {
 					.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
 				horizontalArrangement = Arrangement.spacedBy(8.dp)
 			) {
-				actions.forEach { Pill(it) }
-			}
-		}
-	}
-
-	@Composable
-	private fun Pill(action: Action) {
-		val colors = MaterialTheme.colorScheme
-		val foreground = if (action.filled) colors.onPrimary else colors.primary
-		Surface(onClick = action.run, shape = CircleShape,
-			color = if (action.filled) colors.primary else colors.secondaryContainer) {
-			Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
-				verticalAlignment = Alignment.CenterVertically) {
-				if (action.isBusy()) {
-					CircularProgressIndicator(Modifier.size(18.dp), color = foreground, strokeWidth = 2.dp)
-				} else {
-					Icon(painterResource(action.iconId), null, Modifier.size(18.dp), tint = foreground)
-				}
-				Spacer(Modifier.width(8.dp))
-				Text(action.title, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+				actions.forEach { Pill(it.iconId, it.title, it.filled, it.isBusy(), it.run) }
 			}
 		}
 	}

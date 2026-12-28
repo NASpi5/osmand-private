@@ -124,6 +124,26 @@
 	<string name="mine_unmute" translatable="false">Unmute voice</string>
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
+	<string name="mine_time_min" translatable="false">%1$d min</string>
+	<string name="mine_time_hr" translatable="false">%1$d hr</string>
+	<string name="mine_time_hr_min" translatable="false">%1$d hr %2$d min</string>
+	<string name="mine_time_hr_short" translatable="false">%1$d hr %2$d</string>
+	<string name="mine_time_d" translatable="false">%1$d d</string>
+	<string name="mine_time_d_hr" translatable="false">%1$d d %2$d hr</string>
+	<string name="mine_time_unit_min" translatable="false">min</string>
+	<string name="mine_time_big_d" translatable="false">%1$dd</string>
+	<string name="mine_time_big_h" translatable="false">%1$dh</string>
+	<string name="mine_time_big_m" translatable="false">%1$dm</string>
+	<string name="mine_head_drive" translatable="false">Drive</string>
+	<string name="mine_head_transit" translatable="false">Public transport</string>
+	<string name="mine_head_walk" translatable="false">Walk</string>
+	<string name="mine_head_cycle" translatable="false">Cycle</string>
+	<string name="mine_way_arrive" translatable="false">Arrive %1$s</string>
+	<string name="mine_way_add_stops" translatable="false">Add stops</string>
+	<string name="mine_way_not_found" translatable="false">No way found</string>
+	<string name="mine_way_no_start" translatable="false">Your location is not known</string>
+	<string name="mine_way_no_start_about" translatable="false">Choose where the trip begins, or wait until the phone knows where it is.</string>
+	<string name="mine_way_try_again" translatable="false">Try again</string>
 	<string name="mine_way_fastest" translatable="false">Fastest</string>
 	<string name="mine_way_as_fast" translatable="false">About as fast</string>
 	<string name="mine_way_slower" translatable="false">%1$s slower</string>
@@ -134,7 +154,7 @@
 	<string name="mine_way_climb" translatable="false">%1$s up, %2$s down</string>
 	<string name="mine_way_steps" translatable="false">Steps</string>
 	<string name="mine_way_all_steps" translatable="false">Show all %1$d steps</string>
-	<string name="mine_way_details" translatable="false">Details</string>
+	<string name="mine_way_all_details" translatable="false">Route details</string>
 	<string name="mine_way_options" translatable="false">Route options</string>
 	<string name="mine_step_head" translatable="false">Head %1$s</string>
 	<string-array name="mine_headings" translatable="false">

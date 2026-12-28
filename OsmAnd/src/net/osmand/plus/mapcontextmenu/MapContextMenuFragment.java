@@ -171,6 +171,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	private boolean created;
 	private boolean destroyed;
+	// Mapsand: takes the sheet to its place (mine.map.SheetSwap)
+	@Nullable
+	private net.osmand.plus.mine.map.SheetGlide glide;
 
 	private boolean transportBadgesCreated;
 
@@ -220,6 +223,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		view = inflate(R.layout.fragment_map_context_menu, container, false);
 		AndroidUtils.addStatusBarPadding21v(mapActivity, view);
 		mainView = view.findViewById(R.id.context_menu_main);
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		glide = mine == null ? null : mine.sheetGlide(mapActivity, mainView, view.findViewById(R.id.context_menu_top_shadow_all), null,
+				new int[] {R.id.context_menu_top_view, R.id.context_menu_buttons}, savedInstanceState == null, this::onGlideEnd);
 
 		toolbarContainer = view.findViewById(R.id.context_menu_toolbar_container);
 		ImageView toolbarBackButton = view.findViewById(R.id.context_menu_toolbar_back);
@@ -1040,6 +1047,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	private void applyPosY(int currentY, boolean needCloseMenu, boolean needMapAdjust,
 	                       int previousMenuState, int newMenuState, int dZoom) {
 		int posY = getPosY(currentY, needCloseMenu, previousMenuState);
+		if (glide != null) {
+			glide.stop();
+		}
 		if (getViewY() != posY || dZoom != 0) {
 			if (posY < getViewY()) {
 				updateMainViewLayout(posY);
@@ -1075,6 +1085,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 					})
 					.start();
 
+			if (glide != null) {
+				glide.leave(posY);
+			}
 			mainView.animate().y(posY)
 					.setDuration(200)
 					.setInterpolator(new DecelerateInterpolator())
@@ -1440,6 +1453,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	public void onDestroyView() {
 		super.onDestroyView();
 		destroyed = true;
+		if (glide != null) {
+			glide.stop();
+		}
 
 		MapActivity activity = getMapActivity();
 		// Mapsand: not where the sheet of the next place is to take the map, which can be there already
@@ -2156,9 +2172,18 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			menuFullHeight = view.getHeight() - posY;
 			menuTopShadowAllHeight = menuTitleHeight;
 			ViewGroup.LayoutParams lp = mainView.getLayoutParams();
-			lp.height = Math.max(menuFullHeight, menuTitleHeight);
+			// Mapsand: on its way down the sheet is as high as it takes to reach the foot of the screen
+			lp.height = Math.max(glide != null ? view.getHeight() - glide.reach(posY) : menuFullHeight, menuTitleHeight);
 			mainView.setLayoutParams(lp);
 			mainView.requestLayout();
+		}
+	}
+
+	/** Mapsand: the sheet is where it was to go. Cut: OsmAnd's own animation was under way, and its end is still to come */
+	private void onGlideEnd(int y, boolean isCut) {
+		updateMainViewLayout(y);
+		if (isCut) {
+			runLayoutListener();
 		}
 	}
 
@@ -2167,7 +2192,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	}
 
 	private void setViewY(int y, boolean animated, boolean adjustMapPos, int mapY) {
-		mainView.setY(y);
+		// Mapsand: by a glide, unless a finger takes it there
+		if (glide == null || !glide.move(y, !animated)) {
+			mainView.setY(y);
+		}
 		zoomButtonsView.setY(getZoomButtonsY(y));
 		if (!customMapCenter) {
 			if (adjustMapPos) {
@@ -2340,6 +2368,12 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 				slideInAnim = menu.getSlideInAnimation();
 				slideOutAnim = menu.getSlideOutAnimation();
 			}
+		}
+		// Mapsand: it takes the place of the sheet before it, or rises from the foot of the screen (mine.map.SheetSwap)
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null && mine.isSheetComing(mapActivity)) {
+			slideInAnim = 0;
 		}
 
 		MapContextMenuFragment fragment = new MapContextMenuFragment();

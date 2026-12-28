@@ -17,6 +17,7 @@ import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
@@ -24,7 +25,6 @@ import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.ColorUtilities
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.plus.widgets.FlowLayout
 
 /**
@@ -104,7 +104,7 @@ class PlaceTime(private val activity: MapActivity) {
 			line.all.visibility = View.GONE
 			return
 		}
-		val time = OsmAndFormatter.getFormattedDuration(seconds.toLong(), app)
+		val time = tripTime(app, seconds)
 		line.icon.setImageResource(mode.iconRes)
 		line.text.text = time
 		line.all.contentDescription = "$time, ${mode.toHumanString()}"

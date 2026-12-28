@@ -28,8 +28,8 @@ class ModeTimes(private val app: OsmandApplication) {
 	private var end: LatLon? = null
 	private var stops = emptyList<LatLon>()
 
-	/** The modes that find no way for this trip. */
-	private val without = HashSet<String>()
+	/** The modes whose time is still to be found, by their keys. */
+	private val coming = mutableStateMapOf<String, Boolean>()
 
 	/** Counts the trips: an answer for one before says nothing about this one. */
 	private var trip = 0
@@ -51,34 +51,50 @@ class ModeTimes(private val app: OsmandApplication) {
 			start = from
 			end = to
 			stops = ArrayList(via)
+			ApplicationMode.getModesForRouting(app).filter { isUseful(it, from, to) }.forEach { coming[it.stringKey] = true }
 		}
 		val route = routing.route
 		if (route.isCalculated && !route.isInitialCalculation) {
-			seconds[(route.appMode ?: routing.appMode).stringKey] = route.getLeftTime(null)
+			val key = (route.appMode ?: routing.appMode).stringKey
+			seconds[key] = route.getLeftTime(null)
+			coming.remove(key)
 		}
-		if (!underWay && (route.isCalculated || routing.isPublicTransportMode)) {
+		// Where there is no way by the chosen mode the others are worth the more
+		val isSettled = route.isCalculated || routing.isPublicTransportMode
+			|| !routing.isRouteBeingCalculated && routing.lastRouteCalcErrorShort != null
+		if (!underWay && isSettled) {
 			askNext()
 		}
 	}
 
-	fun forget() {
+	/** The time by this mode is not known yet, but it will be, or that there is no way. */
+	fun isComing(mode: ApplicationMode): Boolean = mode.stringKey in coming
+
+	/** The directions are left: no more is worked out for them. What is known stays on the tabs while their sheet goes. */
+	fun stop() {
 		if (underWay) {
 			routing.stopAsides()
 			underWay = false
 		}
+		start = null
+		trip++
+	}
+
+	private fun forget() {
+		stop()
+		end = null
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
 		}
-		without.clear()
-		start = null
-		end = null
-		trip++
+		if (coming.isNotEmpty()) {
+			coming.clear()
+		}
 	}
 
 	private fun askNext() {
 		val from = start ?: return
 		val to = end ?: return
-		val mode = ApplicationMode.getModesForRouting(app).firstOrNull { canAsk(it, from, to) } ?: return
+		val mode = ApplicationMode.getModesForRouting(app).firstOrNull { it.stringKey in coming } ?: return
 		val key = mode.stringKey
 		val params = RouteCalculationParams()
 		params.ctx = app
@@ -100,9 +116,8 @@ class ModeTimes(private val app: OsmandApplication) {
 					if (!givenUp) {
 						if (route != null && route.isCalculated) {
 							seconds[key] = route.getLeftTime(null)
-						} else {
-							without.add(key)
 						}
+						coming.remove(key)
 						LOG.info("The trip by $key: ${seconds[key]} s, found in $took ms")
 						askNext()
 					}
@@ -112,10 +127,8 @@ class ModeTimes(private val app: OsmandApplication) {
 		}
 	}
 
-	private fun canAsk(mode: ApplicationMode, from: Location, to: LatLon): Boolean {
-		val key = mode.stringKey
-		if (key in seconds || key in without || mode.routeService != RouteService.OSMAND
-			|| mode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT)) {
+	private fun isUseful(mode: ApplicationMode, from: Location, to: LatLon): Boolean {
+		if (mode.routeService != RouteService.OSMAND || mode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT)) {
 			return false
 		}
 		// Walks are found by the slow router, and a longer one is of no use to anybody

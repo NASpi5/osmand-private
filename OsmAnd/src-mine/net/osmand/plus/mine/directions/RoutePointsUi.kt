@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 
-private val SIGN_START = 8.dp
+private val SIDE = 20.dp
+private val SIGN_START = 10.dp
+private val SIGN_GAP = 8.dp
 
 /** Start, stops and destination, one under the other, with the button that swaps the two ends beside them. */
 @Composable
@@ -62,20 +64,14 @@ fun RoutePointsUi(points: RoutePoints) {
 			val colors = MaterialTheme.colorScheme
 			Surface(
 				modifier = Modifier.windowInsetsPadding(insets)
-					.padding(horizontal = 12.dp, vertical = RoutePoints.MARGIN_DP.dp).fillMaxWidth(),
+					.padding(horizontal = SIDE, vertical = RoutePoints.MARGIN_DP.dp).fillMaxWidth(),
 				shape = RoundedCornerShape(24.dp),
 				color = colors.surface,
 				contentColor = colors.onSurface,
 				shadowElevation = 6.dp
 			) {
 				Row(verticalAlignment = Alignment.CenterVertically) {
-					if (state.canLeave) {
-						IconButton(onClick = points::leave, modifier = Modifier.align(Alignment.Top).padding(start = 4.dp)) {
-							Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
-								tint = colors.onSurfaceVariant)
-						}
-					}
-					Column(Modifier.weight(1f).padding(start = if (state.canLeave) 0.dp else 8.dp)) {
+					Column(Modifier.weight(1f)) {
 						PointRow(state.start, stringResource(R.string.mine_route_change_start), points::chooseStart) {
 							StartSign(state.fromHere)
 						}
@@ -107,7 +103,7 @@ private fun PointRow(name: String, change: String, onClick: () -> Unit, sign: @C
 	Row(Modifier.fillMaxWidth().clickable(onClickLabel = change, onClick = onClick).height(RoutePoints.ROW_DP.dp)
 		.padding(start = SIGN_START), verticalAlignment = Alignment.CenterVertically) {
 		Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { sign() }
-		Spacer(Modifier.width(16.dp))
+		Spacer(Modifier.width(SIGN_GAP))
 		Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 	}
 }
@@ -139,6 +135,6 @@ private fun Between() {
 				drawCircle(dots, 1.5.dp.toPx(), center + Offset(0f, step * 5.dp.toPx()))
 			}
 		}
-		HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+		HorizontalDivider(Modifier.padding(start = SIGN_GAP), color = MaterialTheme.colorScheme.outlineVariant)
 	}
 }

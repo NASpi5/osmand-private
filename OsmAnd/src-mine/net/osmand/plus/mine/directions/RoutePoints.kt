@@ -23,7 +23,6 @@ import net.osmand.plus.utils.AndroidUtils
 /** What the card of a route's points says. */
 class RoutePointsState {
 	var shown by mutableStateOf(false)
-	var canLeave by mutableStateOf(true)
 	var night by mutableStateOf(false)
 	var start by mutableStateOf("")
 
@@ -40,7 +39,7 @@ class RoutePointsState {
  * says what they say, and a tap on it is one on them. A screen on its side keeps the rows, for the sheet stands
  * beside the map there, and so does a trip along a track, which has a row of its own.
  */
-class RoutePoints(private val activity: MapActivity, private val onLeave: () -> Unit) {
+class RoutePoints(private val activity: MapActivity) {
 
 	val state = RoutePointsState()
 
@@ -107,8 +106,6 @@ class RoutePoints(private val activity: MapActivity, private val onLeave: () -> 
 			sheet.findViewById<View>(R.id.route_menu_top_shadow_all).getLocationInWindow(spot)
 		}
 		val shown = isThere && isUsed && spot[1] >= covered
-		// On a trip the sheet is only a look at the route: nothing there to leave
-		state.canLeave = !app.routingHelper.isFollowingMode && !app.routingHelper.isPauseNavigation
 		if (shown != state.shown) {
 			state.shown = shown
 		}
@@ -116,9 +113,6 @@ class RoutePoints(private val activity: MapActivity, private val onLeave: () -> 
 			this.sheet = null
 		}
 	}
-
-	/** The arrow: out of the directions. */
-	fun leave() = onLeave()
 
 	fun chooseStart() = press(R.id.FromLayout)
 

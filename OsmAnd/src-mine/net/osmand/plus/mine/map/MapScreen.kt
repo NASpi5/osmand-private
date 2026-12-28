@@ -24,6 +24,8 @@ import net.osmand.plus.dialogs.DirectionsDialogs
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.AskedWay
+import net.osmand.plus.mine.directions.DirectionsSheet
+import net.osmand.plus.mine.directions.MapFit
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
 import net.osmand.plus.mine.directions.QuickStart
@@ -101,9 +103,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val transit = TransitPlanner(activity, plugin.transitLayer)
-	private val routeList = RouteList(activity, plugin.otherRoutes)
-	private val modeTabs = ModeTabs(activity, ModeTimes(app), transit::minutes)
-	private val routePoints = RoutePoints(activity, ::leaveDirections)
+	private val routeList = RouteList(activity, plugin.otherRoutes) { choosePoint(PointType.START) }
+	private val mapFit = MapFit(activity.mapView)
+	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, ::leaveDirections)
+	private val warmUpDirections = Runnable { directions.warmUp() }
+	private val routePoints = RoutePoints(activity)
+
+	/** One sheet of OsmAnd's becomes the next. */
+	val sheetSwap = SheetSwap(activity, foundList::edge)
+
 	private val phoneTurn = PhoneTurn(activity)
 	private val tidyMap = TidyMap(activity, sheetRise)
 	private val placeTime = PlaceTime(activity)
@@ -154,6 +162,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		foundList.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		rideOnSheet()
 		namePlace()
+		directions.follow()
 		routePoints.follow()
 		tidyMap.onFrame()
 		true
@@ -219,8 +228,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		placeTime.stop()
 		quickStart.giveUp()
 		transit.detach()
+		hudContainer.removeCallbacks(warmUpDirections)
+		directions.tabs.stop()
 		routeList.detach()
-		modeTabs.detach()
 		routePoints.detach()
 		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
@@ -242,13 +252,23 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun routesChanged() = routeList.refresh()
 
 	/** How long it takes to the place whose sheet is open, after how far it is. */
-	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) = placeTime.show(sheet, menu, night)
+	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) {
+		placeTime.show(sheet, menu, night)
+		// What often follows is the directions there. Not while this sheet is on its way
+		hudContainer.removeCallbacks(warmUpDirections)
+		hudContainer.postDelayed(warmUpDirections, WARM_UP_MILLIS)
+	}
 
-	/** Called each time OsmAnd has filled in its directions sheet. */
+	/** Called each time OsmAnd has filled in its directions sheet, and once it has chosen the cards for it. */
 	fun showDirections(sheet: View, night: Boolean, onChoose: Consumer<ApplicationMode>) {
-		modeTabs.show(sheet, night, onChoose)
+		directions.show(sheet, night, onChoose)
 		routePoints.show(sheet, night)
 	}
+
+	fun showCards(cards: List<BaseCard>) = directions.showCards(cards)
+
+	/** Whether the map shows [part] of it already, where OsmAnd is about to fit it in above the directions. */
+	fun isFitted(part: QuadRect, width: Int, height: Int, top: Int): Boolean = mapFit.isShown(part, width, height, top)
 
 	/**
 	 * How far down the screen the card with the start and the destination reaches, and the head of a pin below
@@ -462,7 +482,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		val jump = abs(shift - rideShift) > AndroidUtils.dpToPx(activity, RIDE_JUMP_DP)
 		rideShift = shift
-		if (jump || rideGlides) {
+		if (sheetSwap.isGliding) {
+			if (rideGlides) {
+				roundButtons.animate().cancel()
+				rideGlides = false
+			}
+			roundButtons.translationY = shift
+		} else if (jump || rideGlides) {
 			rideGlides = true
 			roundButtons.animate().translationY(shift).setDuration(RIDE_MILLIS)
 				.withEndAction { rideGlides = false }.start()
@@ -478,7 +504,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private fun namePlace() {
 		val menu = activity.contextMenu
 		val isOpen = menu.isActive && menu.isVisible
-		val name = if (isOpen) menu.titleStr?.ifBlank { null } else null
+		val name = when {
+			isOpen -> menu.titleStr?.ifBlank { null }
+			// The bar goes with the name in it, and comes back so when the directions there are left
+			app.routingHelper.isRoutePlanningMode -> state.placeTitle
+			else -> null
+		}
 		if (name != state.placeTitle) {
 			state.placeTitle = name
 		}
@@ -700,6 +731,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		targets.removeAllWayPoints(false, true)
 		targets.navigateToPoint(way.to, true, -1, way.name)
 		activity.mapActions.enterRoutePlanningModeGivenGpx(null, way.mode(app), way.from, way.fromName, true, true, MenuState.HEADER_ONLY, null)
+		tidyMap.showDirections()
 	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */
@@ -752,6 +784,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
 		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L
+		/** By then the sheet of a place is where it belongs, and so is the map. */
+		const val WARM_UP_MILLIS = 900L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road
 		val WIDGET_PANELS = listOf(R.id.top_widgets_panel, R.id.map_left_widgets_panel,
 			R.id.map_right_widgets_panel, R.id.map_bottom_widgets_panel, R.id.lanes_widget_special_position,
