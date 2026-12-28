@@ -52,11 +52,13 @@ internal fun asWritten(words: List<String>): List<String> {
 		val written = WRITTEN[wordsOf(words.take(count).joinToString(" ")).joinToString(" ")] ?: continue
 		return written.split(' ') + words.drop(count)
 	}
-	val airport = AIRPORTS[words[0].lowercase()]
+	// An empty field has none, and "near me" has none left
+	val first = words.firstOrNull()?.lowercase() ?: return words
+	val airport = AIRPORTS[first]
 	if (airport != null && (words.size == 1 || words[1].equals("airport", ignoreCase = true))) {
 		return airport.split(' ') + words.drop(2)
 	}
-	val country = if (words.size == 2 && words[1].equals(EMBASSY, ignoreCase = true)) COUNTRIES[words[0].lowercase()] else null
+	val country = if (words.size == 2 && words[1].equals(EMBASSY, ignoreCase = true)) COUNTRIES[first] else null
 	return if (country == null) words else "$EMBASSY of $country".split(' ')
 }
 

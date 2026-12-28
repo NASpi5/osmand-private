@@ -9,6 +9,7 @@ import net.osmand.data.PointDescription
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.routepreparationmenu.MapRouteInfoMenuFragment
+import net.osmand.plus.settings.backend.OsmandSettings
 
 /**
  * Keeps the map clear of what was only looked at, as Google Maps does.
@@ -30,6 +31,9 @@ class TidyMap(private val activity: MapActivity) {
 
 	/** The place that the directions were opened from. */
 	private var origin: Place? = null
+
+	/** A place that OsmAnd was told to show waits until the directions are gone. */
+	private var isPlaceWaiting = false
 
 	private var bare = false
 	private var waiting = false
@@ -78,6 +82,22 @@ class TidyMap(private val activity: MapActivity) {
 		origin = place.takeIf { isPlanning }
 	}
 
+	/**
+	 * OsmAnd is about to show a place, that of a link for one. Directions that are open make room for it, as in Google Maps:
+	 * OsmAnd leaves their sheet up and only moves the map under it. True if there are any: the place comes once they are gone.
+	 */
+	fun makeRoom(): Boolean {
+		val settings = app.settings
+		if (!isPlanning || !settings.settingsAPI.contains(settings.globalPreferences, OsmandSettings.MAP_LAT_TO_SHOW)) {
+			return false
+		}
+		LOG.info("Tidy map: the directions make room for a place")
+		origin = null
+		isPlaceWaiting = true
+		leaveDirections()
+		return true
+	}
+
 	/** Out of the directions: by Back, and by the arrow in the card at the top. */
 	fun leaveDirections() {
 		leaveOnBack.isEnabled = false
@@ -89,11 +109,16 @@ class TidyMap(private val activity: MapActivity) {
 	/** Called before each frame of the window. */
 	fun onFrame() {
 		leaveOnBack.isEnabled = isPlanning && isDirectionsSheetOnTop()
+		// Not while the sheet of the directions is still going: OsmAnd closes a place's sheet that opens under it
+		val isLeft = !routing.isRoutePlanningMode && !activity.mapRouteInfoMenu.isVisible
+		if (isPlaceWaiting && isLeft) {
+			isPlaceWaiting = false
+			handler.post { activity.readLocationToShow() }
+		}
 		val place = origin ?: return
 		if (routing.isFollowingMode) {
 			origin = null
-		} else if (!routing.isRoutePlanningMode && !activity.mapRouteInfoMenu.isVisible) {
-			// Not while the sheet of the directions is still going: OsmAnd closes a place's sheet that opens under it
+		} else if (isLeft) {
 			origin = null
 			handler.post { show(place) }
 		}

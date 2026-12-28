@@ -6,6 +6,7 @@
 # kilometre of there, or within so many metres ("51.5074,-0.1278 20000"). "@" moves the phone. The lab begins at Trafalgar Square.
 # "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 # "~" leaves each house of a street out, one after the other, and tells how far off its place is worked out from the others.
+# "!" is a text that means nothing, or not yet: it only has to come to an end.
 
 [Kinds of places]
 coffee | Coffee | list
@@ -1258,3 +1259,42 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 ? Wigmore Hall
 ? Royal Festival Hall
 ? Union Chapel
+
+[What means nothing yet]
+!
+! near me
+! open now
+! directions to
+! nearest
+! the
+! and
+! &
+! a
+! 1
+! 221b
+! 12 the
+! ,
+! , london
+! .
+! '
+! -
+! (
+! ""
+! /
+! #
+! +
+! *
+! \
+! %
+! 51.5,
+! 51.5, -
+! se1
+! in
+! near
+! to
+! at soho
+! near soho
+! in the
+! best
+! 💈
+! 東京

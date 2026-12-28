@@ -163,7 +163,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 	public static final String INTENT_PARAMS = "intent_prarams";
 
 	private static final int ZOOM_LABEL_DISPLAY = 16;
-	private static final int MAX_ZOOM_OUT_STEPS = 2;
+	// Mapsand: 0, was 2. A place is as near as it was asked for, wherever the map was before
+	private static final int MAX_ZOOM_OUT_STEPS = 0;
 	private static final int SECOND_SPLASH_TIME_OUT = 8000;
 
 	private static final Log LOG = PlatformUtil.getLog(MapActivity.class);
@@ -1012,6 +1013,12 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 	}
 
 	public void readLocationToShow() {
+		// Mapsand: directions that are open make room for the place first
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null && mine.makeRoomForPlace(this)) {
+			return;
+		}
 		showMapControls();
 		OsmandMapTileView mapView = getMapView();
 		LatLon currentLatLon = new LatLon(mapView.getLatitude(), mapView.getLongitude());

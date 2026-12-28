@@ -566,6 +566,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
 
+	/** Whether a place that is to be shown waits for the directions to make room for it. */
+	fun makeRoomForPlace(): Boolean = tidyMap.makeRoom().also { isWaiting ->
+		if (isWaiting) {
+			leaveWholeRoute()
+		}
+	}
+
 	/** Whether the sheet of a place has a button that begins the trip there. */
 	val canStart: Boolean get() = quickStart.isPossible
 

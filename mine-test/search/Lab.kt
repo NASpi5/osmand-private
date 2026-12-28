@@ -37,6 +37,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '~' -> if (part == parts) leaveOut(line.drop(1).trim())
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
+				line[0] == '!' -> readOdd(line.drop(1).trim())
 				line[0] == '+' -> {
 					// What Wikipedia has to say to half an address is not worth asking
 					answers.isListing = false
@@ -124,6 +125,20 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			"  row ${if (isListed) "yes" else "NO"}, key ${if (isTaken) "yes" else "NO"}: $key \"$title\"${place?.let { " (${host.words.detailOf(it)})" }.orEmpty()}; " +
 			"first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
 		say("      " + rows.take(5).joinToString("; ") { "${host.words.titleOf(it)} (${host.words.detailOf(it)})" })
+	}
+
+	/** What means nothing, or not yet. The page reads it all the same, and an empty field when one of the recents is opened. */
+	private fun readOdd(text: String) {
+		val isRead = try {
+			host.questions.completions(host.questions.read(text))
+			text.isEmpty() || host.search(text, false) != null && host.search(text, true) != null
+		} catch (e: RuntimeException) {
+			e.printStackTrace()
+			false
+		}
+		all++
+		if (isRead) good++ else wrong.add("\"$text\"")
+		say("${if (isRead) "ok   " else "WRONG"} \"$text\" is read")
 	}
 
 	private fun isThere(place: SearchResult, wanted: Wanted): Boolean =

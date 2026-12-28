@@ -158,6 +158,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen.openDirectionsTo(menu, open)
 	}
 
+	/** A place is about to be shown. True if it has to wait until the directions that are open have made room for it. */
+	fun makeRoomForPlace(activity: MapActivity): Boolean = screen?.takeIf { it.activity === activity }?.makeRoomForPlace() == true
+
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
 	val canStart: Boolean get() = isActive && screen?.canStart == true
 	val isStarting: Boolean get() = screen?.isStarting == true

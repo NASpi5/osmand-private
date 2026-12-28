@@ -102,7 +102,9 @@ public class MapSuggestionController {
 
 	private boolean shouldShowBanner() {
 		MapActivity mapActivity = view.getMapActivity();
-		return app.getSettings().SHOW_SUGGEST_MAP_DIALOG.get()
+		// Mapsand: the new engine's map shows an area whose map is not on the phone, and the banner would take the search bar's place
+		return !net.osmand.plus.mine.engine.MapEngine.isOn(app)
+				&& app.getSettings().SHOW_SUGGEST_MAP_DIALOG.get()
 				&& mapActivity != null && mapActivity.getWidgetsVisibilityHelper().shouldShowSuggestMapBanner()
 				&& lastMapZoom >= MIN_ZOOM_TO_SHOW_BANNER
 				&& lastMapZoom <= MAX_ZOOM_TO_SHOW_BANNER
