@@ -395,6 +395,36 @@ london, uk | London | place | 51.5074,-0.1278 20000
 51.5007, -0.1246 | 51.50.* | place | 51.5007,-0.1246
 9C3XGV2G+75 | .* | place | 51.5007,-0.1246
 
+[Numbers that the map may not have]
+37 oxford street | 37 Oxford Street | place | 51.5155,-0.1410 2000
+212 oxford street | 212 Oxford Street | place | 51.5155,-0.1410 2000
+oxford street 300 | 300 Oxford Street | place | 51.5155,-0.1410 2000
+99 regent street | 99 Regent Street | place | 51.5120,-0.1395 1200
+15 baker street | 15 Baker Street | place | 51.5185,-0.1555 1200
+200 tottenham court road | 200 Tottenham Court Road | place | 51.5200,-0.1340 1200
+64 portobello road | 64 Portobello Road | place | 51.5150,-0.2040 2000
+300 kings road | 300 King's Road | place | 51.4865,-0.1700 2500
+12 abbey road | 12 Abbey Road | place | 51.5350,-0.1800 2500
+90 brick lane | 90 Brick Lane | place | 51.5210,-0.0717 1500
+25 carnaby street | 25 Carnaby Street | place | 51.5130,-0.1388 800
+55 kingsway | 55 Kingsway | place | 51.5155,-0.1195 1000
+18 marylebone high street | 18 Marylebone High Street | place | 51.5200,-0.1515 1000
+120 camden high street | 120 Camden High Street | place | 51.5370,-0.1410 1500
+45 upper street | 45 Upper Street | place | 51.5380,-0.1030 2000
+77 commercial street | 77 Commercial Street | place | 51.5190,-0.0740 1500
+33 gerrard street | 33 Gerrard Street | place | 51.5117,-0.1312 600
+110 strand | 110 (The )?Strand | place | 51.5110,-0.1190 1200
+40 long acre | 40 Long Acre | place | 51.5130,-0.1240 1000
+150 fleet street | 150 Fleet Street | place | 51.5140,-0.1070 1000
+8 savile row | 8 Savile Row | place | 51.5110,-0.1410 800
+64a portobello road | 64a Portobello Road | place | 51.5150,-0.2040 2000
+99 regent st | 99 Regent Street | place | 51.5120,-0.1395 1200
+31 neal street | 31 Neal Street | place | 51.5140,-0.1260 800
+31 neal street london | 31 Neal Street | place | 51.5140,-0.1260 800
+31 neal street, covent garden | 31 Neal Street | place | 51.5140,-0.1260 800
+31 neal st wc2h | 31 Neal Street | place | 51.5140,-0.1260 800
+9999 oxford street | Oxford Street | place | 51.5155,-0.1410 2500
+
 [The rest of the world]
 eiffel tower | Eiffel Tower|Tour Eiffel | place | 48.8584,2.2945
 eiffel | Eiffel Tower|Tour Eiffel | place | 48.8584,2.2945
