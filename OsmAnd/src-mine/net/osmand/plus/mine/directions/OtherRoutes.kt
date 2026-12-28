@@ -38,6 +38,12 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 
 	private var told = emptyList<RouteWay>()
 
+	/** What was found for a route of the last few trips: the route, the others, and what tells them apart. */
+	private class Found(val routes: List<RouteCalculationResult>, val ways: List<RouteWay>)
+
+	/** For a route that is taken up again (KnownRoutes): its others are there with it. Only for the UI thread. */
+	private val before = ArrayList<Found>()
+
 	@Volatile
 	private var others = emptyList<RouteCalculationResult>()
 
@@ -90,8 +96,16 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			return
 		}
 		forget()
+		if (routing.isFollowingMode) {
+			before.clear()
+		}
 		val end = routing.finalLocation
 		if (end != null && isPlanning() && route.isCalculated && !route.isInitialCalculation) {
+			val found = before.lastOrNull { found -> found.routes.any { it === route } }
+			if (found != null) {
+				take(found, route)
+				return
+			}
 			val progress = RouteCalculationProgress()
 			underWay = progress
 			told = listOf(RouteWay.of(route))
@@ -99,7 +113,7 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			val mode = routing.appMode
 			val search = canHaveOthers()
 			executor.execute {
-				tellApart(listOf(route), progress)
+				tellApart(listOf(route), progress, !search)
 				if (search) {
 					search(route, mode, end, progress)
 				}
@@ -120,6 +134,16 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			told = emptyList()
 			changed()
 		}
+	}
+
+	/** They are what is shown from now on. */
+	private fun take(found: Found, route: RouteCalculationResult) {
+		if (found.routes.size > 1) {
+			all = found.routes
+			others = found.routes.filter { it !== route }
+		}
+		told = found.ways
+		changed()
 	}
 
 	private fun changed() {
@@ -150,13 +174,11 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			return
 		}
 		LOG.info("Other routes: ${found.size} in ${System.currentTimeMillis() - began} ms")
-		if (found.isNotEmpty()) {
-			tellApart(listOf(route) + found, progress)
-		}
+		tellApart(listOf(route) + found, progress, true)
 	}
 
-	/** Finds out what tells the routes apart, the trip's own at their head, and has them shown. */
-	private fun tellApart(routes: List<RouteCalculationResult>, progress: RouteCalculationProgress) {
+	/** Finds out what tells the routes apart, the trip's own at their head, and has them shown. [isAll]: no more are to come. */
+	private fun tellApart(routes: List<RouteCalculationResult>, progress: RouteCalculationProgress, isAll: Boolean) {
 		if (progress.isCancelled) {
 			return
 		}
@@ -170,12 +192,14 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		app.runInUIThread {
 			// The trip may have changed since
 			if (!progress.isCancelled && routing.route === routes.first()) {
-				if (routes.size > 1) {
-					all = routes
-					others = routes.drop(1)
+				val found = Found(routes, apart)
+				if (isAll) {
+					if (before.size == MOST_BEFORE) {
+						before.removeAt(0)
+					}
+					before.add(found)
 				}
-				told = apart
-				changed()
+				take(found, routes.first())
 			}
 		}
 	}
@@ -258,6 +282,7 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 	private companion object {
 		val LOG = PlatformUtil.getLog(OtherRoutes::class.java)
 		const val MAX_OTHERS = 2
+		const val MOST_BEFORE = 8
 		/** A route that has more of its way in common with the chosen one is the same route. */
 		const val MAX_SHARED = 0.8
 		/** As the crow flies. The Java router needs far more time and memory than the native one. */

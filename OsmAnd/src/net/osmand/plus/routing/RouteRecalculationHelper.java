@@ -65,12 +65,15 @@ class RouteRecalculationHelper {
 
 	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
 
-	// Mapsand: what stops the routes beside the trip's own, see calculateAside
-	private final Set<RouteCalculationProgress> asides = new HashSet<>();
+	// Mapsand: what stops the routes beside the trip's own, see calculateAside, and what each of them is after
+	private final Map<RouteCalculationProgress, RouteCalculationParams> asides = new LinkedHashMap<>();
+	// Mapsand: a route that was worked out a moment ago is not worked out again
+	private final net.osmand.plus.mine.directions.KnownRoutes knownRoutes;
 
 	RouteRecalculationHelper(@NonNull RoutingHelper routingHelper) {
 		this.routingHelper = routingHelper;
 		this.app = routingHelper.getApplication();
+		this.knownRoutes = new net.osmand.plus.mine.directions.KnownRoutes(app);
 	}
 
 	String getLastRouteCalcError() {
@@ -234,13 +237,13 @@ class RouteRecalculationHelper {
 		RouteCalculationProgress progress = new RouteCalculationProgress();
 		params.calculationProgress = progress;
 		synchronized (routingHelper) {
-			asides.add(progress);
+			asides.put(progress, params);
 		}
 		executor.submit(() -> {
 			RouteCalculationResult result = null;
 			try {
 				if (!progress.isCancelled) {
-					result = routingHelper.getProvider().calculateRouteImpl(params);
+					result = findRoute(params);
 				}
 			} finally {
 				synchronized (routingHelper) {
@@ -254,14 +257,42 @@ class RouteRecalculationHelper {
 	/** Mapsand: gives up the routes beside the trip's own. */
 	void stopAsides() {
 		synchronized (routingHelper) {
-			for (RouteCalculationProgress progress : asides) {
-				progress.isCancelled = true;
+			stopAsides(lastTask != null && tasksMap.containsValue(lastTask) ? lastTask.params : null);
+		}
+	}
+
+	/** Mapsand: all but one that finds the very route which the trip is after: it is nearer to its end than a new one. */
+	private void stopAsides(@Nullable RouteCalculationParams wanted) {
+		synchronized (routingHelper) {
+			for (Entry<RouteCalculationProgress, RouteCalculationParams> aside : asides.entrySet()) {
+				if (wanted == null || !knownRoutes.isSame(aside.getValue(), wanted)) {
+					aside.getKey().isCancelled = true;
+				}
 			}
 		}
 	}
 
+	/** Mapsand: the route for a trip that is only planned as it was worked out before, or a new one. */
+	@NonNull
+	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params) {
+		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
+		if (known != null) {
+			return known;
+		}
+		RouteCalculationResult result = routingHelper.getProvider().calculateRouteImpl(params);
+		if (!params.calculationProgress.isCancelled) {
+			knownRoutes.keep(params, result);
+		}
+		return result;
+	}
+
+	/** Mapsand: a trip begins. */
+	void forgetKnownRoutes() {
+		knownRoutes.forget();
+	}
+
 	void startRouteCalculationThread(RouteCalculationParams params, boolean paramsChanged, boolean updateProgress) {
-		stopAsides(); // Mapsand: the trip's own route comes first
+		stopAsides(params); // Mapsand: the trip's own route comes first
 		synchronized (routingHelper) {
 			getSettings().LAST_ROUTE_APPLICATION_MODE.set(getAppMode());
 			RouteRecalculationTask newTask = new RouteRecalculationTask(this,
@@ -486,7 +517,7 @@ class RouteRecalculationHelper {
 			}
 			RouteProvider provider = routingHelper.getProvider();
 			OsmandSettings settings = getSettings();
-			RouteCalculationResult res = provider.calculateRouteImpl(params);
+			RouteCalculationResult res = routingThreadHelper.findRoute(params); // Mapsand: one that is known already is taken
 			routingHelper.getApplication().getMemoryLog().onRouteCalculated();
 			if (params.calculationProgress.isCancelled && !params.calculationProgress.memoryLimitExceeded) {
 				return; // stopped by stopCalculation() or the caller; a stop by NativeRoutingMemoryGuard is an error to show

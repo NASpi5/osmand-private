@@ -250,6 +250,7 @@ public class RoutingHelper {
 		isPausedOnAADisconnect = false;
 		if (follow && !isFollowingMode) {
 			etaSpeedStartTime = System.currentTimeMillis();
+			routeRecalculationHelper.forgetKnownRoutes(); // Mapsand: the route changes as the trip goes
 		}
 		isFollowingMode = follow;
 		isPauseNavigation = false;
