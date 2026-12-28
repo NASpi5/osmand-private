@@ -41,6 +41,8 @@ class SpatialTypoSuggestions {
 	static final int MAX_OBJECTS = 1;
 	// a word naming one object is corrected only to a neighbour naming this many times more
 	static final int RATIO = 300;
+	// Mapsand: the same for one that is said like it
+	static final int RATIO_SAID = 40;
 	// Typos after the key letters are seen in the blocks the word was read from. A typo inside the key of the name
 	// index puts the word into another block, so a word naming at most MAX_OBJECTS objects is looked up once more
 	// with every one-edit variant of its first KEY_LETTERS letters. The key holds the first
@@ -58,6 +60,8 @@ class SpatialTypoSuggestions {
 	static final int TWO_EDITS_MIN_OBJECTS = 20;
 	// Mapsand: see suggestion()
 	static final int OMITTED_WEIGHT = 8;
+	// Mapsand: a word with fewer consonants is said like too many others
+	static final int LEAST_SOUND = 3;
 
 	private final SpatialSearchContext ctx;
 	// words one edit away from a token and the number of objects they name, counted while its atoms are read
@@ -104,16 +108,18 @@ class SpatialTypoSuggestions {
 					beginnings.add(v.substring(0, i));
 				}
 			}
-			// Mapsand: and the blocks of the names the word is said as
+			// Mapsand: and the blocks of the names the word is said as, or is said much like
 			for (String v : saidAs(typoKey(t.wordNoDot))) {
 				for (int i = 1; i <= v.length(); i++) {
 					beginnings.add(v.substring(0, i));
 				}
 			}
+			String sound = soundOf(typoKey(t.wordNoDot));
 			NameIndexReaderMatcher matcher = new NameIndexReaderMatcher(t.word) {
 				@Override
 				public boolean matchKey(String key) {
-					return beginnings.contains(typoKey(key));
+					String begun = typoKey(key);
+					return beginnings.contains(begun) || sound.length() >= LEAST_SOUND && begun.length() > 2 && sound.startsWith(soundOf(begun));
 				}
 			};
 			String query = "typo-key " + t.word;
@@ -174,6 +180,7 @@ class SpatialTypoSuggestions {
 			return;
 		}
 		String typed = typoKey(t.wordNoDot);
+		String sound = soundOf(typed);
 		List<String> names = new ArrayList<>();
 		String curSuffix = null;
 		boolean any = false;
@@ -182,7 +189,7 @@ class SpatialTypoSuggestions {
 			String name = typoKey(prefix.key + curSuffix);
 			boolean near = name.indexOf(' ') == -1
 					&& (isOneEdit(typed, name) || isTwoEdits(typed, name) || (t.incomplete && isOneEditPrefix(typed, name))
-					|| saidAs(typed).contains(name));
+					|| saidAs(typed).contains(name) || isSaidAlike(typed, sound, name));
 			names.add(near ? name : null);
 			any |= near;
 		}
@@ -236,9 +243,11 @@ class SpatialTypoSuggestions {
 			int bestCount = 0;
 			long bestWeight = 0;
 			boolean bestWhole = false;
+			boolean bestSaid = false;
 			for (Entry<String, int[]> e : near.entrySet()) {
 				int c = e.getValue()[0];
-				if (isTwoEdits(typed, e.getKey())) {
+				boolean said = saidAs(typed).contains(e.getKey()) || isSaidAlike(typed, soundOf(typed), e.getKey());
+				if (!said && isTwoEdits(typed, e.getKey())) {
 					// any correction one edit away that is common enough itself goes first
 					c /= TWO_EDITS_MIN_OBJECTS;
 					if (c == 0) {
@@ -247,8 +256,9 @@ class SpatialTypoSuggestions {
 				}
 				// Mapsand: a letter left out is the commonest slip of a thumb, so a word that is the typed one with
 				// one letter more counts OMITTED_WEIGHT times when the best is chosen: "towr" is "tower" before
-				// it is "town". Whether the best is common enough is still asked of its own count
-				long w = isOmitted(typed, e.getKey()) || saidAs(typed).contains(e.getKey()) ? (long) c * OMITTED_WEIGHT : c;
+				// it is "town". Whether the best is common enough is still asked of its own count. One that is said
+				// the same counts as much: "voxhall" is Vauxhall before it is a Foxhall
+				long w = isOmitted(typed, e.getKey()) || said ? (long) c * OMITTED_WEIGHT : c;
 				boolean whole = isOneEdit(typed, e.getKey());
 				if (best == null || w > bestWeight || (w == bestWeight && ((whole && !bestWhole)
 						|| (whole == bestWhole && e.getKey().compareTo(best) < 0)))) {
@@ -256,9 +266,11 @@ class SpatialTypoSuggestions {
 					bestCount = c;
 					bestWeight = w;
 					bestWhole = whole;
+					bestSaid = said;
 				}
 			}
-			if (best != null && (objects == 0 || bestCount >= (long) RATIO * objects)) {
+			// Mapsand: a "Marleybone Green" that is misspelt on the map itself is no reason to doubt that Marylebone is meant
+			if (best != null && (objects == 0 || bestCount >= (long) (bestSaid ? RATIO_SAID : RATIO) * objects)) {
 				String replaced = replaceWord(corrected == null ? input : corrected, t.originalWord, best);
 				if (replaced != null) {
 					corrected = replaced;
@@ -288,7 +300,51 @@ class SpatialTypoSuggestions {
 			return Collections.emptyList();
 		}
 		String stem = typed.substring(0, typed.length() - 4);
-		return Arrays.asList(stem + "cester", stem + "icester", stem + "ucester", stem + "rcester");
+		return Arrays.asList(stem + "cester", stem + "icester", stem + "ucester", stem.replace("oo", "o") + "rcester");
+	}
+
+	// Mapsand: a word and a name with the same consonants one after the other: "holburn" and Holborn, "picadily" and
+	// Piccadilly, "edinborough" and Edinburgh. Which vowels there are in a name, and whether a letter is there twice, is
+	// what people who have only heard it are least sure of
+	static boolean isSaidAlike(String typed, String sound, String name) {
+		return sound.length() >= LEAST_SOUND && !name.isEmpty() && name.charAt(0) == typed.charAt(0) && Math.abs(name.length() - typed.length()) <= 2
+				&& !name.equals(typed) && sound.equals(soundOf(name));
+	}
+
+	// Mapsand: the first letter and the consonants after it, as they are said
+	static String soundOf(String word) {
+		StringBuilder b = new StringBuilder(word.length() + 1);
+		for (int i = 0; i < word.length(); i++) {
+			char c = word.charAt(i);
+			char next = i + 1 < word.length() ? word.charAt(i + 1) : ' ';
+			char before = i > 0 ? word.charAt(i - 1) : ' ';
+			char said = c;
+			if (i > 0 && "aeiouy".indexOf(c) >= 0) {
+				continue;
+			} else if (c == 'h' && i > 0) {
+				// "Peckam": it is only said where it makes another letter of the one before
+				if ("cst".indexOf(before) < 0) {
+					continue;
+				}
+			} else if (c == 'c' && next != 'h') {
+				said = "eiy".indexOf(next) >= 0 ? 's' : 'k';
+			} else if (c == 'q') {
+				said = 'k';
+			} else if (c == 'z') {
+				said = 's';
+			} else if (c == 'x') {
+				said = 'k';
+			} else if (c == 'p' && next == 'h') {
+				said = 'f';
+			}
+			if (b.length() == 0 || b.charAt(b.length() - 1) != said) {
+				b.append(said);
+			}
+			if (c == 'x') {
+				b.append('s');
+			}
+		}
+		return b.toString();
 	}
 
 	// the word replaced in the input; a capital letter of the word stays

@@ -140,6 +140,11 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** The kind that goes by just these words, one of it or many: "chemist", "Chemists". */
 	fun named(text: String): PlaceKind? = byPhrase[stem(text)]
 
+	private val words: Set<String> by lazy { byPhrase.keys.flatMapTo(HashSet()) { it.split(' ') } }
+
+	/** Whether that is a word for one of the kinds, or a part of one, and so not misspelt: "charger". */
+	fun isWord(word: String): Boolean = stem(word) in words
+
 	/** The kind that OsmAnd's type is, by its key: supermarkets rather than groceries, which are more than that. */
 	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
 		?: known.firstOrNull { it.kind.mainType == type }?.kind

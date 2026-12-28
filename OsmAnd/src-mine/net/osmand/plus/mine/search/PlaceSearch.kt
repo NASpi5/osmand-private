@@ -42,9 +42,10 @@ class NameLanguages(val app: String, val map: String, val transliterate: Boolean
  * Searches the offline maps for a typed text, and once more with its spelling corrected where the first
  * search says so: what [PlaceFinder] runs in the app. A new search stops the one before it. Nothing of
  * Android in here, so that the search lab (mine-test/search) runs the very same search on a computer.
- * [post] runs a block on the thread that asks for the searches.
+ * [isWord]: people look for places by that word, though the maps may not have it. [post] runs a block on the thread that asks for
+ * the searches.
  */
-internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
+internal class PlaceSearch(private val isWord: (String) -> Boolean, private val post: (() -> Unit) -> Unit) {
 
 	/** What a part of the engine's searches is called in the timings: the app knows its own parts by name. */
 	var nameOf: (Any?) -> String? = { null }
@@ -338,12 +339,20 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			/** The corrected spelling to search next, or null. [isBegun]: the last word is the beginning of one that places have in their names. */
 			private fun correction(results: List<SearchResult>, fits: Boolean, isBegun: Boolean): String? {
-				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
+				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()?.let(::withKnown)
 				// While it is typed, a text that finds a place by its name is taken as it stands, and so is one that was not typed to its end
 				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !((typing || isBegun || !text.endsWith(' ')) && fits)) {
 					withEnd(suggested, text).takeIf { it.trim() !in tried }?.let { return it }
 				}
 				return if (fits) null else saidNext()
+			}
+
+			/** The spelling with the words that need none as they were typed: a "tesla charger" is no "charter". */
+			private fun withKnown(suggested: String): String {
+				val words = text.trim().split(' ')
+				val others = suggested.split(' ')
+				return if (words.size != others.size) suggested
+					else words.indices.joinToString(" ") { if (words[it] != others[it] && isWord(words[it])) words[it] else others[it] }
 			}
 
 			/**

@@ -568,7 +568,7 @@ donuts | Desserts | list
 bagels | Sandwiches | list
 korean bbq | Korean restaurants | list
 street food | Food halls|Street Food.* | list,place
-second hand shop | Charity shops | list
+second hand shop | Vintage and second-hand | list
 toy shop | Toy shops | list
 gift shop | Gift shops | list
 sports shop | Sports shops | list
@@ -1628,7 +1628,7 @@ columbia road flower market | Columbia Road.* | place,list | 51.5293,-0.0697 700
 portobello road market | Portobello.* | place,list | 51.5155,-0.2050 1500
 little venice | Little Venice.* | place | 51.5216,-0.1832 900
 abbey road studios | Abbey Road Studios.* | place | 51.5320,-0.1783 500
-platform 9 3/4 | .*Platform 9.* | place,list | 51.5322,-0.1239 600
+platform 9 3/4 | .*Platform (9|Nine).* | place,list | 51.5322,-0.1239 600
 postal museum | (The )?Postal Museum.* | place | 51.5249,-0.1140 500
 horniman museum | Horniman.* | place | 51.4408,-0.0610 700
 speakers corner | Speakers.? Corner.* | place | 51.5126,-0.1590 700
@@ -1657,7 +1657,7 @@ heathrow terminal 5 hotels | Hotels near .*Terminal 5.* | list
 gatwick airport parking | Car parks near .*Gatwick.* | list
 oxford street shoe shops | Shoe shops (near|in|on) Oxford Street.* | list
 oxford circus coffee | Coffee near Oxford Circus.* | list
-london zoo parking | Car parks near London Zoo.*|London Zoo Parking | list,place
+london zoo parking | Car parks near London Zoo.*|London Zoo Parking | list,place | - | parking
 o2 arena restaurants | Restaurants near .*O2.* | list
 tate modern cafe | (Coffee|Cafes) near Tate Modern.*|Tate Modern.* | list,place
 brighton restaurants | Restaurants in Brighton.* | list
@@ -1783,7 +1783,7 @@ where am i | .* | place,list,online,nothing
 petrol near me | Petrol stations near me.* | list
 cheap petrol | Petrol stations.* | list
 electric car charging | EV charging.* | list
-tesla charger | EV charging.*|Tesla.* | list,place
+tesla charger | EV charging.*|Tesla.* | list,place | - | charging_station
 bp near me | BP.* | list
 morrisons petrol | Morrisons.*|Petrol.* | list
 big tesco | Tesco.* | list,place

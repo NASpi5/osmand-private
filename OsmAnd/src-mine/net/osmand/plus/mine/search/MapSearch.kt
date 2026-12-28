@@ -31,7 +31,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
-	private val finder = PlaceFinder(app)
+	private val finder = PlaceFinder(app, kinds)
 	private val typeFinder = TypeFinder(app, tiles)
 	private val routeSearch = RouteSearch(app)
 	private val reader = FoundPlaces(app)

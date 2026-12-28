@@ -126,7 +126,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
 
 	internal val app = activity.getApp()
-	internal val finder = PlaceFinder(app)
+	internal val finder = PlaceFinder(app, kinds)
 	internal val nearby = NearestPlaces(app, tiles)
 	internal val routeSearch = RouteSearch(app)
 	internal val foundPlaces = FoundPlaces(app)

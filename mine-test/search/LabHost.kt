@@ -37,11 +37,11 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
-	private val search = PlaceSearch { block -> thread.execute(block) }
+	override val kinds = PlaceKinds { kindsFile.inputStream() }
+	private val search = PlaceSearch(kinds::isWord) { block -> thread.execute(block) }
 
 	var here = LatLon(51.5080, -0.1281)
 
-	override val kinds = PlaceKinds { kindsFile.inputStream() }
 	override val questions = Questions(kinds)
 	override val ways = Ways(questions)
 	override val words = LabWords()
