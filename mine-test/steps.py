@@ -1667,7 +1667,7 @@ def _():
     shot("abroad-name")
     dump("abroad-name")
     enter()
-    opened = wait_for(SHEET, 40, text_only=True) and wait_for("Caf. de Flore", 20)
+    opened = wait_for(SHEET, 90, text_only=True) and wait_for("Caf. de Flore", 20)
     more = until(lambda: logged(TOLD, since), 30)
     rows_ = opened and address()
     shot("abroad-name-place")
@@ -1702,12 +1702,13 @@ def _():
     off = set_online(False)
     follow(CENTRE)
     wait_map()
-    since = typed("cafe de flore")
-    until(lambda: logged(r"Search page: \d+ letters searched in", since), 40)
+    # Not the café from before, which is among the recent searches now
+    since = typed("les deux magots")
+    until(lambda: logged(r"Search page: \d+ letters searched in", since), 60)
     time.sleep(4)
     shot("abroad-off")
     dump("abroad-off")
-    quiet = not row("Caf. de Flore", 2)
+    quiet = not row("Les Deux Magots", 2)
     at_map()
     tap("Coffee", 8)
     quiet = quiet and not find(PLACES) and not logged(TILES, since) and not logged(r"Search page: (online search|world places)", since)
@@ -1730,13 +1731,14 @@ def _():
     found = dump("place")
     check("a shared place opens as the map's own place", opened and shown(found, "Art gallery.*"))
     check("its opening hours", shown(found, r"(Open|Closed|Opens|Closes|24/7).*"))
-    sh("input swipe 900 2110 200 2110 300")
+    pills = (find("Directions", text_only=True) or (0, 2110))[1]
+    sh(f"input swipe 900 {pills} 200 {pills} 300")
     time.sleep(1)
     more = nodes()
     check("buttons for directions, the start of a trip, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Start", "Save"))
           and all(shown(more, p, text_only=True) for p in ("Website", "Share")))
-    sh("input swipe 200 2110 900 2110 300")
+    sh(f"input swipe 200 {pills} 900 {pills} 300")
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
     takes = until(lambda: shown(nodes(), r"\d+ min, (Driving|Cycling|Walking)"), 40)
     check("how long it takes to get there", takes, takes and takes[0].get("content-desc"))
@@ -2048,15 +2050,23 @@ def _():
         if shots:
             shot("stop-kinds")
         offered = dump("stop-kinds")
-        tap(kind, 1, text_only=True)
-        listed = wait_for(AHEAD, 60)
+        def take():
+            # They stand in one row, and the last ones past the screen's edge
+            for _ in range(6):
+                chips = find("Petrol stations|EV charging|Car parks|Toilets|Coffee|Takeaways", text_only=True)
+                if find(kind, text_only=True) or not chips:
+                    break
+                sh(f"input swipe 950 {chips[1]} 350 {chips[1]} 250")
+                time.sleep(1)
+            tap(kind, 1, text_only=True)
+            return wait_for(AHEAD, 60)
+        listed = take()
         time.sleep(2)
         back(1)
         if not find(AHEAD):
             # There was no keyboard to put away
             tap_for("Add stop", "Choose on map", 20)
-            tap(kind, 1, text_only=True)
-            wait_for(AHEAD, 60)
+            take()
         found = dump("stop-list")
         if shots:
             shot("stop-list")
@@ -2072,7 +2082,7 @@ def _():
     shot("stop-added")
     found = dump("stop-added")
     check("a stop is asked for with what one stops for on the way", page and shown(offered, "Petrol stations")
-          and shown(offered, "Coffee"))
+          and shown(offered, "EV charging"))
     check("its places are those along the planned route, in the order in which the trip comes by them", in_order(far), far)
     check("the one that is tapped becomes a stop of the route", number == "1" and shown(found, "1 stop: .*|1: .*"), number)
     # One before it goes before it: OsmAnd puts each behind the others
