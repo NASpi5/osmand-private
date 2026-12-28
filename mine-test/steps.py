@@ -19,14 +19,21 @@ HOME_SIGN = (239, 208, 53)
 LIST_PURPLE = (0x8A, 0x4F, 0xD3)
 # OsmAnd's compass is named after what turns the map
 COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
-ROUTE = r".*\b\d+ (h|min)\b.*"
+# How long something takes, as the tabs of the directions and the rows of ways tell it: "32 min", "1 hr 18"
+TIME = r"(\d+ d )?\d+ (min|hr)( \d+)?( min)?"
+# The line of the directions sheet that tells when the chosen way is there: its route is known then
+ROUTE = r"Arrive \d.*"
+# The button on their headline, which no other sheet has: the directions are open
+WAYS = "Route options"
 JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
 # A line of the list of a route's steps
 STEP = r"(Head|Turn|Slight|Sharp|Keep|Continue|At the roundabout|Make a U-turn|Arrive) ?.*"
-LEG = r"Walk \d+ min|towards .*|\d+ stops? · \d+ min"
+LEG = r"Walk \d+ min.*|towards .*|\d+ stops? · .*"
 # The button beside the start and the destination, and how far down the screen their card reaches
 SWAP = "Swap start and destination"
 CARD_FOOT = 400
+# The map between that card and the low sheet of the directions
+ABOVE_WAYS = (0, CARD_FOOT, 1080, 1640)
 METRIC = r"(≈ ?)?[\d.,]+ ?(m|km)"
 # Where the location's dot can be seen: not under the search bar, nor beside the buttons, which are blue too
 DOT_BOX = (0, 480, 900, 2330)
@@ -257,23 +264,21 @@ def tab_times(found):
         tab = shown(found, mode)
         if tab:
             left, top, right, bottom = bounds(tab[0])
-            for n in shown(found, ROUTE, text_only=True):
+            for n in shown(found, TIME, text_only=True):
                 x, y = middle(n)
                 if left <= x <= right and top <= y <= bottom:
                     says[mode] = n.get("text")
     return says
 
 def ways(found):
-    """The ways to go as the directions sheet lists them, from the top: where each is, what it says with its time
-    first, and whether it is the route."""
+    """The other ways to go, as the directions list them once their sheet is pulled up: where each row is, and what it says,
+    from the left and the top. The way that is chosen stands on the sheet itself."""
     listed = []
-    for n in found:
-        if n.get("checkable") == "true":
-            left, top, right, bottom = bounds(n)
-            says = [t.get("text") for t in found if t.get("text") and left <= middle(t)[0] <= right
-                    and top <= middle(t)[1] <= bottom]
-            if says and re.fullmatch(ROUTE, says[0]):
-                listed.append((middle(n), says, n.get("checked") == "true"))
+    for n in shown(found, r"\([\d.,]+ (mi|yd|ft)\)", text_only=True):
+        y = middle(n)[1]
+        row_ = sorted((bounds(t)[0] // 400, bounds(t)[1], bounds(t)[0], t.get("text")) for t in found
+                      if t.get("text") and -70 <= middle(t)[1] - y <= 90)
+        listed.append(((540, y), [text for *_, text in row_]))
     return listed
 
 def pull_up(path, pattern, text_only=False):
@@ -1393,19 +1398,19 @@ def _():
     check("the cross closes the place, and its pin leaves the map", gone, pin())
     def directions():
         open_gallery()
-        tap_for(SHEET, "Cancel", 30, text_only=True)
+        tap_for(SHEET, WAYS, 30, text_only=True)
         wait_for(ROUTE, 90)
-        until(lambda: coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40)
-        return coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100))
+        until(lambda: coloured(ROUTE_LINE, ABOVE_WAYS) >= 1000, 40)
+        return coloured(ROUTE_LINE, ABOVE_WAYS)
     line = directions()
     back()
     again = wait_for("Art gallery.*", 30)
-    gone = until(lambda: coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)) < line / 10, 30)
+    gone = until(lambda: coloured(ROUTE_LINE, ABOVE_WAYS) < line / 10, 30)
     wait_map(ABOVE_SHEET, 30)
     shot("place-again")
     dump("place-again")
     check("Back from the directions takes the route off the map, and the sheet of the place is there again",
-          line >= 1000 and again and gone, f"{line} and {coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100))}")
+          line >= 1000 and again and gone, f"{line} and {coloured(ROUTE_LINE, ABOVE_WAYS)}")
     back()
     gone = until(bare, 20) and until(lambda: pin() < there / 3, 30)
     check("Back once more leaves nothing of it on the map", gone, pin())
@@ -1865,14 +1870,16 @@ def _():
     tap_for(SHEET, "Driving.*", text_only=True)
     # The route's card (distance, time and arrival) once the emulator has found the route
     found_route = wait_for(ROUTE, 90)
-    wait_map(ABOVE_SHEET, 40)
+    wait_map(ABOVE_WAYS, 40)
     shot("directions")
     found = dump("directions")
     check("modes: driving, cycling, walking, public transport",
           all(shown(found, p) for p in ("Driving", "Cycling", "Walking", "Public transport")))
-    check("the route's time and distance", found_route)
-    check("the route on the map", coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)) >= 1000,
-          coloured(ROUTE_LINE, (0, CARD_FOOT, 1080, 1100)))
+    check("the route's time and distance", found_route and shown(found, r"[\d.,]+ (mi|yd)( · .*)?", text_only=True))
+    high = top_of(found, "Drive", text_only=True)
+    check("the sheet is low, with most of the screen left to the map, and has the buttons to set off, for the steps and for stops",
+          high and 1650 <= high <= 1900 and all(shown(found, p, text_only=True) for p in ("Start", "Steps", "Add stops")), high)
+    check("the route on the map", coloured(ROUTE_LINE, ABOVE_WAYS) >= 1000, coloured(ROUTE_LINE, ABOVE_WAYS))
     if engine_said("attached", started):
         # With the new map engine on, the route is the engine's, not painted over its map
         route = engine_said(r"draws the route, (\d+) points", since)
@@ -1881,7 +1888,7 @@ def _():
         check("the engine draws where the route ends", marks, marks and marks[-1][1])
         turns = engine_said(r"draws the arrows at the route's turns, (\d+) in view", since)
         check("the engine draws the arrows at the turns", turns, turns and turns[-1][0])
-    pull_up((540, 1900, 540, 900), "Driving")
+    pull_up((540, 1830, 540, 830), "Driving")
     shot("directions-full")
     dump("directions-full")
     # Start stays at the bottom
@@ -2093,7 +2100,7 @@ def _():
     def add(kind, shots):
         """Adds a stop from the list for the kind: the last of those in view, or the first."""
         since = now()
-        page = tap_for("Add stop", "Choose on map", 20)
+        page = tap_for("Add stops", "Choose on map", 20)
         time.sleep(1)
         if shots:
             shot("stop-kinds")
@@ -2113,7 +2120,7 @@ def _():
         back(1)
         if not find(AHEAD):
             # There was no keyboard to put away
-            tap_for("Add stop", "Choose on map", 20)
+            tap_for("Add stops", "Choose on map", 20)
             take()
         found = dump("stop-list")
         if shots:
@@ -2148,10 +2155,10 @@ def _():
     found = dump("stop-left")
     check("new directions leave the stops of the ones before behind", there and not shown(found, r"\d+ stops?: .*|\d+: .*")
           and not shown(found, ".*intermediate.*"), [n.get("text") for n in shown(found, ".*(stop|intermediate).*", text_only=True)])
-    tap("Cancel", 3)
+    tap("Close", 3)
     at_map()
 
-@step("other routes", 360, "other-routes other-route-taken way-taken time-taken whole-route route-steps route-step")
+@step("other routes", 400, "other-routes other-route-taken time-taken ways-listed way-taken whole-route route-steps route-step")
 def _():
     # Trafalgar Square to King's Cross: far enough for more than one way to go
     since = now()
@@ -2162,27 +2169,23 @@ def _():
     # The app looks for them once the route is there
     count = until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
     # OsmAnd's own renderer brings them, and the arrows on the route, once the tabs' times are worked out (run 52177532178)
-    until(lambda: coloured(OTHER_ROUTE, (0, CARD_FOOT, 1080, 1100)) >= 1000, 40 if on_engine() else 110)
+    until(lambda: coloured(OTHER_ROUTE, ABOVE_WAYS) >= 1000, 40 if on_engine() else 110)
     shot("other-routes")
     seen, found = screen(), dump("other-routes")
     # Between the card with the start and the destination and the sheet, whose shadow turns a road into a grey route
-    map_above = (0, CARD_FOOT, 1080, (top_of(found, "Driving") or 1060) - 110)
+    map_above = (0, CARD_FOOT, 1080, (top_of(found, "Drive", text_only=True) or 1760) - 110)
     grey, blue = spots(seen, OTHER_ROUTE, map_above), spots(seen, ROUTE_LINE, map_above)
     check("grey routes beside the best one", count and int(count[-1][1]) >= 1 and len(grey) >= 30 and blue,
           f"{count[-1][0] if count else 'none logged'}, {len(grey)} spots")
-    # The sheet, as Google Maps has it: a time on each tab, worked out once the route is there, and the ways to go
-    # one under the other. TfL is asked for a journey only by who opens its tab
-    listed = ways(found)
-    check("the ways to go are listed with their times, the route is marked",
-          len(listed) >= 2 and [way[2] for way in listed].count(True) == 1, [way[1] for way in listed])
-    times = until(lambda: [t for t in [tab_times(nodes())] if len(t) >= 3], 120, every=3)
+    # The sheet, as Google Maps has it: a time on each tab, worked out once the route is there, and what there is to know of
+    # the way that is chosen. The others are on the map with their times, and in the list once the sheet is pulled up
+    times = until(lambda: [t for t in [tab_times(nodes())] if set(t) >= set(MODES[:3])], 120, every=3)
     times = times[0] if times else tab_times(nodes())
-    check("the tabs tell how long the trip takes by car, by bicycle and on foot",
-          set(times) == {"Driving", "Cycling", "Walking"}, times)
+    check("the tabs tell how long the trip takes by car, on foot and by bicycle", set(times) >= set(MODES[:3]), times)
     if on_engine():
         said = engine_said(r"times of ways on the map, (\d+)", since)
         bubble = coloured([CHOSEN], map_above)
-        check("each way has its time on the map", said and int(said[-1][1]) == len(listed) and bubble >= 1500,
+        check("each way has its time on the map", said and count and int(said[-1][1]) == int(count[-1][1]) + 1 and bubble >= 1500,
               f"{said[-1][0] if said else 'not logged'}, {bubble} of the route's own")
     taken = False
     # The line of a route is thick: a road or a sign of the map that has its colour somewhere is not
@@ -2198,17 +2201,6 @@ def _():
     shot("other-route-taken")
     dump("other-route-taken")
     check("a tap on a grey route takes it", taken)
-    # A tap on another way in the list takes that one
-    listed = ways(nodes())
-    marked = [i for i, way in enumerate(listed) if way[2]]
-    other = next((i for i, way in enumerate(listed) if not way[2]), None)
-    taken, asked = False, now()
-    if other is not None:
-        sh("input tap {} {}".format(*listed[other][0]))
-        taken = until(lambda: logged("Other route chosen", asked), 20) and until(
-            lambda: [i for i, way in enumerate(ways(nodes())) if way[2]] == [other], 20)
-    shot("way-taken")
-    check("a tap on a way in the list takes it", taken, f"{marked} to {other}")
     if on_engine():
         # And one on the time of another way on the map: a white bubble, the way that is taken has a blue one
         time.sleep(3)
@@ -2220,20 +2212,46 @@ def _():
         time.sleep(3)
         check("a tap on the time of another way takes it", taken, at)
     shot("time-taken")
+    # The list under them. A tap on a row takes that way, and the one that was chosen before is in the list then
+    pull_up((540, 1830, 540, 830), "Driving")
+    time.sleep(2)
+    found = dump("ways-listed")
+    shot("ways-listed")
+    listed, before = ways(found), [n.get("text") for n in shown(found, ROUTE, text_only=True)]
+    check("the other ways to go are listed with their times", count and len(listed) == int(count[-1][1])
+          and all(any(re.fullmatch(TIME, text) for text in says) for _, says in listed), [says for _, says in listed])
+    taken, asked = False, now()
+    if listed:
+        sh("input tap {} {}".format(*listed[0][0]))
+        taken = until(lambda: logged("Other route chosen", asked), 20) and until(
+            lambda: [n.get("text") for n in shown(nodes(), ROUTE, text_only=True)] not in ([], before), 20)
+    time.sleep(2)
+    shot("way-taken")
+    found = dump("way-taken")
+    check("a tap on a way in the list takes it, and the sheet tells of that one", taken and ways(found) != listed,
+          f"{before} to {[n.get('text') for n in shown(found, ROUTE, text_only=True)]}")
+    # Down again, by its handle
+    for _ in range(3):
+        if (top_of(nodes(), "Drive", text_only=True) or 0) >= 1650:
+            break
+        at = find("Drive", text_only=True)
+        if at:
+            finger.move((at[0] + 250, at[1], at[0] + 250, at[1] + 900), ms=400, hold=150)
+        time.sleep(2)
     # A tap on the map that is on none of them leaves the whole of it to the route, and the next one brings the sheet
     # back; so does Back
     beside, whole = (60, 900), []
     for bring in (lambda: sh("input tap {} {}".format(*beside)), lambda: back(1)):
         sh("input tap {} {}".format(*beside))
-        gone = wait_gone("Cancel", 20)
+        gone = wait_gone(WAYS, 20)
         time.sleep(2)
         found = dump("whole-route")
         shot("whole-route")
         bare = (not any(shown(found, name) for name in (SEARCH_BAR, SWAP, "Zoom in", "Zoom out"))
                 and coloured(ROUTE_LINE, (0, 330, 1080, 2200)) >= 300)
         bring()
-        whole.append(bool(gone and bare and wait_for("Cancel", 20, text_only=True)))
-        wait_map(ABOVE_SHEET, 20)
+        whole.append(bool(gone and bare and wait_for(WAYS, 20)))
+        wait_map(ABOVE_WAYS, 20)
     check("a tap beside the sheet leaves the whole map to the route, the next tap or Back brings the sheet back",
           all(whole), whole)
     # The steps under them. A tap on one lowers the sheet and shows its turn on the map
@@ -2258,7 +2276,7 @@ def _():
         check("a tap on a step shows its turn on the map", lowered and away is not None and away <= 90,
               f"the route is {away} pixels from the middle at {middle_}")
     # An open directions sheet would stay over the next link's place
-    tap("Cancel", 3)
+    tap("Close", 3)
     at_map()
 
 @step("route points", 240, "route-point route-point-typed route-point-chosen route-turned")
@@ -2299,7 +2317,7 @@ def _():
     # The directions sheet names the route's end, and has the way there
     named = wait_for("British Museum.*", 30, text_only=True)
     wait_for(ROUTE, 90)
-    wait_map(ABOVE_SHEET, 40)
+    wait_map(ABOVE_WAYS, 40)
     shot("route-point-chosen")
     dump("route-point-chosen")
     check("the place tapped there is where the route ends", places and chosen and named)
@@ -2325,7 +2343,62 @@ def _():
     check("the start of a route is asked for there too, and Back leaves the directions as they were",
           opened and told and left)
     # An open directions sheet would stay over the next link's place
-    tap("Cancel", 3)
+    tap("Close", 3)
+    at_map()
+
+@step("where to", 330, "where-to where-to-typed where-to-way where-from where-from-way", extra=True)
+def _():
+    """The round button of the directions, with no trip planned: a page with both ends of the way, as in Google Maps, which
+    asks for the destination at once. OsmAnd opens its sheet of directions with nothing in it."""
+    at_map()
+    since = now()
+    opened = tap_for("Directions", "Choose destination.*")
+    time.sleep(1)
+    shot("where-to")
+    found = dump("where-to")
+    start, end = (top_of(found, name) for name in ("Your location", "Choose destination.*"))
+    check("the round button asks for the destination, with the location as the start over it",
+          opened and start and end and start < end < 420 and shown(found, "Choose on map"), (start, end))
+    type_text("british museum")
+    there = row("(The )?British Museum", 40)
+    shot("where-to-typed")
+    dump("where-to-typed")
+    tapped = there and tap_row("(The )?British Museum")
+    said = until(lambda: logged("Search page: directions to a place that was asked for$", since), 20)
+    route = wait_for(ROUTE, 90)
+    wait_map(ABOVE_WAYS, 40)
+    shot("where-to-way")
+    found = dump("where-to-way")
+    check("the place that is tapped is where the way goes", tapped and said and route
+          and top_of(found, "Your location", text_only=True) and shown(found, "(The )?British Museum.*", text_only=True))
+    # Not gone with the destination: Back leaves the bare map
+    back(3)
+    bare = until(lambda: shown(nodes(), SEARCH_BAR), 20)
+    check("Back leaves the map as it was", bare)
+    # From somewhere else: the start first, and the page goes on to ask for the destination
+    since = now()
+    tap_for("Directions", "Choose destination.*")
+    other = tap_for("Your location", "Choose start point.*", 20, text_only=True)
+    type_text("kings cross")
+    first = row(".*King.s Cross.*", 40)
+    if first:
+        tap_row(re.escape(first[0]))
+    asked = wait_for("Choose destination.*", 20)
+    shot("where-from")
+    named = shown(dump("where-from"), ".*King.s Cross.*", text_only=True)
+    type_text("tate modern")
+    there = row("Tate Modern", 40) and tap_row("Tate Modern")
+    said = until(lambda: logged("Search page: directions to a place that was asked for, from another", since), 20)
+    route = wait_for(ROUTE, 90)
+    wait_map(ABOVE_WAYS, 40)
+    shot("where-from-way")
+    found = dump("where-from-way")
+    first, last = (top_of(found, name, text_only=True) for name in (".*King.s Cross.*", "Tate Modern.*"))
+    check("a start is chosen first, then the destination, and the way leads from the one to the other",
+          other and asked and named and there and said and route and first and last and first < last < CARD_FOOT, (first, last))
+    check("there is nothing to set off on from there: the steps come first",
+          shown(found, "Steps", text_only=True) and not shown(found, "Start", text_only=True))
+    tap("Close", 3)
     at_map()
 
 def film(name, act, seconds=12):
@@ -2372,12 +2445,10 @@ def _():
     shot("way-far")
     found = dump("way-far")
     tabs = {mode: bounds(shown(found, mode)[0]) for mode in MODES if shown(found, mode)}
-    settings = shown(found, "Route options")
-    end = bounds(settings[0])[0] if settings else 1080
     check("each way to go has its tab on the screen, also with the times of a long trip",
-          times and len(tabs) == len(MODES) and all(x2 - x1 >= 100 and x2 <= end for x1, _, x2, _ in tabs.values()),
-          (times and times[0], tabs, end))
-    tap("Cancel", 3)
+          times and len(tabs) == len(MODES) and all(x2 - x1 >= 100 and x2 <= 1080 for x1, _, x2, _ in tabs.values()),
+          (times and times[0], tabs))
+    tap("Close", 3)
     at_map()
 
 def row_distances(found, box=(0, 0, 1080, 1400)):
@@ -3124,8 +3195,8 @@ def journeys(car_route_first):
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
     # With four times the row is wider than the screen: the tab that is chosen is there as a whole, "30 min", not "30"
-    tab = shown(found, "Public transport")
-    said = [bounds(n) for n in shown(found, ROUTE, text_only=True) if tab and bounds(tab[0])[0] <= middle(n)[0] <= bounds(tab[0])[2]
+    tab = [n for n in shown(found, "Public transport") if n.get("content-desc")]
+    said = [bounds(n) for n in shown(found, TIME, text_only=True) if tab and bounds(tab[0])[0] <= middle(n)[0] <= bounds(tab[0])[2]
             and bounds(tab[0])[1] <= middle(n)[1] <= bounds(tab[0])[3]]
     check("the tab of public transport tells how long the quickest takes",
           not listed or "Public transport" in tab_times(found) and said and said[0][2] - said[0][0] >= 90,
