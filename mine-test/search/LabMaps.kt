@@ -123,7 +123,7 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 	/** A table of what the maps know on how well known each place with an article is, each town of the world and each station, to see what to make of that. */
 	fun writeFame(file: File) = file.bufferedWriter().use { table ->
-		table.append("map\tid\tname\ttypes\telo\tqrank\tpeople\tlat\tlon\tnames\n")
+		table.append("map\tid\tname\ttypes\telo\tqrank\tpeople\tlat\tlon\tnames\tkeys\n")
 		for (map in knownOf.keys) {
 			val wanted = if (map.file.name.startsWith("World", ignoreCase = true)) setOf("city", "town")
 				else setOf("wiki_place", "railway_station", "public_transport_station", "aerodrome")
@@ -138,8 +138,11 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 					val types = listOf(place.subType, place.getAdditionalInfo(Amenity.OSMAND_POI_KEY).orEmpty()) +
 						place.additionalInfoKeys.filter { types.getPoiTypeByKey(it) != null }
 					val names = NAME_KEYS.mapNotNull(place::getAdditionalInfo)
+					// What else is told of it, by the name of each fact alone: how a street differs from a house
+					val keys = place.additionalInfoKeys.filter { this@LabMaps.types.getPoiTypeByKey(it) == null && !it.startsWith("name") && ':' !in it }
 					table.append((listOf(map.file.name.take(12), place.id, place.getName("en", false), types.distinct().joinToString(";")) + facts +
-						listOf(place.location.latitude, place.location.longitude, names.joinToString("|"))).joinToString("\t") { "$it".replace(Regex("[\t\n]"), " ") } + "\n")
+						listOf(place.location.latitude, place.location.longitude, names.joinToString("|"), keys.joinToString(","))).joinToString("\t") {
+							"$it".replace(Regex("[\t\n]"), " ") } + "\n")
 					return false
 				}
 
