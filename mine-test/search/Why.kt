@@ -2,6 +2,7 @@ package net.osmand.plus.mine.search
 
 import net.osmand.search.core.SearchResult
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Modifier
 
 /**
  * What a [SearchList] thinks of all that was found, part by part, by the names that its code has for these: to see why a text
@@ -10,7 +11,7 @@ import java.lang.reflect.InvocationTargetException
 internal class Why(private val describe: (SearchResult) -> String) {
 
 	fun of(list: SearchList): List<String> {
-		val values = SearchList::class.java.declaredFields.filter { it.name !in LEFT_OUT }.map { field ->
+		val values = SearchList::class.java.declaredFields.filter { !Modifier.isStatic(it.modifiers) && it.name !in LEFT_OUT }.map { field ->
 			field.isAccessible = true
 			field.name.removeSuffix(LAZY) to { field.get(list).let { if (it is Lazy<*>) it.value else it } }
 		}

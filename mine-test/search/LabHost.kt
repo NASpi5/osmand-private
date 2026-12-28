@@ -215,6 +215,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun known(name: String, around: LatLon): List<KnownPlace> = maps.known.named(name, around)
 
+	override fun chain(name: String): String? = maps.known.chain(name)
+
 	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
 		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, corrects, onFound)
 

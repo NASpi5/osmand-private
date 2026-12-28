@@ -67,6 +67,7 @@ class KnownMaps(private val app: OsmandApplication) {
 	private fun read(maps: List<BinaryMapIndexReader>, spot: LatLon, settings: SearchSettings) {
 		val reader = KnownPlaceReader(app.poiTypes, settings, spot)
 		val all = LinkedHashMap<Any, KnownPlace>()
+		val chains = HashMap<String, Int>()
 		for ((i, map) in maps.withIndex()) {
 			val began = SystemClock.elapsedRealtime()
 			try {
@@ -76,13 +77,14 @@ class KnownMaps(private val app: OsmandApplication) {
 					for (place in reader.read(own, map)) {
 						all.putIfAbsent((place.`object` as MapObject).let { it.javaClass to it.id }, place)
 					}
+					reader.chainsOf(own).forEach { (name, count) -> chains[name] = (chains[name] ?: 0) + count }
 				} finally {
 					own.close()
 				}
 			} catch (e: IOException) {
 				LOG.warn("Known places: a map cannot be read", e)
 			}
-			val news = KnownPlaces(all.values.toList())
+			val news = KnownPlaces(all.values.toList(), HashMap(chains))
 			places = news
 			LOG.info("Known places: ${news.size} with map ${i + 1} of ${maps.size}, in ${SystemClock.elapsedRealtime() - began} ms")
 		}

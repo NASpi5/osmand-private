@@ -17,9 +17,13 @@ import net.osmand.search.core.SearchCoreFactory
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchSettings
 
-/** What a station has more than anything else that is read about as much: people go there. And who looks for a name mostly means a place to be in. */
+/**
+ * What a station has more than anything else that is read about as much: people go there. And who looks for a name mostly means a place to be
+ * in, and not what was there once.
+ */
 internal const val OF_STATION = 400
 private const val OF_TOWN = 300
+private const val OF_PAST = -1000
 
 /**
  * Reads what [KnownPlaces] keeps out of a map: what is so well known that somebody [around] there may think of it. The [settings]
@@ -32,8 +36,16 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 	/** The kind of places that a fact of a place stands for, or none. */
 	private val kinds = HashMap<String, List<PoiType>>()
 
-	/** Whether what is of this kind has an article that is on something else. */
-	private val ofOthers = HashMap<String, Boolean>()
+	/** How many shops a map has of each of the largest chains there. */
+	fun chainsOf(map: BinaryMapIndexReader): Map<String, Int> {
+		val chains = HashMap<String, Int>()
+		for (brands in map.topIndexSubTypes.filter { it.name == BRANDS }) {
+			brands.possibleValues.orEmpty().forEachIndexed { i, name ->
+				chains[name] = (chains[name] ?: 0) + (brands.possibleValuesFreqs?.takeIf { i < it.size() }?.get(i) ?: 0)
+			}
+		}
+		return chains
+	}
 
 	/** Reads through a whole map. [file]: what the rows are to have for the map that they are from. */
 	fun read(map: BinaryMapIndexReader, file: BinaryMapIndexReader = map, isCancelled: () -> Boolean = { false }): List<KnownPlace> {
@@ -66,9 +78,11 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 					val id = place.id
 					if (id != null && !place.name.isNullOrEmpty() && !place.isClosed && (place.subType == ARTICLE || id !in places)) {
 						val kinds = kindsOf(place)
-						val points = pointsOf(place, kinds)
+						val types = (kinds.map { it.keyName } + place.subType.split(';')).distinct()
+						val fame = fameOf(place, types)
+						val points = fame + pointsFor(place.name, types)
 						if (isKnown(place, points)) {
-							places[id] = rowOf(place, kinds, points)
+							places[id] = rowOf(shortened(place, kinds, types, fame), place, points)
 						}
 					}
 					return false
@@ -84,26 +98,11 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 	private fun isKnown(place: MapObject, points: Int): Boolean =
 		place.location != null && KnownPlace.pointsFrom(around, place.location, points) >= LEAST_POINTS
 
-	/**
-	 * By how often people read about it, and by how much they go to see it. The article on a company is not one on the house that it is in,
-	 * nor that on a poet on the poet's memorial: such a place is known no better than as something to see.
-	 */
-	private fun pointsOf(place: Amenity, kinds: List<PoiType>): Int {
-		val keys = (kinds.map { it.keyName } + place.subType.orEmpty().split(';')).filter { it.isNotEmpty() && it !in NO_KINDS }
-		val read = readingOf(place)
-		val seen = fameOf(place)
-		val points = when {
-			read == 0 -> seen
-			keys.isEmpty() -> (read + seen) / 2
-			keys.all(::isOfOther) -> minOf(read, seen)
-			else -> maxOf(read, (read + seen) / 2)
-		}
-		return points + if (keys.any(::isStationType)) OF_STATION else if (keys.any(::isTownType)) OF_TOWN else 0
-	}
-
-	private fun isOfOther(key: String): Boolean = ofOthers.getOrPut(key) {
-		key in OF_OTHERS || key.startsWith("artwork") || key.startsWith("craft") || key.startsWith("traffic_calming")
-			|| types.getPoiTypeByKey(key)?.category?.keyName in OFFICES && key !in PLACES
+	private fun pointsFor(name: String, types: List<String>): Int = when {
+		isPast(name, types) -> OF_PAST
+		types.any(::isStationType) -> OF_STATION
+		types.any(::isTownType) -> OF_TOWN
+		else -> 0
 	}
 
 	private fun rowOf(town: City, points: Int, map: BinaryMapIndexReader): KnownPlace = row(town, points, true).apply {
@@ -114,8 +113,8 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 		localeRelatedObjectName = map.regionName
 	}
 
-	private fun rowOf(place: Amenity, kinds: List<PoiType>, points: Int): KnownPlace =
-		row(shortened(place, kinds), points, place.travelElo.isNullOrEmpty() && readingOf(place) == 0).apply {
+	private fun rowOf(short: Amenity, place: Amenity, points: Int): KnownPlace =
+		row(short, points, place.travelElo.isNullOrEmpty() && readingOf(place) == 0).apply {
 			objectType = ObjectType.POI
 			preferredZoom = SearchCoreFactory.PREFERRED_POI_ZOOM
 			cityName = place.getCityFromTagGroups(settings.lang)
@@ -129,11 +128,16 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 			is Amenity -> NAME_KEYS.mapNotNull(place::getAdditionalInfo)
 			else -> place.getNamesMap(false).filterKeys { it !in NO_NAMES && !LANGUAGE.matches(it) }.values
 		}.flatMap { it.split(';') }.map { it.trim() }
-		otherNames = (others + place.name + place.getEnName(false)).filter { it.isNotEmpty() && it != localeName }.distinct()
+		val names = (others + place.name + place.getEnName(false)).filter { it.isNotEmpty() && it != localeName }.distinct()
+		otherNames = names
+		if (isStation(this)) {
+			// The map has no more than "Victoria" for it, and people say "Victoria station"
+			otherNames = names + (listOf(localeName) + namesWithoutTown(this) + names).filter { !it.endsWith(STATION, ignoreCase = true) }.map { it + STATION }
+		}
 	}
 
 	/** With no more than the rows and what is to be found by a name ask for: there are thousands of them. */
-	private fun shortened(place: Amenity, kinds: List<PoiType>): Amenity = Amenity().also { short ->
+	private fun shortened(place: Amenity, kinds: List<PoiType>, types: List<String>, fame: Int): Amenity = Amenity().also { short ->
 		short.id = place.id
 		short.name = place.name
 		short.setEnName(place.getEnName(false))
@@ -142,8 +146,8 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 		}
 		short.setLocation(place.location)
 		short.type = kinds.firstOrNull()?.category ?: place.type
-		short.subType = (kinds.map { it.keyName } + place.subType.split(';')).distinct().joinToString(";")
-		short.travelEloNumber = fameOf(place)
+		short.subType = types.joinToString(";")
+		short.travelEloNumber = fame
 		for (key in KEPT) {
 			place.getAdditionalInfo(key)?.let { short.setAdditionalInfo(key, it) }
 		}
@@ -163,19 +167,14 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 		val TYPES = setOf(ARTICLE, "railway_station", "public_transport_station", "aerodrome")
 		val TYPES_OF_WORLD = setOf("city", "town")
 		const val LEAST_POINTS = 500.0
+		const val STATION = " station"
+
+		/** What the maps have a list of them under. */
+		const val BRANDS = MapPoiTypes.TOP_INDEX_ADDITIONAL_PREFIX + Amenity.BRAND
 
 		/** What each kind of town is worth where the map does not say more. */
 		val TOWN_POINTS = mapOf(CityType.CITY to 3000, CityType.TOWN to 2300, CityType.BOROUGH to 1900, CityType.DISTRICT to 1900,
 			CityType.SUBURB to 1900, CityType.VILLAGE to 1600, CityType.NEIGHBOURHOOD to 1300)
-
-		/** These do not tell what a place is. */
-		val NO_KINDS = setOf(ARTICLE, "historic_building", "internet_access_yes")
-
-		/** What is in a house and has an article of its own, by OsmAnd's categories, but for what is a place to go to; and other kinds like that. */
-		val OFFICES = setOf("office", "shop", "sustenance", "finance", "sport", "routes", "xmas")
-		val PLACES = setOf("department_store", "mall", "marketplace", "pub", "studio", "stadium", "sports_centre", "golf_course", "equestrian")
-		val OF_OTHERS = setOf("country", "state", "government", "club_sport", "club_freemasonry", "memorial", "grave", "tomb", "industrial",
-			"mast", "construction", "brownfield", "clinic", "social_facility", "psychotherapist", "hairdresser")
 
 		val KEPT = NAME_KEYS + listOf(Amenity.BRAND, Amenity.OPERATOR, Amenity.WIKIDATA, Amenity.ADDR_STREET, Amenity.ADDR_HOUSENUMBER, "network")
 

@@ -30,14 +30,9 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 		(listOf(localeName) + namesWithoutTown(this)).map(::coreOf).filter { it.isNotEmpty() }.distinct()
 	}
 
-	/** The same with its other names. */
+	/** The same with its other names, and with "station" behind that of a station. */
 	val names: List<List<String>> by lazy(NONE) {
 		(ownNames + otherNames.orEmpty().map(::coreOf).filter { it.isNotEmpty() }).distinct()
-	}
-
-	/** And as people say them: of a station called "Old Street" the map has no more than that. */
-	val said: List<List<String>> by lazy(NONE) {
-		if (isStation(this)) names + names.filter { STATION !in it }.map { it + STATION } else names
 	}
 
 	/** How likely somebody [around] there means it: the farther away it is, the fewer think of it. */
@@ -73,8 +68,6 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 	private fun isThis(thing: Any?): Boolean = isSame(thing, `object`) || others.any { isSame(thing, it) }
 
 	companion object {
-		private const val STATION = "station"
-
 		/** OsmAnd takes two for the same only if they have the same types as well, in the same order. */
 		private fun isSame(a: Any?, b: Any?): Boolean =
 			a is MapObject && b is MapObject && a.javaClass == b.javaClass && a.id != null && a.id == b.id
@@ -83,8 +76,11 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 		private const val NEAR_METRES = 10_000.0
 		private const val BY_DISTANCE = 330
 
+		/** Sydney is no farther from anybody's mind than Athens. */
+		private const val MOST_BY_DISTANCE = 2600.0
+
 		fun pointsFrom(around: LatLon, spot: LatLon, points: Int): Double =
-			points - log2(1 + MapUtils.getDistance(spot, around) / NEAR_METRES) * BY_DISTANCE
+			points - minOf(log2(1 + MapUtils.getDistance(spot, around) / NEAR_METRES) * BY_DISTANCE, MOST_BY_DISTANCE)
 	}
 }
 
@@ -95,9 +91,9 @@ internal class Meant(val name: String, val place: KnownPlace)
  * What people look for most by its name, all of it in memory: towns and the parts of them, stations, airports, and what has an
  * article that is read, on the maps around here, and the towns of the world. The list has these with the key that is pressed, where
  * a search of the maps takes some tenths of a second. And a misspelt name is compared with these as a whole, where the maps know
- * single words.
+ * single words. [chains]: how many shops there are around here of each of the largest chains.
  */
-internal class KnownPlaces(places: List<KnownPlace>) {
+internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<String, Int> = emptyMap()) {
 
 	private val all = eachOnce(places)
 
@@ -114,9 +110,20 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 			val own = place.names.flatten()
 			words.addAll(own)
 			own.flatMapTo(HashSet()) { listOf(it.take(1), it.take(LETTERS)) }.forEach { start -> byStart.getOrPut(start) { ArrayList() }.add(place) }
-			// On the thread that has the time for it
-			place.said
 		}
+	}
+
+	/** The chain with many shops around here that the name is that of, or the beginning: Tesco with "tes", and Tesco Express with "tesco ex". */
+	fun chain(name: String): String? {
+		if (name.length < LEAST_OF_CHAIN) {
+			return null
+		}
+		val ranking = NameRanking(name)
+		val begun = chains.filter { (chain, count) -> count >= LEAST_SHOPS && ranking.begins(chain) }.ifEmpty { return null }
+		// Of Tesco Express and Tesco Extra each is a Tesco
+		val first = begun.maxBy { it.value }.key
+		val words = first.split(' ')
+		return (1..words.size).map { words.take(it).joinToString(" ") }.firstOrNull { it in begun } ?: first
 	}
 
 	/**
@@ -131,11 +138,15 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		fun isBegun(words: List<String>) = ranking.begins(words) && words.containsAll(letters)
 		val begun = ArrayList<Pair<KnownPlace, Double>>()
 		val others = ArrayList<Pair<KnownPlace, Double>>()
-		for (place in byStart[ranking.longest.take(LETTERS)].orEmpty()) {
+		// Each station has a "station"
+		val word = typed.sortedByDescending { it.length }.let { all -> all.firstOrNull { !STATION.startsWith(it) } ?: all.firstOrNull() }.orEmpty()
+		for (place in byStart[word.take(LETTERS)].orEmpty()) {
 			val points = place.pointsFrom(around)
 			when {
 				// "Victoria" is the station before it is the Victoria and Albert Museum, and so is "vict"
 				place.ownNames.any(ranking::isNamed) -> begun.add(place to points + BY_WHOLE_NAME)
+				// Kew Gardens are the Royal Botanic Gardens
+				place.names.any(ranking::isNamed) -> begun.add(place to points + BY_WHOLE_NAME - BY_OTHER_NAME)
 				place.ownNames.any { it.size == typed.size && isBegun(it) } && isHere(place, around) -> begun.add(place to points + BY_ALMOST_NAME)
 				place.ownNames.any(::isBegun) -> begun.add(place to points)
 				// And with "swiss" few think of the Swiss Re Building, which is 30 St Mary Axe now
@@ -162,7 +173,7 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		var fewest = Int.MAX_VALUE
 		var most = 0.0
 		for (place in all) {
-			for (other in place.said) {
+			for (other in place.names) {
 				val slips = misspelling.slipsTo(other)?.takeIf { it <= fewest } ?: continue
 				if (ranking.isNamed(other)) {
 					return null
@@ -218,7 +229,7 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		const val LETTERS = 2
 		/** More than anybody looks through before the maps have told the rest. */
 		const val MOST = 12
-		const val BY_WHOLE_NAME = 1000
+		const val BY_WHOLE_NAME = 1500
 		const val BY_ALMOST_NAME = 500
 		const val HERE_METRES = 40_000.0
 		const val BY_OTHER_NAME = 500
@@ -227,6 +238,10 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		const val LEAST_INSIDE = 4
 		/** Fewer are like too many names. */
 		const val LEAST_LETTERS = 5
+		/** Two letters are the beginning of any chain, and so few shops are none that everybody knows. */
+		const val LEAST_OF_CHAIN = 3
+		const val LEAST_SHOPS = 10
+		const val STATION = "station"
 		const val SERVED = "public_transport_station"
 		const val SAME_TOWN_METRES = 8000.0
 		const val SAME_STATION_METRES = 500.0

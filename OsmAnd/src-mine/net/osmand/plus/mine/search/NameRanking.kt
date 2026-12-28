@@ -152,7 +152,8 @@ internal class NameRanking(query: String) {
 		if (result.objectType == ObjectType.SUGGESTION) {
 			return STARTS
 		}
-		val byName = group(coreOf(nameOf(result)))
+		// London Waterloo is Waterloo as well
+		val byName = (namesWithoutTown(result) + nameOf(result)).minOf { group(coreOf(it)) }
 		// A place can have a hundred names in as many languages: those it is not shown by are for what the engine shows first
 		if (byName == STARTS || result.spatialSearchVisibleLevel > 0 && result.alternateName == null) {
 			return byName

@@ -53,8 +53,11 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** It has a place after what is looked for, and that is looked up first: "pubs near King's Cross". */
 	private val isSpotFirst = question.where.isNotEmpty() && (!question.isMaybeName || isLong)
 
+	private val finds = Finds({ name -> host.known(name, around).filter { isNameAsked || NameRanking(name).isNamed(it) } },
+		{ name -> host.chain(name)?.takeIf { isNameAsked || NameRanking(name).isNamed(it) } })
+
 	/** With "coffee" typed, what is only known by a longer name is not meant. */
-	private val finds = Finds { name -> host.known(name, around).filter { question.kind == null || question.where.isNotEmpty() || NameRanking(name).isNamed(it) } }
+	private val isNameAsked: Boolean get() = question.kind == null || question.where.isNotEmpty()
 	private var isAtSpotKnown = !question.isAddress
 
 	/** What the list had with the last key: see [foresee]. */

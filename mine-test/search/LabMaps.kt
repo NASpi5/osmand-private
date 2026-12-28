@@ -42,13 +42,16 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 	val known: KnownPlaces = open().let { maps ->
 		val reader = KnownPlaceReader(types, core.searchSettings.setLangs("en", "", false), HERE)
 		val before = used()
+		val chains = HashMap<String, Int>()
 		for (map in maps) {
 			val began = System.nanoTime()
 			knownOf[map] = reader.read(map)
+			chains.putAll(reader.chainsOf(map))
 			told.add("known places of ${map.file.name} (${map.file.length() shr 20} MB): ${knownOf[map]?.size} in ${millisSince(began)} ms")
 		}
+		told.add("known chains: " + chains.entries.sortedByDescending { it.value }.joinToString("; ") { "${it.key} ${it.value}" })
 		val began = System.nanoTime()
-		KnownPlaces(knownOf.values.flatten()).also { told.add("known places: ${it.size} put in order in ${millisSince(began)} ms, ${used() - before} kB in all") }
+		KnownPlaces(knownOf.values.flatten(), chains).also { told.add("known places: ${it.size} put in order in ${millisSince(began)} ms, ${used() - before} kB in all") }
 	}
 
 	private fun open(): List<BinaryMapIndexReader> = files.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }

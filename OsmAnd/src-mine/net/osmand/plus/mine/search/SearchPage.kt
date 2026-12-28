@@ -467,8 +467,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		links.follow(link)
 	}
 
-	/** The row for the places of a chain: all that the phone has found of it goes on the map. */
-	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, read(query).wishes)
+	/** The row for the places of a chain: all that the phone has found of it goes on the map. With nothing found yet, that is done first. */
+	fun showChain(chain: Chain) {
+		if (chain.places.isEmpty()) {
+			setText(chain.name)
+			submit()
+		} else {
+			showOnMap(chain.title, chain.places, chain.name, read(query).wishes)
+		}
+	}
 
 	/** The search key of the keyboard: what was meant opens, or everything found goes on the map. */
 	fun submit() = submit(SystemClock.elapsedRealtime())
