@@ -31,6 +31,8 @@ public class SpatialSearchResult implements Comparable<SpatialSearchResult> {
 	final int surplusWords; // negative some building numbers not found, positive some extra tokens matched
 	int visibleLevel;
 	public BaseDetailsObject unitedObject;
+	/** Mapsand: the other parts of a street with an article. The map has one for each part of the town, each with its own houses */
+	public final List<Street> otherParts = new ArrayList<>();
 	int biggestCityType = -1;
 	double score; // set by sortResults(), see SpatialSearchRanking
 
@@ -364,6 +366,10 @@ public class SpatialSearchResult implements Comparable<SpatialSearchResult> {
 			// here we merge city, building,
 			unitedObject.addObject(object);
 		} else {
+			// Mapsand: this one is left out of the results, and its houses would be with it
+			if (object instanceof Street && otherObj instanceof Street part && !otherParts.contains(part)) {
+				otherParts.add(part);
+			}
 			// case 2 objects are not amenities (same buildings)
 			if (object instanceof Building && otherObj instanceof Building) {
 				Street s1 = getMatchRefObject(Street.class);

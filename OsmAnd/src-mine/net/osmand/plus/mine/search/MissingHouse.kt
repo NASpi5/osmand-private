@@ -11,7 +11,7 @@ import net.osmand.util.MapUtils
 import kotlin.math.abs
 
 /** A number of a street. One building can have several: "37-39". */
-internal class HouseNumber(val number: Int, val at: LatLon, val building: Building, val street: SearchResult)
+internal class HouseNumber(val number: Int, val at: LatLon, val building: Building, val street: Street)
 
 /**
  * The house of an address that the maps do not have, though they have its street and other houses there: 33 Gerrard Street is
@@ -28,6 +28,7 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		val isNamed: Boolean get() = after != null
 	}
 
+	private val whole = NameRanking(text)
 	private val words = text.trim().split(' ').filter { it.isNotEmpty() }
 	private val at = when {
 		words.size < 2 -> -1
@@ -53,18 +54,24 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		val number = said.takeWhile { it.isDigit() }.toInt()
 		val found = results.filter { it.objectType == ObjectType.HOUSE && it.location != null && isNumber(it.localeName, said) }
 			.groupBy { nameOf(it.localeRelatedObjectName) }
-		// One goes before the same number on a street of that name elsewhere, the others are only for the end of the list
+		val fitting = results.filter { it.location != null && whole.fitsByName(it) }
+		// What goes before the houses that are on the map, and what is only for the end of the list
 		val first = ArrayList<SearchResult>()
 		val last = ArrayList<SearchResult>()
 		for (road in roads) {
 			val same = found[road.name].orEmpty()
 			val isThere = same.any { house -> road.parts.any { MapUtils.getDistance(it.location, house.location) <= ROAD_METRES } }
-			if (first.size + last.size == MOST || isThere || same.isNotEmpty() && !isMeant(road, same)) {
+			val isFirst = isMeant(road, same.ifEmpty { fitting.filter { it.objectType == ObjectType.HOUSE } })
+			if (first.size + last.size == MOST || isThere || same.isNotEmpty() && !isFirst) {
 				continue
 			}
-			spotOf(number, road.parts.flatMap(::numbersOf))?.let { (if (same.isEmpty()) last else first).add(house(said, it, road)) }
+			val spot = spotOf(number, road.parts.flatMap { numbersOf(it) }) ?: continue
+			// A house with a name of its own is there as a place: 10 Downing Street
+			if (fitting.none { MapUtils.getDistance(it.location, spot.at) <= SAME_METRES }) {
+				(if (isFirst) first else last).add(house(said, spot, road))
+			}
 		}
-		if (first.isEmpty() && last.isEmpty() && roads.none { it.name in found }) {
+		if (first.isEmpty() && last.isEmpty() && fitting.isEmpty() && roads.none { it.name in found }) {
 			roads.firstOrNull { it.isNamed }?.let { last.add(answering(it, said)) }
 		}
 		return first + results + last
@@ -104,13 +111,13 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 
 	private fun isKnown(road: Road): Boolean = road.parts.any { fameOf(it) >= KNOWN_FAME }
 
-	/** Though the number is there on another street of the name: people know this one, or the other is far away. */
-	private fun isMeant(road: Road, same: List<SearchResult>): Boolean =
-		isKnown(road) || same.minOf(::distanceTo) > maxOf(FAR_METRES, road.parts.minOf(::distanceTo) * FAR_TIMES)
+	/** Though the map has [others] that it may be: people know this street, or those are farther away. */
+	private fun isMeant(road: Road, others: List<SearchResult>): Boolean = others.isEmpty() || isKnown(road)
+		|| others.minOf(::distanceTo) > maxOf(NEAR_METRES, road.parts.minOf(::distanceTo) * FARTHER)
 
 	private fun distanceTo(place: SearchResult): Double = MapUtils.getDistance(place.location, around)
 
-	private fun house(said: String, spot: Spot, road: Road): SearchResult = SearchResult(spot.street.requiredSearchPhrase).apply {
+	private fun house(said: String, spot: Spot, road: Road): SearchResult = SearchResult(road.parts[0].requiredSearchPhrase).apply {
 		objectType = ObjectType.HOUSE
 		`object` = Building().also {
 			it.name = said
@@ -121,11 +128,11 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		localeName = said
 		otherNames = emptyList()
 		alternateName = (if (spot.isSure && said.all { it.isDigit() }) "" else ABOUT) + called(road, said)
-		localeRelatedObjectName = spot.street.localeName
-		relatedObject = spot.street.`object`
-		cityName = spot.street.cityName
-		spatialResult = spot.street.spatialResult
-		file = spot.street.file
+		localeRelatedObjectName = requiredSearchPhrase.settings.let { spot.street.getName(it.lang, it.isTransliterate) }
+		relatedObject = spot.street
+		cityName = road.parts[0].cityName
+		spatialResult = road.parts[0].spatialResult
+		file = road.parts[0].file
 		location = spot.at
 		preferredZoom = SearchCoreFactory.PREFERRED_BUILDING_ZOOM
 	}
@@ -153,7 +160,7 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		(listOf(said, road.parts[0].localeName.substringBefore(" (")) + road.after.orEmpty()).joinToString(" ")
 
 	/** Where a house may be. [isSure]: it is a part of a building that is on the map. */
-	class Spot(val at: LatLon, val street: SearchResult, val isSure: Boolean)
+	class Spot(val at: LatLon, val street: Street, val isSure: Boolean)
 
 	companion object {
 		private const val ABOUT = "~"
@@ -164,8 +171,10 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		/** The next part of the same street is no farther than this, and this is as far as a house of it can be from its middle. */
 		private const val PART_METRES = 1500.0
 		private const val ROAD_METRES = 2500.0
-		private const val FAR_METRES = 3000.0
-		private const val FAR_TIMES = 5
+		private const val SAME_METRES = 200.0
+		/** With another so near, or not so many times farther away, this one is not the first that is meant. */
+		private const val NEAR_METRES = 1000.0
+		private const val FARTHER = 1.5
 
 		/** So many numbers between two houses are a gap to look into, and so far next to one is close to it. */
 		private const val MOST_BETWEEN = 80
@@ -187,8 +196,11 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 			(if (words.size > 1 && words[0] == "the") words.drop(1) else words).joinToString(" ")
 		}
 
-		/** The numbers that the map has of the street. */
-		fun numbersOf(street: SearchResult): List<HouseNumber> = (street.`object` as Street).buildings.flatMap { building ->
+		/** The numbers that the map has of the street, in all of its parts that the engine takes for one. */
+		fun numbersOf(street: SearchResult): List<HouseNumber> = (listOf(street.`object`) + street.spatialResult?.otherParts.orEmpty() +
+			street.spatialResult?.unitedObject?.objects.orEmpty()).filterIsInstance<Street>().distinct().flatMap { housesOf(it) }
+
+		private fun housesOf(street: Street): List<HouseNumber> = street.buildings.flatMap { building ->
 			val name = building.name
 			val at = building.location
 			when {
