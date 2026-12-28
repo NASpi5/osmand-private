@@ -60,8 +60,17 @@ data class Question(
 	 */
 	val asked: String get() = if (calledKind == null) name else name.replace(RAIL_STATION, " station")
 
-	/** Many are asked for: "Covent Garden hotels" are not the Covent Garden Hotel. */
-	val isMany: Boolean get() = name.endsWith('s', ignoreCase = true)
+	/** Many of a kind are asked for: "Covent Garden hotels" are not the Covent Garden Hotel. */
+	val isMany: Boolean get() = (calledKind ?: kind) != null && name.endsWith('s', ignoreCase = true)
+
+	/** But who says "Camden markets" may well mean Camden Market. */
+	val isManyAsOne: Boolean get() = (calledKind ?: kind)?.let { kind -> AS_ONE.any(kind::mayBe) } == true
+
+	/** There are many of the kind in each town: a "Paris hotel" is any one there, where the "University of Paris" is that one. */
+	val isAnyOfMany: Boolean get() = (calledKind ?: kind)?.let { it.isSold || it.mayBe(HOTEL) } == true
+
+	/** What stands before the kind, without what only praises it: "Soho" of "best Soho restaurants". */
+	val calledPlainly: String get() = called.split(' ').dropWhile(::isPraise).joinToString(" ")
 
 	/** The same text once it turned out that what stands before the kind is a [place]: "Soho restaurants" are the restaurants in Soho. */
 	fun asKindAt(place: String): Question =
@@ -80,6 +89,9 @@ data class Question(
 
 	private companion object {
 		val RAIL_STATION = Regex(" (tube|underground|train|railway|rail|metro|subway|overground|dlr) station$", RegexOption.IGNORE_CASE)
+		const val HOTEL = "hotel"
+		/** Who puts an "s" to one of these means it all the same. */
+		val AS_ONE = setOf("marketplace", "park", "garden")
 	}
 }
 

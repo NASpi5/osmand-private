@@ -921,7 +921,7 @@ clapham vegan restaurant | Vegetarian and vegan in Clapham.* | list
 islington swimming pool | Swimming pools in Islington.* | list
 shard restaurant | Restaurants near The Shard | list
 tower bridge parking | Car parks near Tower Bridge | list
-british museum cafe | Coffee near (The )?British Museum.* | list
+british museum cafe | (Coffee near )?(The )?British Museum.* | place,list
 borough market food | Restaurants near Borough Market | list
 bank pub | Pubs near Bank.* | list
 paris hotels | Hotels in Paris | list
@@ -940,6 +940,55 @@ hackney town hall | Hackney Town Hall | place | 51.5451,-0.0567
 shakespeare globe theatre | Shakespeare.s Globe | place | 51.5081,-0.0972
 edinburgh castle | Edinburgh Castle | place | 55.9486,-3.1999
 camden markets | Camden (Lock )?Market | place | 51.5415,-0.1460
+borough markets | Borough Market | place | 51.5055,-0.0910
+soho theatre | Soho Theatre | place | 51.5145,-0.1330
+soho theatres | Theatres in Soho | list
+tate galleries | Tate.* | list,place | - | ^Tate
+hyde park hotel | .*Hyde Park.* | place,list
+camden parks | Parks in Camden.* | list
+chelsea hotel | Hotels in Chelsea | list
+raffles hotel | .*Raffles.* | place,list
+paris hotel | Hotels in Paris | list
+rome pizza | Pizza in Rome | list
+new york hotels | Hotels in New York( City)? | list
+tokyo restaurants | Restaurants in Tokyo | list
+luton airport hotel | Hotels near .*Luton.* | list
+stansted airport parking | Car parks near .*Stansted.* | list
+hotel covent garden | Hotels (in|near) Covent Garden | list
+coffee kew gardens | Coffee near (Royal Botanic Gardens,? Kew|Kew Gardens.*) | list
+pub borough market | Pubs near Borough Market.* | list
+boston university | Boston University | place | 42.35,-71.10 5000
+sydney university | (The )?University of Sydney | place | -33.889,151.187 3000
+oxford university | (University of Oxford|Oxford University) | place | 51.755,-1.254 3000
+liverpool cathedral | Liverpool Cathedral | place | 53.3974,-2.9733
+bangor cathedral | Bangor Cathedral | place | 53.2273,-4.1270
+central park | Central Park | place | 40.7812,-73.9665 5000
+madison square garden | Madison Square Garden | place | 40.7505,-73.9934
+
+[A shop by its name, or by what it sells with letters turned round]
+sheo shop | Shoe shops | list
+gfit shop | Gift shops | list
+bkie shop | Bike shops | list
+sandwhich shop | Sandwiches | list
+jewelery shop | Jewellers | list
+furnture store | Furniture shops | list
+muji shop | M(uji|UJI).* | list,place | - | ^M(uji|UJI)
+gap store | G(ap|AP).* | list,place
+argos shop | Argos.* | list | - | ^Argos
+boots shop | Boots.* | list | - | ^Boots
+primark store | Primark.* | list,place | - | ^Primark
+uniqlo store | .*(Uniqlo|UNIQLO).* | list,place
+john lewis store | John Lewis.* | list,place | - | ^John Lewis
+greggs shop | Greggs.* | list | - | ^Greggs
+costa shop | Costa.* | list | - | ^Costa
+
+[A street that is there many times]
+station road | Station Road.* | list,place | - | \(street
+church road | Church Road.* | list,place | - | \(street
+victoria road | Victoria Road.* | list,place | - | \(street
+great russell st | Great Russell Street | place | 51.5180,-0.1270 800
+
+[More places, and then what is wanted there]
 brixton market | Brixton Market.* | place,list
 wembley arena | .*Wembley.* | place | 51.5582,-0.2828
 natural history museum shop | .*Natural History Museum.* | place,list
@@ -1220,7 +1269,7 @@ hotels in covent garden | Hotels in Covent Garden.* | list
 pubs in richmond | Pubs in Richmond.* | list
 gyms in clapham | Gyms in Clapham.* | list
 cinema near me | Cinemas near me.* | list
-parking covent garden | Car parks .*Covent Garden.* | list
+parking covent garden | Car parks (in|near) Covent Garden | list
 coffee near st pauls | Coffee near St\.? Paul.* | list
 pub near waterloo | Pubs near (London )?Waterloo.* | list
 restaurants near the shard | Restaurants near The Shard.* | list

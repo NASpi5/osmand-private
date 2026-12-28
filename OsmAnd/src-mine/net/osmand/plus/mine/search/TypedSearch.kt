@@ -56,6 +56,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** The place that the nearest of a kind are looked for around. */
 	private var nearestTo: SearchResult? = null
 
+	/** What the world was asked for last to be near to: a late answer for something else is of no use. */
+	private var spotName = ""
+
 	/** How many questions are out. */
 	private var asking = 0
 	private var isSearched = false
@@ -135,9 +138,14 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			return
 		}
 		val known = host.world.remembered(name)
+		if (service == Service.WORLD_SPOTS) {
+			spotName = name
+		}
 		keep(known.places, service)
 		if (!known.isAll && host.asksWorld) {
-			ask(if (submitted) 0 else host.world.pauseMillis, service) { host.world.begunBy(name, host.language()) }
+			ask(if (submitted) 0 else host.world.pauseMillis, service, { service != Service.WORLD_SPOTS || spotName == name }) {
+				host.world.begunBy(name, host.language())
+			}
 		}
 	}
 
@@ -204,8 +212,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			finds.called = news
 			if (news.finished) {
 				if (!host.isChoosing && !list().isChainCalled) {
-					// Paris of "Paris hotels"
-					askForWorld(name, Service.WORLD_SPOTS)
+					// Paris of "Paris hotels". As it was typed: for "eiffel" London's maps have the Riffel Road
+					askForWorld(question.calledPlainly, Service.WORLD_SPOTS)
 				}
 				if (readAsSpot()) {
 					findAtSpot()
@@ -402,8 +410,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun isCurrent(): Boolean = host.isCurrent(this)
 
-	/** Asks on a thread of its own. A question whose text has changed by then does not go out. */
-	private fun ask(pause: Long, service: Service, question: () -> List<OnlinePlace>) {
+	/** Asks on a thread of its own. A question whose text has changed by then does not go out. [isWanted]: whether the answer is of use still. */
+	private fun ask(pause: Long, service: Service, isWanted: () -> Boolean = { true }, question: () -> List<OnlinePlace>) {
 		asking++
 		host.ask(fun() {
 			var places = emptyList<OnlinePlace>()
@@ -435,15 +443,15 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					LOG.info((if (service == Service.WORLD || service == Service.WORLD_SPOTS) "Search page: world places" else "Search page: online search") +
 						", ${places.size} found in $millis ms" + (if (service == Service.POSTCODES) ", a postcode" else "") +
 						if (outcome == Online.ANSWERED) "" else ", $outcome")
-					onAnswer(places, service, outcome)
+					onAnswer(places, service, outcome, isWanted())
 				}
 			}
 		})
 	}
 
-	private fun onAnswer(places: List<OnlinePlace>, service: Service, outcome: Online) {
+	private fun onAnswer(places: List<OnlinePlace>, service: Service, outcome: Online, isWanted: Boolean) {
 		asking--
-		if (outcome == Online.ANSWERED) {
+		if (outcome == Online.ANSWERED && isWanted) {
 			keep(places, service)
 		}
 		if (service == Service.WORLD_SPOTS) {

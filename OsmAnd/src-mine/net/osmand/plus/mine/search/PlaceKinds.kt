@@ -45,8 +45,11 @@ class PlaceKind internal constructor(
 
 	private val isFood: Boolean get() = types.any { it in FOOD }
 
+	/** A "shop" can be one for anything. */
+	val isAnyShop: Boolean get() = types.size >= MANY_TYPES
+
 	/** The map has other words for many of these places than who looks for them: "Lego store". */
-	val isWide: Boolean get() = isFood || types.size >= MANY_TYPES
+	val isWide: Boolean get() = isFood || isAnyShop
 
 	/**
 	 * What sells food goes by one word as well as by another: a Greggs is a bakery to who looks for one, and most of them are on the
@@ -158,15 +161,31 @@ class PlaceKinds(private val open: () -> InputStream) {
 		typed.length >= (if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1)
 			&& entry.phrases.any { it.length <= most && it.startsWith(typed) }
 
+	/** The kinds of shops by what stands before that word: "bike" of the bike shops. */
+	private val byGoods: Map<String, PlaceKind> by lazy {
+		byPhrase.filterKeys { it.endsWith(A_SHOP) }.mapKeys { it.key.removeSuffix(A_SHOP) }
+	}
+
 	/** The kind that the text may be a misspelling of: "resturants", "farmacy", "piza". For a text that is no name either. */
 	fun misspelt(text: String): PlaceKind? {
 		val typed = stem(text)
+		if (!typed.endsWith(A_SHOP)) {
+			return nearestTo(typed, byPhrase, 4)
+		}
+		// What a shop sells may be misspelt, and "shop" is not: a "Zara shop" is no art shop. And a "tatto shop" is a tattoo studio
+		val goods = typed.removeSuffix(A_SHOP)
+		return nearestTo(goods, byGoods, 3) ?: nearestTo(goods, byPhrase.filter { it.value.isSold && it.key[0] == goods[0] }, 5)
+	}
+
+	/** The kind whose phrase of these [known] ones is as good as [typed]. With fewer letters than [least] none is. */
+	private fun nearestTo(typed: String, known: Map<String, PlaceKind>, least: Int): PlaceKind? {
 		if (typed.length < 5) {
 			// Four letters are near to everything
-			return if (typed.length < 4) null else byPhrase.entries.filter { isShortOf(typed, it.key) }.minByOrNull { it.key.length }?.value
+			return if (typed.length < least) null
+				else known.entries.filter { isShortOf(typed, it.key) || isTurned(typed, it.key) }.minByOrNull { it.key.length }?.value
 		}
 		val most = if (typed.length < 8) 1 else 2
-		return byPhrase.entries.asSequence()
+		return known.entries.asSequence()
 			.filter { abs(it.key.length - typed.length) <= most && it.key.length >= 5 }
 			.map { it.value to distance(typed, it.key) }
 			.filter { it.second <= most }
@@ -197,6 +216,10 @@ class PlaceKinds(private val open: () -> InputStream) {
 		&& distance(typed, phrase) == 1 || phrase.length > typed.length && withoutDoubles(phrase) == withoutDoubles(typed)
 
 	private fun withoutDoubles(text: String): String = text.filterIndexed { i, letter -> i == 0 || letter != text[i - 1] }
+
+	/** Two letters are the wrong way round: "sheo shop". */
+	private fun isTurned(typed: String, phrase: String): Boolean = typed.length == phrase.length && typed[0] == phrase[0]
+		&& typed.toList().sorted() == phrase.toList().sorted() && distance(typed, phrase) == 1
 
 	/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */
 	private fun stem(text: String): String = wordsOf(text).filter { it != "and" }.joinToString(" ") { word ->
@@ -236,6 +259,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
 		const val SHOP = "shop"
+		const val A_SHOP = " $SHOP"
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
 		const val VOWELS = "aeiou"
 	}

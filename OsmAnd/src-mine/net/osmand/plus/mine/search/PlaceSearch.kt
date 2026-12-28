@@ -418,10 +418,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			else -> null
 		}
 
-		/** "mc donalds" and "pizza express" as they are written on the shops: McDonald's, PizzaExpress. */
+		/** "mc donalds" and "pizza express" as they are written on the shops: McDonald's, PizzaExpress. But an "EE shop" is no "e-shop". */
 		fun joined(text: String): String? {
 			val words = text.trim().split(' ').filter { it.isNotEmpty() }
-			return if (words.size == 2 && words[0].length in 2..JOINED_FIRST_MOST && words[1].length >= JOINED_REST_LEAST)
+			return if (words.size == 2 && words[0].length in 2..JOINED_FIRST_MOST && words[1].length >= JOINED_REST_LEAST && !isStore(words[1]))
 				words.joinToString("") else null
 		}
 

@@ -172,7 +172,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 			about.replaceFirstChar { it.titlecase() }, location,
 			zoom(at.optDouble("dim", UNTOLD_METRES).takeIf { it != UNTOLD_METRES } ?: sizeOf(about), latitude),
 			tags = if (number.isEmpty()) emptyMap() else mapOf(Amenity.WIKIDATA to number), articleLength = page.optInt("length"),
-			isOnPhone = covers(location))
+			isOnPhone = covers(location), isSpot = !AREA.containsMatchIn(about) && (at.optString("type") in SPOTS || PLACE.containsMatchIn(about)))
 	}
 
 	/**
@@ -225,6 +225,8 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		val STATION = Regex(" (tube |underground |railway |metro |train |bus |coach |light rail |tram |overground |dlr )*station$", RegexOption.IGNORE_CASE)
 		/** What Wikipedia calls the kinds of things that have just one spot. */
 		val PLACES = setOf("airport", "city", "isle", "mountain", "railwaystation", "waterbody")
+		/** The same of things to go to: people are at one of these, and in a town. */
+		val SPOTS = PLACES - setOf("city", "isle") + setOf("edu", "forest", "glacier", "landmark", "pass", "river")
 		/** "Opera house in Vienna, Austria", "Road junction in London". */
 		val PLACE = Regex("^(?:[\\p{L}'’-]+ ){0,4}(?:city|town|village|street|road|thoroughfare|avenue|boulevard|stretch|square|junction|park|" +
 			"gardens?|museum|gallery|theat(?:re|er)|opera|house|stadium|arena|venue|station|airport|church|cathedral|basilica|chapel|mosque|" +

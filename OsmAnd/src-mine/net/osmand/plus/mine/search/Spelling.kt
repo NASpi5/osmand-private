@@ -42,6 +42,10 @@ internal fun inLongWords(text: String): String {
 	}.joinToString(" ") + if (isComplete) " " else ""
 }
 
+/** One street has one key, however its name is written: "Great Russell St" is Great Russell Street. */
+internal fun streetKey(name: String): String = wordsOf(inLongWords("$name ")).let { words ->
+	(if (words.size > 1 && words.last() == "st") words.dropLast(1) + "street" else words).joinToString(" ") }
+
 /**
  * What people call a shop or a bank, where that is farther from the name on it than any count of wrong letters: "maccies" is
  * McDonald's. The words of the text up to there give way to that name. "french embassy" is the Embassy of France, and "lhr"

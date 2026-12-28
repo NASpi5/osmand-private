@@ -76,7 +76,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */
 	override fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
-		app.getString(if (isInside && isTown(place)) R.string.mine_kind_in else R.string.mine_kind_near, title, texts.describe(place).title)
+		app.getString(if (isInside && isToBeIn(place)) R.string.mine_kind_in else R.string.mine_kind_near, title, texts.describe(place).title)
 
 	/** The same as a result of the search. */
 	fun result(search: KindSearch): SearchResult = SearchResult().apply {

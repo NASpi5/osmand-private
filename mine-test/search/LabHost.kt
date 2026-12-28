@@ -287,7 +287,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		}
 
 		override fun titleAt(title: String, place: SearchResult, isInside: Boolean): String =
-			"$title ${if (isInside && isTown(place)) "in" else "near"} ${titleOf(place)}"
+			"$title ${if (isInside && isToBeIn(place)) "in" else "near"} ${titleOf(place)}"
 	}
 
 	private companion object {

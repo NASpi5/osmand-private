@@ -175,6 +175,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Taken("list", host.words.titleOf(choice.result))
 			choice is Choice.Open -> host.words.titleOf(choice.result).let { title ->
 				host.wayOf(text, title)?.let { Taken("way", it, choice.result) } ?: Taken("place", title, choice.result) }
+			choice is Choice.ShowAll && choice.isToTell -> Taken("list", choice.title, places = choice.results)
 			choice is Choice.ShowAll -> {
 				val places = choice.results.filter { it.`object` is Amenity }
 				val best = choice.results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }
