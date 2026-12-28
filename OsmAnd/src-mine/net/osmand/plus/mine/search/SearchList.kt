@@ -344,6 +344,8 @@ internal class SearchList(private val question: Question, private val around: La
 				&& isAt(it, first.result) }.let { all -> all.filterNot(::isOnlyArticle).ifEmpty { all.filter { it in named } } }.maxByOrNull(::fameOf)
 			// "vict" is Victoria before it is the Victoria and Albert Museum
 			begun.any { fameOf(it) >= SIGHT_FAME } -> null
+			// And with "oxford ci" the station is meant, and not the junction that it is called after
+			first.isTold && first.length < FAMOUS_LENGTH && !isTown(first.result) && begun.isNotEmpty() -> null
 			told.size == 1 && famous.all { fameOf(it.result) < fameOf(first.result) } -> asItIsNow(first.result)
 			else -> sights.map { it.result }.sortedByDescending(::fameOf).let { all ->
 				all[0].takeIf { all.size == 1 || fameOf(all[0]) - fameOf(all[1]) >= FAR_AHEAD }
@@ -857,7 +859,8 @@ internal class SearchList(private val question: Question, private val around: La
 	 */
 	private fun asOnPhone(sight: SearchResult, name: NameRanking, places: List<SearchResult>): SearchResult? {
 		val own = NameRanking(nameOf(sight))
-		return places.filter { isSame(it, sight) && (it.`object` as? Amenity)?.isRouteTrack != true
+		// "Camden Locks" is a hairdresser at Camden Lock
+		return places.filter { isSame(it, sight) && (numberOf(it) != null || own.distance(it) != 1) && (it.`object` as? Amenity)?.isRouteTrack != true
 			&& !isNamedAfter(it) && it.objectType != ObjectType.STREET && (name.isNamed(it) || own.isNamed(it) || !own.leads(it)) }.minByOrNull {
 			(if (numberOf(it) == numberOf(sight)) 0 else 4) + (if (name.isNamed(it) || own.isNamed(it)) 0 else 2) + if (isWellKnown(it)) 0 else 1
 		}
