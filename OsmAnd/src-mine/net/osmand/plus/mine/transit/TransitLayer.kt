@@ -10,6 +10,7 @@ import net.osmand.core.jni.QVectorPointI
 import net.osmand.core.jni.VectorDouble
 import net.osmand.core.jni.VectorLineBuilder
 import net.osmand.core.jni.VectorLinesCollection
+import net.osmand.data.LatLon
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.utils.NativeUtilities
@@ -18,7 +19,10 @@ import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
 import net.osmand.util.MapUtils
 
-/** The chosen journey on the map: each ride in its line's colour with a darker edge, walks as grey dots. */
+/**
+ * The chosen journey on the map: each ride in its line's colour with a darker edge, walks as grey dots. The new map
+ * engine also has a ring with the name of the stop where one gets on or off, and the name of the line on each ride.
+ */
 class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
 	private var journey: Journey? = null
@@ -49,6 +53,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 			// Back on OsmAnd's renderer, which draws the journey itself
 			onEngine = false
 			EngineOverlays.setLines(EngineOverlays.JOURNEY, "")
+			EngineOverlays.setJourney(EngineOverlays.Signs())
 			changed = true
 		}
 		if (!changed && !mapRendererChanged) {
@@ -112,6 +117,9 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		lines = null
 		val shown = journey
 		val made = EngineOverlays.Lines()
+		val signs = EngineOverlays.Signs()
+		// Where one changes, a line ends and the next begins under one name: it is written once
+		val named = HashSet<String>()
 		var drawn = 0
 		for (leg in shown?.legs.orEmpty()) {
 			if (leg.path.size < 2) {
@@ -128,11 +136,36 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 			}
 			made.end()
 			drawn += leg.path.size
+			if (!leg.isWalk) {
+				for ((end, spot) in arrayOf(leg.from to leg.path.first(), leg.to to leg.path.last())) {
+					signs.stop(spot.latitude, spot.longitude, end.name.takeIf { named.add(it) })
+				}
+				val middle = middleOf(leg.path)
+				signs.line(middle.latitude, middle.longitude, color, shortLineName(leg.lineName ?: continue, leg.mode))
+			}
 		}
 		EngineOverlays.setLines(EngineOverlays.JOURNEY, made.toString())
+		EngineOverlays.setJourney(signs)
 		if (shown != null) {
 			LOG.info("Journey on the map: ${shown.legs.size} legs, $drawn points")
 		}
+	}
+
+	/** The point half way along. */
+	private fun middleOf(path: List<LatLon>): LatLon {
+		val lengths = path.zipWithNext { a, b -> MapUtils.getDistance(a, b) }
+		var left = lengths.sum() / 2
+		for ((i, length) in lengths.withIndex()) {
+			if (left <= length && length > 0) {
+				val share = left / length
+				val from = path[i]
+				val to = path[i + 1]
+				return LatLon(from.latitude + (to.latitude - from.latitude) * share,
+					from.longitude + (to.longitude - from.longitude) * share)
+			}
+			left -= length
+		}
+		return path[path.size / 2]
 	}
 
 	override fun onDraw(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) = Unit

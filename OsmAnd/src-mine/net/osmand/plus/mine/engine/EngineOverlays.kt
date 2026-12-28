@@ -7,17 +7,17 @@ import java.util.Locale
 
 /**
  * What our own layers, and OsmAnd's of favourites, markers, stops and chosen places, have on the new engine's
- * map: the lines of routes and journeys, how long each way takes, the lines of public transport in their
- * colours, the saved places, the outline of the open place, the pins of a search, and whether the map is quiet
- * around those. The layers say
- * what, the engine draws it with the map, so it all moves as one. It is kept while there is no engine, and the
- * next one shows it. On the main thread.
+ * map: the lines of routes and journeys, where a journey changes and on which lines, how long each way takes,
+ * the lines of public transport in their colours, the saved places, the outline of the open place, the pins of
+ * a search, and whether the map is quiet around those. The layers say what, the engine draws it with the map,
+ * so it all moves as one. It is kept while there is no engine, and the next one shows it. On the main thread.
  */
 object EngineOverlays {
 
 	/** Told when something here has changed. */
 	internal interface Listener {
 		fun onLines()
+		fun onJourney()
 		fun onTransit()
 		fun onSaved()
 		fun onPins()
@@ -43,6 +43,12 @@ object EngineOverlays {
 	/** GeoJSON for the style's source of lines. */
 	internal val lines: String
 		get() = collection(linesOf.filter { it.isNotEmpty() }.joinToString(","))
+
+	/** GeoJSON for the style's source of what stands on the lines of a journey, and how many signs that is. */
+	internal var journey = collection("")
+		private set
+	internal var journeyCount = 0
+		private set
 
 	/** GeoJSON for the style's source of public transport lines in their colours: [EngineTransit] makes it. */
 	internal var transit = collection("")
@@ -122,6 +128,16 @@ object EngineOverlays {
 		if (linesOf[owner] != features) {
 			linesOf[owner] = features
 			listener?.onLines()
+		}
+	}
+
+	/** The stations and the lines of the journey that shows, none for no journey. */
+	fun setJourney(signs: Signs) {
+		val made = collection(signs.toString())
+		if (journey != made) {
+			journey = made
+			journeyCount = signs.count
+			listener?.onJourney()
 		}
 	}
 
@@ -309,6 +325,46 @@ object EngineOverlays {
 			} else {
 				out.append("]}}")
 			}
+		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/**
+	 * What stands on the lines of a journey as GeoJSON features: a ring where one gets on or off, mostly with
+	 * the name of the stop, and the names of the lines, each on its colour ([EngineImages] draws those).
+	 */
+	class Signs {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		fun stop(latitude: Double, longitude: Double, name: String?) {
+			begin("stop")
+			if (!name.isNullOrEmpty()) {
+				out.append(",\"name\":").append(JSONObject.quote(name))
+			}
+			end(latitude, longitude)
+		}
+
+		fun line(latitude: Double, longitude: Double, colour: Int, name: String) {
+			begin("line")
+			out.append(",\"image\":").append(JSONObject.quote(EngineImages.LINE + hex(colour).drop(1) + '/' + name))
+			end(latitude, longitude)
+		}
+
+		private fun begin(kind: String) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			out.append("{\"type\":\"Feature\",\"properties\":{\"kind\":\"").append(kind).append('"')
+		}
+
+		private fun end(latitude: Double, longitude: Double) {
+			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
 		}
 
 		override fun toString(): String = out.toString()

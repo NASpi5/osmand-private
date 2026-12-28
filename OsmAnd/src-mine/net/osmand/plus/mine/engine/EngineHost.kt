@@ -1854,6 +1854,7 @@ internal class EngineHost private constructor(
 		detailLayers = details
 		// What our layers had on the map before this style, or before this engine
 		onLines()
+		onJourney()
 		onTransit()
 		onSaved()
 		onPois()
@@ -1883,6 +1884,12 @@ internal class EngineHost private constructor(
 
 	override fun onLines() {
 		source(LINES_SOURCE)?.setGeoJson(EngineOverlays.lines)
+	}
+
+	override fun onJourney() {
+		val source = source(JOURNEY_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.journey)
+		LOG.info("Map engine: signs of a journey on the map, ${EngineOverlays.journeyCount}")
 	}
 
 	override fun onTransit() {
@@ -2292,6 +2299,7 @@ internal class EngineHost private constructor(
 		/** How much of a standing house shows, as the style has it: a little of what is behind shows through. */
 		private const val HOUSES_SHOW = 0.8f
 		private const val LINES_SOURCE = "mapsand-lines"
+		private const val JOURNEY_SOURCE = "mapsand-journey"
 		private const val TRANSIT_SOURCE = "mapsand-transit"
 		private const val SAVED_SOURCE = "mapsand-saved"
 		private const val PINS_SOURCE = "mapsand-pins"

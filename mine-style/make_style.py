@@ -10,8 +10,8 @@ those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.rende
 What the app (mine/engine) expects of a style:
 - the sources "mapsand-outline", "mapsand-lines", "mapsand-tracks", "mapsand-track-points", "mapsand-transit",
   "mapsand-route", "mapsand-route-near", "mapsand-turns", "mapsand-saved", "mapsand-markers", "mapsand-pois",
-  "mapsand-stops", "mapsand-pins" and "mapsand-times", which it fills, and the layer "mapsand-pin-dot", under
-  which it puts the location;
+  "mapsand-stops", "mapsand-pins", "mapsand-journey" and "mapsand-times", which it fills, and the layer
+  "mapsand-pin-dot", under which it puts the location;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
@@ -20,9 +20,9 @@ What the app (mine/engine) expects of a style:
   road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
   "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
   "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
-  track and of its ends, the flags of map markers and the times of the ways to go, which the app names itself in
-  the "image" of each place of "mapsand-saved", "mapsand-track-points", "mapsand-tracks", "mapsand-markers" and
-  "mapsand-times".
+  track and of its ends, the flags of map markers, the lines of a journey and the times of the ways to go, which
+  the app names itself in the "image" of each place of "mapsand-saved", "mapsand-track-points", "mapsand-tracks",
+  "mapsand-markers", "mapsand-journey" and "mapsand-times".
 """
 
 import json
@@ -727,6 +727,20 @@ def make(night, satellite=False):
                 "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 
+    # ---- A journey by public transport: a ring where one gets on or off, with the name of the stop, and on each
+    # ride the name of the line, which the app draws ----
+    journey = {"source": "mapsand-journey"}
+    add("mapsand-journey-stop", "circle", filter=["==", ["get", "kind"], "stop"], **journey,
+        paint={"circle-radius": 4.5, "circle-color": "#ffffff", "circle-stroke-color": "#1f1f1f",
+               "circle-stroke-width": 2})
+    add("mapsand-journey-line", "symbol", filter=["==", ["get", "kind"], "line"], **journey,
+        layout={"icon-image": ["get", "image"], "icon-allow-overlap": True})
+    layout, paint = text(13, "text_city", font=BOLD, halo=1.8)
+    add("mapsand-journey-name", "symbol", filter=["all", ["==", ["get", "kind"], "stop"], ["has", "name"]], **journey,
+        layout={**layout, "text-field": ["get", "name"], "text-variable-anchor": ["left", "right", "top", "bottom"],
+                "text-radial-offset": 0.8, "text-justify": "auto", "text-max-width": 9},
+        paint=paint)
+
     # ---- How long each way to go takes, while a trip is planned: a bubble that the app draws, its tip on the
     # way. The app writes that of the route last, so it lies over the others ----
     add("mapsand-time", "symbol", source="mapsand-times",
@@ -756,6 +770,7 @@ def make(night, satellite=False):
             "mapsand-saved": empty,
             "mapsand-markers": empty,
             "mapsand-pins": empty,
+            "mapsand-journey": empty,
             "mapsand-times": empty,
         },
         "glyphs": GLYPHS,
