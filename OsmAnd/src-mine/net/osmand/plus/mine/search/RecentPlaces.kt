@@ -19,7 +19,9 @@ class Recent(
 	val detail: String,
 	val time: Long = 0L,
 	/** All that the history has of it. */
-	val entries: List<SearchResult> = listOf(result)
+	val entries: List<SearchResult> = listOf(result),
+	/** That of the place at Wikidata, if that is known: the Sagrada Família has more than one name. */
+	val number: String? = null
 ) {
 	/** The words of a search for more than one place. */
 	val isWords: Boolean get() = result.`object` is PastSearch
@@ -109,7 +111,9 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		}
 		// Made for this row alone: who takes the place has its name as well
 		place?.name = name
-		return Recent(result, name, detail(kind.takeIf { it != name }, online.find(entry)?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time)
+		val told = online.find(entry)
+		return Recent(result, name, detail(kind.takeIf { it != name }, told?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time,
+			number = (place?.wikidata ?: told?.wikidata)?.ifEmpty { null })
 	}
 
 	private fun detail(vararg parts: String?): String =
@@ -127,7 +131,7 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		val best = if (first.result.`object` is HistoryEntry && other.result.`object` !is HistoryEntry) other else first
 		return Recent(best.result, if (other.name.length < first.name.length) other.name else first.name,
 			best.detail.ifEmpty { if (best === first) other.detail else first.detail }, maxOf(first.time, other.time),
-			first.entries + other.entries)
+			first.entries + other.entries, first.number ?: other.number)
 	}
 
 	private companion object {

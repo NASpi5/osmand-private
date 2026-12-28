@@ -12,8 +12,9 @@ import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 
-/** A row that is there with the key that is pressed. [icon] is 0 for that of what it stands for. */
-class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val icon: Int = 0, val shortcut: Shortcut? = null)
+/** A row that is there with the key that is pressed. [icon] is 0 for that of what it stands for. [number]: see [Recent.number]. */
+class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val icon: Int = 0, val shortcut: Shortcut? = null,
+	val number: String? = null)
 
 /**
  * The rows that stand above what a search finds, and need none: the kind of places that is typed, home and work, what was
@@ -39,7 +40,9 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 		if (question.name.isNotEmpty()) {
 			recents.filter { ranking.fits(it.name) && !(onlyPlaces && it.isWords) && rows.none { row -> row.text.title == it.name } }
 				.take(if (named != null) MOST_WITH_KIND else MOST_RECENT)
-				.mapTo(rows) { QuickRow(it.result, ResultText(it.name, it.detail, texts.distanceTo(it.result)), R.drawable.ic_action_history) }
+				.mapTo(rows) {
+					QuickRow(it.result, ResultText(it.name, it.detail, texts.distanceTo(it.result)), R.drawable.ic_action_history, number = it.number)
+				}
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
 		if (named == null && !onlyPlaces) {

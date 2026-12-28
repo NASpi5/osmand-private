@@ -299,7 +299,7 @@ emirates stadium | Emirates Stadium | place | 51.5549,-0.1084
 stamford bridge | Stamford Bridge | place | 51.4817,-0.1910
 the o2 | The O2( Arena)? | place | 51.5030,0.0032
 royal albert hall | Royal Albert Hall | place | 51.5010,-0.1774
-heathrow | (London )?Heathrow( Airport)?.* | place | 51.4700,-0.4543 4000 | aerodrome|world: .*airport
+heathrow | (London )?Heathrow( Airport)?.* | place | 51.4700,-0.4543 4000 | aerodrome|world: (Main|Major|International).*airport
 heathrow airport | (London )?Heathrow Airport.* | place | 51.4700,-0.4543 4000
 heathrow terminal 5 | .*Terminal 5.* | place,list | 51.4720,-0.4890 1500
 gatwick | (London )?Gatwick( Airport)?.* | place | 51.1537,-0.1821 4000
@@ -1278,6 +1278,7 @@ london to brighton | (London > )?Brighton.* | way | 50.8225,-0.1372 5000
 10 downing street to buckingham palace | (10 Downing Street > )?Buckingham Palace | way | 51.5014,-0.1419
 sw1a 1aa to the shard | (SW1A 1AA > )?(The )?Shard | way | 51.5045,-0.0865
 buckingham palace to sw1a 2aa | (Buckingham Palace > )?SW1A 2AA | way | 51.5034,-0.1276
+directions to sw1a 2aa | (here > )?SW1A 2AA | way | 51.5034,-0.1276
 eiffel tower to louvre | (Eiffel Tower > )?(The )?Louvre.* | way | 48.8606,2.3376
 home to work | (Home > )?Work | way | 51.5055,-0.0754
 home to heathrow | (Home > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000

@@ -2594,6 +2594,48 @@ def _():
     """The other half of them."""
     understood(MORE_NAMES)
 
+@step("from to", 400, "from-to from-to-directions walk-to walk-to-directions", extra=True)
+def _():
+    """Directions that are asked for in the search bar, as Google Maps takes them: from one place to another, and by a way
+    to go. The place where the way begins stands over the list, and the search key opens the directions."""
+    def ends(start, end):
+        """Where the two stand in the card over the top of the map."""
+        found = nodes()
+        first, last = (top_of(found, name, text_only=True) for name in (start, end))
+        return first and last and first < last < CARD_FOOT and (first, last)
+    ASKED = r"Search page: the way to a place is asked for(, from another)?(?:, (\w+))?"
+    since = typed("kings cross to british museum")
+    begins = until(lambda: find("From .*King.s Cross.*", text_only=True), 40)
+    there = row("(The )?British Museum", 40)
+    shot("from-to")
+    dump("from-to")
+    check("\"kings cross to british museum\" is read as a way, with where it begins over the places where it may end",
+          begins and there, (begins, there))
+    enter()
+    card = until(lambda: ends(".*King.s Cross.*", "(The )?British Museum.*"), 60)
+    asked = logged(ASKED, since)
+    route = wait_for(ROUTE, 90)
+    wait_map(ABOVE_SHEET, 40)
+    shot("from-to-directions")
+    dump("from-to-directions")
+    check("and the search key opens the directions from the one to the other", card and asked and asked[-1][1] and route,
+          (card, asked and asked[-1][0], route))
+    since = typed("walk to tate modern")
+    there = row("Tate Modern", 40)
+    shot("walk-to")
+    dump("walk-to")
+    enter()
+    card = until(lambda: ends("Your location", "Tate Modern.*"), 60)
+    asked = logged(ASKED, since)
+    on_foot = until(lambda: any(n.get("selected") == "true" for n in shown(nodes(), "Walking.*")), 30)
+    route = wait_for(ROUTE, 90)
+    wait_map(ABOVE_SHEET, 40)
+    shot("walk-to-directions")
+    dump("walk-to-directions")
+    check("\"walk to tate modern\" leads there from the location, on foot",
+          there and card and asked and asked[-1][2] == "WALK" and on_foot and route, (there, card, asked and asked[-1][0], bool(on_foot), route))
+    at_map()
+
 @step("addresses", 700, "", extra=True)
 def _():
     """The same with addresses: short forms, the town, the postcode and the country after them. Asked for by name."""
@@ -2901,6 +2943,10 @@ def _():
     button = shown(found, SHEET, text_only=True)
     check("Directions on the station's sheet", button and bounds(button[0])[3] < height - 60)
     check("the station's lines", all(shown(found, line) for line in ("Victoria", "Piccadilly", "Northern")))
+    # A station's sheet comes half up, with its departures. OsmAnd takes all from the top of the map then
+    crosses = [bounds(n)[1] for n in shown(found, "Clear")]
+    check("what was looked for stays in the bar while the sheet is half up", button and bounds(button[0])[1] < 1700 and crosses and min(crosses) < 320,
+          f"the sheet's buttons at {button and bounds(button[0])[1]}, the bar's cross at {crosses}")
     pull_up((540, 2000, 540, 800), SHEET, text_only=True)
     shot("departures")
     found = dump("departures")
