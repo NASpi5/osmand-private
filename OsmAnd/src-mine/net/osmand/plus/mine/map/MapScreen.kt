@@ -29,9 +29,11 @@ import net.osmand.plus.mine.directions.MapFit
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
 import net.osmand.plus.mine.directions.QuickStart
+import net.osmand.plus.mine.directions.RouteButtons
 import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.location.LocationNotice
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
@@ -103,11 +105,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val transit = TransitPlanner(activity, plugin.transitLayer, lastFix) { choosePoint(PointType.START) }
-	private val routeList = RouteList(activity, plugin.otherRoutes) { choosePoint(PointType.START) }
-	private val mapFit = MapFit(activity.mapView)
+	private val mapFit = MapFit(activity)
+	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
 	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val routePoints = RoutePoints(activity)
+	private val routeButtons = RouteButtons(activity, routePoints, ::openLayers, routeList::addStop, ::lookAtMyLocation)
+	private val locationNotice = LocationNotice(activity)
 
 	/** One sheet of OsmAnd's becomes the next. */
 	val sheetSwap = SheetSwap(activity, foundList::edge)
@@ -167,6 +171,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		namePlace()
 		directions.follow()
 		routePoints.follow()
+		routeButtons.follow()
 		tidyMap.onFrame()
 		true
 	}
@@ -196,6 +201,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		parent.addView(topBar, index + 1, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 2)
+		routeButtons.attach()
 		routePoints.attach()
 		layersSheet.attach(parent)
 		kindsSheet.attach(parent)
@@ -251,6 +257,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** What the directions sheet fits into the map above it, where OsmAnd has the route alone. */
 	fun routeRect(route: QuadRect): QuadRect = routeList.rect(route)
+
+	/** What it fits in instead, just now: see [MapFit.look]. */
+	val directionsPart: QuadRect? get() = mapFit.part
 
 	fun routesChanged() = routeList.refresh()
 
@@ -365,7 +374,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// as in Google Maps. OsmAnd takes its own away with any sheet
 		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
 		state.directionsVisible = active && bottomShown && !following
-		state.locationKnown = app.locationProvider.lastKnownLocation != null
+		state.locationCurrent = app.locationProvider.lastKnownLocation != null
+		state.locationKnown = app.locationProvider.lastStaleKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
 		// The map turns with the phone only while it is at the location, and not on a route
 		if (routing.isFollowingMode || routing.isRoutePlanningMode) {
@@ -608,8 +618,42 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
 			activity.contextMenu.updateMapCenter(null)
 		} else {
-			click(R.id.map_my_location_button)
+			if (app.locationProvider.lastStaleKnownLocation == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+				lookForLocation()
+			} else {
+				click(R.id.map_my_location_button)
+			}
 		}
+		tellOfLocation()
+	}
+
+	/** The map goes there with the first fix. OsmAnd does the same with a word on its satellite data. */
+	private fun lookForLocation() {
+		app.mapViewTrackingUtilities.setMapLinkedToLocation(true)
+		if (app.settings.isInternetConnectionAvailable(true)) {
+			app.locationProvider.redownloadAGPS()
+		}
+	}
+
+	/** Why the location is not to be seen, or is an old one, and what to do about it. */
+	private fun tellOfLocation() {
+		val notice = locationNotice.find()
+		if (state.barVisible) {
+			state.notice = notice
+		} else if (notice != null) {
+			app.showShortToastMessage(notice.text)
+		}
+	}
+
+	/** The location button beside the directions: where the phone is, in the middle of the map above their sheet. */
+	private fun lookAtMyLocation() {
+		val here = lastFix.get()
+		if (here == null || !app.routingHelper.isRoutePlanningMode) {
+			click(R.id.map_my_location_button)
+		} else {
+			mapFit.look(here, HERE_METRES)
+		}
+		tellOfLocation()
 	}
 
 	/** Without a place that they are to lead to, the page that finds one comes first: OsmAnd opens its sheet with nothing in it yet. */
@@ -810,6 +854,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
 		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L
+		/** So much around the phone, to each side, is shown beside the directions. */
+		const val HERE_METRES = 250.0
 		/** By then the sheet of a place is where it belongs, and so is the map. */
 		const val WARM_UP_MILLIS = 900L
 		// The scale bar too: it showed through behind the speed, and Google Maps has none on the road

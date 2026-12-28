@@ -69,6 +69,10 @@ class RoutePoints(private val activity: MapActivity) {
 			return statusBar + AndroidUtils.dpToPx(activity, 2f * MARGIN_DP + rows * (ROW_DP + 1) - 1)
 		}
 
+	/** Where the top edge of the sheet is on the screen. Null without a sheet, and with one that stands beside the map. */
+	var sheetTop: Int? = null
+		private set
+
 	/** Over the directions sheet, whose view fills the screen and would have the taps. */
 	fun attach() {
 		val menu = activity.findViewById<View>(R.id.routeMenuContainer)
@@ -100,10 +104,12 @@ class RoutePoints(private val activity: MapActivity) {
 
 	/** Called before each frame of the window: the card comes and goes with the sheet, and makes way for one pulled up to it. */
 	fun follow() {
+		sheetTop = null
 		val sheet = sheet ?: return
 		val isThere = sheet.isAttachedToWindow && activity.mapRouteInfoMenu.isVisible
 		if (isThere) {
 			sheet.findViewById<View>(R.id.route_menu_top_shadow_all).getLocationInWindow(spot)
+			sheetTop = if (isUsed) spot[1] else null
 		}
 		val shown = isThere && isUsed && spot[1] >= covered
 		if (shown != state.shown) {

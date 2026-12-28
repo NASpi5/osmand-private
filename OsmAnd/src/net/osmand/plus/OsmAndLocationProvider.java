@@ -95,11 +95,17 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	public static final int NOT_SWITCH_TO_NETWORK_WHEN_GPS_LOST_MS = 12000;
 
 	private static final long LOCATION_TIMEOUT_TO_BE_STALE = 1000 * 60 * 2; // 2 minutes
-	private static final long STALE_LOCATION_TIMEOUT_TO_BE_GONE = 1000 * 60 * 20; // 20 minutes
+	// Mapsand: never (upstream: after 20 minutes). The last place known stays on the map as a grey dot, as in Google
+	// Maps, and directions and the search begin there
+	private static final long STALE_LOCATION_TIMEOUT_TO_BE_GONE = Long.MAX_VALUE;
+
+	// Mapsand: see takeKnownLocation
+	private static final long KNOWN_LOCATION_IS_CURRENT = 1000 * 60;
 
 	private static final long AGPS_TO_REDOWNLOAD = 16 * 60 * 60 * 1000; // 16 hours
 
-	private static final int REQUESTS_BEFORE_CHECK_LOCATION = 100;
+	// Mapsand: at each request (upstream: at every 100th). On a map at rest the dot stayed blue for minutes more
+	private static final int REQUESTS_BEFORE_CHECK_LOCATION = 1;
 	private final AtomicInteger locationRequestsCounter = new AtomicInteger();
 	private final AtomicInteger staleLocationRequestsCounter = new AtomicInteger();
 	
@@ -109,7 +115,6 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private static Location cachedMLSGeoidLocation = null;
 
 
-	private long lastTimeGPSLocationFixed;
 	private long lastTimeLocationFixed;
 	private boolean gpsSignalLost;
 	private SimulationProvider simulatePosition;
@@ -119,6 +124,10 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private net.osmand.Location cachedLocation;
 	private net.osmand.Location customLocation;
 	private net.osmand.Location prevLocation;
+
+	// Mapsand: which of GPS and network location to go by, and where the phone was found last
+	private final net.osmand.plus.mine.location.FixChoice fixChoice;
+	private final net.osmand.plus.mine.search.LastFix lastFix;
 
 	private boolean sensorRegistered;
 	private final float[] mGravs = new float[3];
@@ -185,6 +194,9 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		currentPositionHelper = new CurrentPositionHelper(app);
 		locationSimulation = new OsmAndLocationSimulation(app);
 		locationServiceHelper = app.createLocationServiceHelper();
+		fixChoice = new net.osmand.plus.mine.location.FixChoice(app);
+		lastFix = new net.osmand.plus.mine.search.LastFix(app);
+		cachedLocation = lastFix.getKept();
 		addLocationSourceListener();
 		addLocationListener(navigationInfo);
 		addCompassListener(navigationInfo);
@@ -213,13 +225,12 @@ public class OsmAndLocationProvider implements SensorEventListener {
 					public void onLocationResult(@NonNull List<net.osmand.Location> locations) {
 						net.osmand.Location location = null;
 						if (!locations.isEmpty()) {
-							location = locations.get(locations.size() - 1);
-							if (useOnlyGPS() && location.hasAccuracy() &&
-									location.getAccuracy() > ACCURACY_FOR_GPX_AND_ROUTING) {
-								// fused provider could return network locations
+							// Mapsand: a far better fix of the network's goes before one of GPS (upstream: never
+							// for the 12 seconds after it)
+							location = fixChoice.take(locations.get(locations.size() - 1));
+							if (location == null) {
 								return;
 							}
-							lastTimeGPSLocationFixed = System.currentTimeMillis();
 						}
 						if (!locationSimulation.isRouteAnimating()) {
 							setLocation(location);
@@ -236,13 +247,45 @@ public class OsmAndLocationProvider implements SensorEventListener {
 				locationServiceHelper.requestNetworkLocationUpdates(new LocationCallback() {
 					@Override
 					public void onLocationResult(@NonNull List<net.osmand.Location> locations) {
-						if (!locations.isEmpty() && !useOnlyGPS() && !locationSimulation.isRouteAnimating()) {
-							setLocation(locations.get(locations.size() - 1));
+						// Mapsand: as above
+						if (!locations.isEmpty() && !locationSimulation.isRouteAnimating()) {
+							net.osmand.Location location = fixChoice.take(locations.get(locations.size() - 1));
+							if (location != null) {
+								setLocation(location);
+							}
 						}
 					}
 				});
 			}
+			app.runInUIThread(this::takeKnownLocation);
 		}
+	}
+
+	/**
+	 * Mapsand: where the phone was found a moment ago, by this app or by another one, shows at once and not with the
+	 * next fix. An older place than that is the last one known.
+	 */
+	private void takeKnownLocation() {
+		net.osmand.Location known = lastFix.getKnown();
+		if (known == null || locationSimulation.isRouteAnimating()
+				|| prevLocation != null && prevLocation.getTime() >= known.getTime()) {
+			return;
+		}
+		if (System.currentTimeMillis() - known.getTime() < KNOWN_LOCATION_IS_CURRENT) {
+			net.osmand.Location location = fixChoice.take(known);
+			if (location != null) {
+				setLocation(location);
+			}
+		} else if (cachedLocation == null || cachedLocation.getTime() < known.getTime()) {
+			cachedLocation = known;
+			app.getOsmandMap().refreshMap();
+		}
+	}
+
+	/** Mapsand: what the location comes from, for a report on this phone. */
+	@NonNull
+	public String describeLocation() {
+		return fixChoice.describe();
 	}
 
 	public void redownloadAGPS() {
@@ -554,16 +597,6 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		for (int i = 0, size = listeners.size(); i < size; i++) {
 			listeners.get(i).updateLocation(location);
 		}
-	}
-
-	private boolean useOnlyGPS() {
-		if (app.getRoutingHelper().isFollowingMode()) {
-			return true;
-		}
-		if (lastTimeGPSLocationFixed > 0 && (System.currentTimeMillis() - lastTimeGPSLocationFixed) < NOT_SWITCH_TO_NETWORK_WHEN_GPS_LOST_MS) {
-			return true;
-		}
-		return isRunningOnEmulator();
 	}
 
 	private void stopLocationRequests() {

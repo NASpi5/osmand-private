@@ -1,0 +1,57 @@
+package net.osmand.plus.mine.map
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import net.osmand.plus.R
+
+/** A word about something that was asked for, on the map under the search bar. With a button, if there is something to do about it. */
+class Notice(@StringRes val text: Int, @StringRes val action: Int = 0, val onAction: () -> Unit = {})
+
+/** Goes by itself after a while. */
+@Composable
+fun NoticeStrip(notice: Notice, night: Boolean, onGone: () -> Unit) {
+	val hasAction = notice.action != 0
+	LaunchedEffect(notice) {
+		delay(if (hasAction) LONG_MILLIS else SHORT_MILLIS)
+		onGone()
+	}
+	val colors = MaterialTheme.colorScheme
+	Surface(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(max = 480.dp).semantics { liveRegion = LiveRegionMode.Polite },
+		shape = RoundedCornerShape(20.dp), color = colors.inverseSurface, shadowElevation = 4.dp) {
+		Row(Modifier.heightIn(min = 40.dp).padding(start = 18.dp, end = if (hasAction) 6.dp else 18.dp, top = 4.dp, bottom = 4.dp),
+			verticalAlignment = Alignment.CenterVertically) {
+			Text(stringResource(notice.text), Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = colors.inverseOnSurface,
+				style = MaterialTheme.typography.bodyMedium)
+			if (hasAction) {
+				// The strip is dark by day and light at night, the other way round than all else
+				val accent = colorResource(if (night) R.color.mine_accent_light else R.color.mine_accent_dark)
+				TextButton(onClick = { notice.onAction(); onGone() }, colors = ButtonDefaults.textButtonColors(contentColor = accent)) {
+					Text(stringResource(notice.action), maxLines = 1, softWrap = false)
+				}
+			}
+		}
+	}
+}
+
+private const val SHORT_MILLIS = 4000L
+private const val LONG_MILLIS = 9000L

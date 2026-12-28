@@ -4,10 +4,14 @@
 	<string name="mine_map_screen" translatable="false">Map screen</string>
 	<string name="mine_map_screen_desc" translatable="false">Floating search bar, category chips and round buttons on the map. Turn it off to get the standard OsmAnd buttons back.</string>
 	<string name="mine_search_here" translatable="false">Search here</string>
+	<string name="mine_search_field" translatable="false">Search for a place</string>
 	<string name="mine_menu" translatable="false">Menu</string>
 	<string name="mine_clear" translatable="false">Clear</string>
 	<string name="mine_map_layers" translatable="false">Map layers</string>
 	<string name="mine_my_location" translatable="false">My location</string>
+	<string name="mine_location_off" translatable="false">Location is off on this phone</string>
+	<string name="mine_location_looking" translatable="false">Looking for your location</string>
+	<string name="mine_location_gps_only" translatable="false">GPS alone is not enough indoors. Turn on Network location, under Location services, to be found by Wi-Fi too</string>
 	<string name="mine_directions" translatable="false">Directions</string>
 	<string name="mine_directions_to" translatable="false">Directions to %1$s</string>
 	<string name="mine_chip_restaurants" translatable="false">Restaurants</string>

@@ -224,7 +224,7 @@ public class WidgetsVisibilityHelper {
 				&& (overContextMenu || !isContextMenuVisible)
 				&& screensAllowed;
 
-		boolean showTopControls = !mapActivity.shouldHideTopControls()
+		boolean showTopControls = overContextMenu || !mapActivity.shouldHideTopControls()
 				|| (isInTrackMenuMode() && !isPortrait());
 
 		return showTopControls

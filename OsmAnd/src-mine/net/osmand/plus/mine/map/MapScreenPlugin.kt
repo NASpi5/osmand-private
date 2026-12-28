@@ -212,6 +212,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	fun routeCard(activity: MapActivity, night: Boolean): BaseCard? =
 		screen?.takeIf { it.activity === activity }?.routeCard(night)
 
+	/** What the directions sheet is to fit into the map above it whatever it is about: a step of the way, or where the phone is. */
+	fun directionsPart(): QuadRect? = screen?.directionsPart
+
 	/** What the directions sheet is to fit into the map above it, where OsmAnd fits the [route]: all the ways to go. */
 	fun routeRect(route: QuadRect): QuadRect = screen?.routeRect(route) ?: route
 

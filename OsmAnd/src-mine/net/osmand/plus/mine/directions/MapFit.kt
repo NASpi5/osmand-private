@@ -1,8 +1,9 @@
 package net.osmand.plus.mine.directions
 
 import android.os.SystemClock
+import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
-import net.osmand.plus.views.OsmandMapTileView
+import net.osmand.plus.activities.MapActivity
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -12,14 +13,20 @@ import kotlin.math.sin
  * once more a moment after each route has come; the other ways to go come after that. Each time the map would break off its
  * movement and begin another one, to where it was going already or to nearly the same place.
  */
-class MapFit(private val map: OsmandMapTileView) {
+class MapFit(private val activity: MapActivity) {
 
 	private data class Room(val width: Int, val height: Int, val top: Int)
+
+	private val map get() = activity.mapView
 
 	/** What was fitted into the map last, into how much of it, and when. */
 	private var last: QuadRect? = null
 	private var room = Room(0, 0, 0)
 	private var at = 0L
+
+	/** What the sheet is to fit in instead of the ways, while [look] has it do so. */
+	var part: QuadRect? = null
+		private set
 
 	/**
 	 * Called before [part] is fitted into the free part of the map: [width] by [height] pixels, from [top] on (0: all there is).
@@ -48,6 +55,23 @@ class MapFit(private val map: OsmandMapTileView) {
 		last = null
 	}
 
+	/**
+	 * A look at a spot, with so many [metres] around it to each side: a step of the way, or where the phone is. When the sheet
+	 * next moves it is the ways again. [isLow]: the sheet makes room for it.
+	 */
+	fun look(at: LatLon, metres: Double, isLow: Boolean = false) {
+		val north = metres / METRES_A_DEGREE
+		val east = north / cos(Math.toRadians(at.latitude))
+		part = QuadRect(at.longitude - east, at.latitude + north, at.longitude + east, at.latitude - north)
+		val menu = activity.mapRouteInfoMenu
+		if (isLow) {
+			menu.openMenuHeaderOnly()
+		}
+		// Also where the sheet was down before, or lies beside the map
+		menu.findMenuFragment()?.get()?.takeIf { it.isVisible }?.fitRouteToMap()
+		part = null
+	}
+
 	/** Degrees for each pixel, for all of [part] to be in the [room] with the middle of [middle] in the middle of that. */
 	private fun scaleFor(part: QuadRect, middle: QuadRect, room: Room): Double {
 		val latitude = (middle.top + middle.bottom) / 2
@@ -74,5 +98,6 @@ class MapFit(private val map: OsmandMapTileView) {
 		const val LARGER = 1.2
 		/** Something smaller than this is worth going closer. */
 		const val SMALLER = 0.75
+		const val METRES_A_DEGREE = 111_320.0
 	}
 }

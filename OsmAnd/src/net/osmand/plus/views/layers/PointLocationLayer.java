@@ -661,7 +661,8 @@ public class PointLocationLayer extends OsmandMapLayer
 					atCentre ? box.getLatitude() : lastKnownLocation.getLatitude(),
 					atCentre ? box.getLongitude() : lastKnownLocation.getLongitude(),
 					atCentre, box.getPixDensity(), isAnimateMyLocation(),
-					shouldShowLocationRadius(currentMarkerState) ? lastKnownLocation.getAccuracy() : 0,
+					// The place where the phone was last is a grey dot and no more, as in Google Maps
+					shouldShowLocationRadius(currentMarkerState) && !locationOutdated ? lastKnownLocation.getAccuracy() : 0,
 					shouldShowHeading(currentMarkerState) ? locationProvider.getHeading() : null,
 					withMap ? Float.valueOf(-box.getRotate()) : bearing, withMap,
 					locationIcon, navigationIcon, headingIcon, profileColor, textScale)) {

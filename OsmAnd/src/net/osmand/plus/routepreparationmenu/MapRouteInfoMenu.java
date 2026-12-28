@@ -2670,11 +2670,14 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		OsmandApplication app = mapActivity.getApp();
 		RoutingHelper routingHelper = app.getRoutingHelper();
 		QuadRect rect = new QuadRect(0, 0, 0, 0);
-		// Mapsand: the TfL journey on the map
+		// Mapsand: the journey on the map, or what was tapped on the sheet or beside it (mine.directions.MapFit)
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		QuadRect part = mine != null ? mine.directionsPart() : null;
 		QuadRect transitRect = mine != null && routingHelper.isPublicTransportMode() ? mine.transitRect() : null;
-		if (transitRect != null) {
+		if (part != null) {
+			rect = part;
+		} else if (transitRect != null) {
 			rect = transitRect;
 		} else if (isTransportRouteCalculated()) {
 			TransportRoutingHelper transportRoutingHelper = app.getTransportRoutingHelper();
@@ -2689,7 +2692,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			RouteCalculationResult result = routingHelper.getRoute();
 			QuadRect routeRect = RoutingHelperUtils.getRouteRect(app, result);
 			if (routeRect != null) {
-				// Mapsand: with the other ways to go, or around the step that was tapped (mine.directions.RouteList)
+				// Mapsand: with the other ways to go (mine.directions.RouteList)
 				rect = mine != null ? mine.routeRect(routeRect) : routeRect;
 			}
 		}

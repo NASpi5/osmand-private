@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.map
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -9,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +108,16 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					exit = fadeOut()
 				) {
 					AreaPill(state, screen)
+				}
+				AnimatedContent(
+					targetState = state.notice,
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					transitionSpec = { fadeIn() togetherWith fadeOut() },
+					label = "notice"
+				) { notice ->
+					if (notice != null) {
+						NoticeStrip(notice, state.night) { state.notice = null }
+					}
 				}
 				// The new engine's map has a part it cannot draw without a connection
 				AnimatedVisibility(
@@ -275,7 +287,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 		Column(Modifier.padding(8.dp)) {
 			Popping(state.locationVisible) {
 				val tint by animateColorAsState(
-					if (state.locationKnown && state.followingLocation) colors.primary else colors.onSurfaceVariant,
+					if (state.locationCurrent && state.followingLocation) colors.primary else colors.onSurfaceVariant,
 					label = "location")
 				Box(Modifier.padding(bottom = if (state.directionsVisible || state.routeSearchVisible) 12.dp else 0.dp)) {
 					RoundButton(
@@ -302,7 +314,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 }
 
 @Composable
-private fun Popping(visible: Boolean, content: @Composable () -> Unit) {
+internal fun Popping(visible: Boolean, content: @Composable () -> Unit) {
 	AnimatedVisibility(
 		visible = visible,
 		enter = scaleIn(initialScale = 0.6f) + fadeIn(),
@@ -313,7 +325,7 @@ private fun Popping(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun RoundButton(@DrawableRes iconId: Int, description: String, size: Dp,
+internal fun RoundButton(@DrawableRes iconId: Int, description: String, size: Dp,
 	background: Color, tint: Color, onClick: () -> Unit) {
 	Surface(onClick = onClick, modifier = Modifier.size(size), shape = CircleShape,
 		color = background, shadowElevation = 4.dp) {

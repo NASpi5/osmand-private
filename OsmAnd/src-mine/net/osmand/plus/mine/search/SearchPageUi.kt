@@ -67,6 +67,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -219,14 +221,19 @@ private fun RowScope.Input(page: SearchPage) {
 			}
 		}
 	}
+	val isEmpty = text.text.isEmpty()
+	// A screen reader does not see the words that lie under an empty field. "Search here" is said of the map's bar already
+	val hint = page.hint()
+	val label = if (hint == stringResource(R.string.mine_search_here)) stringResource(R.string.mine_search_field) else hint
 	Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
-		if (text.text.isEmpty()) {
-			Text(page.hint(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+		if (isEmpty) {
+			Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
 		}
 		BasicTextField(
 			value = text,
 			onValueChange = page::onTextEdited,
-			modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
+			modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
+				.semantics { if (isEmpty) contentDescription = label },
 			textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
 			keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
 			keyboardActions = KeyboardActions(onSearch = { page.submit() }),

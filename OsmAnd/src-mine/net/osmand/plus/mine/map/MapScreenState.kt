@@ -18,9 +18,15 @@ class MapScreenState {
 
 	/** On a trip the search along its route has the place of the directions button. */
 	var routeSearchVisible by mutableStateOf(false)
+	/** Where the phone was, at least: the dot is on the map then, blue or grey. */
 	var locationKnown by mutableStateOf(false)
+	/** Where it is. */
+	var locationCurrent by mutableStateOf(false)
 	var followingLocation by mutableStateOf(false)
 	var turnsWithPhone by mutableStateOf(false)
+
+	/** A word under the search bar, for a moment. */
+	var notice by mutableStateOf<Notice?>(null)
 
 	/** The name of the place whose sheet is open. */
 	var placeTitle by mutableStateOf<String?>(null)

@@ -92,7 +92,7 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 
 @Composable
 private fun RoundButtons(sheet: DirectionsSheet) {
-	RoundButton(R.drawable.ic_action_settings_outlined, stringResource(R.string.mine_way_options), sheet::openOptions)
+	RoundButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions)
 	RoundButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
 }
 

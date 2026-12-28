@@ -33,7 +33,6 @@ import java.util.Date
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
 
 /**
@@ -74,7 +73,8 @@ class RouteListState {
  *
  * [chooseStart]: where the trip begins is asked for.
  */
-class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val chooseStart: () -> Unit) {
+class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val mapFit: MapFit,
+	private val chooseStart: () -> Unit) {
 
 	val state = RouteListState()
 
@@ -98,9 +98,6 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** A route was being worked out since the list was last without trouble: what went wrong was that one. */
 	private var began = false
-
-	/** The step that the map is about to show. */
-	private var step: RouteStep? = null
 
 	private val late = Runnable { state.isLate = state.finding }
 	private val giveUp = Runnable { giveUp() }
@@ -208,18 +205,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
 	private fun fitSheet() = card.setLayoutNeeded()
 
-	private fun fitMap() {
-		activity.mapRouteInfoMenu.findMenuFragment()?.get()?.takeIf { it.isVisible }?.fitRouteToMap()
-	}
-
-	/** What the sheet is to fit into the map above it, where OsmAnd would fit the route: all the ways, or the step. */
+	/** What the sheet is to fit into the map above it, where OsmAnd would fit the route: all the ways. */
 	fun rect(route: QuadRect): QuadRect {
-		step?.let {
-			val north = STEP_METRES / METRES_A_DEGREE
-			val east = north / cos(Math.toRadians(it.place.latitude))
-			return QuadRect(it.place.longitude - east, it.place.latitude + north, it.place.longitude + east,
-				it.place.latitude - north)
-		}
 		val ways = routes.ways
 		if (ways.size < 2) {
 			return route
@@ -331,14 +318,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		ChooseRouteFragment.showInstance(activity.supportFragmentManager, 0, MenuState.FULL_SCREEN)
 	}
 
-	/** Shows where a step is: the sheet goes down, and the map goes there. When the sheet next moves it is the ways again. */
-	fun show(step: RouteStep) {
-		this.step = step
-		activity.mapRouteInfoMenu.openMenuHeaderOnly()
-		// Also where the sheet was down before, or lies beside the map
-		fitMap()
-		this.step = null
-	}
+	/** Shows where a step is: the sheet goes down, and the map goes there. */
+	fun show(step: RouteStep) = mapFit.look(step.place, STEP_METRES, isLow = true)
 
 	fun detach() {
 		main.removeCallbacks(late)
@@ -357,7 +338,6 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		const val IDLE_MILLIS = 700L
 		/** So much of the map around a step is shown, to each side. */
 		const val STEP_METRES = 90.0
-		const val METRES_A_DEGREE = 111_320.0
 		const val CHART_POINTS = 80
 		const val LEAST_METRES = 200
 		const val LEAST_RANGE_METRES = 20.0

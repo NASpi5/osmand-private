@@ -17,8 +17,8 @@ import kotlin.math.roundToInt
 /**
  * How the engine's map moves on this phone, in numbers, for whoever tunes it: the layers sheet copies it. It
  * names the phone, its graphics chip and the paces of its screen, and tells of the last movements by hand
- * and of the last stretches of going after the location what the log tells. Nothing in it says where the map
- * was.
+ * and of the last stretches of going after the location what the log tells, and what the location comes from.
+ * Nothing in it says where the map or the phone was.
  */
 internal object EngineReport {
 
@@ -121,6 +121,8 @@ internal object EngineReport {
 				"Screen: %d x %d, %s frames a second, %d now; the map asks for %d while it moves",
 				mode.physicalWidth, mode.physicalHeight, paces, display.refreshRate.roundToInt(), asks.roundToInt())
 		}
+		val location = app.locationProvider
+		lines += "Location: ${location.describeLocation()}; GPS ${if (location.isGPSEnabled) "on" else "off"}, network ${if (location.isNetworkEnabled) "on" else "off"}"
 		lines += "Moves by hand, newest last:"
 		told.forEachIndexed { at, move -> lines += "${at + 1}. $move" }
 		if (gone.isNotEmpty()) {
