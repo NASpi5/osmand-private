@@ -3311,7 +3311,9 @@ def journeys(car_route_first):
         return
     said = [n.get("text") for n in shown(found, LEAVES, text_only=True)]
     check("each says in how many minutes its first ride leaves, and from where", len(said) >= 2, said)
-    check("and how that stands to the timetable, live", live, live and live[0])
+    # TfL does not say what it knows live: only a time that differs from the timetable is. In the middle of a morning all can be on time
+    known = logged(r"Public transport: [1-9]\d* journeys in \d+ ms, (\d+) live", since)
+    check("and how that stands to the timetable, live", live or known and known[-1][1] == "0", (live and live[0], known and known[-1][0]))
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
     # The first of them is on the map above the sheet

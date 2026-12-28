@@ -39,7 +39,9 @@ import kotlin.math.abs
 /** A way to go: the journeys that take the same lines from the same stops, at several times. One row, as in Google Maps. */
 class Choice(val journeys: List<Journey>) {
 
-	val journey: Journey get() = journeys.first()
+	/** The next of them: see [keepUp]. */
+	var journey by mutableStateOf(journeys.first())
+		private set
 
 	/** What leaves next for the first ride, soonest first: as the journeys have it, until more is known. */
 	var departures by mutableStateOf(journeys.mapNotNull { it.firstRide?.from }.map { Departure(it.at, it.punctuality, it.platform) })
@@ -62,10 +64,18 @@ class Choice(val journeys: List<Journey>) {
 	}
 
 	/** Those that one can still catch, setting off [now]. */
-	fun reachable(now: Long): List<Departure> {
-		val there = now + journey.walkBefore * 60_000L - HURRY_MS
-		return departures.filter { it.at.time >= there }
+	fun reachable(now: Long): List<Departure> = departures.filter { it.at.time >= atStop(journey, now) }
+
+	/** Goes on to the next journey once the ride of one has left for who sets off [now]. False if nothing leaves any more that one can catch. */
+	fun keepUp(now: Long): Boolean {
+		val next = journeys.firstOrNull { next -> next.firstRide.let { it == null || it.from.at.time >= atStop(next, now) } }
+		if (next != null) {
+			journey = next
+		}
+		return next != null || reachable(now).isNotEmpty()
 	}
+
+	private fun atStop(journey: Journey, now: Long): Long = now + journey.walkBefore * 60_000L - HURRY_MS
 
 	private companion object {
 		const val SAME_BUS_MS = 150_000L
@@ -139,6 +149,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		state.now = System.currentTimeMillis()
 		isShown = true
 		prepare()
+		leaveOutLeft()
 		showSelected()
 		if (!isTicking) {
 			isTicking = true
@@ -180,9 +191,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		val before = trip
 		if (before != null && before.isLike(next)) {
 			// The sheet is brought up to date often: after a failure it asks again only now and then
-			val age = SystemClock.elapsedRealtime() - loadedAt
-			val isDue = if (state.choices.isEmpty()) state.trouble == null || age > RETRY_MS
-				else age > OLD_MS && state.time.at == null && !state.isOpened
+			val isDue = if (state.choices.isEmpty()) state.trouble == null || SystemClock.elapsedRealtime() - loadedAt > RETRY_MS else isOld()
 			if (isDue && !state.loading) {
 				load()
 			}
@@ -377,16 +386,41 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 			}
 			state.now = System.currentTimeMillis()
 			if (state.time.at == null && !state.loading && state.choices.isNotEmpty()) {
-				val age = SystemClock.elapsedRealtime() - loadedAt
-				val first = state.choices.first()
-				val hasLeft = first.journey.firstRide != null && first.reachable(state.now).isEmpty()
-				// Not under the eyes of somebody who reads how it goes on
-				if (!state.isOpened && (age > OLD_MS || hasLeft && age > SOON_MS)) {
+				if (isOld()) {
 					load()
 				} else if (SystemClock.elapsedRealtime() - heardAt > HEAR_MS) {
 					hear()
 				}
+				leaveOutLeft()
 			}
+		}
+	}
+
+	/** The journeys for now are to be asked for again. Not under the eyes of somebody who reads how one of them goes on. */
+	private fun isOld(): Boolean {
+		val age = SystemClock.elapsedRealtime() - loadedAt
+		val first = state.choices.first()
+		val hasLeft = first.journey.firstRide != null && first.reachable(System.currentTimeMillis()).isEmpty()
+		return state.time.at == null && !state.isOpened && (age > OLD_MS || hasLeft && age > SOON_MS)
+	}
+
+	/** What nobody can catch any more is no way to go now. If that is all there is, it stays until newer ones have come. */
+	private fun leaveOutLeft() {
+		if (state.time.at != null || state.isOpened) {
+			return
+		}
+		val before = state.selected?.journey
+		val left = state.choices.filter { it.keepUp(state.now) }
+		if (left.size < state.choices.size && left.any { it.journey.firstRide != null }) {
+			state.choices = left
+			if (state.selected !in left) {
+				state.selected = left.first()
+			}
+			fitSheet()
+		}
+		if (state.selected?.journey !== before && isOnScreen(false)) {
+			showSelected()
+			fitMap()
 		}
 	}
 
@@ -429,7 +463,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		state.loading = false
 		loadedAt = SystemClock.elapsedRealtime()
 		// The words of other errors can hold the address, and with it the trip
-		LOG.info("Public transport: ${journeys.size} journeys in $took ms" +
+		LOG.info("Public transport: ${journeys.size} journeys in $took ms, " +
+			"${journeys.sumOf { it.legs.count { leg -> !leg.isWalk && leg.from.isLive } }} live" +
 			result.exceptionOrNull()?.let { ", " + ((it as? SourceException)?.message ?: it.javaClass.simpleName) }.orEmpty())
 		if (journeys.isEmpty()) {
 			// Journeys that are there say more than that newer ones did not come
