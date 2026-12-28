@@ -755,12 +755,16 @@ def _():
     # emulator, and a double tap from there left the scale bar as it was in one run of four
     close_up()
     far = scale()
-    # Above the location's dot, which a tap opens
-    finger.double_tap(540, 900)
-    time.sleep(3)
-    wait_map()
+    # Above the location's dot, which a tap opens. A busy emulator can tear the two taps apart (run 52219095228)
+    for _ in range(3):
+        finger.double_tap(540, 900)
+        time.sleep(3)
+        wait_map()
+        tapped = scale()
+        if not (far and tapped) or tapped < far:
+            break
+        say("a double tap in pieces, once more")
     shot("double-tap")
-    tapped = scale()
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
 @step("tilt", 290, "tilted tilted-pin tilted-level with-phone", extra=True)
