@@ -78,6 +78,10 @@ fun TransitCardUi(planner: TransitPlanner) {
 					return@Column
 				}
 				TimeRow(planner)
+				if (state.choices.any { it.journey.isUnsure }) {
+					Text(stringResource(R.string.mine_transit_unsure), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp),
+						style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				}
 				val trouble = state.trouble
 				when {
 					state.choices.isNotEmpty() -> state.choices.forEachIndexed { index, choice ->

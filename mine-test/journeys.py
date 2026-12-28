@@ -16,9 +16,10 @@ PATH = "/api/v6/plan"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 # What the app is to send: the trip, and how many journeys with how long a walk
 SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostTransitTime"}
-# And what more if it is to be by certain means, and without steps
+# And what more if it is to be by certain means, and without steps: at first in vehicles too, which the real one knows of none there
 BY = {"transitModes"}
 STEP_FREE = {"pedestrianProfile", "useRoutedTransfers"}
+STEP_FREE_WALKS = {"pedestrianProfile"}
 # The minutes until one has to set off for the first journey, and by how many the two buses are late
 AHEAD, LATE = 2, (0, 4)
 
@@ -64,7 +65,7 @@ class JourneyServer:
                 if parts.path != PATH:
                     return self.answer(404, b"{}")
                 modes = [mode for mode in given.get("transitModes", "").split(",") if mode]
-                self.answer(200, b'{"itineraries": []}' if outer.empty else answer(modes))
+                self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given) else answer(modes))
 
             def answer(self, code, body):
                 self.send_response(code)

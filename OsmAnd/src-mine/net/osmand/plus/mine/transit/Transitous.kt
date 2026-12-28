@@ -41,12 +41,18 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		if (!isOn) {
 			return emptyList()
 		}
-		// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
-		val near = if (wish.route == RouteWish.LESS_WALKING) journeys(from, to, time, wish, SHORT_WALK_S) else emptyList()
-		return near.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
+		return when (wish.route) {
+			// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
+			RouteWish.LESS_WALKING -> journeys(from, to, time, wish, SHORT_WALK_S).ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
+			// Then it takes only what the timetable says one gets into without a step. Few timetables say that of anything: without it the walks are
+			// still without steps
+			RouteWish.STEP_FREE -> journeys(from, to, time, wish, LONGEST_WALK_S)
+				.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = true) }
+			else -> journeys(from, to, time, wish, LONGEST_WALK_S)
+		}
 	}
 
-	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int): List<Journey> {
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int, isUnsure: Boolean = false): List<Journey> {
 		val address = StringBuilder(preferences.getString(ADDRESS, null) ?: SERVER)
 			.append("?fromPlace=").append(point(from)).append("&toPlace=").append(point(to))
 			.append("&numItineraries=").append(MOST).append("&maxPreTransitTime=").append(walk)
@@ -55,7 +61,10 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 			address.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.joinToString(","))
 		}
 		if (wish.route == RouteWish.STEP_FREE) {
-			address.append("&pedestrianProfile=WHEELCHAIR&useRoutedTransfers=true")
+			address.append("&pedestrianProfile=WHEELCHAIR")
+			if (!isUnsure) {
+				address.append("&useRoutedTransfers=true")
+			}
 		}
 		time.at?.let { address.append("&time=").append(format(ASKED, it)).append("&arriveBy=").append(time.arriving) }
 		val answer = try {
@@ -63,7 +72,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		} catch (e: JSONException) {
 			throw IOException(e)
 		}
-		return objects(answer.optJSONArray("itineraries")).mapNotNull(::parseJourney)
+		return objects(answer.optJSONArray("itineraries")).mapNotNull { parseJourney(it, isUnsure) }
 	}
 
 	/** It gives all it has at once. */
@@ -89,9 +98,9 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		}
 	}
 
-	private fun parseJourney(o: JSONObject): Journey? {
+	private fun parseJourney(o: JSONObject, isUnsure: Boolean): Journey? {
 		val legs = objects(o.optJSONArray("legs")).map { parseLeg(it) ?: return null }
-		return if (legs.isEmpty()) null else Journey(legs)
+		return if (legs.isEmpty()) null else Journey(legs, isUnsure = isUnsure && legs.any { !it.isWalk })
 	}
 
 	private fun parseLeg(o: JSONObject): Leg? {

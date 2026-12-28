@@ -3525,14 +3525,18 @@ def _():
         check("the metro of another town is no Tube", opened and shown(found, "Metro", text_only=True) and not shown(found, "Tube", text_only=True))
         check("nothing is asked while one chooses", len(server.asked) == 1, len(server.asked))
         tap("Done", 1)
-        until(lambda: len(server.asked) > 1, 20)
+        until(lambda: len(server.asked) > 2, 20)
         time.sleep(3)
         shot("other-by-tram")
         found = dump("other-by-tram")
-        given = server.asked[-1][1]
-        check("the service is asked for journeys by tram and without steps", len(server.asked) == 2
-              and is_trip(given, station, ground, wished=BY | STEP_FREE) and "TRAM" in given["transitModes"].split(",")
+        given = server.asked[1][1]
+        check("the service is asked for journeys by tram and without steps",
+              is_trip(given, station, ground, wished=BY | STEP_FREE) and "TRAM" in given["transitModes"].split(",")
               and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
+        check("where it knows of no such tram, for walks without steps, and the card says that of the trams nothing is known",
+              len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=BY | STEP_FREE_WALKS)
+              and shown(found, "The walks are step-free. The timetable does not say whether the vehicles are.", text_only=True),
+              len(server.asked))
         chosen = "Tram and light rail, Step-free"
         check("then there is no bus among them, and the card says why", rows(found, JOURNEY) >= 2
               and not shown(found, "250", text_only=True) and shown(found, chosen, text_only=True), rows(found, JOURNEY))
@@ -3549,7 +3553,7 @@ def _():
         tap("Done", 1)
         check("Reset brings the others back", wait_for("250", 20, text_only=True) and not find(".*Step-free"))
         asked = len(server.asked)
-        check("each time one question", asked == 4, asked)
+        check("each time one question, or two without steps", asked == 6, asked)
         tap_for(JOURNEY, LEG, 20)
         time.sleep(1)
         shot("other-opened")

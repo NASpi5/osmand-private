@@ -387,6 +387,7 @@
 	<string name="mine_transit_fewer_changes" translatable="false">Fewer changes</string>
 	<string name="mine_transit_less_walking" translatable="false">Less walking</string>
 	<string name="mine_transit_step_free" translatable="false">Step-free</string>
+	<string name="mine_transit_unsure" translatable="false">The walks are step-free. The timetable does not say whether the vehicles are.</string>
 	<string name="mine_transit_busy" translatable="false">The service is busy</string>
 	<string name="mine_transit_busy_about" translatable="false">Try again in a minute.</string>
 	<string name="mine_transit_failed" translatable="false">The service could not plan this trip</string>
