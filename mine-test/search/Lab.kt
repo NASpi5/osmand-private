@@ -268,12 +268,11 @@ fun main(args: Array<String>) {
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }
 	if (part == 1) {
-		val say = { line: String ->
+		labMaps.tellKnown { line ->
 			println(line)
 			results.appendText(line + "\n")
 		}
-		labMaps.tellKnown(say)
-		labMaps.tellWorld(say)
+		labMaps.writeFame(File(out, "fame.tsv"))
 	}
 	Lab(host, answers, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
 	File(out, "missing.txt").writeText(answers.missing().joinToString("") { "$it\n" })

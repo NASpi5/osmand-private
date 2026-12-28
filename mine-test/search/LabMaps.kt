@@ -115,53 +115,30 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		}
 	}
 
-	/** What tells which towns of the world people know, and which places have an article and no number for how much it is read. */
-	fun tellWorld(say: (String) -> Unit) {
-		fun read(map: BinaryMapIndexReader, wanted: Set<String>?): List<Amenity> {
-			val all = ArrayList<Amenity>()
+	/** A table of what the maps know on how well known each place with an article is, each town of the world and each station, to see what to make of that. */
+	fun writeFame(file: File) = file.bufferedWriter().use { table ->
+		table.append("map\tid\tname\ttypes\telo\tqrank\tpeople\tlat\tlon\tnames\n")
+		for (map in knownOf.keys) {
+			val wanted = if (map.file.name.startsWith("World", ignoreCase = true)) setOf("city", "town")
+				else setOf("wiki_place", "railway_station", "public_transport_station", "aerodrome")
 			val filter = object : SearchPoiTypeFilter {
-				override fun accept(type: PoiCategory, subcategory: String): Boolean = wanted == null || subcategory in wanted
+				override fun accept(type: PoiCategory, subcategory: String): Boolean = subcategory in wanted
 
 				override fun isEmpty(): Boolean = false
 			}
 			map.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(0, Int.MAX_VALUE, 0, Int.MAX_VALUE, -1, filter, object : ResultMatcher<Amenity> {
 				override fun publish(place: Amenity): Boolean {
-					all.add(place)
+					val facts = listOf(Amenity.TRAVEL_ELO, "qrank", Amenity.POPULATION).map { place.getAdditionalInfo(it).orEmpty() }
+					val types = listOf(place.subType, place.getAdditionalInfo(Amenity.OSMAND_POI_KEY).orEmpty()) +
+						place.additionalInfoKeys.filter { types.getPoiTypeByKey(it) != null }
+					val names = NAME_KEYS.mapNotNull(place::getAdditionalInfo)
+					table.append((listOf(map.file.name.take(12), place.id, place.getName("en", false), types.distinct().joinToString(";")) + facts +
+						listOf(place.location.latitude, place.location.longitude, names.joinToString("|"))).joinToString("\t") { "$it".replace(Regex("[\t\n]"), " ") } + "\n")
 					return false
 				}
 
 				override fun isCancelled(): Boolean = false
 			}))
-			return all
-		}
-		fun peopleIn(place: Amenity): Int = place.getAdditionalInfo(Amenity.POPULATION).orEmpty().filter { it.isDigit() }.toIntOrNull() ?: 0
-		fun factsOf(place: Amenity): String = place.additionalInfoKeys.filterNot { it.startsWith("name:") || it.startsWith("content") || it.startsWith("description") }
-			.take(40).joinToString("; ") { "$it=${place.getAdditionalInfo(it).orEmpty().take(40)}" }
-		for (map in knownOf.keys) {
-			if (map.file.name.startsWith("World", ignoreCase = true)) {
-				val began = System.nanoTime()
-				val towns = read(map, setOf("city", "town"))
-				say("towns of ${map.file.name}: ${towns.size} in ${millisSince(began)} ms, ${towns.count { it.subType == "city" }} of them cities, " +
-					"with people ${towns.count { peopleIn(it) > 0 }}, with fame ${towns.count { it.travelEloNumber > 900 }}, " +
-					listOf(20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000).joinToString { least -> "$least: ${towns.count { peopleIn(it) >= least }}" })
-				say("  most people: " + towns.sortedByDescending(::peopleIn).take(60).joinToString("; ") { "${it.getName("en", false)} ${peopleIn(it)} ${it.travelEloNumber}" })
-				for (name in listOf("London", "Manchester", "Rome", "Paris", "Oxford", "Brighton", "Bath", "St Albans")) {
-					towns.filter { it.getName("en", false) == name }.sortedByDescending(::peopleIn).take(2).forEach {
-						say("  $name: ${it.subType}, ${it.name}, ${it.travelEloNumber}, ${it.location}, ${it.getNamesMap(false).size} names: ${factsOf(it)}") }
-				}
-				val all = read(map, null)
-				say("  all of it: ${all.size}: " + all.flatMap { it.subType.orEmpty().split(';') }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-					.take(80).joinToString("; ") { "${it.key} ${it.value}" })
-				say("  airports: " + all.filter { "aerodrome" in it.subType.orEmpty() || "airport" in it.subType.orEmpty() }.let { ports -> "${ports.size}: " +
-					ports.sortedByDescending { it.travelEloNumber }.take(20).joinToString("; ") { "${it.getName("en", false)} ${it.travelEloNumber} ${it.subType}" } })
-			} else {
-				val articles = read(map, setOf("wiki_place"))
-				val unread = articles.filter { it.travelEloNumber <= 900 && !it.name.isNullOrEmpty() }.distinctBy { it.id }
-				say("articles of ${map.file.name}: ${articles.size}, ${unread.size} of them with no number for how much they are read")
-				say("  in most languages: " + unread.sortedByDescending { it.getNamesMap(false).size }.take(120)
-					.joinToString("; ") { "${it.name} ${it.getNamesMap(false).size} ${it.additionalInfoKeys.count { key -> key.startsWith("wiki_lang") }}" })
-				unread.filter { it.name in setOf("St Paul's Cathedral", "Selfridges", "Camden Market") }.forEach { say("  ${it.name}: ${it.subType}, ${factsOf(it)}") }
-			}
 		}
 	}
 
