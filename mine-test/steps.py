@@ -3611,8 +3611,11 @@ def _():
               and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
         check("where it knows of no such tram, for walks without steps and with time to change, and the card says what is not known",
               len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=BY | STEP_FREE_WALKS)
-              and shown(found, "Step-free to the first stop and from the last. Nothing is known of the changes and the vehicles.", text_only=True),
+              and shown(found, "The walks are step-free. Nothing is known of the vehicles and of some changes.", text_only=True),
               len(server.asked))
+        lines = {n.get("text") for n in shown(found, ".* Line", text_only=True)}
+        check("a change without a way free of steps, or without the time for it, is no journey",
+              "Green Line" in lines and not lines & {"Navy Line", "Purple Line"}, sorted(lines))
         chosen = "Tram and light rail, Step-free"
         check("then there is no bus among them, and the card says why", rows(found, JOURNEY) >= 2
               and not shown(found, "250", text_only=True) and shown(found, chosen, text_only=True), rows(found, JOURNEY))

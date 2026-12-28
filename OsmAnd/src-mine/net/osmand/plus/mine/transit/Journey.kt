@@ -12,8 +12,10 @@ class Journey(
 	val legs: List<Leg>,
 	/** What it costs, as it is shown; null where that is not known. */
 	val fare: String? = null,
-	/** It is to be without steps, and is known to be so up to the first stop and from the last: the timetable does not say it of the rest. */
-	val isUnsure: Boolean = false
+	/** It is to be without steps, and the walks are, but the timetable does not say it of the vehicles. */
+	val isUnsure: Boolean = false,
+	/** Nor is it known of one of the changes. */
+	val isChangeUnsure: Boolean = false
 ) {
 	val start: LegEnd get() = legs.first().from
 	val end: LegEnd get() = legs.last().to

@@ -45,7 +45,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 			// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
 			RouteWish.LESS_WALKING -> journeys(from, to, time, wish, SHORT_WALK_S).ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
 			// Then it takes only what the timetable says one gets into without a step, and few timetables say that of anything. Without that the
-			// first walk and the last are still without steps
+			// walks are still without steps
 			RouteWish.STEP_FREE -> journeys(from, to, time, wish, LONGEST_WALK_S)
 				.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = true) }
 			else -> journeys(from, to, time, wish, LONGEST_WALK_S)
@@ -96,10 +96,20 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		}
 	}
 
+	/** [isUnsure]: it is to be without steps, and nothing is known of the vehicles. Null if there is a change that cannot be made then. */
 	private fun parseJourney(o: JSONObject, isUnsure: Boolean): Journey? {
-		val legs = objects(o.optJSONArray("legs")).map { parseLeg(it) ?: return null }
-		return if (legs.isEmpty()) null else Journey(legs, isUnsure = isUnsure && legs.any { !it.isWalk })
+		val parts = objects(o.optJSONArray("legs"))
+		val legs = parts.map { parseLeg(it) ?: return null }
+		val changes = if (isUnsure) (1 until legs.lastIndex).filter { legs[it].isWalk } else emptyList()
+		// Without a length: it knows of no way there without steps. And for some the timetable has no more time than somebody quick on foot needs
+		if (legs.isEmpty() || changes.any { parts[it].isNull("distance") || isTooQuick(legs[it].metres, legs[it - 1].to.at, legs[it + 1].from.at) }) {
+			return null
+		}
+		// Both platforms are at one spot in the timetable: that says nothing of the way between them
+		return Journey(legs, isUnsure = isUnsure && legs.any { !it.isWalk }, isChangeUnsure = changes.any { legs[it].metres == 0 })
 	}
+
+	private fun isTooQuick(metres: Int, from: Date, to: Date): Boolean = metres > WHEELCHAIR_M_S * (to.time - from.time) / 1000
 
 	private fun parseLeg(o: JSONObject): Leg? {
 		val mode = MODES[text(o, "mode")] ?: OTHER
@@ -221,6 +231,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		private const val SHORT_WALK_S = 480
 		/** So many times as long as it says a change takes is the pace of a wheelchair, as it has that for the first walk and the last. */
 		private const val SLOW = 2.5
+		/** That pace: the walks that it works out itself have 0.5 to 0.8. */
+		private const val WHEELCHAIR_M_S = 0.7
 		private const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
 		private const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
 		private const val CANCELLED = "Cancelled"

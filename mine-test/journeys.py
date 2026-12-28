@@ -23,9 +23,33 @@ STEP_FREE_WALKS = {"pedestrianProfile", "transferTimeFactor"}
 # The minutes until one has to set off for the first journey, and by how many the two buses are late
 AHEAD, LATE = 2, (0, 4)
 
-def answer(modes=None):
+# By tram with a change in Cornbrook, as the real one answers in other towns when the ways are to be without steps: how long the change is. For
+# the first it knows of no such way, for the second the timetable has not enough time, and in the third both platforms are at one spot
+CHANGES = {"Navy Line": None, "Purple Line": 400.0, "Green Line": 0.0}
+
+def with_changes(said):
+    """The same, and three more journeys with one change each."""
+    plain = next(it for it in said["itineraries"] if it["legs"][1].get("displayName") == "Red Line")
+    for line, metres in CHANGES.items():
+        walk, ride, end = json.loads(json.dumps(plain["legs"]))
+        begins = datetime.strptime(ride["startTime"], STAMP)
+        off, on = ((begins + timedelta(minutes=by)).strftime(STAMP) for by in (2, 5))
+        there = {**ride["to"], "name": "Cornbrook (Manchester Metrolink)"}
+        change = {**walk, "from": there, "to": there, "legGeometry": {**walk["legGeometry"], "points": ""},
+                  "startTime": off, "scheduledStartTime": off, "endTime": on, "scheduledEndTime": on}
+        change.pop("distance", None)
+        if metres is not None:
+            change["distance"] = metres
+        said["itineraries"].append({**plain, "legs": [
+            walk, {**ride, "to": there, "endTime": off, "scheduledEndTime": off}, change,
+            {**ride, "displayName": line, "from": there, "startTime": on, "scheduledStartTime": on}, end]})
+    return said
+
+def answer(modes=None, changes=False):
     """The journeys as from now: the first sets off in AHEAD minutes. Only those by these modes, if any are given."""
     said = json.loads((Path(__file__).parent / "journeys_manchester.json").read_text(encoding="utf-8"))
+    if changes:
+        said = with_changes(said)
     if modes:
         said["itineraries"] = [it for it in said["itineraries"] if all(leg["mode"] in {"WALK", *modes} for leg in it["legs"])]
         if not said["itineraries"]:
@@ -65,7 +89,7 @@ class JourneyServer:
                 if parts.path != PATH:
                     return self.answer(404, b"{}")
                 modes = [mode for mode in given.get("transitModes", "").split(",") if mode]
-                self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given) else answer(modes))
+                self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given) else answer(modes, STEP_FREE_WALKS <= set(given)))
 
             def answer(self, code, body):
                 self.send_response(code)

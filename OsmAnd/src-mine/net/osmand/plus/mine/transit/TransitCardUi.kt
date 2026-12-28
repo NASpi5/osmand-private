@@ -79,7 +79,8 @@ fun TransitCardUi(planner: TransitPlanner) {
 				}
 				TimeRow(planner)
 				if (state.choices.any { it.journey.isUnsure }) {
-					Text(stringResource(R.string.mine_transit_unsure), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp),
+					val isChangeUnsure = state.choices.any { it.journey.isChangeUnsure }
+					Text(stringResource(if (isChangeUnsure) R.string.mine_transit_unsure_changes else R.string.mine_transit_unsure), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp),
 						style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 				}
 				val trouble = state.trouble
