@@ -93,7 +93,7 @@ internal object EngineSigns {
 	private fun wanted(common: List<String>, own: Collection<String>, other: Collection<String>): List<String> {
 		val all = LinkedHashSet(common)
 		all.addAll(own)
-		other.filterTo(all) { it.startsWith(EngineImages.POI) }
+		other.filterTo(all) { it.startsWith(EngineImages.POI) || it.startsWith(EngineImages.SPOT) }
 		return ArrayList(all)
 	}
 

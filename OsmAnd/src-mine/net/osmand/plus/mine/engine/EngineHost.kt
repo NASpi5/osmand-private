@@ -469,6 +469,11 @@ internal class EngineHost private constructor(
 			drawnInFull = true
 			LOG.info("Map engine: drawn in full after ${sinceCreated()} ms, $frames frames")
 		}
+		if (fully && knownUntold && map?.style != null) {
+			knownUntold = false
+			handler.removeCallbacks(tellKnown)
+			handler.postDelayed(tellKnown, KNOWN_TOLD_MILLIS)
+		}
 		traffic.onFrame(fully)
 		if (fully) {
 			if (holesSince != 0L) {
@@ -582,11 +587,12 @@ internal class EngineHost private constructor(
 	private var holesSince = 0L
 	private val lookForHoles = Runnable { tellHoles() }
 
-	/** How many of the best-known places have found room on the screen. */
+	/** How many of the best-known places have found room on the screen: told once the map has been drawn in full with them. */
+	private var knownUntold = false
 	private val tellKnown = Runnable {
 		val map = map
 		if (!destroyed && map?.style != null) {
-			val layers = detailLayers.map { it.id }.filter { it.startsWith(KNOWN_LAYERS) }.toTypedArray()
+			val layers = detailLayers.map { it.id }.filter { it.startsWith(KNOWN_LAYERS) && it != KNOWN_DOTS }.toTypedArray()
 			val area = RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat())
 			LOG.info("Map engine: ${map.queryRenderedFeatures(area, *layers).size} of the best-known places are on the screen")
 		}
@@ -1990,8 +1996,7 @@ internal class EngineHost private constructor(
 		if (EngineOverlays.knownCount > 0) {
 			LOG.info("Map engine: ${EngineOverlays.knownCount} of the best-known places come first on the map"
 					+ if (isOnce) "" else ", up to zoom ${TWICE_ZOOM.toInt()}")
-			handler.removeCallbacks(tellKnown)
-			handler.postDelayed(tellKnown, KNOWN_TOLD_MILLIS)
+			knownUntold = true
 		}
 	}
 
@@ -2365,6 +2370,7 @@ internal class EngineHost private constructor(
 		private const val KNOWN_SOURCE = "mapsand-known"
 		private const val PLACE_LAYERS = "poi-"
 		private const val KNOWN_LAYERS = "poi-known"
+		private const val KNOWN_DOTS = "poi-known-dot"
 		/** The condition of the layers of places while nothing is left out of them (make_style.py, NOTHING_LEFT_OUT). */
 		private const val NOTHING_LEFT_OUT = "[\"match\",[\"id\"],[0],false,true]"
 		/** Two signs of one place are apart from here on. */

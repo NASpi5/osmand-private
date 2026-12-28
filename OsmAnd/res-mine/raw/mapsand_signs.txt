@@ -275,3 +275,11 @@ shield/3a454d/5b6771/3
 shield/3a454d/5b6771/4
 shield/3a454d/5b6771/5
 shield/3a454d/5b6771/6
+dot/f29d38
+dot/4a8bf5
+dot/ee675c
+dot/f06fa0
+dot/12b5cb
+dot/34a853
+dot/7c8dd9
+dot/7b8794

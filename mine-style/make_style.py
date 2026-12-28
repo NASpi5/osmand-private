@@ -16,7 +16,7 @@ What the app (mine/engine) expects of a style:
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
 - images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square; a summit has no subclass), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
+  s a square; a summit has no subclass), "dot/<colour>" (a place that has no room for its sign), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
   road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
   "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
   "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
@@ -60,6 +60,7 @@ COLOURS = {
     "ice": ("#f0f6f8", "#2a353d"),
     "wetland": ("#cfe9dd", "#1f3a36"),
     "residential": ("#f2f1ee", "#232c35"),
+    "busy": ("#ffe8b4", "#ffd68c"),
     "industrial": ("#ecedee", "#242b31"),
     "school": ("#eeebe4", "#282d33"),
     "hospital": ("#f6e9e8", "#30292d"),
@@ -162,9 +163,25 @@ LATE = {
     "civic": ["atm", "parking", "bicycle_rental", "toilets", "drinking_water", "office", "information"],
     "outdoors": ["picnic_site", "pitch"],
 }
-# Of the everyday ones those that somebody may be looking for while they look at the map
+# Of the everyday ones those that somebody may be looking for while they look at the map: the others come half as often
 LIVELY = [*EVERYDAY["food"], "shop", "grocery", "clothing_store", "butcher", "music", "gift", "alcohol_shop", "bicycle", "lodging",
           "cinema", "library", "art_gallery"]
+# From which zoom how many of the everyday places have a sign: about as many on a screen at each, some ten, and all of them close up. By chance,
+# with better odds for those that the tiles rank first in their square of the map (its side is 200 dp at zoom 14): the odds are "much" to the rank,
+# so in a square with a thousand places there are hardly more signs than in one with a hundred. By rank alone it does not go: the tiles rank by kind,
+# the restaurants last, and Soho was empty until one stood in the street.
+# (name of the layer, zoom, much, dp that stay free around a sign)
+EVERYDAY_SHOW = [
+    ("poi-first", 14.4, 0.7, 16),
+    ("poi-mid", 15, 2.2, 14),
+    ("poi-low", 15.5, 5, 12),
+    ("poi-soon", 16, 14, 10),
+    ("poi-more", 16.6, 30, 8),
+    ("poi-rest", 17.5, None, 3),
+]
+# Those that come next, and those that find no room for a sign, are dots in the colour of their kind, as in Google Maps: how many from which zoom on
+DOTS_SHOW = (15, 8, 16, 30, 17, 500)
+DOT_ROOM = 8
 STATIONS = ["railway", "airport", "ferry_terminal", "harbor", "aerialway"]
 STOPS = ["bus", "entrance"]
 # The tiles have these in one class with the hospitals and put that class before all others, so that a town was full of them
@@ -234,13 +251,22 @@ def widths(*stops, ramps=False, extra=0.0):
     return out
 
 
-def beside(*stops):
-    """How far a line lies from the middle of its rails, in dp to the right of the way it runs: the feature's
-    "side" times the width the line has at each zoom ([stops] as for [widths])."""
-    out = ["interpolate", ["exponential", 1.5], ["zoom"]]
-    for index, value in enumerate(stops):
-        out.append(value if index % 2 == 0 else ["*", ["get", "side"], value])
-    return out
+# The lines of public transport, as thin as Google Maps has them: zoom, width in dp, zoom, width... The width grows evenly between two of these.
+# And the edge on each side of a line in the colour of the map's paper, and how much of the map shows between two that run beside each other
+TRANSIT = (9, 1.15, 11, 1.4, 16, 2.6, 19, 4)
+TRANSIT_EDGE = 0.8
+TRANSIT_GAP = 1.7
+
+
+def transit_width(edge=0.0):
+    """The width of a line of public transport, with an [edge] on each side."""
+    return ["interpolate", ["linear"], ["zoom"], *[round(value + 2 * edge, 2) if index % 2 else value for index, value in enumerate(TRANSIT)]]
+
+
+def transit_offset():
+    """How far a line lies from the middle of its rails, in dp to the right of the way it runs: the feature's "side" times what a line takes."""
+    return ["interpolate", ["linear"], ["zoom"],
+            *[["*", ["get", "side"], round(value + TRANSIT_GAP, 2)] if index % 2 else value for index, value in enumerate(TRANSIT)]]
 
 
 # name, its classes, name of the colour, widths of the road, zoom from which it shows, and its edge shows
@@ -344,6 +370,10 @@ def make(night, satellite=False):
         paint={"fill-color": colour("building"), "fill-outline-color": colour("building_edge"),
                "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.6, 1]})
 
+    # Where the shops and offices are, the ground and the houses are of a warmer tone, as in Google Maps
+    add("landuse-busy", "fill", "landuse", filter=one_of("class", ["retail", "commercial"]),
+        paint={"fill-color": colour("busy"), "fill-opacity": 0.06 if night else 0.22})
+
     # ---- Roads: tunnels, the ground, bridges. In each first every edge, then every road ----
     fill("road-area", "transportation", "pedestrian_area", ["all", AREA, ["==", ["get", "class"], "path"]])
     # Streets for people on foot are roads to look at, not paths
@@ -398,27 +428,23 @@ def make(night, satellite=False):
     # that. Down here every name on the map is placed before them, and our lines cover them ----
     one_way = one_of("class", ["minor", "tertiary", "secondary", "primary", "trunk"])
     for layer_id, way, turn in (("road-oneway", 1, 0), ("road-oneway-back", -1, 180)):
-        add(layer_id, "symbol", "transportation", minzoom=16,
+        add(layer_id, "symbol", "transportation", minzoom=15,
             filter=["all", LINE, ["==", ["get", "oneway"], way], one_way, ["!", IN_TUNNEL]],
             layout={"symbol-placement": "line", "symbol-spacing": along(130, 170, 230, 300),
                     "icon-image": "oneway/" + colour("oneway")[1:], "icon-rotate": turn,
                     "icon-rotation-alignment": "map", "icon-padding": 6,
-                    "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.8, 18, 1, 20, 1.4]},
-            paint={"icon-opacity": ["interpolate", ["linear"], ["zoom"], 16, 0, 16.4, 1]})
+                    "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.7, 18, 1, 20, 1.4]},
+            paint={"icon-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.4, 1]})
 
-    # ---- Public transport, when chosen in the layers sheet: the map pales under its lines, as in Google Maps. All that
-    # is drawn before this, the ground, the water and the roads, and not the names. Pictures from above stay as they are ----
-    if not satellite:
-        add("transit-veil", "background", layout={"visibility": "none"},
-            paint={"background-color": colour("land"), "background-opacity": 0.4 if night else 0.5})
-
-    # ---- The rails of the tiles, also those under the ground, where no map of OsmAnd's on the phone tells the lines:
-    # the app shows these layers there. The metro has a colour that tells it from a road, and trams another ----
+    # ---- The rails of the tiles, also those under the ground, where no map of OsmAnd's on the phone tells the lines: the app
+    # shows these layers there when public transport is chosen in the layers sheet. The metro has a colour that tells it from a
+    # road, and trams another. The map keeps its colours under them ----
     metro = ["match", ["get", "subclass"], ["subway", "monorail"], colour("metro"),
              ["tram", "light_rail"], colour("tram"), colour("transit")]
     for layer_id, of_class, tint, width in (
-            ("transit-tiles-rail", "rail", colour("railway"), widths(8, 0.6, 13, 1.3, 17, 2.8)),
-            ("transit-tiles-metro", "transit", metro, widths(10, 1.2, 13, 2.2, 17, 4))):
+            ("transit-tiles-rail", "rail", colour("railway"), widths(8, 0.5, 13, 1, 17, 2)),
+            ("transit-tiles-metro-under", "transit", colour("halo"), transit_width(TRANSIT_EDGE)),
+            ("transit-tiles-metro", "transit", metro, transit_width())):
         add(layer_id, "line", "transportation", minzoom=8,
             filter=["all", LINE, ["==", ["get", "class"], of_class]],
             layout={**round_line, "visibility": "none"},
@@ -455,16 +481,16 @@ def make(night, satellite=False):
     # rails, not whose they are: the app tells these from OsmAnd's maps, each with a colour for the day and one for
     # the night. Railways that are no city's own have none, and are thin and grey under the others ----
     # Lines of one corridor lie side by side: the app gives each its place beside the middle of the track
-    # ("side": -0.5 and 0.5 for two lines, -1, 0 and 1 for three), in widths of the line, to the right of the way
-    # the feature runs (EngineTransit)
-    transit = (9, 1.2, 12, 2.2, 15, 3.6, 18, 5.5)
+    # ("side": -0.5 and 0.5 for two lines, -1, 0 and 1 for three), to the right of the way the feature runs
+    # (EngineTransit)
     add("transit-lines-rail", "line", source="mapsand-transit", filter=["==", ["get", "kind"], "rail"],
         layout={**round_line, "visibility": "none"},
-        paint={"line-color": colour("railway"), "line-width": widths(8, 0.6, 12, 1.1, 15, 1.8, 18, 3)})
-    add("transit-lines", "line", source="mapsand-transit", filter=["!=", ["get", "kind"], "rail"],
-        layout={**round_line, "visibility": "none"},
-        paint={"line-color": ["to-color", ["get", "night" if night else "colour"]],
-               "line-width": widths(*transit), "line-offset": beside(*transit)})
+        paint={"line-color": colour("railway"), "line-width": widths(8, 0.5, 12, 0.9, 15, 1.4, 18, 2.4)})
+    for layer_id, tint, width in (("transit-lines-under", colour("halo"), transit_width(TRANSIT_EDGE)),
+                                  ("transit-lines", ["to-color", ["get", "night" if night else "colour"]], transit_width())):
+        add(layer_id, "line", source="mapsand-transit", filter=["!=", ["get", "kind"], "rail"],
+            layout={**round_line, "visibility": "none"},
+            paint={"line-color": tint, "line-width": width, "line-offset": transit_offset()})
 
     # ---- The tracks (GPX) that show, each in the colour and width that OsmAnd's layer of tracks tells
     # ("width": from close up), solid, dashed or dotted, under the routes and the names. With arrows along them
@@ -500,7 +526,9 @@ def make(night, satellite=False):
                 shows += [round(step + third / 3, 3), 1] + ([round(step + (third + 1) / 3, 3), 0])
             add(layer_id + ("", "-closer", "-closest")[third], "symbol", source=source, filter=["==", ["get", "kind"], kind],
                 layout={"symbol-placement": "line", "symbol-spacing": round(spacing, 1),
-                        "icon-image": ["concat", "step/", fill, "/" + colour("halo")], "icon-padding": 0,
+                        # Of a constant the engine wants the text itself: it does not take an expression without any data
+                        "icon-image": f"step/{fill}/{colour('halo')}" if isinstance(fill, str) else ["concat", "step/", fill, "/" + colour("halo")],
+                        "icon-padding": 0,
                         "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True},
                 paint={"icon-opacity": shows})
 
@@ -561,7 +589,81 @@ def make(night, satellite=False):
                "circle-stroke-color": "#ffffff",
                "circle-stroke-width": 1})
 
+    # ---- What the signs of places look like, and which place has which ----
+    kind_of_class = kinds_of_classes()
+    by_kind = {}
+    for name, kind in kind_of_class.items():
+        by_kind.setdefault(kind, []).append(name)
+
+    def by_class(value):
+        """[value] of the kind that a place of the tiles is, by its class."""
+        return ["match", ["get", "class"], *[part for kind, classes in by_kind.items() for part in (classes, value(kind))], value("other")]
+
+    def by_known_kind(value):
+        """[value] of the kind that the app tells of a place."""
+        return ["match", ["get", "class"], *[part for kind in KINDS if kind != "transit" for part in (kind, value(kind))], value("other")]
+
+    def name_of(kind):
+        return KINDS[kind][2 if night else 1]
+
+    def dot_of(kind):
+        return "dot/" + KINDS[kind][0]
+
+    # No symbol-sort-key on these layers: with one the engine draws the signs of each rank of each tile by
+    # themselves, and a tile of a city centre has hundreds of ranks. That made some 2600 drawings of each frame
+    # where 24 do. Without it the signs of a layer take their room in the order of the tile, which is the tiles'
+    # own order of importance (the kind of place first, then its rank); the layers are the bands of rank.
+    # And the lines of a name are set one way, to the left: with "auto" the engine sets every name of more than
+    # one line three times over, for the sides it may stand on, and it writes the letters of all the names of a
+    # tile anew at each frame. The few landmarks and stations keep "auto"
+    poi_layout = {
+        "icon-image": ["concat", "poi/", by_class(badge_of), "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
+        "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
+        "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.15,
+        "text-justify": "left", "text-optional": True, "icon-padding": 3, "text-padding": 2,
+    }
+    by_side = {"text-justify": "auto"}
+    poi_paint = {"text-color": by_class(name_of), "text-halo-color": colour("halo"), "text-halo-width": 1.3}
+    shown = ["!", one_of("subclass", NOT_SHOWN)]
+    named = ["has", "name"]
+
+    def classes_of(*groups):
+        return one_of("class", [name for group in groups for classes in group.values() for name in classes])
+
+    # A place's number in OpenStreetMap is as good as a die: times its rank it is lower than "much" as often as that is to one
+    sides = 997
+    die = ["*", ["%", ["floor", ["/", ["id"], 10]], sides], ["get", "rank"]]
+    lively = one_of("class", LIVELY)
+
+    def by_chance(*much):
+        """See EVERYDAY_SHOW. More than one: much, then zoom, much, zoom, much... from which it is that many."""
+        def odds(share):
+            values = [value if index % 2 else round(value * sides * share) for index, value in enumerate(much)]
+            return values[0] if len(values) == 1 else ["step", ["zoom"], *values]
+        return ["<", die, ["case", lively, odds(1), odds(0.5)]]
+
+    def poi(layer_id, minzoom, *which, maxzoom=None, **more):
+        add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
+            layout={**poi_layout, **more}, paint=poi_paint)
+
+    def place(layer_id, minzoom, *which, **more):
+        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, **more)
+
+    def known(layer_id, minzoom, *which):
+        """What everybody knows around here, by the app: the kind of each place, OsmAnd's icon for it, and the zoom from which it shows."""
+        add(layer_id, "symbol", source="mapsand-known", minzoom=minzoom, filter=["all", *which, ["<=", ["get", "from"], ["zoom"]]],
+            layout={**poi_layout, **by_side, "text-field": ["get", "name"],
+                    "icon-image": ["concat", "poi/", by_known_kind(badge_of), "/", ["get", "icon"], "/chosen"]},
+            paint={**poi_paint, "text-color": by_known_kind(name_of)})
+
     # ---- Names. A later layer is placed first: the more important a name, the further down this list ----
+    # The dots of places have what room all the names leave
+    everyday = [classes_of(EVERYDAY), named]
+    add("poi-dot", "symbol", "poi", minzoom=DOTS_SHOW[0], filter=["all", POINT, shown, *everyday, by_chance(*DOTS_SHOW[1:]), NOTHING_LEFT_OUT],
+        layout={"icon-image": by_class(dot_of), "icon-padding": DOT_ROOM})
+    add("poi-known-dot", "symbol", source="mapsand-known", minzoom=DOTS_SHOW[0], filter=[">", ["get", "from"], ["zoom"]],
+        layout={"icon-image": by_known_kind(dot_of), "icon-padding": DOT_ROOM})
+
     layout, paint = text(11, "text_house", halo=1)
     add("housenumber", "symbol", "housenumber", minzoom=17.5,
         layout={**layout, "text-field": ["get", "housenumber"], "text-padding": 4}, paint=paint)
@@ -572,7 +674,7 @@ def make(night, satellite=False):
     layout, paint = text(11, "text_minor")
     add("mapsand-poi", "symbol", source="mapsand-pois", minzoom=14,
         layout={**layout, "icon-image": ["get", "image"], "icon-padding": 2,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.75, 17, 1],
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.65, 17, 0.86],
                 "text-field": ["coalesce", ["get", "name"], ""],
                 "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
                 "text-justify": "left", "text-max-width": 8, "text-optional": True},
@@ -585,7 +687,7 @@ def make(night, satellite=False):
     add("mapsand-stop", "symbol", source="mapsand-stops", minzoom=14.5, filter=["has", "icon"],
         layout={"icon-image": ["concat", "poi/s/" + KINDS["transit"][0] + "/", ["get", "icon"], "/chosen"],
                 "icon-padding": 2,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.55, 15, 0.6, 16.5, 0.8, 18, 0.9]})
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.48, 15, 0.52, 16.5, 0.7, 18, 0.78]})
 
     layout, paint = text(["interpolate", ["linear"], ["zoom"], 10, 11, 16, 13], "water_text", ITALIC)
     add("waterway-name", "symbol", "waterway", minzoom=12, filter=LINE,
@@ -644,97 +746,44 @@ def make(night, satellite=False):
                 "text-field": ["get", "ref"], "text-font": BOLD, "text-size": 10.5, "icon-padding": 10},
         paint={"text-color": "#ffffff"})
 
-    # ---- Places ----
-    kind_of_class = kinds_of_classes()
-    by_kind = {}
-    for name, kind in kind_of_class.items():
-        by_kind.setdefault(kind, []).append(name)
-    badge = ["match", ["get", "class"]]
-    name_colour = ["match", ["get", "class"]]
-    for kind, classes in by_kind.items():
-        badge += [classes, badge_of(kind)]
-        name_colour += [classes, KINDS[kind][2 if night else 1]]
-    badge.append(badge_of("other"))
-    name_colour.append(KINDS["other"][2 if night else 1])
-    # No symbol-sort-key on these layers: with one the engine draws the signs of each rank of each tile by
-    # themselves, and a tile of a city centre has hundreds of ranks. That made some 2600 drawings of each frame
-    # where 24 do. Without it the signs of a layer take their room in the order of the tile, which is the tiles'
-    # own order of importance (the kind of place first, then its rank); the layers are the bands of rank.
-    # And the lines of a name are set one way, to the left: with "auto" the engine sets every name of more than
-    # one line three times over, for the sides it may stand on, and it writes the letters of all the names of a
-    # tile anew at each frame. The few landmarks and stations keep "auto"
-    poi_layout = {
-        "icon-image": ["concat", "poi/", badge, "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
-        "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
-        "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.05,
-        "text-justify": "left", "text-optional": True, "icon-padding": 3, "text-padding": 2,
-    }
-    by_side = {"text-justify": "auto"}
-    poi_paint = {"text-color": name_colour, "text-halo-color": colour("halo"), "text-halo-width": 1.3}
-    shown = ["!", one_of("subclass", NOT_SHOWN)]
-    named = ["has", "name"]
-
-    def classes_of(*groups):
-        return one_of("class", [name for group in groups for classes in group.values() for name in classes])
-
-    def one_in(count):
-        """One place in so many, by its number in OpenStreetMap."""
-        return ["==", ["%", ["floor", ["/", ["id"], 10]], count], 0]
-
-    def poi(layer_id, minzoom, *which, maxzoom=None, **more):
-        add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
-            layout={**poi_layout, **more}, paint=poi_paint)
-
-    def place(layer_id, minzoom, *which, **more):
-        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, **more)
-
-    def known(layer_id, minzoom, *which):
-        """What everybody knows around here, by the app: the kind of each place, OsmAnd's icon for it, and the zoom from which it shows."""
-        def by_known_kind(value):
-            return ["match", ["get", "class"], *[part for kind in KINDS if kind != "transit" for part in (kind, value(kind))], value("other")]
-        add(layer_id, "symbol", source="mapsand-known", minzoom=minzoom, filter=["all", *which, ["<=", ["get", "from"], ["zoom"]]],
-            layout={**poi_layout, **by_side, "text-field": ["get", "name"],
-                    "icon-image": ["concat", "poi/", by_known_kind(badge_of), "/", ["get", "icon"], "/chosen"]},
-            paint={**poi_paint, "text-color": by_known_kind(lambda kind: KINDS[kind][2 if night else 1])})
-
-    # The least important first: a later layer takes its room on the map before an earlier one.
-    # Summits: those the tiles rank first in their stretch of country from further out, the rest close up.
+    # ---- Places. The least important first: a later layer takes its room on the map before an earlier one ----
+    # Summits: those that are high from further out, the rest close up.
     # In the green of the outdoors, and places to tap like the others
     peaks = ["all", POINT, one_of("class", ["peak", "volcano"]), named]
     peak_layout = {**poi_layout,
                    "icon-image": ["concat", "poi/o/" + KINDS["outdoors"][0] + "//", ["get", "class"]]}
     peak_paint = {**poi_paint, "text-color": KINDS["outdoors"][2 if night else 1]}
-    add("poi-peak", "symbol", "mountain_peak", minzoom=13, filter=[*peaks, [">", ["get", "rank"], 1]],
+    high = [">=", ["coalesce", ["get", "ele"], 0], 150]
+    add("poi-peak", "symbol", "mountain_peak", minzoom=15, filter=[*peaks, ["!", high]],
         layout=peak_layout, paint=peak_paint)
-    add("poi-peak-top", "symbol", "mountain_peak", minzoom=11.5, filter=[*peaks, ["==", ["get", "rank"], 1]],
+    add("poi-peak-top", "symbol", "mountain_peak", minzoom=11.5, filter=[*peaks, high],
         layout=peak_layout, paint=peak_paint)
     place("poi-late", 17, classes_of(LATE))
-    # In the middle of a city hundreds of places share a square of the tiles' grid, and the restaurants have the last ranks: by rank
-    # alone Soho was empty until one stood in the street. So of the lively ones one in sixteen comes early there, whichever it is, and
-    # one in four at the next step: the screen is as full of them at each
-    lively = one_of("class", LIVELY)
-    early, soon = ["all", lively, one_in(16)], ["all", lively, one_in(4)]
-    first, second = ["<=", ["get", "rank"], 8], ["<=", ["get", "rank"], 20]
-    place("poi-rest", 17.3, classes_of(EVERYDAY), named, ["!", ["any", second, soon]])
     clinic = one_of("subclass", CLINICS)
-    place("poi-low", 16.3, named, ["any", clinic, ["all", classes_of(EVERYDAY), ["!", ["any", first, early]], ["any", second, soon]]])
-    place("poi-mid", 15.3, classes_of(EVERYDAY), named, ["any", first, early])
-    place("poi-institution", 14, classes_of(INSTITUTIONS), named, ["!", clinic])
-    place("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3], **by_side)
-    place("poi-sight", 13.8, classes_of(SIGHTS), named, [">", ["get", "rank"], 3], **by_side)
-    place("poi-landmark-top", 12.5, classes_of(SIGHTS, LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
-    # The tiles rank a place within its square of the map, by its kind first: the Tower of London came after a clinic there. The app writes the
-    # best known first. The engine gives the places of one tile their room, and then those of the next: so the few that all the world knows are a
-    # layer of their own, or at the edge of a tile a theatre of one would stand where the British Museum of the other should
-    known("poi-known", 13, [">", ["get", "from"], 12])
-    known("poi-known-top", 11, ["<=", ["get", "from"], 12])
-    poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11})
-    stations = {"text-size": 12.5, "text-font": BOLD, **by_side}
-    poi("poi-stations", 13.5, one_of("class", STATIONS), named, **stations)
-    # From further out only the main ones, and no tram stops
-    poi("poi-stations-far", 11, one_of("class", STATIONS), named, ["<=", ["get", "rank"], 2],
-        ["!=", ["get", "subclass"], "tram_stop"], maxzoom=13.5, **stations)
-
+    for index in reversed(range(len(EVERYDAY_SHOW))):
+        layer_id, minzoom, much, room = EVERYDAY_SHOW[index]
+        which = [by_chance(much)] if much else []
+        if index > 0:
+            which.append(["!", by_chance(EVERYDAY_SHOW[index - 1][2])])
+        place(layer_id, minzoom, *everyday, *which, **{"icon-padding": room})
+    # Everyday places too (CLINICS), whatever the tiles say
+    place("poi-clinic", 16.5, clinic, named, **{"icon-padding": 10})
+    room = {"icon-padding": 14}
+    # Hospitals, parks and sights before the everyday places, the first of each square of the map before the others. In a town that is on the phone
+    # these are what hardly anybody knows: the app tells of the best-known ones
+    hospital, park = ["==", ["get", "subclass"], "hospital"], ["==", ["get", "class"], "park"]
+    first = ["<=", ["get", "rank"], ["case", park, 10, hospital, 2, 3]]
+    great = classes_of(SIGHTS, LANDMARKS, INSTITUTIONS)
+    place("poi-landmark", 15.2, great, named, ["!", clinic], ["!", first], **by_side, **room)
+    place("poi-landmark-top", 14, great, named, ["!", clinic], first, **by_side, **room)
+    # Stations are small signs from far out, without their names until these have room, as in Google Maps. No tram stops there
+    add("poi-stations-small", "symbol", "poi", minzoom=12, maxzoom=14,
+        filter=["all", POINT, shown, one_of("class", STATIONS), ["!=", ["get", "subclass"], "tram_stop"]],
+        layout={"icon-image": poi_layout["icon-image"], "icon-padding": 0,
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 14, 0.8]})
+    # A stop on each side of the street: small signs at first, and their names close up
+    poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11, "text-field": ["step", ["zoom"], "", 17, NAME],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.65, 17.5, 0.9]})
     layout, paint = text(12, "text_major")
     add("airport-name", "symbol", "aerodrome_label", minzoom=9, filter=["has", "iata"],
         layout={**layout, "icon-image": "poi/s/" + KINDS["transit"][0] + "/aerodrome/airport",
@@ -754,19 +803,32 @@ def make(night, satellite=False):
     # go by the order of the tile, which is the tiles' own order of importance, as the styles of OpenMapTiles
     # have it
     by_rank = {"symbol-sort-key": ["get", "rank"]}
+    # A part of a town makes room for a sign that stands in its middle, if there is some beside it
+    aside = {"text-letter-spacing": 0.06, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 1.3,
+             "text-padding": ["step", ["zoom"], 16, 12, 6, 14, 2]}
     places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter", "hamlet", "isolated_dwelling"]),
-           13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb",
-           **{"text-letter-spacing": 0.06})
+           13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb", **aside)
     places("place-suburb", ["==", ["get", "class"], "suburb"], 10.5, 16,
-           ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD,
-           **{"text-letter-spacing": 0.06})
+           ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD, **aside)
     places("place-village", ["==", ["get", "class"], "village"], 10, 16,
            ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town")
+    # The tiles rank a place within its square of the map, by its kind first: the Tower of London came after a clinic there. The app writes the
+    # best known first. The engine gives the places of one tile their room, and then those of the next: so the few that all the world knows are a
+    # layer of their own, or at the edge of a tile a theatre of one would stand where the British Museum of the other should
+    known("poi-known", 13, [">", ["get", "from"], 12])
+    known("poi-known-top", 11, ["<=", ["get", "from"], 12])
+    # Where metro and railway have a station each under one name, a few steps apart, one of the two is enough until the map is close
+    poi("poi-stations", 14, one_of("class", STATIONS), named, **{"text-size": 12.5, "text-font": BOLD, **by_side, "icon-padding": 12})
     places("place-town", ["==", ["get", "class"], "town"], 7, 15,
            ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town")
     places("place-state", one_of("class", ["state", "province"]), 4, 8, 11.5, "text_country",
            **{"text-transform": "uppercase", "text-letter-spacing": 0.12}, **by_rank)
-    places("place-city", ["==", ["get", "class"], "city"], 3, 14,
+    # Westminster is a city like London: the tiles rank from 1 to 10 what is known the world over, and the others from there on. Those have the
+    # letters of a town. And a large name lies over what stands in the middle of its city, so it goes once the screen is within that
+    city, great = ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 12]
+    places("place-city-lesser", ["all", city, ["!", great]], 5, 15,
+           ["interpolate", ["linear"], ["zoom"], 6, 11.5, 12, 16], "text_town", BOLD)
+    places("place-city", ["all", city, great], 3, 13.3,
            ["interpolate", ["linear"], ["zoom"], 4, 12, 8, 16, 12, 22], "text_city", BOLD, **by_rank)
     places("place-country", ["==", ["get", "class"], "country"], 1, 8,
            ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 16], "text_country", BOLD,
@@ -860,6 +922,17 @@ def make(night, satellite=False):
     }
 
 
+def is_expression(value):
+    return isinstance(value, list) and value and isinstance(value[0], str) and value[0] in (
+        "concat", "case", "match", "get", "coalesce", "interpolate", "step", "to-color", "to-string", "+", "-", "*", "/", "min", "max")
+
+
+def needs_data(value):
+    if isinstance(value, list):
+        return bool(value) and value[0] in ("get", "has", "id", "zoom", "geometry-type", "line-progress", "feature-state") or any(map(needs_data, value))
+    return False
+
+
 def check(style):
     """What a typing mistake here most likely breaks."""
     ids = [layer["id"] for layer in style["layers"]]
@@ -869,6 +942,10 @@ def check(style):
         # See poi_layout: the engine draws each value of such a key in each tile by itself
         assert "symbol-sort-key" not in layer.get("layout", {}) \
             or layer["id"] in ("place-city", "place-state", "place-country"), layer["id"]
+        # The engine drops a property that is an expression of constants alone, and tells it in the phone's log only
+        for part in ("layout", "paint"):
+            for name, value in layer.get(part, {}).items():
+                assert not is_expression(value) or needs_data(value), f"{layer['id']}: {name} is an expression without data"
     assert "null" not in json.dumps(style), "a value is missing"
 
 
@@ -893,6 +970,7 @@ def signs():
     for sign, edge in shields:
         for letters in range(1, 7):
             names.append(f"shield/{sign}/{edge}/{letters}")
+    names += ["dot/" + sign for kind, (sign, *_) in KINDS.items() if kind != "transit"]
     assert len(names) == len(set(names)), "a name is there twice"
     return names
 
@@ -907,8 +985,10 @@ def main():
         style = make(night, satellite)
         check(style)
         text = json.dumps(style, separators=(",", ":"), ensure_ascii=False)
-        # The app looks for it by these letters (EngineHost.NOTHING_LEFT_OUT)
-        assert text.count('["match",["id"],[0],false,true]') == 8, "the app cannot leave the best-known places out of the tiles"
+        # The app looks for it by these letters (EngineHost.NOTHING_LEFT_OUT), in every layer of places but those of stations, stops and summits
+        places = [layer for layer in style["layers"] if layer["id"].startswith("poi-") and layer.get("source-layer") == "poi"
+                  and not layer["id"].startswith(("poi-stations", "poi-stops"))]
+        assert text.count('["match",["id"],[0],false,true]') == len(places), "the app cannot leave the best-known places out of the tiles"
         with open(os.path.join(out, name), "w", encoding="utf-8") as file:
             file.write(text + "\n")
         print(f"{name}: {len(style['layers'])} layers")

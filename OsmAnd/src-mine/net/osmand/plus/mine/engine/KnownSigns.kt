@@ -19,6 +19,8 @@ import net.osmand.plus.render.RenderingIcons
 import net.osmand.util.MapUtils
 import java.io.File
 import java.io.IOException
+import kotlin.math.floor
+import kotlin.math.hypot
 
 /**
  * The best-known places of the maps on the phone as signs of the map: the Tower of London shows before the café across the road from it,
@@ -29,17 +31,16 @@ import java.io.IOException
 class KnownSigns(private val app: OsmandApplication) {
 
 	/** The signs of one map. [key]: which map, of what day, in which language, and what app has read it. [leftOut]: see [EngineOverlays.setKnown]. */
-	private class Part(val key: String, val count: Int, val leftOut: Map<Long, Int>, val features: String) {
+	private class Part(val key: String, val count: Int, val leftOut: Set<Long>, val features: String) {
 
 		val map: String get() = key.substringBefore(BETWEEN)
 
-		val line: String get() = listOf(key, count, leftOut.entries.joinToString(",") { (number, from) -> "$number:$from" }, features).joinToString("\t")
+		val line: String get() = listOf(key, count, leftOut.joinToString(","), features).joinToString("\t")
 
 		companion object {
 			fun of(line: String): Part {
 				val (key, count, leftOut, features) = line.split('\t', limit = 4)
-				return Part(key, count.toInt(), leftOut.split(',').filter { it.isNotEmpty() }
-					.associate { it.substringBefore(':').toLong() to it.substringAfter(':').toInt() }, features)
+				return Part(key, count.toInt(), leftOut.split(',').filter { it.isNotEmpty() }.mapTo(LinkedHashSet()) { it.toLong() }, features)
 			}
 		}
 	}
@@ -47,9 +48,16 @@ class KnownSigns(private val app: OsmandApplication) {
 	/** [points]: how well known the place is, less where few look for its [kind] on a map. [type]: what it is. */
 	private class Sign(val place: KnownPlace, val kind: String, val type: PoiType, val points: Int) {
 
-		/** The zoom from which it shows; null if it is left to the tiles. */
-		val from: Int? = ZOOMS.firstOrNull { (_, least) -> points >= least }?.first
+		/** The zoom from which it shows, see [spread]. */
+		var from = LAST_ZOOM + 1
+
+		/** Where it is on the whole map at [zoom], in lengths of [unit] dp from the left and from the top. */
+		fun across(zoom: Int, unit: Double) = MapUtils.getTileNumberX(zoom.toFloat(), place.location.longitude) * TILE_DP / unit
+		fun down(zoom: Int, unit: Double) = MapUtils.getTileNumberY(zoom.toFloat(), place.location.latitude) * TILE_DP / unit
 	}
+
+	/** From [zoom] on those with so many [points] show that are at least so many dp [apart] from all that show already and are better known. */
+	private class Step(val zoom: Int, val points: Int, val apart: Double)
 
 	private val file = File(app.cacheDir, FILE)
 
@@ -83,35 +91,59 @@ class KnownSigns(private val app: OsmandApplication) {
 
 	/** On the map with them. */
 	private fun put(parts: List<Part>) {
-		val leftOut = HashMap<Long, Int>()
-		for (part in parts) {
-			// What is on both sides of a border is on both maps
-			part.leftOut.forEach { (number, from) -> leftOut[number] = minOf(from, leftOut[number] ?: from) }
-		}
-		EngineOverlays.setKnown(parts.map { it.features }.filter { it.isNotEmpty() }.joinToString(","), parts.sumOf { it.count }, leftOut)
+		// What is on both sides of a border is on both maps
+		EngineOverlays.setKnown(parts.map { it.features }.filter { it.isNotEmpty() }.joinToString(","), parts.sumOf { it.count },
+			parts.flatMapTo(HashSet()) { it.leftOut })
 	}
 
+	/** [signs]: those of one map, the best known first. */
 	private fun partOf(key: String, signs: List<Sign>): Part {
-		val known = EngineOverlays.Known()
-		val leftOut = LinkedHashMap<Long, Int>()
-		val shown = HashMap<String, ArrayList<LatLon>>()
-		for (sign in signs) {
-			val place = sign.place
-			val from = sign.from ?: break
-			val numbers = place.things.mapNotNull(::numberOf)
+		val leftOut = LinkedHashSet<Long>()
+		val named = HashMap<String, ArrayList<LatLon>>()
+		val shown = signs.takeWhile { it.points >= KNOWN_ON_MAP }.filter { sign ->
+			sign.place.things.mapNotNullTo(leftOut, ::numberOf)
 			// Kew Gardens are on the map as a garden and as a protected area
-			val same = shown.getOrPut(place.localeName) { ArrayList() }
-			if (same.none { MapUtils.getDistance(it, place.location) < SAME_NAME_METRES }) {
-				same.add(place.location)
-				val english = (place.`object` as? Amenity)?.getEnName(false).orEmpty()
-				// As the tiles have it: in Latin letters, if there are any for it
-				val name = if (english.isEmpty() || isLatin(place.localeName)) place.localeName else english
-				known.place(numbers.firstOrNull(), place.location.latitude, place.location.longitude, from, sign.kind, sign.type.keyName,
-					RenderingIcons.getIconNameForPoiType(sign.type).orEmpty(), name, place.localeName)
-			}
-			numbers.forEach { leftOut.putIfAbsent(it, from) }
+			val same = named.getOrPut(sign.place.localeName) { ArrayList() }
+			same.none { MapUtils.getDistance(it, sign.place.location) < SAME_NAME_METRES }.also { same.add(sign.place.location) }
+		}
+		spread(shown)
+		val known = EngineOverlays.Known()
+		for (sign in shown) {
+			val place = sign.place
+			val english = (place.`object` as? Amenity)?.getEnName(false).orEmpty()
+			// As the tiles have it: in Latin letters, if there are any for it
+			val name = if (english.isEmpty() || isLatin(place.localeName)) place.localeName else english
+			known.place(place.things.firstNotNullOfOrNull(::numberOf), place.location.latitude, place.location.longitude, sign.from, sign.kind,
+				sign.type.keyName, RenderingIcons.getIconNameForPoiType(sign.type).orEmpty(), name, place.localeName)
 		}
 		return Part(key, known.count, leftOut, "$known")
+	}
+
+	/**
+	 * Finds the zoom from which each of these shows, the best known first: the more room there is around it, the earlier. So the middle of
+	 * London has no more signs on the screen than another town, and those that everybody knows; and what is well known in a suburb does
+	 * not wait for a zoom at which London would have room for it. Google Maps has some three of them at zoom 11, and six to eleven until
+	 * the restaurants come.
+	 */
+	private fun spread(signs: List<Sign>) {
+		for (step in STEPS) {
+			// By squares as wide as they are to be apart: what stands too near is in the same one or beside it
+			val squares = HashMap<Pair<Int, Int>, ArrayList<Pair<Double, Double>>>()
+			val (there, others) = signs.partition { it.from < step.zoom }
+			for (sign in there + others.filter { it.points >= step.points }) {
+				val x = sign.across(step.zoom, step.apart)
+				val y = sign.down(step.zoom, step.apart)
+				val column = floor(x).toInt()
+				val row = floor(y).toInt()
+				val isThere = sign.from < step.zoom
+				if (isThere || (column - 1..column + 1).all { i ->
+						(row - 1..row + 1).all { j -> squares[Pair(i, j)].orEmpty().none { (a, b) -> hypot(x - a, y - b) < 1.0 } }
+					}) {
+					squares.getOrPut(Pair(column, row)) { ArrayList() }.add(Pair(x, y))
+					sign.from = minOf(sign.from, step.zoom)
+				}
+			}
+		}
 	}
 
 	private fun isLatin(name: String): Boolean = name.none { it.isLetter() && it.code > LAST_LATIN && it.code !in MORE_LATIN }
@@ -196,7 +228,7 @@ class KnownSigns(private val app: OsmandApplication) {
 
 		const val FILE = "mapsand-known.txt"
 		/** Another number for each change of what the file has, or of who is in it. */
-		const val VERSION = 1
+		const val VERSION = 2
 		const val BETWEEN = "|"
 
 		/** The kinds of the map's signs, as mine-style/make_style.py has their colours. */
@@ -209,9 +241,14 @@ class KnownSigns(private val app: OsmandApplication) {
 		const val CIVIC = "civic"
 		const val OTHER = "other"
 
-		/** So many points it takes to show from a zoom on. London has some ten for the first of these and seven hundred for the last. */
-		val ZOOMS = listOf(11 to 3250, 12 to 2950, 13 to 2450, 14 to 1900, 15 to KNOWN_ON_MAP)
+		/** At [LAST_ZOOM] and closer all that is known has a sign where there is room for one. London has some seven hundred. */
+		const val LAST_ZOOM = 17
+		val STEPS = listOf(Step(11, 2800, 130.0), Step(12, 1900, 120.0), Step(13, KNOWN_ON_MAP, 120.0), Step(14, KNOWN_ON_MAP, 120.0),
+			Step(15, KNOWN_ON_MAP, 170.0), Step(16, KNOWN_ON_MAP, 110.0), Step(LAST_ZOOM, KNOWN_ON_MAP, 70.0))
 		const val KNOWN_TO_ALL = 2800
+
+		/** How wide a tile of the engine's is on the screen. */
+		const val TILE_DP = 512
 
 		/** Who looks at a map of a town looks for its sights before all. */
 		val LESS = mapOf(LODGING to 400, CIVIC to 400, FOOD to 300, OTHER to 300, HEALTH to 200)

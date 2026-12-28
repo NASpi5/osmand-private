@@ -47,6 +47,7 @@ internal class EngineImages(private val context: Context) {
 			name.startsWith(TIME) -> time(name.split('/', limit = 4))
 			name.startsWith(LINE) -> line(name.split('/', limit = 3))
 			name.startsWith(POI) -> place(name.split('/'))
+			name.startsWith(SPOT) -> spot(name.substring(SPOT.length))
 			name.startsWith(SHIELD) || name.startsWith(JUNCTION) -> shield(name.split('/'))
 			name.startsWith(ONE_WAY) || name.startsWith(ARROW) -> oneWay(name.split('/'))
 			else -> null
@@ -91,6 +92,16 @@ internal class EngineImages(private val context: Context) {
 			paint.color = Color.WHITE
 			canvas.drawCircle(size / 2f, size / 2f, size * PLACE_NO_ICON / 2, paint)
 		}
+		return bitmap
+	}
+
+	/** dot/colour: a place for whose sign the map has no room. */
+	private fun spot(colour: String): Bitmap {
+		val size = (SPOT_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		paint.color = Color.parseColor("#$colour")
+		Canvas(bitmap).drawCircle(size / 2f, size / 2f, size / 2f, paint)
 		return bitmap
 	}
 
@@ -287,6 +298,7 @@ internal class EngineImages(private val context: Context) {
 		const val LINE = "line/"
 		const val ARROW = "arrow/"
 		const val POI = "poi/"
+		const val SPOT = "dot/"
 
 		/** The class of a sign for a place of a kind chosen to show: its subclass is OsmAnd's name of its icon. */
 		const val CHOSEN = "chosen"
@@ -312,10 +324,12 @@ internal class EngineImages(private val context: Context) {
 		private const val STEP_DP = 10f
 		private const val STEP_EDGE_DP = 1.5f
 
-		private const val PLACE_DP = 19f
-		private const val PLACE_EDGE_DP = 1f
+		private const val SPOT_DP = 7f
+
+		private const val PLACE_DP = 22f
+		private const val PLACE_EDGE_DP = 1.5f
 		/** How much of the sign the icon takes, and the white dot of a place without one. */
-		private const val PLACE_ICON = 0.66f
+		private const val PLACE_ICON = 0.62f
 		private const val PLACE_NO_ICON = 0.3f
 		private const val SQUARE_CORNER = 0.22f
 

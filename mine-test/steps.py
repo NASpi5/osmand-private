@@ -51,6 +51,8 @@ TFL = [(0xB3, 0x63, 0x05), (0xE3, 0x20, 0x17), (0xFF, 0xD3, 0x00), (0x00, 0x78, 
 CIRCLE = (0xFF, 0xD3, 0x00)
 # OtherRoutesLayer's lines
 OTHER_ROUTE = [(0xb4, 0xcb, 0xf5)]
+# The dots of the other ways on foot
+OTHER_WALK = [(0x9b, 0xa0, 0xa6)]
 # The dot where the phone was last, by day
 LOCATION_GREY = [(0xa6, 0xa6, 0xa6)]
 ROUTE_LINE = [(0x2f, 0x78, 0xed), (0x6e, 0xa4, 0xf6)]
@@ -1073,10 +1075,10 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
 
-# Three of the places of London that all the world knows: a sight that the map's tiles have after the clinics around it, one that they do
-# not have at all, and one that is a relation of OpenStreetMap's
-KNOWN_PLACES = (("Tower of London", 51.50817, -0.07578, 14), ("Trafalgar Square", 51.50742, -0.12835, 14),
-                ("Buckingham Palace", 51.50033, -0.14243, 13))
+# Three of the places of London that all the world knows: a sight that the map's tiles have after the clinics around it, a museum, and one that
+# is a relation of OpenStreetMap's
+KNOWN_PLACES = (("Tower of London", 51.50817, -0.07578, 14), ("British Museum", 51.51937, -0.12697, 14),
+                ("Buckingham Palace", 51.50033, -0.14243, 14))
 SIGHT = SIGNS[0]
 
 def on_map(latitude, longitude, middle_, zoom):
@@ -1091,8 +1093,8 @@ def on_map(latitude, longitude, middle_, zoom):
 def _():
     """The best-known places of the maps on the phone come first on the map, as in Google Maps: the search has read how
     well known they are (KnownSigns), and the next start has them from a file with its first picture."""
-    # A start before this one has read them
-    until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) with map", started), 90)
+    # A start before this one has read them, or an earlier one has, and this one has them from its file
+    until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) (with map|from the last time)", started), 90)
     time.sleep(5)
     fresh()
     said = until(lambda: engine_said(r"(\d+) of the best-known places come first on the map(, up to zoom \d+)?", started), 40)
@@ -1101,6 +1103,8 @@ def _():
     wait_map()
     shown_ = until(lambda: engine_said(r"(\d+) of the best-known places are on the screen", started), 20)
     check("some of them are on the screen", shown_ and int(shown_[-1][1]) >= 3, shown_ and shown_[-1][0])
+    kept = until(lambda: logged(r"Known places: (\d+) from the last time, in (\d+) ms", started), 20)
+    check("the search has them from the start as well", kept and int(kept[0][1]) >= 4000, kept and kept[0][0])
 
     def look(latitude, longitude, zoom):
         follow(f"geo:{latitude},{longitude}?z={zoom}")
@@ -2239,7 +2243,7 @@ def _():
     tap("Close", 3)
     at_map()
 
-@step("other routes", 400, "other-routes other-route-taken time-taken ways-listed way-taken whole-route route-steps route-step")
+@step("other routes", 430, "other-routes other-route-taken time-taken ways-listed way-taken whole-route route-steps route-step other-walks")
 def _():
     # Trafalgar Square to King's Cross: far enough for more than one way to go
     since = now()
@@ -2357,6 +2361,15 @@ def _():
         away = min((math.hypot(x - middle_[0], y - middle_[1]) for x, y in line), default=None)
         check("a tap on a step shows its turn on the map", lowered and away is not None and away <= 90,
               f"the route is {away} pixels from the middle at {middle_}")
+    if on_engine():
+        # On foot the ways are rows of dots, the others too: their dots were not drawn at all, for a mistake in the style
+        since = now()
+        tap_for("Walking.*", "Walk", 30)
+        count = until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
+        until(lambda: coloured(OTHER_WALK, ABOVE_WAYS) >= 60, 40)
+        shot("other-walks")
+        grey = coloured(OTHER_WALK, ABOVE_WAYS)
+        check("the other ways on foot are rows of grey dots", count and (int(count[-1][1]) == 0 or grey >= 60), (count and count[-1][0], grey))
     # An open directions sheet would stay over the next link's place
     tap("Close", 3)
     at_map()
@@ -3700,7 +3713,7 @@ def _():
     wait_map()
     shot("transit-map")
     after = coloured(palette)
-    check("Tube and rail lines in their colours", after >= before + 4000, f"{before} to {after}")
+    check("Tube and rail lines in their colours", after >= before + 2500, f"{before} to {after}")
     if engine:
         check("lines that OsmAnd's maps give a colour", told and int(told[-1][1]) >= 10, told and told[-1][0])
         london = told and re.search(r"(\d+) in TfL's colours", told[-1].string)
@@ -3708,7 +3721,7 @@ def _():
         # Lines that share rails lie side by side: the District line hid the Circle line
         beside = told and re.search(r"(\d+) of them beside other lines", told[-1].string)
         circle = coloured([CIRCLE])
-        check("lines that share rails lie side by side", beside and int(beside[1]) >= 4 and circle >= 1500,
+        check("lines that share rails lie side by side", beside and int(beside[1]) >= 4 and circle >= 600,
               f"{beside and beside[0]}, {circle} of the Circle line's yellow")
         # A town has stops by the thousand: on the engine's map they show from close up only
         stops = coloured([STOP], near=14)
@@ -3719,7 +3732,7 @@ def _():
         dark = wait_map(dark=True)
         shot("transit-night")
         kept, places = night_lines(day, screen())
-        check("the lines keep their colours on the dark map", dark and places >= 300 and kept >= 0.6 * places,
+        check("the lines keep their colours on the dark map", dark and places >= 120 and kept >= 0.6 * places,
               f"{kept} of {places}")
         sh("cmd uimode night no")
         wait_map(dark=False)

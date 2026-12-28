@@ -292,14 +292,11 @@ object EngineOverlays {
 		}
 	}
 
-	/** [features] and [count]: what [Known] has made. [leftOut]: from which zoom on the tiles are to have no sign for a thing of that number. */
-	internal fun setKnown(features: String, count: Int, leftOut: Map<Long, Int>) {
+	/** [features] and [count]: what [Known] has made. [leftOut]: the numbers of the things for which the tiles are to have no sign. */
+	internal fun setKnown(features: String, count: Int, leftOut: Set<Long>) {
 		val all = collection(features)
 		// In order, so that the same are the same text
-		val byZoom = leftOut.entries.groupBy({ it.value }, { it.key }).toSortedMap()
-		val condition = if (byZoom.isEmpty()) "" else byZoom.entries.joinToString(",", "[\"match\",[\"id\"],", ",true]") { (from, numbers) ->
-			"[${numbers.sorted().joinToString(",")}],[\"<\",[\"zoom\"],$from]"
-		}
+		val condition = if (leftOut.isEmpty()) "" else leftOut.sorted().joinToString(",", "[\"match\",[\"id\"],[", "],false,true]")
 		if (known != all || knownLeftOut != condition) {
 			known = all
 			knownLeftOut = condition
@@ -553,7 +550,7 @@ object EngineOverlays {
 			private set
 
 		/**
-		 * [number]: see [TilePlace.number]; [from]: the zoom from which it shows; [kind]: one of those that the style has a colour for;
+		 * [number]: see [TilePlace.number]; [from]: the zoom from which it has a sign, and until then it is a dot; [kind]: one of those that the style has a colour for;
 		 * [type]: OsmAnd's word for what it is, and [icon] the name of its picture for that; [english]: its name in English.
 		 */
 		fun place(number: Long?, latitude: Double, longitude: Double, from: Int, kind: String, type: String, icon: String, name: String,
