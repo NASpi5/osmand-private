@@ -27,6 +27,8 @@ public class SpatialPipelineSearch {
 
 	public static int MIN_RESULTS_ENLARGE = 0;
 	public static int MIN_RESULTS_PARTIAL = 0; // for testing now
+	// Mapsand: how many objects a search joins at most. One takes 130 to 320 bytes, so that is about a quarter of the memory
+	private static final long MAX_JOINED = Runtime.getRuntime().maxMemory() / 1024;
 	
 	private final SpatialPipelineContext ctx;
 
@@ -53,6 +55,7 @@ public class SpatialPipelineSearch {
 		final List<SpatialSearchResultsList> results = new ArrayList<SpatialSearchResultsList>();
 		int overallResults = 0;
 		int nonCatResults = 0;
+		long joined = 0;
 
 		public SpatialPipelineContext(List<SpatialSearchToken> tokens, SpatialSearchContext ctx) {
 			this.tokens = new ArrayList<SpatialSearchToken>(tokens);
@@ -70,6 +73,12 @@ public class SpatialPipelineSearch {
 
 		public boolean isCancelled() {
 			return searchContext.isCancelled();
+		}
+
+		// Mapsand: "32 london bridge street london se1" joined houses, streets and towns until the app had no memory left.
+		// And nobody waits any more for a search that was cancelled
+		public boolean isJoinedEnough() {
+			return joined >= MAX_JOINED || isCancelled();
 		}
 	}
 
@@ -273,6 +282,9 @@ public class SpatialPipelineSearch {
 					parentTree, edgeTree);
 			ctx.metrics.joinCross += parentTree.getSize() * edgeTree.getSize();
 			joiner.joinAllBuckets((e1, e2) -> {
+				if (ctx.isJoinedEnough()) {
+					return;
+				}
 				ctx.metrics.pairsChecked++;
 				SpatialPipelineObjectRes obj1 = e1.obj;
 				SpatialPipelineObjectRes obj2 = e2.obj;
@@ -283,6 +295,7 @@ public class SpatialPipelineSearch {
 					return; // alternatives
 				}
 				ctx.metrics.pairsAccepted++;
+				ctx.joined++;
 				long combinedMask = SpatialPipelineObjectRes.combine2BitMasks(obj1.mainMask, obj2.mainMask);
 				SpatialPipelineObjectRes combinedObj = new SpatialPipelineObjectRes(combinedMask, obj1, obj2);
 				List<SpatialPipelineObjectRes> list = resObjectsByMasks.get(combinedMask);
