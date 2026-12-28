@@ -55,7 +55,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	}
 
 	/** It gives all it has at once. */
-	override fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey> = emptyList()
+	override fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>? = null
 
 	/** They are among the journeys, live where the operator says so: asking again is asking for those. */
 	override fun departures(ride: Leg): List<Departure>? = null

@@ -59,16 +59,30 @@ class Tfl(private val appKey: String?) : JourneySource {
 	override fun covers(place: LatLon): Boolean = Companion.covers(place)
 
 	@Throws(IOException::class)
-	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, "leasttime")
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, QUICKEST, MODES)
 
-	/** With a change less they can take a little longer, and TfL leaves them out of its first answer. */
+	/**
+	 * With a change less they can take a little longer, and TfL leaves them out of its first answer. And that can be the same bus three
+	 * times: then those without a bus are asked for as well, or those by nothing else.
+	 */
 	@Throws(IOException::class)
-	override fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, "leastinterchange")
+	override fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>? {
+		if (count == 0) {
+			return journeys(from, to, time, "leastinterchange", MODES)
+		}
+		val rides = known.map { journey -> journey.legs.filter { !it.isWalk } }.filter { it.isNotEmpty() }
+		return when {
+			count > 1 || rides.isEmpty() -> null
+			rides.none { all -> all.none { it.mode == Leg.BUS } } -> journeys(from, to, time, QUICKEST, MODES.replace(",bus", ""))
+			rides.none { all -> all.all { it.mode == Leg.BUS } } -> journeys(from, to, time, QUICKEST, "bus,walking")
+			else -> null
+		}
+	}
 
-	private fun journeys(from: LatLon, to: LatLon, time: TripTime, preference: String): List<Journey> {
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, preference: String, modes: String): List<Journey> {
 		val at = time.at?.let { "&date=${londonTime("yyyyMMdd", it)}&time=${londonTime("HHmm", it)}" }.orEmpty()
 		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
-			"?mode=$MODES&journeyPreference=$preference&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
+			"?mode=$modes&journeyPreference=$preference&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
 			at + key('&')
 		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
@@ -309,6 +323,7 @@ class Tfl(private val appKey: String?) : JourneySource {
 	companion object {
 		private const val BASE = "https://api.tfl.gov.uk"
 		private const val MODES = "tube,dlr,overground,elizabeth-line,tram,bus,national-rail,cable-car,river-bus,walking"
+		private const val QUICKEST = "leasttime"
 		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
 		const val BUS_STOPS = "NaptanPublicBusCoachTram"
 		private const val TIMEOUT_MS = 15000

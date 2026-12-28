@@ -13,9 +13,12 @@ interface JourneySource {
 	@Throws(IOException::class)
 	fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey>
 
-	/** Further ones that a second question brings: with fewer changes, for example. None if the first has them all. */
+	/**
+	 * What another question brings that the first one did not: with fewer changes, by other means. [known]: what came of those before,
+	 * and [count]: how many further ones there were. Null once there is nothing left to ask.
+	 */
 	@Throws(IOException::class)
-	fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey>
+	fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>?
 
 	/** What leaves next for the end of that ride, by the same line and from the same stop, soonest first; null if the service does not say. */
 	@Throws(IOException::class)

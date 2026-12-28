@@ -3335,6 +3335,8 @@ def journeys(car_route_first):
     if not listed and find("Try again") and tap("Try again", 1):
         listed = wait_for(JOURNEY, 60)
     live = until(lambda: [n.get("text") for n in shown(nodes(), r".*\((on time|early|delayed)\).*", text_only=True)], 30)
+    # TfL's first answer can be one bus at three times (run 52282242097): the others come after it
+    until(lambda: rows(nodes(), JOURNEY) >= 3, 20)
     shot("transit")
     found = dump("transit")
     check("TfL's journeys with their times", listed and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))

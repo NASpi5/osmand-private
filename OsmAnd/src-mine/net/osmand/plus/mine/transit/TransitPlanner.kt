@@ -128,13 +128,18 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private val app = activity.getApp()
 	private val tfl = Tfl.forApp(app)
 	private val transitous = Transitous(app)
-	private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+
+	/** Two, so that a new trip does not wait for the further questions about the one before. */
+	private val executor: ExecutorService = Executors.newFixedThreadPool(2)
 	private val listener: ExecutorService = Executors.newSingleThreadExecutor()
 	private val main = Handler(Looper.getMainLooper())
 	private val view = lazy { keptComposeView(activity) { TransitCardUi(this) } }
 	private val card by lazy { TransitCard(activity, this) }
 
 	private var trip: Trip? = null
+
+	/** The number of the last question. Those that ask look at it too: what nobody waits for any more needs no further one. */
+	@Volatile
 	private var request = 0
 	private var loadedAt = 0L
 	private var heardAt = 0L
@@ -266,13 +271,16 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 					loaded(result, took)
 				}
 			}
-			if (result.getOrNull().isNullOrEmpty()) {
-				return@execute
-			}
-			val others = runCatching { trip.source.others(trip.from, trip.to, time) }.getOrNull().orEmpty()
-			main.post {
-				if (id == request && others.isNotEmpty()) {
-					add(others)
+			var known = result.getOrNull().orEmpty()
+			var count = 0
+			while (known.isNotEmpty() && id == request) {
+				val others = runCatching { trip.source.others(trip.from, trip.to, time, known, count) }.getOrNull() ?: break
+				known = known + others
+				count++
+				main.post {
+					if (id == request && others.isNotEmpty()) {
+						add(others)
+					}
 				}
 			}
 		}
@@ -493,10 +501,11 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		fitSheet()
 	}
 
-	/** Further journeys go under those that are there. One on foot stays the last. */
+	/** Further journeys go under those that are there, but for a tour of the town by bus. One on foot stays the last. */
 	private fun add(others: List<Journey>) {
 		val known = state.choices.map { it.journey.lines }
-		val more = choicesOf(others).filter { it.journey.lines !in known }
+		val longest = (state.choices.minOfOrNull { it.journey.minutes } ?: return) * LONGER + LONGER_BY
+		val more = choicesOf(others).filter { it.journey.lines !in known && it.journey.minutes <= longest }
 		if (more.isEmpty()) {
 			return
 		}
@@ -582,6 +591,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		const val SOON_MS = 60_000L
 		const val CHANGE_MS = 120_000L
 		const val MOST = 8
+		/** Nobody takes one that is so many times and minutes longer than the quickest. */
+		const val LONGER = 1.6
+		const val LONGER_BY = 10
 		const val NOT_FOUND = 404
 		const val TOO_MANY = 429
 		const val TOO_MANY_TOO = 420
