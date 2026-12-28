@@ -34,6 +34,8 @@ class DirectionsSheetState {
 	/** The trip that is planned sets off where the phone is. */
 	var isFromHere by mutableStateOf(true)
 	var isByCar by mutableStateOf(true)
+	/** By public transport: OsmAnd's router has nothing to work out. */
+	var isTransit by mutableStateOf(false)
 }
 
 /**
@@ -72,6 +74,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		state.night = night
 		state.title = titleOf(mode)
 		state.isByCar = mode.isDerivedRoutingFrom(ApplicationMode.CAR)
+		state.isTransit = routing.isPublicTransportMode
 		state.isOnTrip = routing.isFollowingMode || routing.isPauseNavigation
 		state.isFromHere = app.targetPointsHelper.pointToStart == null
 		if (this.sheet !== sheet) {
@@ -151,6 +154,8 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			}
 		}
 		fragment.updateLayout()
+		// The map has more or less room now, and OsmAnd does not fit it to a sheet that it did not move itself
+		list.wantsFit = true
 	}
 
 	/** Called before each frame of the window. */

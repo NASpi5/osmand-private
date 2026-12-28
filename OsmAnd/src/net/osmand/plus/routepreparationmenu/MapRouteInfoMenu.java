@@ -573,7 +573,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		}
 		// Where our card can only offer to look for journeys online, OsmAnd's own search has its cards under it
 		if (transitCard != null && mine.plansTransit()) {
-			bottomShadowVisible = false;
+			// None of OsmAnd's
 		} else if (isBasicRouteCalculated()) {
 			// Mapsand: the ways to go, as Google Maps lists them (mine.directions.RouteList)
 			routeCard = mine != null ? mine.routeCard(mapActivity, nightMode) : null;
@@ -743,7 +743,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		}
 		applyCardsState(menuCards, this.menuCards);
 		this.menuCards = menuCards;
-		setBottomShadowVisible(bottomShadowVisible);
+		setBottomShadowVisible(bottomShadowVisible && transitCard == null); // Mapsand: it would lie over our card
 		setupCards();
 		if (modeTabs && mine != null) {
 			mine.showCards(mapActivity, menuCards); // Mapsand

@@ -82,7 +82,7 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 			}
 			Box(Modifier.fillMaxWidth().height(1.dp)) {
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-				if (sheet.list.state.isLate) {
+				if (sheet.list.state.isLate && !state.isTransit) {
 					LinearProgressIndicator(Modifier.fillMaxWidth().requiredHeight(3.dp), trackColor = Color.Transparent)
 				}
 			}
