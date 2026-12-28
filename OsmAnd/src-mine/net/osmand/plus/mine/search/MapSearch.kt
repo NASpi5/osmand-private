@@ -27,11 +27,11 @@ import kotlin.math.abs
  * over the lower half. Meanwhile the map itself only shows the icons of bike parking and stations.
  */
 class MapSearch(private val activity: MapActivity, private val pins: SearchPinsLayer, private val list: FoundList,
-	private val kinds: PlaceKinds, private val tiles: TilePlaces, private val lastFix: LastFix, private val state: MapScreenState) {
+	private val kinds: PlaceKinds, known: KnownMaps, private val tiles: TilePlaces, private val lastFix: LastFix, private val state: MapScreenState) {
 
 	private val app = activity.getApp()
 	private val mapView = app.osmandMap.mapView
-	private val finder = PlaceFinder(app, kinds)
+	private val finder = PlaceFinder(app, kinds, known)
 	private val typeFinder = TypeFinder(app, tiles)
 	private val routeSearch = RouteSearch(app)
 	private val reader = FoundPlaces(app)

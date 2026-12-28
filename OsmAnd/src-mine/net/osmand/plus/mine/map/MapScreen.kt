@@ -87,7 +87,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val placeKinds = PlaceKinds { app.resources.openRawResource(R.raw.mine_kinds) }
 	private val mapCover = MapCover(app)
 	private val tilePlaces = TilePlaces(app, mapCover)
-	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, tilePlaces, lastFix, state)
+	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
