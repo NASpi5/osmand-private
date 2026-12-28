@@ -2373,7 +2373,7 @@ PLAIN = [
     ("museums", "Museums", "list"),
 ]
 
-# The same with names, some with where they are to be
+# The same with names, some with where they are to be. In two parts: a text takes half a minute
 NAMES = [
     ("tesco in camden", "Tesco.* (in|near) .*Camden.*", "list"),
     ("starbucks near victoria station", "Starbucks near .*Victoria.*", "list"),
@@ -2388,10 +2388,13 @@ NAMES = [
     ("leicester sq station", "Leicester Square.*", "list|place"),
     ("find british museum", "(The )?British Museum", "place"),
     ("where is the national gallery", "(The )?National Gallery", "place"),
-    # A spot by its numbers, and by its plus code: both are the clock tower of the Palace of Westminster
-    # The row has a mark for the direction of writing before its numbers, and the sheet is called after the street there
-    ("51.5007, -0.1246", ".?51.50.*|.*Westminster.*", "place"),
-    ("9C3XGV2G+75", ".*", "place"),
+]
+
+MORE_NAMES = [
+    # A spot by its numbers, and by its plus code: both are the clock tower of the Palace of Westminster. The row has a
+    # mark for the direction of writing before its numbers, and the sheet is called after the street there
+    ("51.5007, -0.1246", ".?51[.]50.*|.*Westminster.*", "place"),
+    ("9C3XGV2G+75", ".?51[.]50.*|.*Westminster.*", "place"),
     ("eiffel tower", "Eiffel Tower|Tour Eiffel", "place"),
     ("barcelona", "Barcelona", "place"),
     # What most people mean by a name goes before what else has it
@@ -2489,11 +2492,16 @@ def _():
     Soho", "open now". Asked for by name, and with no other long step: a text takes more than a minute."""
     understood(PLAIN)
 
-@step("names", 1200, "", extra=True)
+@step("typed names", 660, "", extra=True)
 def _():
     """The same with names: what most people mean by one, with words around it, with where it is to be. Asked for by
     name."""
     understood(NAMES)
+
+@step("more names", 660, "", extra=True)
+def _():
+    """The other half of them."""
+    understood(MORE_NAMES)
 
 @step("addresses", 700, "", extra=True)
 def _():
@@ -2517,8 +2525,8 @@ def understood(texts):
         took = logged(r"Search page: \d+ letters searched in (\d+) ms, \d+ found(?:.*?, the first after (\d+) ms)?", since)
         first_ = int(took[-1][2]) if took and took[-1][2] else None
         enter()
-        got = until(brought, 25)
-        # The bar says what it is: another place than the one that was meant is no answer
+        # The bar says what it is, a moment after the sheet is there: another place than the one that was meant is no answer
+        got = until(lambda: next((b for b in [brought()] if b and (b[0] == "list" or b[1])), None), 25)
         named = bool(got) and any(re.fullmatch(wanted, name, re.I) for name in got[-1])
         right = bool(got) and got[0] in key.split("|") and named
         hits += hit
@@ -3482,18 +3490,20 @@ def _():
     check("a tap on a town's name opens the town", opened)
 
     # A sheet is open. The map is thrown, and a finger comes down and lifts while it glides: before, that was a
-    # tap on the map, which closed the open place
-    if not opened:
-        finger.move((400, 900, 400, 900), ms=100, hold=2000)
-        opened = bool(wait_for(SHEET, 30, text_only=True))
+    # tap on the map, which closed the open place. Where the emulator was too slow for a throw, the map lies still by
+    # then, and the finger is a tap: that closes the place, and it is opened anew
     glided = False
     kept = False
-    for _ in range(3):
+    for _ in range(4):
+        opened = bool(shown(nodes(), SHEET, text_only=True))
+        if not opened:
+            finger.move((400, 900, 400, 900), ms=100, hold=2000)
+            opened = bool(wait_for(SHEET, 30, text_only=True))
         since = now()
         finger.move((540, 900, 540, 560), ms=110)
         finger.move((540, 700, 540, 700), ms=30)
         time.sleep(2)
-        glided = engine_said(r"glides on from (\d+) px a second", since)
+        glided = [g for g in engine_said(r"glides on from (\d+) px a second, for (\d+) px", since) if int(g[2]) >= 200]
         kept = bool(shown(nodes(), SHEET, text_only=True))
         if glided:
             break
