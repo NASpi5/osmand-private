@@ -944,6 +944,10 @@ internal class SearchList(private val question: Question, private val around: La
 		if (first in begun || isNotable(first) && ranking.begins(first) && !ranking.leads(first)) {
 			return first
 		}
+		// "heathrow express" is where its tickets are sold, and not each Holiday Inn Express at Heathrow
+		if (' ' in searched && ranking.leads(first) && fitting.all { !ranking.leads(it) || isNear(it.location, first.location, SAME_SPOT_METRES) }) {
+			return first
+		}
 		val all = fitting.filter { (ranking.almostNames(it) || isNotable(it) && ranking.begins(it) && !isAside(it))
 			&& isNear(it.location, around, AROUND_METRES) }
 		// A "high commission" is there for each of a dozen countries

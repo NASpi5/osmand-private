@@ -955,7 +955,7 @@ city airport | London City Airport.* | place | 51.5048,0.0495 1500
 london gatwick | (London )?Gatwick.* | place | 51.1537,-0.1821 4000
 london heathrow | (London )?Heathrow.* | place | 51.4700,-0.4543 4000
 heathrow terminal 2 | .*Terminals? 2.* | place,list | - | station|terminal[;,]
-heathrow express | Heathrow Express.* | place,list
+heathrow express | Heathrow Express.* | place | - | ticket
 london victoria | (London )?Victoria.* | place | 51.4952,-0.1439
 london paddington | (London )?Paddington.* | place | 51.5160,-0.1760
 london bridge station | London Bridge.* | place | 51.5055,-0.0870
