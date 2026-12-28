@@ -122,9 +122,12 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		}
 	}
 
-	/** What else leads to an article: "NYC", or "Paris, France". Not what leads to a part of one, which is about more than that. */
+	/**
+	 * What else leads to an article: "NYC", or "Paris, France". Not what leads to a part of one, which is about more than that, nor
+	 * what has to say which it is: "North Greenwich (O2 site)", "Royal Opera House (Stockholm)".
+	 */
 	private fun namesOf(ways: JSONArray): Map<String, List<String>> =
-		List(ways.length()) { ways.getJSONObject(it) }.filter { !it.has("tofragment") }
+		List(ways.length()) { ways.getJSONObject(it) }.filter { !it.has("tofragment") && !it.optString("from").endsWith(')') }
 			.groupBy({ it.optString("to") }, { it.optString("from") })
 
 	/**

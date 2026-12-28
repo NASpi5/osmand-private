@@ -276,7 +276,7 @@ internal class SearchList(private val question: Question, private val around: La
 			isBrand || !isNamed && (brand != null || isHalfWord(best) || named.any { isNear(it.location, around, CLOSE_METRES) }) -> null
 			sights.any { it.isNamed || !isNamed } -> null
 			// UCH is a hospital here before it is a town in the Punjab
-			isNamed && weightOf(best) < LEAST_WEIGHT && named.any(::isKnownHere) -> null
+			isNamed && weightOf(best) < LEAST_WEIGHT && named.any { fameOf(it) >= LEAST_FAME && isNear(it.location, around, HERE_METRES) } -> null
 			fitting.any { place -> (if (isNamed) place in named else ranking.begins(place)) && isNear(place.location, around, HERE_METRES)
 				&& (isTown(place) || isStation(place) || fameOf(place) >= SIGHT_FAME) && !isSame(place, best) } -> null
 			else -> best
