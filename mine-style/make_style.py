@@ -88,6 +88,7 @@ COLOURS = {
     "path": ("#a3aeb9", "#7c8994"),
     "rail": ("#b3b9c0", "#4c5963"),
     "transit": ("#6f7d8b", "#8796a5"),
+    "railway": ("#8796a6", "#71808f"),
     "metro": ("#5b5fc7", "#a3a6f2"),
     "tram": ("#178f85", "#5fcfc4"),
     "cycleway": ("#2e9d5b", "#4bbf7b"),
@@ -388,14 +389,19 @@ def make(night, satellite=False):
                     "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.8, 18, 1, 20, 1.4]},
             paint={"icon-opacity": ["interpolate", ["linear"], ["zoom"], 16, 0, 16.4, 1]})
 
-    # ---- Public transport lines, when chosen in the layers sheet: also those under the ground. Where OsmAnd's
-    # maps of the country are not on the phone these are all there is of the lines (the app's own, each in its
-    # colour, lie over them): so the metro has a colour that tells it from a road, and trams another ----
+    # ---- Public transport, when chosen in the layers sheet: the map pales under its lines, as in Google Maps. All that
+    # is drawn before this, the ground, the water and the roads, and not the names. Pictures from above stay as they are ----
+    if not satellite:
+        add("transit-veil", "background", layout={"visibility": "none"},
+            paint={"background-color": colour("land"), "background-opacity": 0.4 if night else 0.5})
+
+    # ---- The rails of the tiles, also those under the ground, where no map of OsmAnd's on the phone tells the lines:
+    # the app shows these layers there. The metro has a colour that tells it from a road, and trams another ----
     metro = ["match", ["get", "subclass"], ["subway", "monorail"], colour("metro"),
              ["tram", "light_rail"], colour("tram"), colour("transit")]
     for layer_id, of_class, tint, width in (
-            ("transit-rail", "rail", colour("transit"), widths(8, 0.8, 13, 2, 17, 4)),
-            ("transit-metro", "transit", metro, widths(10, 1.2, 13, 2.6, 17, 4.5))):
+            ("transit-tiles-rail", "rail", colour("railway"), widths(8, 0.6, 13, 1.3, 17, 2.8)),
+            ("transit-tiles-metro", "transit", metro, widths(10, 1.2, 13, 2.2, 17, 4))):
         add(layer_id, "line", "transportation", minzoom=8,
             filter=["all", LINE, ["==", ["get", "class"], of_class]],
             layout={**round_line, "visibility": "none"},
@@ -429,13 +435,17 @@ def make(night, satellite=False):
         paint={"line-color": colour("outline"), "line-width": widths(12, 1, 16, 1.8)})
 
     # ---- Public transport lines each in its own colour, when chosen in the layers sheet. The tiles know the
-    # rails (the grey lines further up), not whose they are: the app tells these from OsmAnd's maps, each with
-    # a colour for the day and one for the night ----
-    # Lines that share rails lie side by side: the app gives each its place beside the middle of the rails
+    # rails, not whose they are: the app tells these from OsmAnd's maps, each with a colour for the day and one for
+    # the night. Railways that are no city's own have none, and are thin and grey under the others ----
+    # Lines of one corridor lie side by side: the app gives each its place beside the middle of the track
     # ("side": -0.5 and 0.5 for two lines, -1, 0 and 1 for three), in widths of the line, to the right of the way
     # the feature runs (EngineTransit)
-    transit = (9, 1.5, 12, 3, 15, 4.5, 18, 7)
-    add("transit-lines", "line", source="mapsand-transit", layout={**round_line, "visibility": "none"},
+    transit = (9, 1.2, 12, 2.2, 15, 3.6, 18, 5.5)
+    add("transit-lines-rail", "line", source="mapsand-transit", filter=["==", ["get", "kind"], "rail"],
+        layout={**round_line, "visibility": "none"},
+        paint={"line-color": colour("railway"), "line-width": widths(8, 0.6, 12, 1.1, 15, 1.8, 18, 3)})
+    add("transit-lines", "line", source="mapsand-transit", filter=["!=", ["get", "kind"], "rail"],
+        layout={**round_line, "visibility": "none"},
         paint={"line-color": ["to-color", ["get", "night" if night else "colour"]],
                "line-width": widths(*transit), "line-offset": beside(*transit)})
 

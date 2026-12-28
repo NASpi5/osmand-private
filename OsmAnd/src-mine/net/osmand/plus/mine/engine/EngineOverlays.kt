@@ -147,6 +147,11 @@ object EngineOverlays {
 		listener?.onTransit()
 	}
 
+	/** The lines of a part of the map have been looked for. Where there are none it shows the rails of its tiles. */
+	internal fun onTransitLooked() {
+		listener?.onDetails()
+	}
+
 	/**
 	 * Whether the saved places have to be handed over again ([setSaved]): OsmAnd's layer asks each time it is
 	 * to draw. [show]: they are to show at all; [stamp]: when they last changed; [names]: with their names;

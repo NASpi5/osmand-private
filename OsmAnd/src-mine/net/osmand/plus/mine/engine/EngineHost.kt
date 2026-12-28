@@ -348,6 +348,7 @@ internal class EngineHost private constructor(
 	/** Public transport is chosen to show: its lines are read for what the map shows ([EngineTransit]). */
 	val showsTransit: Boolean
 		get() = transitShown
+	private var bareShown = false
 	private var cyclingShown = false
 	private var quietShown = false
 
@@ -2117,18 +2118,22 @@ internal class EngineHost private constructor(
 			return
 		}
 		val transit = transport.isShowAnyTransport
+		val bare = transit && EngineTransit.isBare(tileView.rotatedTileBox)
 		val cycling = app.routeLayersHelper.isCycleRoutesEnabled
 		val quiet = EngineOverlays.quiet
-		if (!always && detailsKnown && transit == transitShown && cycling == cyclingShown && quiet == quietShown) {
+		if (!always && detailsKnown && transit == transitShown && bare == bareShown && cycling == cyclingShown
+			&& quiet == quietShown) {
 			return
 		}
 		detailsKnown = true
 		transitShown = transit
+		bareShown = bare
 		cyclingShown = cycling
 		quietShown = quiet
 		for (layer in detailLayers) {
 			val id = layer.id
 			val show = when {
+				id.startsWith(BARE_TRANSIT_LAYERS) -> bare
 				id.startsWith(TRANSIT_LAYERS) -> transit
 				id.startsWith(CYCLING_LAYERS) -> cycling
 				else -> !quiet || id.startsWith(STATION_LAYERS)
@@ -2320,6 +2325,9 @@ internal class EngineHost private constructor(
 		private const val NAME_LAYERS = "place-"
 		private const val WATER_LAYER = "water-name"
 		private const val TRANSIT_LAYERS = "transit-"
+
+		/** Of those the rails of the map's own tiles, where the app knows no lines ([EngineTransit]). */
+		private const val BARE_TRANSIT_LAYERS = "transit-tiles-"
 		private const val CYCLING_LAYERS = "cycle-"
 
 		/** The grounds of the two styles, for when a style does not tell. */
