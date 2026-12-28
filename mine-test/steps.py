@@ -3428,7 +3428,49 @@ def set_elsewhere(on):
         tap(name, 2)
     return until(lambda: switch(nodes(), name) == on, 10)
 
-@step("other city", 520, "other-offer other-journeys other-opened other-on-map other-none other-settings other-off", extra=True)
+@step("transit options", 330, "ride-options ride-chosen ride-by-bus ride-reset", extra=True)
+def _():
+    """The options of public transport, as Google Maps has them: what to go by, and what counts among the ways. Only by bus and with
+    fewer changes, the journeys are asked for again and hold to that, the card says what is chosen, and Reset brings the others back."""
+    trains = "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|Hammersmith & City|Central|Elizabeth line|Thameslink"
+    fresh()
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Public transport.*", 30, text_only=True)
+    listed = tap_for("Public transport", JOURNEY, 60, tries=2)
+    if not listed and find("Try again") and tap("Try again", 1):
+        listed = wait_for(JOURNEY, 60)
+    check("there are journeys", listed)
+    since = now()
+    opened = tap_for("Route options", "Only by", 15)
+    time.sleep(1)
+    shot("ride-options")
+    found = dump("ride-options")
+    names = ("Bus", "Tube", "Train", "Tram and light rail", "Best route", "Fewer changes", "Less walking", "Step-free")
+    check("public transport has options of its own: what to go by, and what counts", opened
+          and all(shown(found, name, text_only=True) for name in names), [name for name in names if not shown(found, name, text_only=True)])
+    tap("Bus", 1)
+    tap("Fewer changes", 1)
+    shot("ride-chosen")
+    tap("Done", 1)
+    said = until(lambda: logged(r"Public transport: [1-9]\d* journeys in \d+ ms, \d+ live, by ([\w+-]+)", since), 40)
+    # What TfL says to the further questions comes after that
+    time.sleep(6)
+    shot("ride-by-bus")
+    found = dump("ride-by-bus")
+    check("then they are by bus and nothing else", said and said[-1][1] == "bus" and rows(found, JOURNEY) >= 1
+          and not shown(found, trains, text_only=True), said and said[-1][0])
+    check("the card says what is chosen", shown(found, "Bus, Fewer changes", text_only=True))
+    tap_for("Bus, Fewer changes", "Only by", 15)
+    tap("Reset", 1)
+    tap("Done", 1)
+    back_again = wait_for(trains, 40, text_only=True)
+    shot("ride-reset")
+    check("Reset brings the others back", back_again and not find("Bus, Fewer changes"))
+    tap("Close", 3)
+    at_map()
+
+@step("other city", 600, "other-offer other-journeys other-options other-by-tram other-by-train other-opened other-on-map other-none other-settings other-off", extra=True)
 def _():
     """Public transport outside London, which TfL knows nothing of. Transitous could plan the trip: the card says so and
     what it would get to know, and nothing is asked before the button is tapped. Then the journeys are there as in London.
@@ -3474,6 +3516,40 @@ def _():
               and all(re.fullmatch(r"Mapsand/[\w.-]+ \(https://github\.com/NASpi5/osmand-private\)", agent)
                       for _, _, agent in server.asked), server.asked and server.asked[-1][1:])
         check("once", len(server.asked) == 1, len(server.asked))
+        # The options are those of public transport, not those of a car
+        opened = tap_for("Route options", "Only by", 15)
+        tap("Tram and light rail", 1)
+        tap("Step-free", 1)
+        shot("other-options")
+        found = dump("other-options")
+        check("the metro of another town is no Tube", opened and shown(found, "Metro", text_only=True) and not shown(found, "Tube", text_only=True))
+        check("nothing is asked while one chooses", len(server.asked) == 1, len(server.asked))
+        tap("Done", 1)
+        until(lambda: len(server.asked) > 1, 20)
+        time.sleep(3)
+        shot("other-by-tram")
+        found = dump("other-by-tram")
+        given = server.asked[-1][1]
+        check("the service is asked for journeys by tram and without steps", len(server.asked) == 2
+              and is_trip(given, station, ground, wished=BY | STEP_FREE) and "TRAM" in given["transitModes"].split(",")
+              and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
+        chosen = "Tram and light rail, Step-free"
+        check("then there is no bus among them, and the card says why", rows(found, JOURNEY) >= 2
+              and not shown(found, "250", text_only=True) and shown(found, chosen, text_only=True), rows(found, JOURNEY))
+        # By train there is none on this way
+        tap_for(chosen, "Only by", 15)
+        tap("Tram and light rail", 1)
+        tap("Train", 1)
+        tap("Done", 1)
+        none = wait_for("None fits the route options you chose.", 20)
+        shot("other-by-train")
+        check("where none is as wished the card says that, and leads to the options", none
+              and tap_for("Route options", "Only by", 15, text_only=True))
+        tap("Reset", 1)
+        tap("Done", 1)
+        check("Reset brings the others back", wait_for("250", 20, text_only=True) and not find(".*Step-free"))
+        asked = len(server.asked)
+        check("each time one question", asked == 4, asked)
         tap_for(JOURNEY, LEG, 20)
         time.sleep(1)
         shot("other-opened")

@@ -375,6 +375,18 @@
 	<string name="mine_transit_none" translatable="false">No journey found</string>
 	<string name="mine_transit_none_tfl" translatable="false">TfL knows of none for this time. Try another time, or another way to travel.</string>
 	<string name="mine_transit_none_transitous" translatable="false">Transitous knows of none for this time. Try another time, or another way to travel.</string>
+	<string name="mine_transit_none_so" translatable="false">None fits the route options you chose.</string>
+	<string name="mine_transit_only_by" translatable="false">Only by</string>
+	<string name="mine_transit_bus" translatable="false">Bus</string>
+	<string name="mine_transit_tube" translatable="false">Tube</string>
+	<string name="mine_transit_metro" translatable="false">Metro</string>
+	<string name="mine_transit_train" translatable="false">Train</string>
+	<string name="mine_transit_tram" translatable="false">Tram and light rail</string>
+	<string name="mine_transit_route" translatable="false">Route</string>
+	<string name="mine_transit_best" translatable="false">Best route</string>
+	<string name="mine_transit_fewer_changes" translatable="false">Fewer changes</string>
+	<string name="mine_transit_less_walking" translatable="false">Less walking</string>
+	<string name="mine_transit_step_free" translatable="false">Step-free</string>
 	<string name="mine_transit_busy" translatable="false">The service is busy</string>
 	<string name="mine_transit_busy_about" translatable="false">Try again in a minute.</string>
 	<string name="mine_transit_failed" translatable="false">The service could not plan this trip</string>

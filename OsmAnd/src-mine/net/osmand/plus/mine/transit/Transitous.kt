@@ -37,14 +37,26 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	override fun covers(place: LatLon): Boolean = true
 
 	@Throws(IOException::class)
-	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> {
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> {
 		if (!isOn) {
 			return emptyList()
 		}
+		// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
+		val near = if (wish.route == RouteWish.LESS_WALKING) journeys(from, to, time, wish, SHORT_WALK_S) else emptyList()
+		return near.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
+	}
+
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int): List<Journey> {
 		val address = StringBuilder(preferences.getString(ADDRESS, null) ?: SERVER)
 			.append("?fromPlace=").append(point(from)).append("&toPlace=").append(point(to))
-			.append("&numItineraries=").append(MOST).append("&maxPreTransitTime=").append(LONGEST_WALK_S)
-			.append("&maxPostTransitTime=").append(LONGEST_WALK_S)
+			.append("&numItineraries=").append(MOST).append("&maxPreTransitTime=").append(walk)
+			.append("&maxPostTransitTime=").append(walk)
+		if (wish.rides.isNotEmpty()) {
+			address.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.joinToString(","))
+		}
+		if (wish.route == RouteWish.STEP_FREE) {
+			address.append("&pedestrianProfile=WHEELCHAIR&useRoutedTransfers=true")
+		}
 		time.at?.let { address.append("&time=").append(format(ASKED, it)).append("&arriveBy=").append(time.arriving) }
 		val answer = try {
 			JSONObject(get(address.toString()))
@@ -55,7 +67,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	}
 
 	/** It gives all it has at once. */
-	override fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>? = null
+	override fun others(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, known: List<Journey>, count: Int): List<Journey>? = null
 
 	/** They are among the journeys, live where the operator says so: asking again is asking for those. */
 	override fun departures(ride: Leg): List<Departure>? = null
@@ -188,33 +200,35 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		null
 	}
 
-	private companion object {
+	companion object {
+		/** Where the wishes of [TransitOptions] are kept too. */
 		const val PREFERENCES = "mapsand_transit"
-		const val ON = "transitous"
+		private const val ON = "transitous"
 		/** Another address in place of Transitous' own: only the test writes one, which has a server of its own. */
-		const val ADDRESS = "address"
-		const val SERVER = "https://api.transitous.org/api/v6/plan"
-		const val TIMEOUT_MS = 20_000
+		private const val ADDRESS = "address"
+		private const val SERVER = "https://api.transitous.org/api/v6/plan"
+		private const val TIMEOUT_MS = 20_000
 		/** Several for each way to go: the later ones are its next departures. */
-		const val MOST = 10
-		const val LONGEST_WALK_S = 1500
-		const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
-		const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
-		const val CANCELLED = "Cancelled"
+		private const val MOST = 10
+		private const val LONGEST_WALK_S = 1500
+		private const val SHORT_WALK_S = 480
+		private const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+		private const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
+		private const val CANCELLED = "Cancelled"
 
-		const val RAIL = "national-rail"
-		const val OTHER = "bus"
+		private const val RAIL = "national-rail"
+		private const val OTHER = "bus"
 		/** Its names for them, and TfL's, by which the rest of the app knows them. */
-		val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "BUS" to Leg.BUS, "COACH" to "coach", "TRAM" to "tram", "SUBWAY" to "tube",
+		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "BUS" to Leg.BUS, "COACH" to "coach", "TRAM" to "tram", "SUBWAY" to "tube",
 			"SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
 			"HIGHSPEED_RAIL" to RAIL, "NIGHT_RAIL" to RAIL, "METRO" to RAIL, "FERRY" to "river-bus", "AERIAL_LIFT" to "cable-car", "CABLE_CAR" to "tram",
 			"FUNICULAR" to "tram")
-		const val RAIL_COLOUR = 0xFF3C4043.toInt()
-		const val LINE_COLOUR = 0xFF1B6FE4.toInt()
-		val COLOURS = mapOf("red" to 0xFFD93025, "yellow" to 0xFFFFD300, "green" to 0xFF00843D, "blue" to 0xFF0072CE, "navy" to 0xFF1B2A6B,
+		private const val RAIL_COLOUR = 0xFF3C4043.toInt()
+		private const val LINE_COLOUR = 0xFF1B6FE4.toInt()
+		private val COLOURS = mapOf("red" to 0xFFD93025, "yellow" to 0xFFFFD300, "green" to 0xFF00843D, "blue" to 0xFF0072CE, "navy" to 0xFF1B2A6B,
 			"purple" to 0xFF7B3FA0, "pink" to 0xFFE76BA6, "orange" to 0xFFEE7C0E, "brown" to 0xFF8A5A2B, "silver" to 0xFF9AA0A6,
 			"grey" to 0xFF80868B, "gold" to 0xFFC99700, "black" to 0xFF1F1F1F, "teal" to 0xFF00897B).mapValues { it.value.toInt() }
-		val TRAIN_CODE = Regex("[A-Z]{2,4}\\d{4,}")
-		val IN_BRACKETS = Regex(" \\([^)]*\\)$")
+		private val TRAIN_CODE = Regex("[A-Z]{2,4}\\d{4,}")
+		private val IN_BRACKETS = Regex(" \\([^)]*\\)$")
 	}
 }

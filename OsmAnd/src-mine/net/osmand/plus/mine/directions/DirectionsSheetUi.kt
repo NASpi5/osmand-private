@@ -92,17 +92,18 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 
 @Composable
 private fun RoundButtons(sheet: DirectionsSheet) {
-	RoundButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions)
+	RoundButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
 	RoundButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
 }
 
-/** 32 dp across, with [ROUND_ROOM] more for the finger on each side. */
+/** 32 dp across, with [ROUND_ROOM] more for the finger on each side. [isOn]: something is chosen behind it. */
 @Composable
-private fun RoundButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit) {
+private fun RoundButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn: Boolean = false) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, modifier = Modifier.semantics { contentDescription = name }, shape = CircleShape, color = colors.surfaceVariant) {
+	Surface(onClick = onClick, modifier = Modifier.semantics { contentDescription = name }, shape = CircleShape,
+		color = if (isOn) colors.secondaryContainer else colors.surfaceVariant) {
 		Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-			Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+			Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (isOn) colors.onSecondaryContainer else colors.onSurfaceVariant)
 		}
 	}
 }

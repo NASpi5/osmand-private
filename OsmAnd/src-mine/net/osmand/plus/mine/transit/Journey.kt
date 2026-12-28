@@ -23,6 +23,12 @@ class Journey(
 	/** What one walks before that. */
 	val walkBefore: Int = legs.takeWhile { it.isWalk }.sumOf { it.minutes }
 
+	/** What one walks in all. */
+	val walk: Int = legs.filter { it.isWalk }.sumOf { it.minutes }
+
+	/** How many buses or trains one gets into. */
+	val rides: Int = legs.count { !it.isWalk }
+
 	/** The lines and where one gets on: journeys that have them in common are one way, at several times. */
 	val lines: List<String> = legs.filter { !it.isWalk }.map { "${it.lineName ?: it.lineId}/${it.from.name}/${it.to.name}" }
 

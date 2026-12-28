@@ -145,13 +145,7 @@ private fun TimeRow(planner: TransitPlanner) {
 			}
 		}
 		Box {
-			Surface(onClick = { open = true }, shape = RoundedCornerShape(6.dp), color = colors.surface,
-				border = BorderStroke(1.dp, colors.outlineVariant)) {
-				Row(Modifier.height(32.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-					Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-					Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-				}
-			}
+			DropButton(label) { open = true }
 			DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
 				TimeChoice(R.string.mine_transit_now) {
 					open = false
@@ -167,7 +161,33 @@ private fun TimeRow(planner: TransitPlanner) {
 				}
 			}
 		}
+		if (planner.isWished) {
+			Spacer(Modifier.width(8.dp))
+			Box(Modifier.weight(1f, fill = false).padding(end = 12.dp)) {
+				DropButton(wished(planner.options)) { planner.openOptions(state.night) }
+			}
+		}
 	}
+}
+
+/** What is chosen, and a sign that there is more to choose. */
+@Composable
+private fun DropButton(label: String, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = onClick, shape = RoundedCornerShape(6.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+		Row(Modifier.height(32.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+			Text(label, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+		}
+	}
+}
+
+/** "Bus, Tube, Fewer changes": what the journeys are held to, so that nobody wonders where the others are. */
+@Composable
+private fun wished(options: TransitOptions): String {
+	val wish = options.wish
+	val titles = Ride.entries.filter { it in wish.rides }.map(options::titleOf) + listOfNotNull(wish.route.title.takeIf { wish.route != RouteWish.BEST })
+	return titles.map { stringResource(it) }.joinToString(", ")
 }
 
 @Composable

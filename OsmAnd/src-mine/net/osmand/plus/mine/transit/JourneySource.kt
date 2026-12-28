@@ -9,16 +9,16 @@ interface JourneySource {
 	/** Whether it knows what runs around that place. */
 	fun covers(place: LatLon): Boolean
 
-	/** The best journeys, as the service puts them in order. */
+	/** The best journeys, as the service puts them in order: none that is not as [wish] has it. */
 	@Throws(IOException::class)
-	fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey>
+	fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey>
 
 	/**
 	 * What another question brings that the first one did not: with fewer changes, by other means. [known]: what came of those before,
 	 * and [count]: how many further ones there were. Null once there is nothing left to ask.
 	 */
 	@Throws(IOException::class)
-	fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>?
+	fun others(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, known: List<Journey>, count: Int): List<Journey>?
 
 	/** What leaves next for the end of that ride, by the same line and from the same stop, soonest first; null if the service does not say. */
 	@Throws(IOException::class)

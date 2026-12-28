@@ -59,31 +59,39 @@ class Tfl(private val appKey: String?) : JourneySource {
 	override fun covers(place: LatLon): Boolean = Companion.covers(place)
 
 	@Throws(IOException::class)
-	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, QUICKEST, MODES)
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> =
+		journeys(from, to, time, wish, when (wish.route) {
+			RouteWish.FEWER_CHANGES -> FEWEST_CHANGES
+			RouteWish.LESS_WALKING -> "leastwalking"
+			RouteWish.BEST, RouteWish.STEP_FREE -> QUICKEST
+		})
 
 	/**
 	 * With a change less they can take a little longer, and TfL leaves them out of its first answer. And that can be the same bus three
-	 * times: then those without a bus are asked for as well, or those by nothing else.
+	 * times: then those without a bus are asked for as well, or those by nothing else. Whoever wants fewer changes or less to walk has
+	 * that first, and under it what is quicker.
 	 */
 	@Throws(IOException::class)
-	override fun others(from: LatLon, to: LatLon, time: TripTime, known: List<Journey>, count: Int): List<Journey>? {
+	override fun others(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, known: List<Journey>, count: Int): List<Journey>? {
 		if (count == 0) {
-			return journeys(from, to, time, "leastinterchange", MODES)
+			return journeys(from, to, time, wish, if (wish.route == RouteWish.BEST || wish.route == RouteWish.STEP_FREE) FEWEST_CHANGES else QUICKEST)
 		}
 		val rides = known.map { journey -> journey.legs.filter { !it.isWalk } }.filter { it.isNotEmpty() }
 		return when {
-			count > 1 || rides.isEmpty() -> null
-			rides.none { all -> all.none { it.mode == Leg.BUS } } -> journeys(from, to, time, QUICKEST, MODES.replace(",bus", ""))
-			rides.none { all -> all.all { it.mode == Leg.BUS } } -> journeys(from, to, time, QUICKEST, "bus,walking")
+			count > 1 || rides.isEmpty() || wish.rides.isNotEmpty() -> null
+			rides.none { all -> all.none { it.mode == Leg.BUS } } -> journeys(from, to, time, wish, QUICKEST, MODES - Leg.BUS)
+			rides.none { all -> all.all { it.mode == Leg.BUS } } -> journeys(from, to, time, wish, QUICKEST, listOf(Leg.BUS))
 			else -> null
 		}
 	}
 
-	private fun journeys(from: LatLon, to: LatLon, time: TripTime, preference: String, modes: String): List<Journey> {
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, preference: String,
+		modes: List<String> = wish.rides.flatMap { it.tfl }.distinct().ifEmpty { MODES }): List<Journey> {
 		val at = time.at?.let { "&date=${londonTime("yyyyMMdd", it)}&time=${londonTime("HHmm", it)}" }.orEmpty()
 		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
-			"?mode=$modes&journeyPreference=$preference&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
-			at + key('&')
+			"?mode=${(modes + Leg.WALKING).joinToString(",")}&journeyPreference=$preference" +
+			(if (wish.route == RouteWish.STEP_FREE) "&accessibilityPreference=stepFreeToVehicle" else "") +
+			"&timeIs=${if (time.arriving) "Arriving" else "Departing"}" + at + key('&')
 		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
 	}
@@ -322,8 +330,9 @@ class Tfl(private val appKey: String?) : JourneySource {
 
 	companion object {
 		private const val BASE = "https://api.tfl.gov.uk"
-		private const val MODES = "tube,dlr,overground,elizabeth-line,tram,bus,national-rail,cable-car,river-bus,walking"
+		private val MODES = listOf("tube", "dlr", "overground", "elizabeth-line", "tram", Leg.BUS, "national-rail", "cable-car", "river-bus")
 		private const val QUICKEST = "leasttime"
+		private const val FEWEST_CHANGES = "leastinterchange"
 		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
 		const val BUS_STOPS = "NaptanPublicBusCoachTram"
 		private const val TIMEOUT_MS = 15000

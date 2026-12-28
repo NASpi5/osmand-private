@@ -22,6 +22,10 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 		val minutes: Int?
 		/** It is being asked for. */
 		val isComing: Boolean
+		/** Not just any journey: some options are chosen. */
+		val isWished: Boolean
+		/** Shows those options. False if there are none of its own for this trip. */
+		fun openOptions(night: Boolean): Boolean
 		/** A trip is planned: it can be asked for. */
 		fun prepare()
 		/** The directions are left. */
@@ -65,6 +69,10 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 
 	/** Its time is not known yet, and on its way: the tab keeps room for it. */
 	fun isTimeComing(mode: ApplicationMode): Boolean = if (isTransit(mode)) transit.isComing else times.isComing(mode)
+
+	val isTransitWished: Boolean get() = transit.isWished
+
+	fun openTransitOptions(night: Boolean): Boolean = transit.openOptions(night)
 
 	fun choose(mode: ApplicationMode) {
 		if (mode != chosen) {

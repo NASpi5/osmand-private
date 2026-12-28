@@ -198,7 +198,12 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 	/** The cross. On a trip only the look at it is over. */
 	fun close() = if (state.isOnTrip) menu.hide() else onLeave()
 
-	fun openOptions() = press(R.id.app_modes_options)
+	/** OsmAnd's own for the ways that its router works out. */
+	fun openOptions() {
+		if (!state.isTransit || !tabs.openTransitOptions(state.night)) {
+			press(R.id.app_modes_options)
+		}
+	}
 
 	/** Sets off, or goes on with a trip that was interrupted. */
 	fun start() = press(R.id.start_button)

@@ -128,6 +128,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private val app = activity.getApp()
 	private val tfl = Tfl.forApp(app)
 	private val transitous = Transitous(app)
+	val options = TransitOptions(activity, ::askAnew)
 
 	/** Two, so that a new trip does not wait for the further questions about the one before. */
 	private val executor: ExecutorService = Executors.newFixedThreadPool(2)
@@ -255,16 +256,27 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 
 	override val isComing: Boolean get() = state.loading
 
+	override val isWished: Boolean get() = !options.wish.isNone
+
+	/** OsmAnd's own search, where none of ours plans the trip, has its own options. */
+	override fun openOptions(night: Boolean): Boolean {
+		if (isPlanning) {
+			options.open(night, !state.isTransitous)
+		}
+		return isPlanning
+	}
+
 	/** Asks again. What is there stays until the answer has come. */
 	fun load() {
 		val trip = trip ?: return
 		val time = state.time
+		val wish = options.wish
 		val id = ++request
 		val began = SystemClock.elapsedRealtime()
 		state.loading = true
 		state.trouble = null
 		executor.execute {
-			val result = runCatching { trip.source.journeys(trip.from, trip.to, time) }
+			val result = runCatching { trip.source.journeys(trip.from, trip.to, time, wish) }
 			val took = SystemClock.elapsedRealtime() - began
 			main.post {
 				if (id == request) {
@@ -274,7 +286,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 			var known = result.getOrNull().orEmpty()
 			var count = 0
 			while (known.isNotEmpty() && id == request) {
-				val others = runCatching { trip.source.others(trip.from, trip.to, time, known, count) }.getOrNull() ?: break
+				val others = runCatching { trip.source.others(trip.from, trip.to, time, wish, known, count) }.getOrNull() ?: break
 				known = known + others
 				count++
 				main.post {
@@ -288,7 +300,13 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 
 	fun travel(time: TripTime) {
 		state.time = time
-		// The journeys of another time say nothing about this one
+		askAnew()
+	}
+
+	/** For another time, or by other means: what is there says nothing about that. */
+	private fun askAnew() {
+		// Where the trip starts is not known yet: that is said already
+		trip ?: return
 		clear()
 		load()
 		fitSheet()
@@ -473,6 +491,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		// The words of other errors can hold the address, and with it the trip
 		LOG.info("Public transport: ${journeys.size} journeys in $took ms, " +
 			"${journeys.sumOf { it.legs.count { leg -> !leg.isWalk && leg.from.isLive } }} live" +
+			journeys.flatMap { it.legs }.filter { !it.isWalk }.map { it.mode }.distinct().joinToString("+").let { if (it.isEmpty()) "" else ", by $it" } +
 			result.exceptionOrNull()?.let { ", " + ((it as? SourceException)?.message ?: it.javaClass.simpleName) }.orEmpty())
 		if (journeys.isEmpty()) {
 			// Journeys that are there say more than that newer ones did not come
@@ -516,14 +535,20 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		fitSheet()
 	}
 
-	/** Those that are there first come first, where a change is worth some minutes; for a time to be there, those that leave last. */
+	/**
+	 * Those that are there first come first, where a change is worth some minutes, and more or a walk too if somebody minds those; for a
+	 * time to be there, those that leave last.
+	 */
 	private fun choicesOf(journeys: List<Journey>): List<Choice> {
 		val arriving = state.time.arriving
+		val route = options.wish.route
+		val change = if (route == RouteWish.FEWER_CHANGES) MUCH_CHANGE_MS else CHANGE_MS
+		val walk = if (route == RouteWish.LESS_WALKING) WALK_MS else 0L
 		return journeys.groupBy { it.lines }.values
 			.map { same -> Choice(if (arriving) same.sortedByDescending { it.start.at } else same.sortedBy { it.start.at }) }
 			.sortedWith(compareBy({ it.journey.firstRide == null }, {
-				val changes = it.journey.legs.count { leg -> !leg.isWalk } * CHANGE_MS
-				if (arriving) changes - it.journey.start.at.time else changes + it.journey.end.at.time
+				val worth = it.journey.rides * change + it.journey.walk * walk
+				if (arriving) worth - it.journey.start.at.time else worth + it.journey.end.at.time
 			}))
 			.take(MOST)
 	}
@@ -551,7 +576,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	private fun troubleOf(error: Throwable?): RouteTrouble {
 		return when {
 			error == null || error is SourceException && error.code == NOT_FOUND ->
-				trouble(R.string.mine_transit_none, if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl)
+				if (isWished) RouteTrouble(app.getString(R.string.mine_transit_none), app.getString(R.string.mine_transit_none_so),
+					app.getString(R.string.mine_way_options), R.drawable.ic_action_filter) { openOptions(state.night) }
+				else trouble(R.string.mine_transit_none, if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl)
 			error is SourceException && (error.code == TOO_MANY || error.code == TOO_MANY_TOO) -> trouble(R.string.mine_transit_busy, R.string.mine_transit_busy_about)
 			error is SourceException -> trouble(R.string.mine_transit_failed, R.string.mine_transit_busy_about)
 			else -> trouble(R.string.mine_transit_offline, R.string.mine_transit_offline_about)
@@ -590,6 +617,10 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		const val OLD_MS = 180_000L
 		const val SOON_MS = 60_000L
 		const val CHANGE_MS = 120_000L
+		/** For somebody who wants fewer of them. */
+		const val MUCH_CHANGE_MS = 30 * 60_000L
+		/** Each minute on foot, for somebody who wants less of that. */
+		const val WALK_MS = 5 * 60_000L
 		const val MOST = 8
 		/** Nobody takes one that is so many times and minutes longer than the quickest. */
 		const val LONGER = 1.6
