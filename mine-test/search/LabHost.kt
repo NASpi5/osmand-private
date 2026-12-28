@@ -31,7 +31,9 @@ internal class Outcome(
 	val firstMillis: Long,
 	/** What the list has with the key, before the maps are asked, and how long that takes. */
 	val foreseen: List<SearchResult>,
-	val foreseenMicros: Long
+	val foreseenMicros: Long,
+	/** What the rows are from, if there was a list. */
+	val list: SearchList?
 )
 
 /** Runs the searches of the app on a computer, one after the other, from wherever the phone is said to be. */
@@ -66,6 +68,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	private var firstMillis = -1L
 	private var foreseen = emptyList<SearchResult>()
 	private var foreseenMicros = 0L
+	private var list: SearchList? = null
 
 	override var online = Online.OFF
 		set(value) {
@@ -91,6 +94,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			firstMillis = -1
 			foreseen = emptyList()
 			foreseenMicros = 0
+			list = null
 			outcome = waited
 			began = System.nanoTime()
 			if (!submitted) {
@@ -194,7 +198,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	private fun end(choice: Choice?) {
 		outcome.complete(Outcome(above.map { it.result } + rows, corrected, choice, isAskedOnline, millis(), firstMillis,
-			foreseen, foreseenMicros))
+			foreseen, foreseenMicros, list))
 	}
 
 	override fun around(isNearMe: Boolean): LatLon = here
@@ -249,6 +253,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
+		this.list = list
 		rows = list.rows.toMutableList().apply { list.chain?.let { add(minOf(list.chainAt, size), toRow(it)) } }
 		this.corrected = corrected
 		if (firstMillis < 0 && rows.isNotEmpty()) {

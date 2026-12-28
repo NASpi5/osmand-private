@@ -15,9 +15,12 @@ private class Wanted(val typed: String, val name: Regex, val keys: Set<String>, 
 /** What the search key brings: a [place], or a list with [places], if these are known by then. */
 private class Taken(val key: String, val title: String, val place: SearchResult? = null, val places: List<SearchResult> = emptyList())
 
-/** The search lab: what the search page of the app makes of a list of texts. See README.md. [part] of so many [parts] of them. */
-private class Lab(private val host: LabHost, private val answers: OnlineAnswers, private val out: File, private val part: Int,
-	private val parts: Int) {
+/**
+ * The search lab: what the search page of the app makes of a list of texts. See README.md. [part] of so many [parts] of them. [why]: where to
+ * write what is behind that, for the texts that come out wrong.
+ */
+private class Lab(private val host: LabHost, private val answers: OnlineAnswers, private val out: File, private val why: File,
+	private val part: Int, private val parts: Int) {
 
 	private var section = ""
 	private var good = 0
@@ -30,8 +33,11 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 	private val gone = ArrayList<String>()
 	private val wrong = ArrayList<String>()
 	private val early = ArrayList<String>()
+	private val reasons = Why { "${host.words.titleOf(it)} (${host.words.detailOf(it)}, ${fameOf(it)})" }
+	private var isAllAsked = true
 
 	fun run(texts: List<String>, only: String) {
+		isAllAsked = only.isEmpty()
 		// As the app does it when its search page opens for the first time
 		val warm = host.search(PlaceSearch.WARM_UP, false)
 		say("The first search of all took ${warm?.millis} ms")
@@ -143,6 +149,10 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		} else {
 			wrong.add(wanted.typed)
 		}
+		if (!isListed || !isTaken || !isAllAsked) {
+			explain(wanted.typed, typed)
+			explain("${wanted.typed}, with the search key", sent)
+		}
 		if (rows.take(FIRST).any(::isNamedAfter) && rows.count { !isNamedAfter(it) } >= FIRST) {
 			early.add(wanted.typed)
 		}
@@ -151,6 +161,11 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			place?.let { " (${host.words.detailOf(it)})" }.orEmpty() +
 			"; first after ${typed?.firstMillis} ms, all after ${typed?.millis} ms, the key after ${sent?.millis} ms")
 		say("      " + tell(rows.take(5)) + if (taken.places.isEmpty()) "" else " || ${taken.places.size} in the list: ${tell(taken.places.take(3))}")
+	}
+
+	private fun explain(text: String, outcome: Outcome?) {
+		val list = outcome?.list ?: return
+		why.appendText("== $text\n" + reasons.of(list).joinToString("") { "   $it\n" })
 	}
 
 	/** What is in the list with the key and what is there in the end. */
@@ -274,7 +289,8 @@ fun main(args: Array<String>) {
 		}
 		labMaps.writeFame(File(out, "fame.tsv"))
 	}
-	Lab(host, answers, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
+	val why = File(out, "why.txt").apply { delete() }
+	Lab(host, answers, results, why, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
 	File(out, "missing.txt").writeText(answers.missing().joinToString("") { "$it\n" })
 	host.close()
 	exitProcess(0)

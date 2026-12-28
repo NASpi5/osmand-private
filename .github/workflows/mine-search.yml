@@ -54,7 +54,7 @@ jobs:
                     git rev-parse HEAD:mine-test/search/jars.init.gradle
                     git ls-remote https://github.com/osmandapp/OsmAnd-resources "refs/heads/$OSMAND_BRANCH"; } | sha256sum | cut -c1-40 )"
           echo "jars=search-lab-jars-$KEY" >> "$GITHUB_OUTPUT"
-          echo "maps=search-lab-maps-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+          echo "maps=search-lab-maps-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: OsmAnd's search of an earlier run
         id: jars
         uses: actions/cache@v5
