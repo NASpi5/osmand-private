@@ -118,7 +118,8 @@ jobs:
       - name: Lines of public transport
         if: matrix.part == 1
         run: |
-          kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' jars/*.jar)" -d lines.jar android/mine-test/lines/*.kt
+          kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' jars/*.jar)" -d lines.jar android/mine-test/lines/*.kt \
+            android/OsmAnd/src-mine/net/osmand/plus/mine/engine/{LineNet,LineLayout}.kt
           java -Xmx6g -cp "lines.jar:jars/*" net.osmand.plus.mine.engine.LinesLabKt maps out
       - name: Results
         if: always()
