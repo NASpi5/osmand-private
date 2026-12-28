@@ -2651,6 +2651,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 	}
 
 	public void setShowMenu(int menuState) {
+		menuBackStack.clear(); // Mapsand: a new way is asked for, and the sheet of the last trip may have been pulled up
 		showMenu = true;
 		showMenuState = menuState;
 	}
