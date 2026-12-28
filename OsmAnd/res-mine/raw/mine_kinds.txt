@@ -103,19 +103,19 @@ Phone shops | mobile_phone, telecommunication | mobile phone, mobile phone shop,
 *Hardware shops | hardware, doityourself, trade | diy, diy store, hardware store, hardware, tools, ironmonger, builders merchant
 Furniture shops | furniture, bed | furniture, furniture store, bed shop
 *Home shops | houseware, interior_decoration, kitchen | homeware, kitchen shop, home goods
-*Garden centres | garden_centre | garden center, plants, plant shop, plant nursery
+*Garden centres | garden_centre, plant_nursery | garden center, plants, plant shop, plant nursery
 *Florists | florist | flowers, flower shop
 Gift shops | gift | gifts, souvenirs, souvenir shop, cards, card shop
 Antique shops | antiques | antiques, antique store, antique market
 Fabric shops | fabric, sewing, wool | fabric, fabric store, haberdashery, sewing, sewing shop, wool, wool shop, knitting
-Camera shops | camera, photo, photo_studio | camera, camera store, photo shop, photo studio, photo printing, passport photo, photographer
+Camera shops | camera, photo, photo_studio, craft_photographer | camera, camera store, photo shop, photo studio, photo printing, passport photo, photographer
 Baby shops | baby_goods | baby clothes, baby store, pram, pram shop
 Games shops | games, video_games | game shop, game store, video games, board games
 Party shops | party | party supplies, balloons, fancy dress, costume shop
 Toy shops | toys | toys, toy store
 Sports shops | sports, outdoor | sports store, sporting goods, outdoor shop, camping shop
 Pet shops | pet | pet store, pet food
-Jewellers | jewelry, watches | jewellery, jewelry, jewellery shop, watch shop, watch repair
+Jewellers | jewelry, craft_jeweller, watches | jewellery, jewelry, jewellery shop, watch shop, watch repair
 Beauty shops | cosmetics, perfumery | cosmetics, make up, perfume, perfume shop
 Newsagents | newsagent, kiosk | newspaper, magazines, kiosk
 Stationers | stationery | stationery, stationery shop
@@ -158,12 +158,12 @@ Recycling | recycling | recycling point, recycling centre, bottle bank, tip, dum
 *Hospitals | hospital | a&e, a and e, accident and emergency, emergency room, emergency department, urgent care, urgent care centre, urgent treatment centre, minor injuries unit, casualty
 *Doctors | doctors, clinic | doctor, gp, gp surgery, medical centre, health centre, walk in centre, walk in clinic, clinic
 *Dentists | dentist | dentist, dental, emergency dentist
-*Opticians | optician, optometrist | optician, glasses, eye test
+*Opticians | optician, optometrist, craft_optician | optician, glasses, eye test
 *Vets | veterinary | vet, veterinary, animal hospital
 Physiotherapists | physiotherapist | physio, physiotherapy
 Podiatrists | podiatrist | podiatrist, chiropodist, foot clinic
 Therapists | psychotherapist, healthcare_counselling | therapist, therapy, counselling, counsellor, psychologist, psychotherapist
-Hearing aids | hearing_aids | hearing test, audiologist
+Hearing aids | hearing_aids, audiologist | hearing test, audiologist
 Blood donation | blood_donation | blood donor, give blood
 Defibrillators | defibrillator | aed
 
@@ -176,7 +176,7 @@ Cable cars | aerialway_station | cable car, gondola
 *Bus stops | bus_stop, public_transport_platform | bus, bus stop
 Bus stations | bus_station | bus station, coach station
 Taxis | taxi | taxi, taxi rank, cab, minicab
-Piers and ferries | ferry_terminal | ferry, pier, river bus, boat, boat trip, river boat, river cruise, thames clippers, uber boat
+Piers and ferries | ferry_terminal, pier | ferry, pier, river bus, boat, boat trip, river boat, river cruise, thames clippers, uber boat
 Airports | aerodrome | airport
 *Petrol stations | fuel | petrol, petrol station, gas, gas station, fuel, diesel, filling station
 *EV charging | charging_station | ev charger, ev charging station, charger, charging, charging station, charging point, charge point, electric car charger, electric car charging
@@ -251,7 +251,7 @@ Leisure centres | sports_centre, sports_hall | leisure centre, sports centre, sp
 *Tennis courts | tennis | tennis, tennis court
 *Football pitches | soccer | football, football pitch, five a side
 Golf | golf_course, golf | golf course, golf club
-Boxing and martial arts | boxing, kickboxing, judo, karate, dojo | boxing, boxing gym, boxing club, kickboxing, martial arts, judo, karate, mma, jiu jitsu, bjj
+Boxing and martial arts | boxing, kickboxing, judo, karate, jiu_jitsu, dojo | boxing, boxing gym, boxing club, kickboxing, martial arts, judo, karate, mma, jiu jitsu, bjj
 Dance studios | dance_floor | dance, dance studio, dance class, dance school
 Basketball courts | basketball | basketball, basketball court
 Table tennis | table_tennis | ping pong
@@ -282,9 +282,9 @@ Courts | courthouse | courthouse, law court, crown court, magistrates court, cou
 Prisons | prison | prison, jail
 Food banks | | food bank | social_facility | social_facility=food_bank
 Tourist information | | tourist information, tourist info, tourist office, visitor centre, information centre | information | information=office, ~visitor
-Embassies | office_diplomatic | embassy, consulate
+Embassies | embassy, consulate, office_diplomatic | embassy, consulate
 *Town halls | townhall | town hall, council
 Community centres | community_centre | community centre, village hall
 Conference centres | conference_centre, events_venue | conference centre, event venue, wedding venue, party venue
 Coworking | coworking_space | coworking, co working, coworking space, office space
-Cemeteries | grave_yard | cemetery, graveyard
+Cemeteries | cemetery, grave_yard | cemetery, graveyard

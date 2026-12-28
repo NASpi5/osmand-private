@@ -4,6 +4,7 @@
 #
 # The names are regular expressions. The place is only told where another one goes by the same name: it has to be within a
 # kilometre of there, or within so many metres ("51.5074,-0.1278 20000"). "@" moves the phone. The lab begins at Trafalgar Square.
+# "+" types a text out, word by word, and "*" lists what there is of each kind of places.
 
 [Kinds of places]
 coffee | Coffee | list
@@ -124,6 +125,11 @@ cash machine near leicester square | Cash machines near Leicester Square.* | lis
 bars near old street | Bars near Old Street.* | list
 hotels in brighton | Hotels (in|near) Brighton.* | list
 restaurants in paris | Restaurants (in|near) Paris | list
+
+cemetery | Cemeteries | list
+consulate | Embassies | list
+pier | Piers and ferries|Pier.* | list,place
+plant nursery | Garden centres | list
 
 [Chains]
 starbucks | Starbucks.* | list
@@ -523,7 +529,7 @@ waterl | (London )?Waterloo.* | list,place
 liverpool st | (London )?Liverpool Street.* | list,place
 picc | Piccadilly.* | list,place
 piccad | Piccadilly.* | list,place
-cove | Covent Garden.* | list,place
+cove | (Covent Garden|Cove).* | list,place
 covent | Covent Garden.* | list,place
 oxfo | Oxford.* | list,place
 buck | Buckingham.*|Buck.* | list,place
@@ -591,13 +597,38 @@ trafalgar s | Trafalgar Square.* | list,place
 buckingham p | Buckingham Palace.* | list,place
 canary w | Canary Wharf.* | list,place
 kings cr | (London )?King.?s Cross.* | list,place
+covent ga | Covent Garden.* | list,place
+tower br | Tower Bridge.* | list,place
+oxford ci | Oxford Circus.* | list,place
+oxford st | Oxford Street.* | list,place
+green pa | (The )?Green Park.* | list,place
+british mu | (The )?British Museum | list,place
+natural hi | Natural History Museum | list,place
+science mu | Science Museum | list,place
+hyde pa | Hyde Park.* | list,place
+wembley st | Wembley Stadium.* | list,place
+london br | London Bridge.* | list,place
+piccadilly ci | Piccadilly Circus.* | list,place
+notting hi | Notting Hill.* | list,place
+camden to | Camden Town.* | list,place
+camden ma | Camden (Lock )?Market.* | list,place
+victoria st | Victoria St(reet|ation).* | list,place
+tottenham co | Tottenham Court.* | list,place
+mornington cr | Mornington Crescent.* | list,place
+canary wh | Canary Wharf.* | list,place
+tate mo | Tate Modern | list,place
+borough ma | Borough Market | list,place
+costa co | Costa.* | list,place
+pizza ex | Pizza ?Express.* | list,place
+burger ki | Burger King.* | list,place
+five gu | Five Guys.* | list,place
 10 downing | 10 Downing Street.*|Downing Street.* | list,place
 221b ba | 221B Baker Street.*|.*Sherlock Holmes.* | list,place
 wembley s | Wembley Stadium.* | list,place
 tottenham c | Tottenham Court Road.* | list,place
 liverpool s | (London )?Liverpool Street.* | list,place
 gatw | (London )?Gatwick.* | list,place
-stans | (London )?Stansted.* | list,place
+stanst | (London )?Stansted.* | list,place
 pari | Paris | list,place
 edinb | Edinburgh.* | list,place
 manch | Manchester.* | list,place
@@ -715,7 +746,7 @@ american embassy | .*(Embassy of the United States|American Embassy).* | place |
 spanish embassy | .*(Spanish Embassy|Embassy of Spain).* | place,list
 polish embassy | .*(Polish Embassy|Embassy of the Republic of Poland).* | place,list
 australian embassy | Australian? (Embassy|High Commission).*|.*(Australia House).* | place,list
-embassy of | Embassy of.* | list
+embassy of | Embassy of.* | list,place
 high commission | .*High Commission.* | list
 
 [An s too few or too many]
@@ -733,7 +764,13 @@ queens park | Queen.?s Park.* | place | 51.5350,-0.2050 2500
 madame tussaud | Madame Tussauds.* | place | 51.5229,-0.1550
 seven dial | Seven Dials.* | place,list | 51.5138,-0.1270
 coal drop yard | Coal Drops Yard.* | place | 51.5356,-0.1262
-leicester squares | Leicester Square.* | place | 51.5105,-0.1301
+
+highgate cemetery | Highgate Cemetery.* | place | 51.5670,-0.1470
+westminster pier | Westminster.*Pier.* | place,list | 51.5017,-0.1232
+greenwich pier | Greenwich.*Pier.* | place,list | 51.4835,-0.0090
+hampstead theatre | Hampstead Theatre.* | place | 51.5430,-0.1740
+camden library | .*Camden.*Library.* | place,list
+soho hotel | .*Soho Hotel.* | place,list
 
 [More parts of town and streets]
 dalston | Dalston.* | place | 51.5460,-0.0750 1500
@@ -938,3 +975,7 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 + british museum great russell street london
 + kings cross st pancras international railway station london
 + directions to the london transport museum covent garden piazza
+
+[Each kind]
+@ 51.5080,-0.1281
+* what London has of each kind of places

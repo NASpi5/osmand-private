@@ -4,6 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import net.osmand.data.Amenity
+import net.osmand.data.MapObject
 import net.osmand.data.Street
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -42,6 +43,10 @@ internal class NameRanking(query: String) {
 
 	/** The same for a name alone. */
 	fun fits(name: String): Boolean = typed.isNotEmpty() && group(coreOf(name)) != REST
+
+	/** True for a result whose name, or that of whose company, does so: the engine also knows a place by its street, or by what is said of it. */
+	fun fitsByName(result: SearchResult): Boolean = fits(nameOf(result)) || otherNames(result).any(::fits)
+		|| (result.`object` as? Amenity)?.let { place -> COMPANY_KEYS.any { fits(place.getAdditionalInfo(it).orEmpty()) } } == true
 
 	/** True for a result whose name begins with what was typed. */
 	fun begins(result: SearchResult): Boolean =
@@ -82,6 +87,9 @@ internal class NameRanking(query: String) {
 
 	/** True for a result that has that for its first name, and not for one of its others. */
 	fun isCalled(result: SearchResult): Boolean = typed.isNotEmpty() && isWhole(nameOf(result))
+
+	/** True for a result that goes by that name in some other language, and by none that people have for it here: "Lond" for London. */
+	fun isNamedAbroad(result: SearchResult): Boolean = isNamed(result) && !isCalled(result) && namesHere(result).none { isWhole(it) }
 
 	/** How close the name is to what was typed, less for closer: to the letter, but for an "s", by another name, or not at all. */
 	fun distance(result: SearchResult): Int {
@@ -142,12 +150,18 @@ internal class NameRanking(query: String) {
 	 * What else it is called. The engine tells by which other word of a place it was found, and that may be its brand, what it
 	 * was once called, or the name of the house it is in: the café in the National Gallery is not the National Gallery.
 	 */
-	private fun otherNames(result: SearchResult): List<String> {
+	private fun otherNames(result: SearchResult): List<String> = result.otherNames.orEmpty() + namesHere(result)
+
+	/** Those of them that are not its names in other languages. */
+	private fun namesHere(result: SearchResult): List<String> {
 		val alternate = result.alternateName
-		val place = result.`object` as? Amenity
-		val isName = alternate != null && (place == null || place.additionalInfoKeys.any { key ->
-			key.substringBefore(':') in NAME_KEYS && place.getAdditionalInfo(key) == alternate })
-		return result.otherNames.orEmpty() + (if (isName) alternate!!.split(';') else emptyList()) + listOfNotNull(withoutTown(result))
+		val thing = result.`object`
+		val isName = alternate != null && when (thing) {
+			is Amenity -> thing.additionalInfoKeys.any { it.substringBefore(':') in NAME_KEYS && thing.getAdditionalInfo(it) == alternate }
+			is MapObject -> thing.getNamesMap(false).none { (language, name) -> name == alternate && LANGUAGE.matches(language) }
+			else -> true
+		}
+		return (if (isName) alternate!!.split(';') else emptyList()) + listOfNotNull(withoutTown(result))
 	}
 
 	/** "London Heathrow Airport" is Heathrow Airport to those who are there, and "London Victoria" is Victoria. */
@@ -198,6 +212,8 @@ internal class NameRanking(query: String) {
 
 		/** The keys that OsmAnd's maps have the other names of a place under. */
 		val NAME_KEYS = setOf("alt_name", "short_name", "official_name", "loc_name")
+		val COMPANY_KEYS = listOf(Amenity.BRAND, Amenity.OPERATOR)
+		val LANGUAGE = Regex("[a-z]{2,3}([-_].+)?")
 
 		val SHORT = LONG_WORDS.mapValues { setOf(it.value) } + mapOf("st" to setOf("street", "saint"), "dr" to setOf("drive", "doctor"),
 			"av" to setOf("avenue"), "ln" to setOf("lane"), "blvd" to setOf("boulevard"), "saint" to setOf("st"),

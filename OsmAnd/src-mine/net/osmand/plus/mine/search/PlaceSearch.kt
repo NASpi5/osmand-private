@@ -56,6 +56,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 	private var misspelt: String? = null
 	private var correct: String? = null
 
+	// What the last text found while it was typed
+	private var typed: String? = null
+	private var typedFinds = emptyList<SearchResult>()
+
 	/**
 	 * Calls [onFound], on the thread of [post], with everything found so far. [typing]: the search key was
 	 * not pressed yet, so the spelling is corrected only where the text finds nothing by its name; without it,
@@ -65,6 +69,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		onFound: (Found) -> Unit) {
 		cancel()
 		isWarm = true
+		if (typing) {
+			typed = null
+		}
 		val run = Run(core, text, around, languages, typing, onFound)
 		current = run
 		// A misspelling that was corrected while it was typed stays corrected at the search key: the search
@@ -92,12 +99,21 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 		private val began = System.nanoTime()
 
+		/**
+		 * What the list has by now. The search key asks for the last word as a whole one, and that alone finds an Ecuadorian "Cañar"
+		 * where the list begins with Canary Wharf.
+		 */
+		private val before = typedFinds.takeIf { !typing && typed == asked.trim() }.orEmpty()
+
 		// When each part of the engine's searches ended. Written by the search thread, read after its last word
 		private val parts = StringBuffer()
 
 		// Only the thread of [post] touches these
 		private val tried = hashSetOf(asked.trim())
 		private var uncorrected: NameRanking.Ranked? = null
+		// Of a last word of one letter or two: whether the engine is asked without it, and whether both ways were tried
+		private var isCut = isBeginning(asked)
+		private var isCutTried = false
 		// The last word can be a whole one or the beginning of one: whether the other of the two was tried as well, and the
 		// correction that the first of them has, kept back until then
 		private var otherTried = false
@@ -116,7 +132,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				.setSortByName(false)
 				.setRadiusLevel(1))
 			core.resetPhrase()
-			core.search(withoutLetter(text), false, Pass(text))
+			core.search(if (isCut) withoutEnd(text) else text, false, Pass(text))
 		}
 
 		/** One search of the engine. */
@@ -152,11 +168,14 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			/**
 			 * A building with a name of its own is on the map as a place and as a house, and the engine makes one of the two and
-			 * calls it by its number: "30" for 30 St Mary Axe. The place is what was asked for, if that is its name.
+			 * calls it by its number: "30" for 30 St Mary Axe. The place is what was asked for, if that is its name. The same with
+			 * the end of a street that has an article, and the other street there: "St Martin's Place" for Charing Cross Road.
 			 */
 			private fun asPlace(result: SearchResult): SearchResult {
 				val place = result.spatialResult?.unitedObject?.syntheticAmenity
-				if (result.objectType != ObjectType.HOUSE || place == null || !ranking.fits(place.name.orEmpty())) {
+				val isOther = result.objectType == ObjectType.HOUSE
+					|| result.objectType == ObjectType.STREET && !ranking.fits(result.localeName.orEmpty())
+				if (!isOther || place == null || !ranking.fits(place.name.orEmpty())) {
 					return result
 				}
 				return result.apply {
@@ -182,7 +201,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			private fun show(collection: SearchResultCollection?, finished: Boolean) {
 				// The engine keeps most of what it finds back for "Show more". Its order is that of what it shows first
-				val ranked = ranking.rank(collection?.currentSearchResults?.sortedBy { it.spatialSearchVisibleLevel }.orEmpty())
+				val ranked = ranking.rank(withBefore(collection?.currentSearchResults.orEmpty()).sortedBy { it.spatialSearchVisibleLevel })
 				post {
 					if (!cancelled) {
 						if (finished) finish(ranked) else tell(ranked, false)
@@ -190,10 +209,27 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				}
 			}
 
+			private fun withBefore(results: List<SearchResult>): List<SearchResult> {
+				if (before.isEmpty() || text.trim() != asked.trim()) {
+					return results
+				}
+				fun keyOf(place: SearchResult) = listOf(place.objectType, place.localeName, place.location?.latitude, place.location?.longitude)
+				val there = results.map(::keyOf).toHashSet()
+				return results + before.filter { keyOf(it) !in there }
+			}
+
 			private fun finish(ranked: NameRanking.Ranked) {
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
-				val fits = results.take(ranked.fitting).any(::isPlace)
+				// A café on a street that somebody has misspelt on the map is no reason to leave a "wimbeldon" as it is
+				val fits = results.take(ranked.fitting).any { isPlace(it) && ranking.fitsByName(it) }
+				if (!fits && !isCutTried && !isCorrection && withoutEnd(text) != text) {
+					// The other way: "co op" as it stands, and "wembley st" as the beginning of a stadium
+					isCut = !isCut
+					isCutTried = true
+					search(text)
+					return
+				}
 				var next = correction(results, fits)
 				val other = if (typing) asWhole(fits, next) else asBegun(fits, results)
 				if (other != null) {
@@ -223,6 +259,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 
 			private fun tellUncorrected() {
 				val ranked = uncorrected
+				if (typing) {
+					typed = asked.trim()
+					typedFinds = ranked?.results.orEmpty()
+				}
 				onFound(Found(ranked?.results.orEmpty(), true, asked, false, millis(), parts.toString(), ranked?.fitting ?: 0,
 					ranked?.beginning ?: 0, ranked?.likely ?: 0))
 			}
@@ -232,6 +272,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				if (isCorrection && finished) {
 					misspelt = asked.trim()
 					correct = text
+				}
+				if (typing && finished) {
+					typed = asked.trim()
+					typedFinds = if (isCorrection) emptyList() else ranked.results
 				}
 				onFound(Found(ranked.results, finished, text, isCorrection, millis(), if (finished) parts.toString() else "",
 					ranked.fitting, ranked.beginning, ranked.likely))
@@ -245,7 +289,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			 * beginning, if any.
 			 */
 			private fun asWhole(fits: Boolean, corrected: String?): String? {
-				if (otherTried || text.endsWith(' ') || text.trim() != asked.trim() || fits || withoutLetter(text) != text) {
+				if (otherTried || text.endsWith(' ') || text.trim() != asked.trim() || fits || withoutEnd(text) != text) {
 					return null
 				}
 				// A correction that leaves the last word as it is has it right as a beginning ("britsh mus").
@@ -266,7 +310,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			private fun asBegun(fits: Boolean, results: List<SearchResult>): String? {
 				val last = text.trim().substringAfterLast(' ')
 				if (otherTried || !text.endsWith(' ') || text.trim() != asked.trim() || fits || last.length < LEAST_BEGUN
-					|| results.any(ranking::answers)) {
+					|| before.isNotEmpty() || results.any(ranking::answers)) {
 					return null
 				}
 				otherTried = true
@@ -276,8 +320,8 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			/** The corrected spelling to search next, or null. */
 			private fun correction(results: List<SearchResult>, fits: Boolean): String? {
 				val suggested = results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()
-				// While it is typed, a text that finds a place by its name is taken as it stands
-				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !(typing && fits)) {
+				// While it is typed, a text that finds a place by its name is taken as it stands, and so is one that was not typed to its end
+				if (!suggested.isNullOrEmpty() && tried.size <= MAX_CORRECTIONS && !((typing || !text.endsWith(' ')) && fits)) {
 					withEnd(suggested, text).takeIf { it.trim() !in tried }?.let { return it }
 				}
 				return if (fits) null else saidNext()
@@ -315,7 +359,10 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		// The text asked for counts as one of those tried
 		private const val MAX_CORRECTIONS = 3
 		private const val LEAST_BEGUN = 2
-		private const val LEAST_BEFORE_LETTER = 3
+		private const val LEAST_BEFORE_END = 3
+
+		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
+		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "me", "to", "of", "by", "op", "uk", "eu", "bp", "kx", "hq", "tv", "pc")
 
 		private fun isPlace(result: SearchResult): Boolean = result.objectType != ObjectType.SUGGESTION
 
@@ -358,15 +405,19 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		}
 
 		/**
-		 * What the engine is asked for the text. A single letter at its end begins more names than it reads, so it takes that for a
-		 * word, and with "british m" the British Museum was gone that "british" had found. Without the letter it is there, and
-		 * [NameRanking] knows what goes on with an "m".
+		 * The text without a last word of one letter or two, if there is one. So few letters begin more names than the engine reads,
+		 * so it takes them for a word: with "british m" the British Museum was gone that "british" had found, and with "kings cr"
+		 * King's Cross. Without them it is there, and [NameRanking] knows what goes on with an "m".
 		 */
-		fun withoutLetter(text: String): String {
+		fun withoutEnd(text: String): String {
 			val words = text.trim().split(' ')
-			val isLetter = words.last().length == 1 && words.last()[0].isLetter()
-			return if (isLetter && words.size > 1 && words[words.size - 2].length >= LEAST_BEFORE_LETTER) words.dropLast(1).joinToString(" ") + " " else text
+			val last = words.last()
+			return if (last.length <= 2 && last.all { it.isLetter() } && words.size > 1 && words[words.size - 2].length >= LEAST_BEFORE_END)
+				words.dropLast(1).joinToString(" ") + " " else text
 		}
+
+		/** Whether that last word is rather the beginning of one. */
+		fun isBeginning(text: String): Boolean = withoutEnd(text) != text && text.trim().substringAfterLast(' ').lowercase() !in SHORT_WORDS
 
 		/**
 		 * [suggested], ending as [text] ends where its last word is still the same: a last word that is

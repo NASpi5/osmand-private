@@ -12,6 +12,7 @@ import net.osmand.util.OpeningHoursParser
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.Callable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -107,6 +108,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			}.get()
 		}
 	}
+
+	fun nearest(kind: PlaceKind): List<Amenity> = reader.submit(Callable { maps.nearest(kind, here) }).get()
 
 	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
 

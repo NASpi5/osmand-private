@@ -1269,7 +1269,7 @@ def _():
     shot("search-cleared")
     check("pins cleared", red() < 1000, red())
 
-@step("address", 105, "address-results address-place")
+@step("address", 135, "address-results address-place address-recent")
 def _():
     at_map()
     tap_for(SEARCH_BAR, "More search options")
@@ -1286,6 +1286,17 @@ def _():
     found = dump("address-place")
     check("its place opens at once", opened and shown(found, "10 downing street", text_only=True))
     check("a red pin on it", screen().count(PIN_RED, (0, 330, 1080, 1800)) >= 1500)
+    # OsmAnd keeps a house by its number alone, "10"
+    tap_for("Clear", SEARCH_BAR)
+    tap_for(SEARCH_BAR, "More search options")
+    time.sleep(1)
+    shot("address-recent")
+    before = recents(dump("address-recent"))
+    check("the last searches have it by its street and number", before and before[0].lower().startswith("10 downing street"), before[:3])
+    back(1)
+    if find("More search options"):
+        # The keyboard was up
+        back(1)
 
 @step("home", 60, "home")
 def _():
@@ -1312,8 +1323,12 @@ def _():
     opened = tap_for("Home", SHEET, 60, text_only=True)
     time.sleep(3)
     shot("home")
-    dump("home")
+    found = dump("home")
     check("Home opens its place", opened)
+    # OsmAnd puts the word for its kind before the name: "Tourist attraction 10 Downing Street"
+    check("the sheet of it has the address alone", shown(found, "10 downing street.*", text_only=True)
+          and not shown(found, ".+ 10 downing street.*", text_only=True),
+          [n.get("text") for n in shown(found, ".*downing.*", text_only=True)])
     if on_engine():
         # The new engine draws the signs of saved places with its map, so they stay on their places while
         # fingers move it. The pin of the open place stands on the sign's upper half
@@ -2034,7 +2049,7 @@ def _():
         launch(4)
     tap_for("Stop navigation", SEARCH_BAR, 30)
 
-@step("planned stop", 300, "stop-kinds stop-list stop-added stop-second", extra=True)
+@step("planned stop", 380, "stop-kinds stop-list stop-added stop-second", extra=True)
 def _():
     """A stop of a trip that is only planned: what one stops for is offered, its places are those along the route in the order
     in which the trip comes by them, and each stop takes its place among those that are there."""
@@ -2091,6 +2106,16 @@ def _():
     shot("stop-second")
     dump("stop-second")
     check("a stop that the trip comes by earlier goes before the first", far and number == "1", (far, number))
+    # Directions to another place are directions to that alone: OsmAnd asks whether these stops are to stay
+    follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
+    wait_for("British Museum.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    there = wait_for(ROUTE, 90)
+    time.sleep(2)
+    found = dump("stop-left")
+    check("new directions leave the stops of the ones before behind", there and not shown(found, r"\d+ stops?: .*|\d+: .*")
+          and not shown(found, ".*intermediate.*"), [n.get("text") for n in shown(found, ".*(stop|intermediate).*", text_only=True)])
+    tap("Cancel", 3)
     at_map()
 
 @step("other routes", 360, "other-routes other-route-taken way-taken time-taken whole-route route-steps route-step")

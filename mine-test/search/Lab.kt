@@ -6,6 +6,7 @@ import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 import java.io.File
+import java.util.Locale
 import kotlin.system.exitProcess
 
 /** A text of texts.txt, with what is to come of it. */
@@ -31,6 +32,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line.isBlank() || line[0] == '#' -> Unit
 				line[0] == '[' -> section = line.trim('[', ']')
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
+				line[0] == '*' -> if (part == 1) eachKind()
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '+' -> {
@@ -46,6 +48,16 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		say("\n$good of $all as wanted. First results after ${firsts.getOrNull(firsts.size / 2)} ms (median), ${firsts.lastOrNull()} ms at most")
 		if (wrong.isNotEmpty()) {
 			say("Not as wanted: " + wrong.joinToString(", "))
+		}
+	}
+
+	/** Those that have next to none around the phone: rare, or OsmAnd knows them by another of its types. */
+	private fun eachKind() {
+		say("")
+		for (kind in host.kinds.all) {
+			val places = host.nearest(kind)
+			say("kind  ${kind.title}: ${if (places.isEmpty()) "NONE" else places.size.toString()}  " + places.take(3).joinToString("; ") {
+				"${host.words.nameOf(it).ifEmpty { "(no name)" }} ${"%.1f".format(Locale.US, MapUtils.getDistance(it.location, host.here) / 1000)} km" })
 		}
 	}
 

@@ -97,6 +97,8 @@ class PlaceKinds(private val open: () -> InputStream) {
 		}
 	}
 
+	internal val all: List<PlaceKind> get() = known.map { it.kind }
+
 	/** Those that people look for most, by their headings. */
 	val groups: Map<String, List<PlaceKind>> by lazy {
 		known.filter { it.isShown }.groupBy({ it.heading }, { it.kind })

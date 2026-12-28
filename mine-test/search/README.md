@@ -13,4 +13,7 @@ It runs on GitHub: the workflow "Search lab (private fork)", by hand or by a pus
 in the summary of the run, and as a file (`results.txt`) with all rows. A line of `missing.txt` is a question that the app
 would ask and `answers.json` does not know: `python3 answers.py < missing.txt`.
 
+At the end of `search-1` stands how many places London has of each kind in `mine_kinds.txt`, up to where there are six of
+them: a kind with none is one that OsmAnd knows by another of its types.
+
 Names are never asked of OpenStreetMap's search here. Where the app would, the result says "online".

@@ -193,7 +193,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		val PLACES = setOf("airport", "city", "isle", "mountain", "railwaystation", "waterbody")
 		/** Articles that have a spot on the map and are none: clubs, chains of shops, elections, battles, what happened in a year. */
 		val NO_PLACE = Regex("^\\d{4}\\b|\\bfire at\\b|(?<!mountain |island )\\bchain\\b(?! of (islands|islets|mountains|hills|lakes))|" +
-			"\\b(club|team|league|council|constituency|election|battle|siege|war|attacks?|bombing|" +
+			"\\b(club|team|league|council(?! area)|constituency|election|battle|siege|war|attacks?|bombing|" +
 			"massacre|murders?|riots?|protests?|disaster|accident|incident|shootings?|crash|collision|derailment|explosion|earthquake|" +
 			"festival|event|tournament|championships?|season|film|album|song|novel|series|company|brand|retailer|corporation|multinational|" +
 			"conglomerate|manufacturer|airline|franchise|newspaper|magazine|regiment|brigade|dynasty|" +
