@@ -275,6 +275,8 @@ internal class SearchList(private val question: Question, private val around: La
 			best == null || lengthOf(best) < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH) || town != null -> null
 			isBrand || !isNamed && (brand != null || isHalfWord(best) || named.any { isNear(it.location, around, CLOSE_METRES) }) -> null
 			sights.any { it.isNamed || !isNamed } -> null
+			// UCH is a hospital here before it is a town in the Punjab
+			isNamed && weightOf(best) < LEAST_WEIGHT && named.any(::isKnownHere) -> null
 			fitting.any { place -> (if (isNamed) place in named else ranking.begins(place)) && isNear(place.location, around, HERE_METRES)
 				&& (isTown(place) || isStation(place) || fameOf(place) >= SIGHT_FAME) && !isSame(place, best) } -> null
 			else -> best
@@ -532,17 +534,19 @@ internal class SearchList(private val question: Question, private val around: La
 		world.filter(::isOnPhone).mapNotNull { sight ->
 			val isNamed = name.isNamed(sight)
 			if (lengthOf(sight) < (if (isNamed) TOWN_LENGTH else FAMOUS_LENGTH) || !isNamed && !name.begins(sight)) null
-			// Of a part of London the phone has no more than the name
-			else Sight(if (isTown(sight)) sight else asOnPhone(sight, name, places) ?: sight, isNamed, true)
+			// Of a part of London the phone has no more than the name. "North Greenwich" is one as well, but the station has that name
+			else Sight(asOnPhone(sight, name, places)?.takeIf { !isTown(sight) || !isTown(it) } ?: sight, isNamed, true)
 		}.sortedBy { !it.isNamed }
 
 	/**
 	 * A sight as the phone has it: by its number, then by its name. Not what is only a part of it: Covent Garden is not the
 	 * market in it, and Camden Market no Camden Market Hall. And Trafalgar Square is the square before it is the road around that.
+	 * A way for walkers that ends at a station has the number of that.
 	 */
 	private fun asOnPhone(sight: SearchResult, name: NameRanking, places: List<SearchResult>): SearchResult? {
 		val own = NameRanking(nameOf(sight))
-		return places.filter { isSame(it, sight) && (name.isNamed(it) || own.isNamed(it) || !own.leads(it)) }.minByOrNull {
+		return places.filter { isSame(it, sight) && (it.`object` as? Amenity)?.isRouteTrack != true
+			&& (name.isNamed(it) || own.isNamed(it) || !own.leads(it)) }.minByOrNull {
 			(if (numberOf(it) == numberOf(sight)) 0 else 4) + (if (name.isNamed(it) || own.isNamed(it)) 0 else 2) + if (isWellKnown(it)) 0 else 1
 		}
 	}
@@ -848,6 +852,8 @@ internal class SearchList(private val question: Question, private val around: La
 		/** The length of Wikipedia's article on a place that goes before those nearby: by its full name, by its beginning. */
 		const val TOWN_LENGTH = 20_000
 		const val FAMOUS_LENGTH = 60_000
+		/** The same for one that has the name of a known place around here: by how far away it is as well. */
+		const val LEAST_WEIGHT = 10_000.0
 		/** How well known a place of the phone is: at all, and for everybody to know it. */
 		const val LEAST_FAME = 1000
 		const val SIGHT_FAME = 2000
