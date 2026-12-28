@@ -22,9 +22,9 @@ on:
         type: string
         default: ""
       gpu:
-        description: "What draws for the emulator: swiftshader_indirect (old software OpenGL) or swangle_indirect (ANGLE on software Vulkan)"
+        description: "What draws for the emulator: swangle_indirect (ANGLE on software Vulkan), or swiftshader_indirect (old software OpenGL), which OsmAnd's own map engine needs and which leaves out the names and signs of the new one"
         type: string
-        default: "swiftshader_indirect"
+        default: "swangle_indirect"
 
 permissions:
   contents: read
