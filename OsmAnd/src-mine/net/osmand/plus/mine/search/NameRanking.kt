@@ -47,6 +47,14 @@ internal class NameRanking(query: String) {
 	fun begins(result: SearchResult): Boolean =
 		typed.isNotEmpty() && result.objectType != ObjectType.SUGGESTION && group(result) == STARTS
 
+	/** The same for a name alone. */
+	fun begins(name: String): Boolean = typed.isNotEmpty() && group(coreOf(name)) == STARTS
+
+	/** True for a result whose name has more to it, but begins with the very words: "British Museum" with "british", and not "Greenwich" with "green". */
+	fun leads(result: SearchResult): Boolean = typed.isNotEmpty() && (listOf(nameOf(result)) + otherNames(result)).any { name ->
+		coreOf(name).let { it.size > typed.size && isWhole(it.take(typed.size)) }
+	}
+
 	/**
 	 * True for a result that is what was typed: its name holds every word, or the engine took each word for
 	 * something, as a type and a part of town in "cafes in camden". A map to download is no place yet.

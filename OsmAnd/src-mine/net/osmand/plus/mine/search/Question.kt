@@ -27,9 +27,11 @@ class Question(
 	 */
 	val isAddress: Boolean = false,
 	val lines: List<String> = listOf(what),
+	/** The text is a postcode or most of one, and nothing else. */
+	val isPostcode: Boolean = false,
 	/**
 	 * What such a place is called, and what it is, if the name ends with a kind of places: "Leicester Square station" is a station
-	 * called "Leicester Square", and the maps have only that for its name.
+	 * called "Leicester Square", and the maps have only that for its name. "Bank station" begins with one as well.
 	 */
 	val called: String = "",
 	val calledKind: PlaceKind? = null
@@ -91,6 +93,10 @@ class Questions(private val kinds: PlaceKinds) {
 			val where = words.drop(i + joint.first.size).joinToString(" ")
 			return Question(name, kind, where, words[i].equals(IN, ignoreCase = true), joint.second, isNearMe, isOpenNow)
 		}
+		// As many of the last words as are a kind: "tube station" rather than "station"
+		val at = (1 until words.size).firstOrNull { named(words.drop(it)) != null } ?: words.size
+		val called = if (at < words.size) words.take(at).joinToString(" ") else ""
+		val calledKind = if (at < words.size) named(words.drop(at)) else null
 		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
 		for (i in words.size - 1 downTo 1) {
 			val kind = named(words.take(i)) ?: continue
@@ -102,7 +108,8 @@ class Questions(private val kinds: PlaceKinds) {
 				// "pubs with a garden" are pubs
 				return Question(name, kind, isNearMe = isNearMe, isOpenNow = isOpenNow)
 			}
-			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow)
+			return Question(name, kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow,
+				called = called, calledKind = calledKind)
 		}
 		// The last of these words, as a name may have one as well
 		for (i in words.size - 2 downTo 1) {
@@ -115,11 +122,8 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(name, where = lines.last(), isInside = true, isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow,
 				isRoute = isRoute, what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
 		}
-		// As many of the last words as are a kind: "tube station" rather than "station"
-		val at = (1 until words.size).firstOrNull { named(words.drop(it)) != null } ?: words.size
-		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute,
-			called = if (at < words.size) words.take(at).joinToString(" ") else "",
-			calledKind = if (at < words.size) named(words.drop(at)) else null)
+		return Question(name, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute, called = called, calledKind = calledKind,
+			isPostcode = POSTCODE_BEGINNING.matches(name))
 	}
 
 	/** Null for a text without a postcode, or with nothing else. */
@@ -191,6 +195,7 @@ class Questions(private val kinds: PlaceKinds) {
 		const val OPEN_NOW = "open now"
 		const val NEAR_ME = "near me"
 		val POSTCODE = Regex("\\b[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}\\b", RegexOption.IGNORE_CASE)
+		val POSTCODE_BEGINNING = Regex("[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{0,2}", RegexOption.IGNORE_CASE)
 		val FLAT = Regex("(flat|apartment|apt\\.?|unit|suite|studio|room|floor) \\w+|\\w+ floor", RegexOption.IGNORE_CASE)
 		val HOME_COUNTRIES = setOf("uk", "united kingdom", "great britain", "gb", "england", "scotland", "wales")
 		/** What follows a kind of places in a name, and does not say where it is: "bank of", "hotel de", "bar and". */

@@ -12,7 +12,8 @@ import kotlin.system.exitProcess
 private class Wanted(val typed: String, val name: Regex, val keys: Set<String>, val at: LatLon?, val metres: Double)
 
 /** The search lab: what the search page of the app makes of a list of texts. See README.md. [part] of so many [parts] of them. */
-private class Lab(private val host: LabHost, private val out: File, private val part: Int, private val parts: Int) {
+private class Lab(private val host: LabHost, private val answers: OnlineAnswers, private val out: File, private val part: Int,
+	private val parts: Int) {
 
 	private var section = ""
 	private var good = 0
@@ -29,7 +30,12 @@ private class Lab(private val host: LabHost, private val out: File, private val 
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
-				line[0] == '+' -> typeOut(line.drop(1).trim())
+				line[0] == '+' -> {
+					// What Wikipedia has to say to half an address is not worth asking
+					answers.isListing = false
+					typeOut(line.drop(1).trim())
+					answers.isListing = true
+				}
 				else -> try_(read(line))
 			}
 		}
@@ -144,7 +150,7 @@ fun main(args: Array<String>) {
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }
-	Lab(host, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
+	Lab(host, answers, results, part, parts).run(File(here, "texts.txt").readLines(), args.getOrElse(3) { "" })
 	File(out, "missing.txt").writeText(answers.missing().joinToString("") { "$it\n" })
 	host.close()
 	exitProcess(0)

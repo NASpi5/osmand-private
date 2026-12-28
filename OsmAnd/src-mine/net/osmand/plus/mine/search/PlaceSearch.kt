@@ -139,9 +139,29 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 						}
 					}
 					ObjectType.SEARCH_FINISHED -> show(found, true)
-					else -> fresh.add(result)
+					else -> fresh.add(asPlace(result))
 				}
 				return !cancelled
+			}
+
+			/**
+			 * A building with a name of its own is on the map as a place and as a house, and the engine makes one of the two and
+			 * calls it by its number: "30" for 30 St Mary Axe. The place is what was asked for, if that is its name.
+			 */
+			private fun asPlace(result: SearchResult): SearchResult {
+				val place = result.spatialResult?.unitedObject?.syntheticAmenity
+				if (result.objectType != ObjectType.HOUSE || place == null || !ranking.fits(place.name.orEmpty())) {
+					return result
+				}
+				return result.apply {
+					objectType = ObjectType.POI
+					`object` = place
+					localeName = place.getName(languages.app, languages.transliterate)
+					otherNames = place.getOtherNames(languages.transliterate, localeName)
+					cityName = place.getCityFromTagGroups(languages.app)
+					localeRelatedObjectName = null
+					relatedObject = null
+				}
 			}
 
 			override fun isCancelled(): Boolean = cancelled

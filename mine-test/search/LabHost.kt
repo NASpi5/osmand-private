@@ -48,6 +48,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override val isChoosing: Boolean get() = false
 	override var above = emptyList<RowAbove>()
 
+	/** The threads that ask and read look at it too. */
+	@Volatile
 	private var current: TypedSearch? = null
 	private var outcome = CompletableFuture<Outcome>()
 	private var isSubmitted = false
@@ -88,7 +90,10 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			if (submitted && question.kind != null && question.where.isEmpty()) {
 				carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.isOpenNow)
 			} else {
-				current = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted).also { it.start() }
+				// It has to be known before it starts: what it asks for looks at once whether it is still wanted
+				val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
+				current = typed
+				typed.start()
 			}
 		}
 		return try {
@@ -169,11 +174,18 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
-		rows = list.rows
+		rows = listOfNotNull(list.chain?.let(::toRow)) + list.rows
 		this.corrected = corrected
 		if (firstMillis < 0 && rows.isNotEmpty()) {
 			firstMillis = millis()
 		}
+	}
+
+	/** The page has a row for a chain above the list: "Tesco, see all on the map". */
+	private fun toRow(chain: Chain): SearchResult = SearchResult().apply {
+		objectType = ObjectType.POI_TYPE
+		`object` = chain
+		localeName = chain.title
 	}
 
 	override fun carryOut(choice: Choice, isOpenNow: Boolean) = end(choice)
@@ -202,6 +214,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		fun detailOf(result: SearchResult): String {
 			val what = when (val thing = result.`object`) {
 				is KindSearch -> return "kind"
+				is Chain -> return "chain of ${thing.places.size}"
 				is OnlinePlace -> if (thing.isPostcode) "postcode" else "world: ${thing.detail}"
 				is Amenity -> thing.subType.orEmpty()
 				is City -> thing.type.name.lowercase()

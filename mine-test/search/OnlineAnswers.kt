@@ -17,6 +17,10 @@ class OnlineAnswers(file: File = File("answers.json")) {
 	private val answers = JSONObject(file.readText())
 	private val missing = TreeSet<String>()
 
+	/** Whether what is not in there is wanted. */
+	@Volatile
+	var isListing = true
+
 	@Synchronized
 	fun knows(address: String): Boolean = true
 
@@ -24,7 +28,9 @@ class OnlineAnswers(file: File = File("answers.json")) {
 	fun ask(address: String, timeoutMillis: Int): String? {
 		val key = keyOf(address)
 		if (!answers.has(key)) {
-			missing.add(key)
+			if (isListing) {
+				missing.add(key)
+			}
 			return null
 		}
 		return if (answers.isNull(key)) null else answers.getJSONObject(key).toString()

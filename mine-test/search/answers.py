@@ -19,6 +19,12 @@ SECONDS = {"wikipedia": 6.5, "postcode": 1}
 PAGE = ("title", "index", "coordinates", "description", "pageprops", "length")
 CODE = ("postcode", "outcode", "latitude", "longitude", "admin_district", "country")
 
+def main_spots(page):
+    """An article can have a hundred spots in its text. The app wants the one of the thing itself, or the only one."""
+    spots = page.get("coordinates", [])
+    kept = [spot for spot in spots if spot.get("primary")] or (spots if len(spots) == 1 else [])
+    return {**{key: page[key] for key in PAGE if key in page and key != "coordinates"}, **({"coordinates": kept} if kept else {})}
+
 def get(address):
     request = urllib.request.Request(address, headers={"User-Agent": "place-search-test/1.0", "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=15) as answer:
@@ -29,9 +35,8 @@ def wikipedia(name):
     told = get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
         "action": "query", "format": "json", "formatversion": 2, "redirects": 1, "generator": "prefixsearch", "gpsnamespace": 0,
         "gpslimit": 10, "gpssearch": name, "prop": "coordinates|description|pageprops|info", "ppprop": "wikibase_item|disambiguation",
-        "colimit": 10, "coprop": "type|dim|globe", "maxage": 86400, "smaxage": 86400})).get("query", {})
-    return {"query": {"redirects": told.get("redirects", []),
-                      "pages": [{key: page[key] for key in PAGE if key in page} for page in told.get("pages", [])]}}
+        "colimit": "max", "coprimary": "all", "coprop": "type|dim|globe", "maxage": 86400, "smaxage": 86400})).get("query", {})
+    return {"query": {"redirects": told.get("redirects", []), "pages": [main_spots(page) for page in told.get("pages", [])]}}
 
 def postcode(code):
     kind = "postcodes/" if len(code) > 4 else "outcodes/"

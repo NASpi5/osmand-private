@@ -48,8 +48,9 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 			return PAUSES[count.coerceAtMost(PAUSES.lastIndex)]
 		}
 
-	/** Whether that may be such a name. */
+	/** Whether that may be such a name. Not "the": nothing can be told by that. */
 	fun takes(name: String): Boolean = name.length >= LEAST_LETTERS && name.none { it.isDigit() } && name.any { it.isLetter() }
+		&& !name.trim().equals("the", ignoreCase = true)
 
 	/** What is known of such names without a question, from what was said to the name or to its first letters. */
 	@Synchronized
@@ -106,7 +107,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		"https://$language.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1" +
 			"&generator=prefixsearch&gpsnamespace=0&gpslimit=$MOST_PAGES&gpssearch=" + URLEncoder.encode(name, "UTF-8") +
 			"&prop=coordinates%7Cdescription%7Cpageprops%7Cinfo&ppprop=wikibase_item%7Cdisambiguation" +
-			"&colimit=$MOST_PAGES&coprop=type%7Cdim%7Cglobe&maxage=86400&smaxage=86400"
+			"&colimit=max&coprimary=all&coprop=type%7Cdim%7Cglobe&maxage=86400&smaxage=86400"
 
 	private fun read(json: String): Told {
 		try {
@@ -126,8 +127,17 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		List(ways.length()) { ways.getJSONObject(it) }.filter { !it.has("tofragment") }
 			.groupBy({ it.optString("to") }, { it.optString("from") })
 
+	/**
+	 * Where the thing is that an article is about. Most say so. One that does not may still have a single spot in its text, and of
+	 * an airport or a town that is where it is: Gatwick's article was like that. Of a person it could be a birthplace.
+	 */
+	private fun spotOf(page: JSONObject): JSONObject? {
+		val spots = page.optJSONArray("coordinates")?.let { all -> List(all.length()) { all.getJSONObject(it) } }.orEmpty()
+		return spots.firstOrNull { it.optBoolean("primary") } ?: spots.singleOrNull()?.takeIf { it.optString("type") in PLACES }
+	}
+
 	private fun readPlace(page: JSONObject, otherNames: List<String>): OnlinePlace? {
-		val at = page.optJSONArray("coordinates")?.optJSONObject(0) ?: return null
+		val at = spotOf(page) ?: return null
 		val properties = page.optJSONObject("pageprops") ?: JSONObject()
 		val about = page.optString("description")
 		if (properties.has("disambiguation") || at.optString("globe", "earth") != "earth" || at.optString("type") == "event"
@@ -179,10 +189,14 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		const val SCREEN_TILES = 1.6
 		val LANGUAGE = Regex("[a-z]{2,3}")
 		val STATION = Regex(" (tube |underground |railway |metro |train |bus |coach |light rail |tram |overground |dlr )*station$", RegexOption.IGNORE_CASE)
-		/** Articles that have a spot on the map and are none: clubs, elections, battles, what happened in a year. */
-		val NO_PLACE = Regex("^\\d{4}\\b|\\b(club|team|league|council|constituency|election|battle|siege|war|attacks?|bombing|" +
-			"massacre|murders?|riots?|protests?|disaster|accident|crash|collision|derailment|explosion|earthquake|festival|event|" +
-			"tournament|championships?|season|film|album|song|novel|series|company|newspaper|magazine|regiment|brigade|dynasty|" +
+		/** What Wikipedia calls the kinds of things that have just one spot. */
+		val PLACES = setOf("airport", "city", "isle", "mountain", "railwaystation", "waterbody")
+		/** Articles that have a spot on the map and are none: clubs, chains of shops, elections, battles, what happened in a year. */
+		val NO_PLACE = Regex("^\\d{4}\\b|\\bfire at\\b|(?<!mountain |island )\\bchain\\b(?! of (islands|islets|mountains|hills|lakes))|" +
+			"\\b(club|team|league|council|constituency|election|battle|siege|war|attacks?|bombing|" +
+			"massacre|murders?|riots?|protests?|disaster|accident|incident|shootings?|crash|collision|derailment|explosion|earthquake|" +
+			"festival|event|tournament|championships?|season|film|album|song|novel|series|company|brand|retailer|corporation|multinational|" +
+			"conglomerate|manufacturer|airline|franchise|newspaper|magazine|regiment|brigade|dynasty|" +
 			"treaty|revolution|revolutionary|uprising|programme|program|surname|person|people|language)\\b", RegexOption.IGNORE_CASE)
 	}
 }

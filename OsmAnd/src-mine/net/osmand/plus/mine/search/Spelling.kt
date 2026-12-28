@@ -7,14 +7,19 @@ internal val LONG_WORDS = mapOf("ave" to "avenue", "cl" to "close", "cres" to "c
 	"stn" to "station", "ter" to "terrace", "terr" to "terrace", "uni" to "university", "univ" to "university")
 
 /**
- * A name as the maps on the phone have it, for their search: [inLongWords], and without a "The". "The National Gallery" has
- * none there, and OsmAnd's search would take each of its words for another place. Names that begin with it are found
- * without it as well.
+ * A name as the maps on the phone have it, for their search: [inLongWords], and without a "The" or an "and". "The National
+ * Gallery" has none there, and "Fortnum and Mason" is "Fortnum & Mason"; OsmAnd's search wants each word, and would take one
+ * that the name does not have for another place. Names that have them are found without them as well.
  */
 internal fun spelledOut(text: String): String {
-	val name = inLongWords(text)
-	return if (name.startsWith("the ", ignoreCase = true) && name.length > 4) name.drop(4).trimStart() else name
+	val words = inLongWords(text).split(' ').filter { it.isNotEmpty() }
+	val told = words.filterIndexed { i, word -> if (i == 0) !word.equals("the", ignoreCase = true) else word.lowercase() !in JOINING }
+	// A space after the last word tells that it is complete, and so it is if an "and" has followed it
+	return if (told.isEmpty()) text
+		else told.joinToString(" ") + if (text.endsWith(' ') || words.last().lowercase() in JOINING) " " else ""
 }
+
+private val JOINING = setOf("and", "&")
 
 /**
  * "Leicester Sq Stn" is "Leicester square station", and "Kings X" is "Kings cross". The last word may be on its way to a

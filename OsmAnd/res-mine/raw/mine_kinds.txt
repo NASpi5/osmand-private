@@ -8,15 +8,18 @@
 [Food and drink]
 *Restaurants | restaurant, food_court | food, dinner, lunch, place to eat, somewhere to eat, eat, eatery, dining
 *Coffee | cafe, coffee | cafe, coffee shop, coffee house, coffee bar, espresso, latte, flat white, tea room, tea shop
-*Takeaways | fast_food | takeaway, take away, takeout, fast food, food to go
+*Takeaways | fast_food | takeaway, take away, takeout, food to go
+Fast food | fast_food | fast food, fast food restaurant
 *Pubs | pub, biergarten | beer, pint, beer garden, ale, gastropub
+Wetherspoon pubs | | wetherspoon, wetherspoons, spoons, weatherspoons, wetherspoon pub | pub | brand=Wetherspoon, brand=J D Wetherspoon, brand=JD Wetherspoon, operator=Wetherspoon, operator=J D Wetherspoon, operator=JD Wetherspoon, ~wetherspoon
 *Bars | bar | cocktail, cocktail bar, wine bar, drinks, rooftop bar
 *Bakeries | bakery, pastry, craft_bakery | baker, bread, pastry shop, patisserie, croissant, cake, cake shop
 *Ice cream | ice_cream | gelato, ice cream shop, ice cream parlour, frozen yoghurt | cafe, fast_food, restaurant | cuisine=ice_cream, cuisine=frozen_yogurt, ~gelat
 *Pizza | | pizzeria, pizza place, pizza restaurant | restaurant, fast_food, cafe | cuisine=pizza, ~pizz
 Burgers | | burger, hamburger, burger bar, burger place | restaurant, fast_food, cafe, pub, bar | cuisine=burger, ~burger
 Sushi | | sushi bar, sushi restaurant | restaurant, fast_food | cuisine=sushi, ~sushi
-Noodles | | noodle bar, ramen, ramen bar, udon, pho | restaurant, fast_food | cuisine=noodle, cuisine=ramen, cuisine=udon, cuisine=soba, ~noodle, ~ramen, ~udon, ~pho
+Ramen | | ramen, ramen bar, ramen restaurant | restaurant, fast_food | cuisine=ramen, ~ramen
+Noodles | | noodle bar, udon, pho | restaurant, fast_food | cuisine=noodle, cuisine=ramen, cuisine=udon, cuisine=soba, ~noodle, ~ramen, ~udon, ~pho
 Kebabs | | kebab, kebab shop, doner, shawarma, gyros | restaurant, fast_food | cuisine=kebab, cuisine=doner, cuisine=gyros, ~kebab, ~doner, ~shawarma
 Fish and chips | | fish & chips, chippy, chip shop, fish n chips | restaurant, fast_food | cuisine=fish_and_chips, ~chippy, ~chips
 Fried chicken | | chicken, chicken shop, wings, chicken wings | restaurant, fast_food | cuisine=chicken, cuisine=fried_chicken, cuisine=wings, ~chicken
@@ -28,6 +31,7 @@ Tapas | | tapas bar | restaurant, bar, cafe | cuisine=tapas, ~tapas
 Bubble tea | | boba, boba tea | cafe, fast_food, tea, beverages | cuisine=bubble_tea, ~bubble, ~boba
 Desserts | | dessert, dessert shop, waffle, crepe, pancake, doughnut, donut | cafe, fast_food, restaurant, ice_cream | cuisine=dessert, cuisine=waffle, cuisine=crepe, cuisine=pancake, cuisine=donut, cuisine=cake, ~dessert, ~waffle, ~crepe, ~donut, ~doughnut
 *Vegetarian and vegan | | vegan, vegetarian, veggie, plant based, vegan restaurant, vegan food, vegetarian restaurant | restaurant, cafe, fast_food | diet_vegan, diet_vegetarian, ~vegan, ~vegetarian
+Gluten free food | | gluten free, gluten free restaurant, gluten free cafe, coeliac, celiac | restaurant, cafe, fast_food, pub | diet_gluten_free, ~gluten
 Halal food | | halal, halal restaurant | restaurant, cafe, fast_food | diet_halal, ~halal
 Kosher food | | kosher, kosher restaurant | restaurant, cafe, fast_food | diet_kosher, ~kosher
 Italian restaurants | | italian, italian food, pasta | restaurant, fast_food, cafe | cuisine=italian, cuisine=pasta, ~trattoria, ~osteria
@@ -153,6 +157,7 @@ Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
 Dog parks | dog_park | dog park, dog walking
 *^Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, things to see, what to see, places to visit, sights, sightseeing, landmark, tourist spot
 *^Museums | museum | museum
+^Observatories | observatory | observatory | museum, attraction | ~observatory
 *^Galleries | gallery, arts_centre | gallery, art gallery, art, exhibition
 *^Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
 *^Theatres | theatre | theatre, theater, musical, west end show

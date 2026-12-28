@@ -209,11 +209,17 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val from = if ((place?.`object` as? City)?.type == CityType.CITY && MapUtils.getDistance(at, around) <= TOWN_METRES) around else at
 		fun tell(places: List<SearchResult>, name: String, finished: Boolean) {
 			val ranking = NameRanking(name)
-			finds.atSpot = places.filter { result -> result.location != null && result.objectType?.hasLocation() == true
-				// "10 Downing Street London": the town is no part of the name, and is not what is meant
-				&& (if (question.isAddress) result.`object` !is City && (ranking.fits(result) || ranking.answers(result)) else ranking.fits(result))
+			val there = places.filter { result -> result.location != null && result.objectType?.hasLocation() == true
 				&& (reach == null || MapUtils.getDistance(result.location, at) <= reach) }
-				.sortedWith(compareBy({ !ranking.fits(it) }, { MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
+			// "SW1A 1AA London": the town that the postcode is in is nothing to look for there
+			val isTown = question.isAddress && places.any { it.`object` is City && it.location != null && ranking.isNamed(it)
+				&& MapUtils.getDistance(it.location, at) <= TOWN_METRES }
+			finds.atSpot = if (isTown) emptyList() else there.filter { result ->
+				// "10 Downing Street London": the town is no part of the name, and is not what is meant
+				if (question.isAddress) result.`object` !is City && (ranking.fits(result) || ranking.answers(result)) else ranking.fits(result)
+			// What is called just that before what is nearer to the middle of the postcode: the British Museum, and no other British museum
+			}.sortedWith(compareBy({ question.lines.size > 1 && !ranking.isNamed(it) }, { !ranking.fits(it) },
+				{ MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
 			if (finished && finds.atSpot.isEmpty() && index < question.lines.lastIndex) {
 				findLine(index + 1)
 				return
