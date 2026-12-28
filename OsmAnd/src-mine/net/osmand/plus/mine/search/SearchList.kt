@@ -195,6 +195,9 @@ internal class SearchList(private val question: Question, private val around: La
 
 	val isCorrected: Boolean get() = own?.corrected == true
 
+	/** The kind of places that the corrected text is a word for: "sheo shop". */
+	private val correctedKind: PlaceKind? = if (isCorrected && question.kind == null) kinds.named(searched) else null
+
 	/** What a list of all that has the name is called. */
 	private val title: String get() = if (isCorrected) searched else question.name
 
@@ -558,7 +561,7 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** The name of a chain that was typed, or its beginning, or of the places of that name around another place. */
 	val chain: Chain? by lazy {
-		if (isChoosing || !isOfBrand && !isCalled && (question.kind != null || isName) || question.isByComma && lead != null) null
+		if (isChoosing || correctedKind != null || !isOfBrand && !isCalled && (question.kind != null || isName) || question.isByComma && lead != null) null
 		else chainAtSpot() ?: chainByName()
 	}
 
@@ -749,9 +752,7 @@ internal class SearchList(private val question: Question, private val around: La
 			chain != null -> Choice.ShowAll(chain.title, chain.places, chain.name)
 			ofOneKind != null -> Choice.ShowAll(title, inOrder((ofOneKind.orEmpty() + called).distinct()))
 			named.any(::isNotable) -> Choice.ShowAll(title, named)
-			// Each High Street
-			named.any(::isKnown) -> inOrder(named).let { all ->
-				Choice.ShowAll(title, all, isToTell = all[0].objectType == ObjectType.STREET && !all.all { isSameStreet(it, all[0]) }) }
+			named.any(::isKnown) -> inOrder(named).let { Choice.ShowAll(title, it, isToTell = isManyStreets(it)) }
 			// Three shops are called "Tower", and people mean the Tower of London or Tower Bridge
 			named.isNotEmpty() -> Choice.ShowAll(title, (rows.filter { it in fitting && isNotable(it) && ranking.leads(it) } + inOrder(named)).distinct())
 			called.isNotEmpty() -> Choice.ShowAll(title, called)
@@ -913,11 +914,9 @@ internal class SearchList(private val question: Question, private val around: La
 	 */
 	private fun guessedKind(): PlaceKind? {
 		val news = own ?: return null
+		correctedKind?.takeIf { finds.tiled.isEmpty() }?.let { return it }
 		if (question.kind != null || finds.tiled.isNotEmpty() || isChainCalled) {
 			return null
-		}
-		if (news.corrected) {
-			kinds.named(searched)?.let { return it }
 		}
 		fun isMeant(place: SearchResult) = isNear(place.location, around, HERE_METRES) || ranking.isCalled(place)
 		val isKnownName = news.beginning > 0 && (named.any(::isMeant) || fitting.any { isNotable(it) && isMeant(it) })
@@ -970,7 +969,9 @@ internal class SearchList(private val question: Question, private val around: La
 			return null
 		}
 		val what = NameRanking(question.what)
-		val (name, places) = ofOneBrand(finds.atSpot, what, 2, isAll = true) ?: ofOneName(finds.atSpot, what, 2) ?: return null
+		val (brand, places) = ofOneBrand(finds.atSpot, what, 2, isAll = true) ?: ofOneName(finds.atSpot, what, 2) ?: return null
+		// All of them there are a Tesco Express
+		val name = if (what.leads(brand) && !isThe(brand)) brand.split(' ').take(question.what.split(' ').size).joinToString(" ") else brand
 		return Chain(question.what, words.titleAt(name, place, !question.isBeside), places)
 	}
 
@@ -1089,6 +1090,17 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** Nobody means that one, with another of its name so many [metres] away. */
 	private fun isFar(place: SearchResult, metres: Double): Boolean = distanceTo(place) > maxOf(FAR_METRES, metres * FAR_TIMES)
+
+	/**
+	 * Each town has a High Street, and which of them is meant nobody can know. But the one other Columbia Road is far out, and people mean
+	 * that with the flower market. [streets]: the nearest first.
+	 */
+	private fun isManyStreets(streets: List<SearchResult>): Boolean {
+		val first = streets[0].takeIf { it.objectType == ObjectType.STREET } ?: return false
+		val metres = distanceTo(first)
+		val others = streets.filter { it.objectType == ObjectType.STREET && !isSameStreet(it, first) && !isFar(it, metres) }
+		return others.size > FEW_STREETS || others.any { distanceTo(it) < metres * 2 }
+	}
 
 	/** A long street is there once for each part of the town that it runs through. */
 	private fun isSameStreet(a: SearchResult, b: SearchResult): Boolean = a.objectType == ObjectType.STREET && b.objectType == ObjectType.STREET
@@ -1225,6 +1237,7 @@ internal class SearchList(private val question: Question, private val around: La
 		/** The second place of a name is not meant from here on, and this many times farther than the first. */
 		const val FAR_METRES = 3000.0
 		const val FAR_TIMES = 5
+		const val FEW_STREETS = 3
 		const val MOST_SPOTS = 4
 		const val MOST_AT_ADDRESS = 5
 		const val MOST_BY_NAME = 60

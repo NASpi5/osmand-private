@@ -391,7 +391,7 @@ great russel st | Great Russell Street.* | list,place | 51.5180,-0.1280
 tottenham court road | Tottenham Court Road.* | list,place | 51.5190,-0.1320
 tottenham ct rd | Tottenham Court Road.* | list,place | 51.5190,-0.1320
 tottenham court raod | Tottenham Court Road.* | list,place | 51.5190,-0.1320
-shaftesbury ave | Shaftesbury Avenue.* | list,place | 51.5120,-0.1320
+shaftesbury ave | Shaftesbury Avenue.* | place | 51.5120,-0.1320 | \(street
 harley st | Harley Street.* | list,place | 51.5205,-0.1480
 savile row | Savile Row.* | list,place | 51.5110,-0.1405
 carnaby street | Carnaby Street.* | list,place | 51.5131,-0.1390
@@ -983,9 +983,9 @@ greggs shop | Greggs.* | list | - | ^Greggs
 costa shop | Costa.* | list | - | ^Costa
 
 [A street that is there many times]
-station road | Station Road.* | list,place | - | \(street
-church road | Church Road.* | list,place | - | \(street
-victoria road | Victoria Road.* | list,place | - | \(street
+station road | Station Road.* | list | - | \(street
+church road | Church Road.* | list | - | \(street
+victoria road | Victoria Road.* | list | - | \(street
 great russell st | Great Russell Street | place | 51.5180,-0.1270 800
 
 [More places, and then what is wanted there]
@@ -1055,10 +1055,10 @@ bond street | (New |Old )?Bond Street.* | list,place | 51.5130,-0.1470 1500
 piccadilly | Piccadilly.* | list,place | 51.5085,-0.1400 1500
 whitehall | Whitehall.* | list,place | 51.5040,-0.1265 1500
 edgware road | Edgware Road.* | list,place
-kingsland road | Kingsland Road.* | list,place | 51.5370,-0.0765 2000
+kingsland road | Kingsland Road.* | place | 51.5370,-0.0765 2000 | \(street
 charing cross road | Charing Cross Road.* | list,place | 51.5130,-0.1290 1500
 charing cross | (London )?Charing Cross.* | place | 51.5080,-0.1247 | railway_station
-columbia road | Columbia Road.* | list,place | 51.5290,-0.0700 1500
+columbia road | Columbia Road.* | place | 51.5290,-0.0700 1500 | \(street
 millennium bridge | Millennium Bridge | place | 51.5097,-0.0985
 marble arch | Marble Arch.* | place | 51.5131,-0.1589
 embankment | (Victoria )?Embankment.* | list,place | 51.5074,-0.1223 2500
@@ -1252,10 +1252,10 @@ swis | Swiss Cottage.* | place,list
 big | (Big Ben|Elizabeth Tower) | place,list
 
 [Streets that are there more than once]
-church street | Church Street.* | place,list
+church street | Church Street.* | list | - | \(street
 station road | Station Road.* | place,list
-park road | Park Road.* | place,list
-high road | High Road.* | place,list
+park road | Park Road.* | list | - | \(street
+high road | High Road.* | list | - | \(street
 bond st | (New |Old )?Bond Street.* | place,list
 dean street | Dean Street.* | place,list | 51.5140,-0.1325
 frith street | Frith Street.* | place,list | 51.5140,-0.1318
