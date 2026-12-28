@@ -277,7 +277,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		}
 
 		override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult {
-			val title = (if (near != null) titleAt(kind.title, near, question.isInside) else if (question.isNearMe) "${kind.title} near me" else kind.title) +
+			val title = (if (near != null) titleAt(kind.title, near, !question.isBeside) else if (question.isNearMe) "${kind.title} near me" else kind.title) +
 				question.wishes.joinToString("") { " ${it.words}" }
 			return SearchResult().apply {
 				objectType = ObjectType.POI_TYPE

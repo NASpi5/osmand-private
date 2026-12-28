@@ -55,9 +55,9 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 	override fun titleOf(result: SearchResult): String = texts.describe(result).title
 
 	override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult =
-		result(search(kind, question.isNearMe, question.wishes, near, question.isInside))
+		result(search(kind, question.isNearMe, question.wishes, near, !question.isBeside))
 
-	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
+	/** What a row for the kind stands for: those in view, around the phone, or around a [place], or in it if that [isInside]. */
 	fun search(kind: PlaceKind, isNearMe: Boolean, wishes: Set<Wish>, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
 		val where = when {
 			place != null -> titleAt(kind.title, place, isInside)

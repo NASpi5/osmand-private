@@ -32,6 +32,9 @@ class Found(
 	val best: List<SearchResult> get() = results.take(likely)
 }
 
+/** What has a name before the road there has it. Abbey Road is no bridge, though a part of it is on one. */
+internal val STREET_PLACES = setOf("square", "attraction", "park", "garden", "marketplace", "mall")
+
 /** The languages of names: the app's, the map's, and whether names of other scripts come in Latin letters. */
 class NameLanguages(val app: String, val map: String, val transliterate: Boolean)
 
@@ -134,7 +137,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 				.setSortByName(false)
 				.setRadiusLevel(1))
 			core.resetPhrase()
-			core.search(if (isCut) withoutEnd(text) else text, false, Pass(text))
+			core.search(if (isCut) withoutEnd(text) else asStreet(text), false, Pass(text))
 		}
 
 		/** One search of the engine. */
@@ -377,8 +380,6 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val LEAST_BEGUN = 2
 		private const val LEAST_BEFORE_END = 3
 
-		/** What has a name before the road there has it. Abbey Road is no bridge, though a part of it is on one. */
-		private val STREET_PLACES = setOf("square", "attraction", "park", "garden", "marketplace", "mall")
 		private const val BRIDGE = "bridge"
 
 		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
@@ -434,6 +435,13 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			val last = words.last()
 			return if (last.length <= 2 && last.all { it.isLetter() } && words.size > 1 && words[words.size - 2].length >= LEAST_BEFORE_END)
 				words.dropLast(1).joinToString(" ") + " " else text
+		}
+
+		/** The engine takes an "st" for a street in the name of a street alone: with "goodge st" the station Goodge Street was gone. */
+		fun asStreet(text: String): String {
+			val words = text.trim().split(' ')
+			return if (words.size < 2 || !words.last().removeSuffix(".").equals("st", ignoreCase = true)) text
+				else words.dropLast(1).joinToString(" ") + " street" + if (text.endsWith(' ')) " " else ""
 		}
 
 		/** Whether that last word is rather the beginning of one. */

@@ -161,30 +161,80 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	private fun findNames() {
 		host.find(name, around, !submitted) { news ->
 			finds.found = news
-			show()
+			val alone = if (news.finished && finds.called == null) list().nameAlone else null
+			// What goes by both words is not all of it
+			if (alone == null) {
+				show()
+			}
 			if (news.finished) {
 				if (news.corrected && finds.tiled.isEmpty() && services.isOn) {
 					findInTiles(news.searched.trim())
 				}
-				// "Pizza Soho" is no name: then it is pizza in Soho. "10 Downing Street, London" is none either, but all of it was found
-				val isAnswered = news.beginning > 0 || list().isSurelyName || question.isByComma && question.what.any { it.isDigit() }
-					&& news.best.any(NameRanking(news.searched)::answers)
-				val here = host.around(true)
-				if (!isAnswered && news.fitting == 0) {
-					question = splitBy(news) ?: question
+				if (alone != null) findCalled(alone, news) else goOn(news)
+			}
+		}
+	}
+
+	/** Once the phone has told what goes by the name. */
+	private fun goOn(news: Found) {
+		val list = list()
+		// "Pizza Soho" is no name: then it is pizza in Soho. "10 Downing Street, London" is none either, but all of it was found
+		val isAnswered = news.beginning > 0 || list.isSurelyName || list.isCalledSo || question.isByComma && question.what.any { it.isDigit() }
+			&& news.best.any(NameRanking(news.searched)::answers)
+		val here = host.around(true)
+		if (!isAnswered && news.fitting == 0) {
+			question = splitBy(news) ?: question
+		}
+		when {
+			isAnswered -> end()
+			question.where.length >= LEAST_SPOT && finds.spots == null -> findSpots()
+			// Nothing where the map is: then around the phone, if that is in another part of the world
+			news.fitting == 0 && MapUtils.getDistance(here, around) > ELSEWHERE_METRES -> {
+				around = here
+				finds.called = null
+				findNames()
+			}
+			else -> end()
+		}
+	}
+
+	/** What stands before a kind of places alone: see [SearchList.nameAlone]. */
+	private fun findCalled(name: String, before: Found) {
+		host.find("$name ", around, false) { news ->
+			finds.called = news
+			if (news.finished) {
+				if (!host.isChoosing && !list().isChainCalled) {
+					// Paris of "Paris hotels"
+					askForWorld(name, Service.WORLD_SPOTS)
 				}
-				when {
-					isAnswered -> end()
-					question.where.length >= LEAST_SPOT && finds.spots == null -> findSpots()
-					// Nothing where the map is: then around the phone, if that is in another part of the world
-					news.fitting == 0 && MapUtils.getDistance(here, around) > ELSEWHERE_METRES -> {
-						around = here
-						findNames()
-					}
-					else -> end()
+				if (readAsSpot()) {
+					findAtSpot()
+					end()
+				} else {
+					show()
+					goOn(before)
 				}
 			}
 		}
+	}
+
+	/** "Soho restaurants" are restaurants in Soho. True once that is what the question says. */
+	private fun readAsSpot(): Boolean {
+		val news = finds.called
+		val name = list().nameAlone
+		if (news?.finished != true || name == null || host.isChoosing) {
+			return false
+		}
+		val before = finds.spots
+		val there = question.asKindAt(name)
+		finds.spots = news
+		val spot = list(there).spotPlaces.firstOrNull()
+		if (spot != null && list().isToBeAt(spot)) {
+			question = there
+			return true
+		}
+		finds.spots = before
+		return false
 	}
 
 	/**
@@ -285,7 +335,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			// What is called just that before what is nearer to the middle of the postcode: the British Museum, and no other British
 			// museum. Of "Soho, London" that is the part of town, and not the first café by that name
 			}.sortedWith(compareBy({ !ranking.isNamed(it) || question.lines.size == 1 && !isNotable(it) }, { !ranking.fits(it) },
-				{ MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
+				{ isNamedAfter(it) }, { MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
 			if (finished && finds.atSpot.isEmpty() && index < question.lines.lastIndex) {
 				findLine(index + 1)
 				return
@@ -397,6 +447,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			keep(places, service)
 		}
 		if (service == Service.WORLD_SPOTS) {
+			readAsSpot()
 			findAtSpot()
 		}
 		if (service == Service.NAMES) {
@@ -410,7 +461,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		finish()
 	}
 
-	private fun list() = SearchList(question, around, finds, host.kinds, host.words, above, host.isChoosing)
+	private fun list(question: Question = this.question) =
+		SearchList(question, around, finds, host.kinds, host.words, above, host.isChoosing)
 
 	private fun show() {
 		val list = list()
@@ -438,7 +490,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** The phone has had its say. */
 	private fun end() {
 		isSearched = true
-		val all = listOfNotNull(finds.spots, finds.found)
+		val all = listOfNotNull(finds.spots, finds.called.takeIf { it !== finds.spots }, finds.found)
 		// Never the text itself: the log may be handed on
 		val told = "${typed.length} letters searched in ${SystemClock.elapsedRealtime() - began} ms, " +
 			"${all.sumOf { it.likely } + if (question.isAddress) finds.atSpot.size else 0} found" +

@@ -22,7 +22,8 @@ class PlaceKind internal constructor(
 	marks: List<String>,
 	/** Of these places the best known are wanted, not the nearest: museums. */
 	val isByFame: Boolean = false,
-	private val isSport: Boolean = false
+	/** What it stands under on the sheet of kinds. */
+	private val heading: String = ""
 ) {
 	private class Mark(val tag: String, val value: String?)
 
@@ -39,10 +40,24 @@ class PlaceKind internal constructor(
 	/** Whether some places of that type are of this kind. */
 	fun mayBe(type: String): Boolean = type in types || type in maybe
 
+	/** There are shops for it: a "sushi shop" sells sushi, but a "museum shop" is no museum. */
+	val isSold: Boolean get() = heading in SHOPS
+
+	private val isFood: Boolean get() = types.any { it in FOOD }
+
+	/** The map has other words for many of these places than who looks for them: "Lego store". */
+	val isWide: Boolean get() = isFood || types.size >= MANY_TYPES
+
+	/**
+	 * What sells food goes by one word as well as by another: a Greggs is a bakery to who looks for one, and most of them are on the
+	 * map for fast food.
+	 */
+	fun isLike(place: Amenity): Boolean = isFood && place.subType.orEmpty().split(';').any { it in FOOD }
+
 	/** Whether a place that OsmAnd has under one of the types is one. */
 	fun accepts(place: Amenity): Boolean {
 		val kinds = place.subType.orEmpty().split(';')
-		if (isSport && PUBS.any { it in kinds || place.getAdditionalInfo(it) != null }) {
+		if (heading == SPORT && PUBS.any { it in kinds || place.getAdditionalInfo(it) != null }) {
 			// Tennis is on the screen there, and no court is in the yard. The map has such a pub once more, among the sports grounds
 			return false
 		}
@@ -82,8 +97,17 @@ class PlaceKind internal constructor(
 	private companion object {
 		val NAY = setOf("no", "none", "limited", "")
 		val PUBS = setOf("pub", "bar")
+		const val SPORT = "Sport"
+		val SHOPS = setOf("Food and drink", "Shopping", "Services", "Health")
+		val FOOD = setOf("cafe", "coffee", "restaurant", "fast_food", "bakery", "pub", "bar", "deli", "pastry", "ice_cream", "food_court")
+		const val MANY_TYPES = 20
 	}
 }
+
+/** Each of these says as little as the others: "shoe store" is what "shoe shop" is. */
+internal fun isStore(word: String): Boolean = word.lowercase() in STORES
+
+private val STORES = setOf("shop", "shops", "store", "stores", "outlet")
 
 /**
  * The kinds of places by all the words that people have for them, from a list of our own (res/raw/mine_kinds.txt):
@@ -164,7 +188,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private fun read(line: String, heading: String, isShown: Boolean, isByFame: Boolean): Entry {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
-		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame, heading == SPORT),
+		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, isByFame, heading),
 			(listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, isShown)
 	}
 
@@ -177,6 +201,8 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */
 	private fun stem(text: String): String = wordsOf(text).filter { it != "and" }.joinToString(" ") { word ->
 		val one = when {
+			// "Shoe store"
+			isStore(word) -> SHOP
 			word.length > 4 && word.endsWith("ies") -> word.dropLast(3) + "y"
 			LONG_PLURALS.any { word.endsWith(it) } -> word.dropLast(2)
 			else -> word
@@ -209,7 +235,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private companion object {
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
-		const val SPORT = "Sport"
+		const val SHOP = "shop"
 		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
 		const val VOWELS = "aeiou"
 	}

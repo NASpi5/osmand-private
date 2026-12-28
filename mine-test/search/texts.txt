@@ -142,7 +142,7 @@ starbucks near victoria station | Starbucks near .*Victoria.* | list
 nearest tesco | Tesco.* | list
 tesco | Tesco | list
 tesco express | Tesco Express | list
-tesco in camden | Tesco.* (in|near) .*Camden.* | list
+tesco in camden | Tesco (in|near) .*Camden.* | list
 costa | Costa( Coffee)? | list
 pret | Pret( A Manger)? | list
 pret a manger | Pret A Manger | list
@@ -190,7 +190,7 @@ pure gym | Pure ?Gym.* | list
 holland and barrett | Holland (&|and) Barrett | list
 uniqlo | Uniqlo | list
 starbucks soho | Starbucks.* | list
-lego store | .*LEGO.* | list,place
+lego store | Lego|LEGO Store | list,place | - | \(toys
 m&m world | M&M.?s.* | place | 51.5106,-0.1318
 hard rock cafe | (The )?Hard Rock Cafe | list,place
 zara | Zara | list
@@ -756,7 +756,7 @@ morrisons | Morrisons.* | list
 asda | Asda.* | list
 marks and spencer oxford street | (Marks (&|and) Spencer|M&S).* | list,place
 argos | Argos | list
-currys | Currys.* | list
+currys | Currys.* | list | - | electronics
 halfords | Halfords.* | list,place
 decathlon | Decathlon.* | list,place
 john lewis | John Lewis.* | list,place
@@ -802,19 +802,19 @@ nero | Caff. Nero | list
 marks and sparks | (Marks (&|and) Spencer|M&S).* | list
 marks and spencers | (Marks (&|and) Spencer|M&S).* | list
 tescos | Tesco.* | list
-starbucks coffee | Starbucks.* | list
+starbucks coffee | Starbucks.* | list | - | ^Starbucks
 boots pharmacy | Boots.* | list
 boots the chemist | Boots.* | list
 barclays bank | Barclays.* | list
 nandos restaurant | Nando.?s.* | list
-greggs bakery | Greggs.* | list
+greggs bakery | Greggs.* | list | - | , \d+ m\)$
 odeon cinema | O(deon|DEON).* | list
 bk | Burger King.* | list
 dominoes | Domino.?s.* | list
 tk max | TK ?Maxx.* | list
 travel lodge | Travelodge.* | list
 premier inn hotel | Premier Inn.* | list
-lego shop | .*LEGO.* | list,place
+lego shop | Lego|LEGO Store | list,place | - | \(toys
 apple shop | .*Apple.* | list,place
 co op | Co.?op.* | list
 pc world | Currys.* | list
@@ -825,6 +825,124 @@ polish embassy | .*(Polish Embassy|Embassy of the Republic of Poland).* | place,
 australian embassy | Australian? (Embassy|High Commission).*|.*(Australia House).* | place,list
 embassy of | Embassy of.* | list,place
 high commission | .*High Commission.* | list
+
+mcdonalds restaurant | McDonald.s | list | - | ^McDonald
+kfc restaurant | KFC | list | - | ^KFC
+burger king restaurant | Burger King.* | list | - | ^Burger King
+pizza hut restaurant | Pizza Hut.* | list | - | ^Pizza Hut
+pizza express restaurant | Pizza ?Express.* | list | - | ^Pizza ?Express
+dishoom restaurant | Dishoom.* | list | - | ^Dishoom
+wagamama restaurant | [Ww]agamama.* | list | - | ^[Ww]agamama
+pret cafe | Pret A Manger.* | list | - | ^Pret
+gails bakery | G(AIL|ail).s.* | list | - | ^G(AIL|ail).s
+nero coffee | Caff. Nero.* | list | - | ^Caff. Nero
+wetherspoon pub | .*Wetherspoon.* | list
+tesco supermarket | Tesco.* | list | - | ^Tesco.*supermarket
+aldi supermarket | A(ldi|LDI).* | list | - | ^A(ldi|LDI)
+lidl shop | Lidl.* | list | - | ^Lidl
+tesco store | Tesco.* | list | - | ^Tesco
+tesco petrol station | .*Tesco.* | list | - | \(fuel
+sainsburys petrol station | .*Sainsbury.s.* | list | - | \(fuel
+shell petrol station | Shell.* | list | - | \(fuel
+shell garage | Shell.* | list | - | \(fuel
+bp garage | BP.* | list | - | \(fuel
+bp petrol station | BP.* | list | - | \(fuel
+boots chemist | Boots.* | list | - | ^Boots
+boots store | Boots.* | list | - | ^Boots
+natwest atm | NatWest.* | list | - | ^NatWest
+natwest cash machine | NatWest.* | list | - | ^NatWest
+hsbc bank | HSBC.* | list | - | ^HSBC
+vue cinema | (Vue|VUE).* | list | - | \(cinema
+curzon cinema | Curzon.* | list | - | \(cinema
+ibis hotel | .*[Ii]bis.* | list | - | \(hotel
+hilton hotels | .*Hilton.* | list | - | \(hotel
+zara shop | Zara.* | list | - | ^Zara
+zara store | Zara.* | list | - | ^Zara
+h&m store | H&M.* | list | - | ^H&M
+next store | N(ext|EXT).* | list,place
+ikea store | IKEA.* | list,place
+nike shop | .*Nike.* | list,place
+adidas store | .*[Aa]didas.* | list,place
+argos store | Argos.* | list | - | ^Argos
+waterstones bookshop | Waterstones.* | list | - | ^Waterstones
+foyles bookshop | Foyles.* | list,place | - | ^Foyles
+samsung store | Samsung.* | list,place
+ee shop | EE.* | list | - | ^EE
+o2 shop | O2.* | list | - | ^O2
+vodafone store | Vodafone.* | list | - | ^Vodafone
+disney store | .*Disney.* | list,place
+lush shop | L(ush|USH).* | list,place
+hamleys toy shop | Hamleys.* | place,list | - | ^Hamleys
+selfridges department store | Selfridges.* | place | 51.5145,-0.1527
+apple store covent garden | Apple.* | place,list
+sushi shop | Sushi | list
+tattoo shop | Tattoo studios | list
+shoe store | Shoe shops | list
+furniture store | Furniture shops | list
+shops | Shops | list
+stores near me | Shops near me | list
+golf shop | .*Golf.* | list,place
+
+[A place, and then what is wanted there]
+soho restaurants | Restaurants in Soho | list
+soho restaurant | Restaurants in Soho | list
+best soho restaurants | Restaurants in Soho | list
+soho pizza | Pizza in Soho | list
+soho cinema | Cinemas in Soho|Curzon Soho | list,place
+camden pubs | Pubs in Camden.* | list
+camden italian restaurants open now | Italian restaurants in Camden.* open now | list
+shoreditch bars | Bars in Shoreditch | list
+shorditch bars | Bars in Shoreditch | list
+paddington hotels | Hotels (in|near) (London )?Paddington.* | list
+kings cross hotels | Hotels (in|near) .*King.s Cross.* | list
+covent garden restaurants | Restaurants in Covent Garden | list
+covent garden hotels | Hotels in Covent Garden | list
+leicester square cinema | Cinemas (in|near) Leicester Square.* | list
+hyde park toilets | Toilets near Hyde Park | list
+victoria parking | Car parks near .*Victoria.* | list
+waterloo coffee | Coffee near .*Waterloo.* | list
+london museums | Museums in London | list
+london pubs | Pubs in London | list
+hackney gym | Gyms in Hackney.* | list
+greenwich pubs | Pubs in Greenwich.* | list
+hampstead pubs | Pubs in Hampstead.* | list
+london bridge restaurants | Restaurants near London Bridge.* | list
+oxford street shops | Shops near Oxford Street | list
+brick lane curry | Indian restaurants near Brick Lane | list
+chinatown restaurants | Restaurants (in|near) Chinatown.* | list
+south bank restaurants | Restaurants (in|near) South Bank.* | list
+heathrow parking | Car parks near .*Heathrow.* | list
+heathrow hotels | Hotels near .*Heathrow.* | list
+gatwick hotel | Hotels near .*Gatwick.* | list
+euston pharmacy | Pharmacies near .*Euston.* | list
+canary wharf restaurants | Restaurants (in|near) Canary Wharf.* | list
+notting hill cafe | Coffee in Notting Hill.* | list
+clapham vegan restaurant | Vegetarian and vegan in Clapham.* | list
+islington swimming pool | Swimming pools in Islington.* | list
+shard restaurant | Restaurants near The Shard | list
+tower bridge parking | Car parks near Tower Bridge | list
+british museum cafe | Coffee near (The )?British Museum.* | list
+borough market food | Restaurants near Borough Market | list
+bank pub | Pubs near Bank.* | list
+paris hotels | Hotels in Paris | list
+rome restaurants | Restaurants in Rome | list
+eiffel tower restaurant | Restaurants near Eiffel Tower | list
+brighton hotels | Hotels in Brighton.* | list
+soho hotel | .*Soho Hotel.* | place
+rio cinema | Rio( Cinema)? | place | 51.5497,-0.0755
+prince of wales theatre | Prince of Wales Theatre | place | 51.5104,-0.1321
+savoy hotel | (The )?Savoy.* | place | 51.5104,-0.1207
+ritz hotel | The Ritz.* | place | 51.5071,-0.1416
+crown pub | .*Crown.* | list | - | \(pub
+angel pub | .*Angel.* | list,place | - | \(pub
+lewisham hospital | (University Hospital )?Lewisham.* | place | 51.4532,-0.0167
+hackney town hall | Hackney Town Hall | place | 51.5451,-0.0567
+shakespeare globe theatre | Shakespeare.s Globe | place | 51.5081,-0.0972
+edinburgh castle | Edinburgh Castle | place | 55.9486,-3.1999
+camden markets | Camden (Lock )?Market | place | 51.5415,-0.1460
+brixton market | Brixton Market.* | place,list
+wembley arena | .*Wembley.* | place | 51.5582,-0.2828
+natural history museum shop | .*Natural History Museum.* | place,list
 
 [An s too few or too many]
 kew garden | (Royal Botanic Gardens,? Kew|Kew Gardens) | place | 51.4787,-0.2956 1500
@@ -908,13 +1026,13 @@ clapham common | Clapham Common.* | place | 51.4600,-0.1450 1500
 holland park | Holland Park.* | place | 51.5040,-0.2040 1500
 epping forest | Epping Forest.* | place
 kensington palace | Kensington Palace | place | 51.5058,-0.1877
-hampton court | Hampton Court.* | place | 51.4036,-0.3378 1500
+hampton court | Hampton Court Palace | place | 51.4036,-0.3378 1500 | castle|world: Royal
 nelsons column | Nelson.?s Column | place | 51.5078,-0.1279
 horse guards | Horse ?Guards.* | place,list | 51.5045,-0.1286
 hms belfast | HMS Belfast.* | place | 51.5066,-0.0814
 cenotaph | (The )?Cenotaph.* | place | 51.5027,-0.1260
 thames barrier | Thames Barrier.* | place | 51.4970,0.0370 1500
-lords | Lord.?s( Cricket Ground)? | place | 51.5298,-0.1722
+lords | Lord.?s( Cricket Ground)? | place | 51.5298,-0.1722 | stadium|world
 lords cricket ground | Lord.?s( Cricket Ground)?.* | place | 51.5294,-0.1727
 the oval | (The )?(Kia )?Oval.* | place | 51.4837,-0.1150 1500
 twickenham stadium | (Twickenham|Allianz) Stadium.* | place | 51.4560,-0.3415
@@ -1030,8 +1148,8 @@ the wolseley | (The )?Wolseley.* | place
 hawksmoor | Hawksmoor.* | list,place
 flat iron | Flat Iron.* | list,place
 duck and waffle | Duck (&|and) Waffle.* | place,list
-monmouth coffee | Monmouth.* | list,place
-rough trade | Rough Trade.* | list,place
+monmouth coffee | Monmouth Coffee.* | list
+rough trade | Rough Trade.* | list
 daunt books | Daunt.* | list,place
 prince charles cinema | Prince Charles Cinema.* | place
 ministry of sound | Ministry of Sound.* | place
@@ -1052,7 +1170,7 @@ kings college hospital | King.?s College Hospital.* | place,list
 st marys hospital | St\.? Mary.?s Hospital.* | place,list
 royal london hospital | (The )?Royal London Hospital.* | place,list
 chelsea and westminster hospital | Chelsea (&|and) Westminster Hospital.* | place,list
-moorfields | Moorfields.* | place,list
+moorfields | Moorfields Eye Hospital.* | place | 51.5268,-0.0900 | hospital
 uch | University College Hospital.* | place,list
 exmouth market | Exmouth Market.* | place,list
 broadway market | Broadway Market.* | place,list
@@ -1076,7 +1194,8 @@ tottenham court road station | Tottenham Court Road.* | place
 mornington crescent | Mornington Crescent.* | place
 chalk farm | Chalk Farm.* | place
 russell square | Russell Square.* | place
-goodge st | Goodge Street.* | place
+goodge st | Goodge Street.* | place | 51.5205,-0.1347
+high street | High Street.* | list | - | \(street
 st johns wood | St\.? John.?s Wood.* | place
 gloucester rd | Gloucester Road.* | place
 high street kensington | High Street Kensington.* | place
@@ -1241,6 +1360,11 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 + british museum great russell street london
 + kings cross st pancras international railway station london
 + directions to the london transport museum covent garden piazza
+
++ soho restaurants
++ camden pubs
++ greggs bakery
++ lego store
 
 [Each kind]
 @ 51.5080,-0.1281

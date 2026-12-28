@@ -92,7 +92,8 @@ Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store,
 Butchers | butcher | meat, butcher shop
 *Off licences | alcohol, beverages | off license, liquor store, wine shop, wine, booze, alcohol, bottle shop
 *Markets | marketplace | street market, food market, farmers market, flea market
-*Shopping centres | mall | shopping center, shopping mall, mall, shopping, shops
+*Shopping centres | mall | shopping center, shopping mall, mall, shopping
+Shops | department_store, mall, clothes, boutique, shoes, bag, leather, jewelry, watches, cosmetics, perfumery, gift, books, toys, games, video_games, electronics, computer, mobile_phone, telecommunication, camera, hifi, music, musical_instrument, video, sports, outdoor, skate, furniture, interior_decoration, houseware, kitchen, lighting, art, shop_craft, antiques, collector, anime, stationery, second_hand, charity, variety_store, confectionery, chocolate, tea, coffee, health_food, baby_goods, party, fabric, tobacco, e_cigarette, pet, hardware, doityourself, car, bicycle, optician | shop
 *Department stores | department_store | department store
 *Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique
 Shoe shops | shoes | shoe, shoe store
