@@ -66,7 +66,10 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		val at = menu.latLon ?: return
 		if (menu.isVisible && at == place.location) {
 			val told = places.open(place)
+			val height = menu.currentMenuState
 			menu.update(at, PointDescription(PointDescription.POINT_TYPE_POI, told.name), told)
+			// For a place that the maps on the phone turn out to have OsmAnd begins anew, with a sheet that is down
+			menu.menuController?.setCurrentMenuState(height)
 			whole.onOutline()
 		}
 	}

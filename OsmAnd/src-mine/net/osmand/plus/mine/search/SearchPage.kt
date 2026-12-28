@@ -32,6 +32,7 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
+import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.mine.place.isJustArticle
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
@@ -50,6 +51,7 @@ import net.osmand.search.core.SearchResult
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import kotlin.math.max
 
 /** What the search page shows. */
 class SearchPageState {
@@ -110,7 +112,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
-	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix,
+	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
 	private val onDirections: (AskedWay) -> Unit) {
 
 	val state = SearchPageState()
@@ -267,9 +269,14 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** Whether the open place was opened from here. */
 	fun hasOpened(menu: MapContextMenu): Boolean = menu.latLon.let { it != null && it == openedAt }
 
-	private fun showPlace(at: LatLon, zoom: Int, description: PointDescription?, place: Any?, addToHistory: Boolean = true) {
-		app.settings.setMapLocationToShow(at.latitude, at.longitude, zoom, description, addToHistory, place)
-		activity.readLocationToShow()
+	/** [isLookedFor]: not so with home and work, which are in no history either. */
+	private fun showPlace(at: LatLon, zoom: Int, description: PointDescription?, place: Any?, isLookedFor: Boolean = true) {
+		app.settings.setMapLocationToShow(at.latitude, at.longitude, zoom, description, isLookedFor, place)
+		if (isLookedFor) {
+			sheetRise.open { activity.readLocationToShow() }
+		} else {
+			activity.readLocationToShow()
+		}
 		whole.onOpened()
 		// The map can have the place a few steps from where the search has it
 		openedAt = activity.contextMenu.latLon
@@ -731,12 +738,27 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}, "Online place").start()
 	}
 
-	/** A place of those found on the map was chosen: it is one that was looked for, as in Google Maps. */
-	fun onChosen(place: Amenity) {
+	/**
+	 * A place of the list of those found on the map: it is one that was looked for, as in Google Maps, and comes to the middle of
+	 * what its sheet leaves of the map.
+	 */
+	fun openFound(place: Amenity) {
 		(place as? TileAmenity)?.let(onlinePlaces::remember)
 		app.searchHistoryHelper.addNewItemToHistory(place.location.latitude, place.location.longitude, shared.describe(place),
 			HistorySource.SEARCH, place)
+		val menu = activity.contextMenu
+		val layers = activity.mapLayers
+		sheetRise.open {
+			menu.setMapCenter(place.location)
+			menu.setCenterMarker(true)
+			menu.mapZoom = max(app.osmandMap.mapView.zoom, PLACE_ZOOM)
+			layers.contextMenuLayer.showContextMenu(place.location, layers.poiMapLayer.getObjectName(place), place, layers.poiMapLayer)
+		}
+		whole.onOpened()
 	}
+
+	/** OpenStreetMap is asked for the address and the hours of a place like that, once its sheet is open. */
+	fun isMoreToCome(place: Amenity): Boolean = services.isOn && place is TileAmenity
 
 	/** The sheet of that place is open: one that only the tiles of the map know has more to tell once OpenStreetMap is asked. */
 	fun onOpened(place: Any?) {
@@ -770,7 +792,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		close()
 		mapSearch.clear()
 		showPlace(LatLon(point.latitude, point.longitude), PLACE_ZOOM, point.getPointDescription(app), point,
-			addToHistory = false)
+			isLookedFor = false)
 	}
 
 	/** OsmAnd's own search page has more: addresses step by step, coordinates, history. */

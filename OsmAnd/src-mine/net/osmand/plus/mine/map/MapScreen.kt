@@ -32,6 +32,7 @@ import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.place.PlaceTime
+import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.KindIcons
@@ -84,7 +85,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val tilePlaces = TilePlaces(app, mapCover)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, mapCover, tilePlaces, lastFix, ::findWay)
+	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
 	private val navigation = NavigationPanels(activity)
 	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -103,7 +105,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val modeTabs = ModeTabs(activity, ModeTimes(app), transit::minutes)
 	private val routePoints = RoutePoints(activity, ::leaveDirections)
 	private val phoneTurn = PhoneTurn(activity)
-	private val tidyMap = TidyMap(activity)
+	private val tidyMap = TidyMap(activity, sheetRise)
 	private val placeTime = PlaceTime(activity)
 	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
@@ -119,7 +121,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val spot = IntArray(2)
 	private var rideShift = 0f
 	private var rideGlides = false
-	private var sheetLow = false
+	private var sheetHeight = 0
 
 	/** What the open sheet is of. */
 	private var openPlace: Any? = null
@@ -331,9 +333,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.layersVisible = state.barVisible && bottomShown
 		// Not over what was looked for, which has filters of its own in the list
 		state.chipsVisible = state.layersVisible && state.searchTitle == null
-		// The location button stays over a place's sheet in its low state, on the sheet's top edge (rideOnSheet),
+		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
-		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow())
+		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
 		state.directionsVisible = active && bottomShown && !following
 		state.locationKnown = app.locationProvider.lastKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -367,6 +369,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
+		mapSearch.follow(hasRoom)
 
 		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible)
@@ -436,11 +439,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 */
 	private fun rideOnSheet() {
 		val sheet = sheet()
-		val low = sheet != null && activity.contextMenu.currentMenuState == MenuState.HEADER_ONLY
-		if (low != sheetLow) {
-			// update() shows the location button on a low sheet only, and OsmAnd calls it with a frame of its
-			// map: a sheet that goes up or down need not move the map
-			sheetLow = low
+		val height = if (sheet != null) activity.contextMenu.currentMenuState else 0
+		if (height != sheetHeight) {
+			// What update() shows goes by how high the sheet is, and OsmAnd calls it with a frame of its map: a
+			// sheet that goes up or down need not move the map
+			sheetHeight = height
 			activity.refreshMap()
 		}
 		var shift = 0f
@@ -557,6 +560,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			phoneTurn.toggle()
 			activity.refreshMap()
 		} else if (activity.contextMenu.isVisible && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+			if (isSheetHalf()) {
+				// The location would come to lie behind it
+				activity.contextMenu.openMenuHeaderOnly()
+			}
 			tracking.backToLocationImpl()
 			// The sheet keeps the map where its place shows, and would take it back there when its own layout
 			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
@@ -628,11 +635,31 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** The list of the places found leaves no more of the map than the search bar. */
 	val isListFull: Boolean get() = foundList.isFull
 
-	/** A place of the list opens as by a tap on its pin. */
+	/** A place of the list: the map goes there, and comes back with the list. */
 	private fun openFound(place: Amenity) {
-		searchPage.onChosen(place)
-		val layers = activity.mapLayers
-		layers.contextMenuLayer.showContextMenu(place.location, layers.poiMapLayer.getObjectName(place), place, layers.poiMapLayer)
+		mapSearch.leave(place)
+		searchPage.openFound(place)
+	}
+
+	private fun isMoreToCome(place: Amenity): Boolean = searchPage.isMoreToCome(place)
+
+	/** Where the open sheet of a place goes back to before it closes. */
+	val sheetRestState: Int get() = sheetRise.restState
+
+	/** There is more on the open sheet of a place than when it came. */
+	fun raiseSheet() = sheetRise.raise()
+
+	/**
+	 * Where the tip of a place's pin goes when its sheet reaches up to [edge]: into the middle of the map that this and the
+	 * search bar leave, as in Google Maps. Null for a sheet that leaves the middle of the screen free.
+	 */
+	fun pinOver(edge: Int): Int? {
+		if (edge * 2 > activity.mapView.currentRotatedTileBox.pixHeight) {
+			return null
+		}
+		val covered = if (isNavigating) navigation.covered
+			else AndroidUtils.getStatusBarHeight(activity) + AndroidUtils.dpToPx(activity, BAR_HEIGHT_DP.toFloat())
+		return (covered + edge) / 2 + AndroidUtils.dpToPx(activity, PIN_MIDDLE_DP)
 	}
 
 	/** Directions to a place of the list, which is there again when they are left. */
@@ -720,6 +747,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// The round buttons on a sheet: so far from one frame to the next is a sheet that came or went, not a
 		// finger's work, and so long they take to go along
 		const val RIDE_JUMP_DP = 64f
+		/** From the tip of a place's pin to its middle, and from the top of the sheet's shadow to the sheet, by half. */
+		const val PIN_MIDDLE_DP = 30f
 		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
 		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L

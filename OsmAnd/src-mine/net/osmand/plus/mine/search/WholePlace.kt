@@ -6,6 +6,7 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.City
 import net.osmand.data.City.CityType
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -62,6 +63,7 @@ class WholePlace(private val activity: MapActivity) {
 		if (place == null || at == null || place.x.size() < LEAST_CORNERS) {
 			return null
 		}
+		val height = if (menu.currentMenuState == MenuState.HEADER_ONLY) HEIGHT else HEIGHT_OVER_HALF
 		val box = mapView.rotatedTileBox
 		box.rotate = 0f
 		box.setLatLonCenter(at.latitude, at.longitude)
@@ -72,7 +74,7 @@ class WholePlace(private val activity: MapActivity) {
 			val top = box.getPixYFrom31(place.x.min(), place.y.min())
 			val bottom = box.getPixYFrom31(place.x.max(), place.y.max())
 			max(box.centerPixelX - left, right - box.centerPixelX) <= box.pixWidth * WIDTH / 2
-				&& max(box.centerPixelY - top, bottom - box.centerPixelY) <= box.pixHeight * HEIGHT / 2
+				&& max(box.centerPixelY - top, bottom - box.centerPixelY) <= box.pixHeight * height / 2
 		} ?: FARTHEST_ZOOM
 	}
 
@@ -90,6 +92,8 @@ class WholePlace(private val activity: MapActivity) {
 		/** How much of the screen the line may take. */
 		const val WIDTH = 0.92f
 		const val HEIGHT = 0.5f
+		/** The same over a sheet that is half up. */
+		const val HEIGHT_OVER_HALF = 0.2f
 		/** Farther from the middle than this the place is not where its sheet has put it. */
 		const val ASIDE = 0.08f
 	}

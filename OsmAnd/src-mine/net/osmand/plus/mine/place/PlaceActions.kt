@@ -39,6 +39,7 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
@@ -95,6 +96,14 @@ class PlaceActions {
 		}
 		departures.show(bottom, menu, nightMode)
 	}
+
+	/** Where the sheet goes back to before it closes. */
+	val restState: Int
+		get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.sheetRestState ?: MenuState.HEADER_ONLY
+
+	/** Where the tip of the place's pin goes when the sheet reaches up to [edge]. OsmAnd puts it right at the edge of one that is up. */
+	fun pinOver(edge: Int, otherwise: Int): Int =
+		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.pinOver(edge, otherwise) ?: otherwise
 
 	/** What the line under a place's name says that it is. */
 	fun kind(menu: MapContextMenu): String = details.kind(menu)

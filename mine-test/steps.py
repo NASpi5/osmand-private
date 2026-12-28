@@ -288,6 +288,20 @@ def pull_up(path, pattern, text_only=False):
     time.sleep(1)
     return up, f"{before} to {top_of(nodes(), pattern, text_only)}"
 
+def whole_sheet():
+    """The open sheet of a place all the way up, from wherever it stands: its buttons are near the top of the screen then."""
+    for _ in range(4):
+        top = top_of(nodes(), SHEET, text_only=True)
+        if top is not None and top < 600:
+            return True
+        finger.move((540, 1950, 540, 950), ms=400, hold=150)
+        time.sleep(2)
+    return False
+
+def sheet_top(found, name):
+    """How far down the screen the name of the open place stands on its sheet. The search bar has it too."""
+    return max((bounds(n)[1] for n in shown(found, name, text_only=True) if bounds(n)[1] > 320), default=None)
+
 def rows(found, pattern):
     return len(shown(found, pattern))
 
@@ -1662,7 +1676,7 @@ def _():
     CENTRE = "geo:48.8566,2.3522?z=15"
     def address():
         """What the open sheet tells of where the place is and when it is open, once it is pulled up."""
-        pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+        whole_sheet()
         until(lambda: find(".*Paris, France"), 20)
         found = nodes()
         return [p for p in (".*Paris, France", "Opening hours") if shown(found, p, text_only=True)]
@@ -1800,10 +1814,8 @@ def _():
     early = logged(article, since)
     # From the title: lower down the swipe can start on the map above a short sheet
     up = pull_up((540, 2050, 540, 700), SHEET, text_only=True)
-    if (top_of(nodes(), SHEET, text_only=True) or 0) > 600:
-        # Half way is one of the sheet's places too, and a slow finger leaves it there
-        finger.move((540, 1000, 540, 200), ms=400, hold=150)
-        time.sleep(2)
+    # Half way is one of the sheet's places too, and a slow finger leaves it there
+    whole_sheet()
     told = until(lambda: logged(article, since), 40) or []
     wait_for("Photo 1", 20)
     time.sleep(3)
@@ -2706,7 +2718,8 @@ def _():
         around = line()
         shot(picture)
         found = dump(picture)
-        foot = top_of(found, SHEET, text_only=True) or 0
+        # The sheet begins some 60 pixels above the name on it
+        foot = (sheet_top(found, name) or 0) - 50
         is_whole = around and around[0] > 3 and around[2] < 1077 and around[3] < foot and max(around[2] - around[0], around[3] - around[1]) > 300
         check(f"all of {name} is on the map", opened and opened[1] == [name] and (is_whole or name == "Soho" and not around),
               (opened, around, foot, [z[0] for z in logged(r"all of the place is shown, by its line.*, zoom (\d+)", since)]))
@@ -2719,6 +2732,76 @@ def _():
     found = dump("whole-photos")
     check("the museums in the list have pictures", got and got[0] == "list" and told and int(told[-1][1]) >= 5
           and shown(found, "Photo of .*"), (got, told and told[-1][0], len(shown(found, "Photo of .*"))))
+
+@step("half up", 330, "half-up half-up-photos half-up-full half-up-again half-up-located half-up-list half-up-list-back", extra=True)
+def _():
+    """The sheet of a place that was looked for comes half up, as in Google Maps, with its pictures and what else there is to
+    tell. The pin stands in the middle of the map that this leaves. Back closes it from there, and shows the list again if
+    the place was one of that, with the map where it was. Asked for by name: it needs Wikipedia."""
+    def is_half(found, name):
+        return 960 <= (sheet_top(found, name) or 0) <= 1200
+    def pin():
+        """The middle of the pin on the map between the search bar and the sheet."""
+        return screen().middle_of(PIN_RED, (300, 320, 780, 940))
+    typed("national gallery")
+    row("(The )?National Gallery")
+    since = now()
+    enter()
+    opened = until(lambda: next((b for b in [brought()] if b and b[0] == "place" and b[1]), None), 40)
+    wait_map(ABOVE_SHEET, 40)
+    time.sleep(2)
+    shot("half-up")
+    found, at = dump("half-up"), pin()
+    check("a place that was looked for has its sheet half up", opened and is_half(found, "National Gallery"),
+          (opened, sheet_top(found, "National Gallery")))
+    check("its pin is in the middle of the map above that", near(at, (540, 650), 70), at)
+    photos = wait_for("Photo 1", 40)
+    time.sleep(3)
+    shot("half-up-photos")
+    check("its photos are there without a finger", photos and is_half(nodes(), "National Gallery"),
+          [line[0] for line in logged(r"Place: Wikipedia has .*", since)][-1:])
+    up = whole_sheet()
+    shot("half-up-full")
+    back(2)
+    again_ = until(lambda: is_half(nodes(), "National Gallery"), 15)
+    shot("half-up-again")
+    check("pulled up to the top, it goes back to there", up and again_, sheet_top(nodes(), "National Gallery"))
+    # Its own location button: over a sheet that is half up the location would come to lie behind that
+    locate(True)
+    tap("My location", 4)
+    wait_map(ABOVE_SHEET)
+    here = dot()
+    shot("half-up-located")
+    check("the location button takes the map to the location, and the sheet down", near(here, (540, 1184), 60)
+          and (sheet_top(nodes(), "National Gallery") or 0) > 1700, (here, sheet_top(nodes(), "National Gallery")))
+    back(2)
+    check("and Back closes it", until(lambda: find(SEARCH_BAR) and not find(SHEET, text_only=True), 20))
+    typed("museums")
+    enter()
+    got = until(brought, 40)
+    wait_map(ABOVE_LIST, 40)
+    time.sleep(3)
+    before = dot()
+    found = nodes()
+    first = sorted((bounds(n)[1], n.get("text"), middle(n)) for n in found
+                   if n.get("text") and bounds(n)[0] == 42 and bounds(n)[1] > 1400)
+    if first:
+        sh("input tap {} {}".format(*first[0][2]))
+    opened = first and wait_for(SHEET, 30, text_only=True)
+    wait_map(ABOVE_SHEET, 40)
+    time.sleep(2)
+    shot("half-up-list")
+    found, at = dump("half-up-list"), pin()
+    check("so has one of the list, in the middle of the map", got and got[0] == "list" and opened and is_half(found, re.escape(first[0][1]))
+          and near(at, (540, 650), 70), (first and first[0][1], sheet_top(found, re.escape(first[0][1])) if first else None, at))
+    back(2)
+    listed = until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 20)
+    time.sleep(3)
+    wait_map(ABOVE_LIST, 40)
+    after = dot()
+    shot("half-up-list-back")
+    check("Back shows the list again, and the map where it was", listed and near(before, after, 40), (listed, before, after))
+    tap_for("Clear", SEARCH_BAR)
 
 @step("online search", 720, "online-world online-world-place online-town online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)
@@ -2754,7 +2837,7 @@ def _():
     opened = tower and wait_for(SHEET, 40, text_only=True) and wait_for("Eiffel Tower", 20)
     more = until(lambda: logged(TOLD, since), 30)
     wait_map(ABOVE_SHEET, 40)
-    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
     seen = wait_for("Photo 1", 40)
     time.sleep(3)
     shot("online-world-place")
@@ -2804,7 +2887,7 @@ def _():
           [n.get("text") for n in shown(found, "Place of worship.*")])
     # Its sheet has what OpenStreetMap says of it, as that of a place on the phone's maps. That far away the phone's
     # clock does not tell whether it is open now
-    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
     seen = wait_for("Photo 1", 40)
     time.sleep(3)
     shot("online-place-full")
@@ -2816,7 +2899,7 @@ def _():
     at_map()
     tap_for(SEARCH_BAR, SEARCH_PAGE)
     kept_ = tap_for(far, SHEET, 30, text_only=True)
-    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
     told = kept_ and wait_for("Photo 1", 40)
     time.sleep(2)
     found = nodes()

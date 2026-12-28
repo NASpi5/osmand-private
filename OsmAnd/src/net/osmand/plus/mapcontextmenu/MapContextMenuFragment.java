@@ -225,7 +225,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		ImageView toolbarBackButton = view.findViewById(R.id.context_menu_toolbar_back);
 		toolbarTextView = view.findViewById(R.id.context_menu_toolbar_text);
 		updateVisibility(toolbarContainer, 0);
-		toolbarBackButton.setOnClickListener(v -> openMenuHeaderOnly());
+		toolbarBackButton.setOnClickListener(v -> lowerSheet());
 		toolbarBackButton.setImageResource(AndroidUtils.getNavigationIconResId(mapActivity));
 
 		topButtonContainer = view.findViewById(R.id.context_menu_top_button_container);
@@ -602,8 +602,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		backPressedCallback = new OnBackPressedCallback(enabled) {
 			public void handleOnBackPressed() {
 				if (menu.isVisible() && menu.isClosable()) {
-					if (menu.getCurrentMenuState() != MenuState.HEADER_ONLY && !menu.isLandscapeLayout()) {
-						menu.openMenuHeaderOnly();
+					// Mapsand: a sheet that came half up by itself closes from there
+					int state = menu.getCurrentMenuState();
+					if (state != MenuState.HEADER_ONLY && state != placeActions.getRestState() && !menu.isLandscapeLayout()) {
+						lowerSheet();
 					} else {
 						menu.close();
 					}
@@ -900,6 +902,15 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	public void openMenuFullScreen() {
 		changeMenuState(getMenuStatePosY(MenuState.FULL_SCREEN), false, false);
+	}
+
+	// Mapsand: a sheet that came half up by itself goes back to there
+	private void lowerSheet() {
+		if (menu.getCurrentMenuState() == MenuState.FULL_SCREEN && placeActions.getRestState() == MenuState.HALF_SCREEN) {
+			openMenuHalfScreen();
+		} else {
+			openMenuHeaderOnly();
+		}
 	}
 
 	public void openMenuHeaderOnly() {
@@ -1429,10 +1440,14 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	public void onDestroyView() {
 		super.onDestroyView();
 		destroyed = true;
-		menu.setMapCenter(null);
-		menu.setMapZoom(0);
 
 		MapActivity activity = getMapActivity();
+		// Mapsand: not where the sheet of the next place is to take the map, which can be there already
+		if (menu.getMapCenter() == mapCenter) {
+			menu.setMapCenter(null);
+			menu.setMapZoom(0);
+		}
+
 		if (activity != null && zoomInButton != null && zoomOutButton != null) {
 			MapLayers mapLayers = activity.getMapLayers();
 			List<MapButton> mapButtons = Arrays.asList(zoomInButton, zoomOutButton);
@@ -2243,7 +2258,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		} else {
 			if (markerY + markerPaddingPx > y || markerY < origMarkerY) {
 				int dx = 0;
-				int dy = markerY - (y - markerPaddingPx);
+				// Mapsand: over a sheet that is half up in the middle of the map that is left, not at the sheet's edge
+				int dy = markerY - placeActions.pinOver(y, y - markerPaddingPx);
 				if (markerY - dy <= origMarkerY) {
 					if (center) {
 						dx = markerX - (int) cpx;

@@ -20,6 +20,7 @@ import net.osmand.util.MapUtils
 import java.io.IOException
 import java.util.Calendar
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * The search that is shown on the map: pins for the places found by name, or for those of one type, and a list of them
@@ -94,6 +95,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 			}
 		}
 	}
+
+	/** Where the map was when a place of the list was opened. */
+	private var left: Left? = null
 
 	// A chip's places are there in no time, as a rule: no word about searching then
 	private val showSearching = Runnable { state.searchingArea = true }
@@ -207,6 +211,29 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 					fitPins()
 					activity.refreshMap()
 				}
+			}
+		}
+	}
+
+	/** A place of the list is opened, and the map goes there. */
+	fun leave(place: Amenity) {
+		left = Left(mapView.rotatedTileBox, state.areaOffered, place.location)
+	}
+
+	/**
+	 * Called as the map's controls come and go. [hasRoom]: nothing but the search is on the map. With the list the part of the
+	 * map is there again that it is about, as in Google Maps, unless a finger has moved the map on from the place.
+	 */
+	fun follow(hasRoom: Boolean) {
+		val from = left ?: return
+		if (!hasRoom) {
+			from.isOver = true
+		} else if (from.isOver) {
+			left = null
+			if (from.isAtPlace(mapView.currentRotatedTileBox)) {
+				waitForMap()
+				state.areaOffered = from.isAreaOffered
+				from.box.run { mapView.animatedDraggingThread.startMoving(latitude, longitude, zoom, zoomFloatPart.toFloat()) }
 			}
 		}
 	}
@@ -348,6 +375,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun drop() {
+		left = null
 		finder.cancel()
 		typeFinder.cancel()
 		routeSearch.cancel()
@@ -369,8 +397,22 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
+	/**
+	 * The part of the map that the list is about, or that was looked at since ([isAreaOffered]), and the [place] of the list
+	 * that the map has gone to. [isOver]: that is on the map now.
+	 */
+	private class Left(val box: RotatedTileBox, val isAreaOffered: Boolean, private val place: LatLon) {
+		var isOver = false
+
+		/** The sheet of the place has put it in the middle between the edges. */
+		fun isAtPlace(now: RotatedTileBox): Boolean =
+			abs(now.getPixXFromLatLon(place.latitude, place.longitude) - now.centerPixelX) < now.pixWidth * ASIDE
+	}
+
 	private companion object {
 		val LOG = PlatformUtil.getLog(MapSearch::class.java)
+		/** So far from the middle, in screens, the map was moved by hand. */
+		const val ASIDE = 0.08f
 		const val FIT_MILLIS = 2000L
 		const val QUICK_MILLIS = 600L
 		const val AREA_ZOOM = 14

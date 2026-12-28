@@ -9,6 +9,7 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
@@ -168,6 +169,17 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	fun startTo(menu: MapContextMenu) {
 		screen?.startTo(menu)
 	}
+
+	/** Where the open sheet of a place goes back to before it closes: one that came half up does not go down first. */
+	val sheetRestState: Int get() = screen?.sheetRestState ?: MenuState.HEADER_ONLY
+
+	/** There is more on the open sheet of a place than when it came: it goes half up. */
+	fun raiseSheet() {
+		screen?.raiseSheet()
+	}
+
+	/** Where the tip of a place's pin goes when its sheet reaches up to [edge], or [otherwise]. */
+	fun pinOver(edge: Int, otherwise: Int): Int = screen?.takeIf { isActive }?.pinOver(edge) ?: otherwise
 
 	override fun newRouteIsCalculated(newRoute: Boolean) {
 		screen?.routeFound()

@@ -8,6 +8,7 @@ import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.routepreparationmenu.MapRouteInfoMenuFragment
 import net.osmand.plus.settings.backend.OsmandSettings
 
@@ -20,10 +21,10 @@ import net.osmand.plus.settings.backend.OsmandSettings
  *
  * Here a route goes with its sheet, and the sheet of the place it led to is there again. A pin goes with its sheet.
  */
-class TidyMap(private val activity: MapActivity) {
+class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRise) {
 
-	/** A place whose sheet was open, and how near the map was to it. */
-	private class Place(val location: LatLon, val description: PointDescription?, val found: Any?, val zoom: Int)
+	/** A place whose sheet was open, and how near the map was to it. [isRaised]: the sheet had come half up by itself. */
+	private class Place(val location: LatLon, val description: PointDescription?, val found: Any?, val zoom: Int, val isRaised: Boolean)
 
 	private val app = activity.getApp()
 	private val routing = app.routingHelper
@@ -72,7 +73,9 @@ class TidyMap(private val activity: MapActivity) {
 
 	/** Directions to the place whose sheet is open, by what [open] does. */
 	fun openDirections(menu: MapContextMenu, open: () -> Unit) {
-		val place = menu.latLon?.let { Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom) }
+		val place = menu.latLon?.let {
+			Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom, sheetRise.isRaised)
+		}
 		// These are directions to this place alone. OsmAnd asks whether the stops of the ones before are to stay
 		if (!isOnTrip && hasPoints) {
 			app.targetPointsHelper.removeAllWayPoints(false, true)
@@ -178,7 +181,11 @@ class TidyMap(private val activity: MapActivity) {
 		menu.setMapCenter(place.location)
 		menu.setCenterMarker(true)
 		menu.setMapZoom(place.zoom)
-		menu.show(place.location, place.description, place.found)
+		if (place.isRaised) {
+			sheetRise.open { menu.show(place.location, place.description, place.found) }
+		} else {
+			menu.show(place.location, place.description, place.found)
+		}
 	}
 
 	private companion object {

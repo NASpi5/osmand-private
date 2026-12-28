@@ -29,7 +29,6 @@ import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.search.OnlinePlaces
-import net.osmand.plus.mine.search.isTown
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.layers.PlaceDetailsObject
@@ -159,7 +158,7 @@ class PlaceDetails {
 	private fun foundStreet(menu: MapContextMenu): String {
 		val context = menu.mapActivity ?: return ""
 		val place = menu.`object`
-		if ((place as? MapObject ?: (place as? BaseDetailsObject)?.syntheticAmenity)?.let { isTown(it) } == true) {
+		if ((place as? MapObject ?: (place as? BaseDetailsObject)?.syntheticAmenity)?.let { OnlinePlaces.isTown(it) } == true) {
 			return ""
 		}
 		return menu.streetStr.orEmpty().takeIf {

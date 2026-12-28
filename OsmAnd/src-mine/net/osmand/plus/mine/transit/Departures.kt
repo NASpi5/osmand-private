@@ -50,8 +50,9 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.LatLon
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
-import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.transport.TransportStopType
 import java.io.IOException
 import java.util.Locale
@@ -92,7 +93,7 @@ class Departures {
 			setContent {
 				MineTheme(nightMode) {
 					DeparturesBoard(this@Departures, place, nightMode, lifecycle, { menu.updateLayout() }) {
-						raise(menu, place)
+						raise(place)
 					}
 				}
 			}
@@ -153,14 +154,12 @@ class Departures {
 	 * A sheet showing only its title rises to half height when departures come in, as Google's does for a
 	 * station. Once per opening: not again when the sheet rebuilds after the user has lowered it.
 	 */
-	private fun raise(menu: MapContextMenu, place: BoardPlace) {
+	private fun raise(place: BoardPlace) {
 		val now = System.currentTimeMillis()
 		if (raisedFor != place.latLon || now - raisedAt > REOPEN_MS) {
 			raisedFor = place.latLon
 			raisedAt = now
-			if (menu.currentMenuState == MenuState.HEADER_ONLY) {
-				menu.openMenuHalfScreen()
-			}
+			PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.raiseSheet()
 		}
 	}
 

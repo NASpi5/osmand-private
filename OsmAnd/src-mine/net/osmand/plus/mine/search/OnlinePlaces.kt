@@ -3,6 +3,7 @@ package net.osmand.plus.mine.search
 import android.content.Context
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.data.MapObject
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.search.history.HistoryEntry
 import org.json.JSONArray
@@ -94,6 +95,10 @@ class OnlinePlaces(private val app: OsmandApplication) {
 
 		/** The key of the zoom that shows a place of its size: the history opens Paris as a city again. */
 		const val ZOOM = "mapsand_zoom"
+
+		/** A town, a part of one or a country, also where its kind is a line of Wikipedia's: "District in London, England". */
+		fun isTown(place: MapObject): Boolean = net.osmand.plus.mine.search.isTown(place)
+			|| (place as? Amenity)?.getAdditionalInfo(ZOOM)?.toIntOrNull()?.let { it < OnlinePlace.SIGHT_ZOOM } == true
 
 		/** The line around a place, x and y in turns, in what is kept of it. */
 		private const val OUTLINE = "outline"
