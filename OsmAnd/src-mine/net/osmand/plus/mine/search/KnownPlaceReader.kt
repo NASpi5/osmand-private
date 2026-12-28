@@ -160,7 +160,6 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 	}
 
 	private companion object {
-		const val ARTICLE = "wiki_place"
 		val TYPES = setOf(ARTICLE, "railway_station", "public_transport_station", "aerodrome")
 		val TYPES_OF_WORLD = setOf("city", "town")
 		const val LEAST_POINTS = 500.0

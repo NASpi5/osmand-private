@@ -210,7 +210,8 @@ internal class SearchList(private val question: Question, private val around: La
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
 	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
 
-	private val fitting: List<SearchResult> = finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0).filter(::isWanted)
+	private val fitting: List<SearchResult> = finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0)
+		.filter { isWanted(it) && (it !is KnownPlace || isWhole(it)) }
 
 	/** What does not have all of the words in its name, and is only for a list that would be empty: the most likely of it first. */
 	private val others: List<SearchResult> = own?.results.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted)

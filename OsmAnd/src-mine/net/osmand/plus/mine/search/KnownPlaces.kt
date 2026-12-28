@@ -5,6 +5,7 @@ import kotlin.math.log2
 import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.LatLon
+import net.osmand.data.MapObject
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -18,8 +19,8 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 	var points = points
 		private set
 
-	/** What else the maps have for the same place. */
-	private var others = emptyList<Any?>()
+	/** What the maps have for the same place besides. */
+	private var others = emptyList<Any>()
 
 	/** The words of each name that people have for it here, as the map calls it. */
 	val ownNames: List<List<String>> by lazy(NONE) {
@@ -54,14 +55,20 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 	}
 
 	/** The search of the maps has found the same place. A street that has an article comes as one with it. */
-	fun isAlso(place: SearchResult): Boolean =
-		listOfNotNull(place.`object`, place.spatialResult?.unitedObject?.syntheticAmenity).any { it == `object` || it in others }
+	fun isAlso(place: SearchResult): Boolean = isThis(place.`object`) || isThis(place.spatialResult?.unitedObject?.syntheticAmenity)
+
+	private fun isThis(thing: Any?): Boolean = isSame(thing, `object`) || others.any { isSame(thing, it) }
 
 	companion object {
 		private const val STATION = "station"
+
+		/** OsmAnd takes two for the same only if they have the same types as well, in the same order. */
+		private fun isSame(a: Any?, b: Any?): Boolean =
+			a is MapObject && b is MapObject && a.javaClass == b.javaClass && a.id != null && a.id == b.id
+
 		/** Something this far away has to be read about three times as much as what is right here, and so on with each time as far. */
 		private const val NEAR_METRES = 10_000.0
-		private const val BY_DISTANCE = 300
+		private const val BY_DISTANCE = 330
 
 		fun pointsFrom(around: LatLon, spot: LatLon, points: Int): Double =
 			points - log2(1 + MapUtils.getDistance(spot, around) / NEAR_METRES) * BY_DISTANCE
@@ -114,8 +121,9 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		for (place in byStart[ranking.longest.take(LETTERS)].orEmpty()) {
 			val points = place.pointsFrom(around)
 			when {
-				// "Victoria" is the station before it is the Victoria and Albert Museum
+				// "Victoria" is the station before it is the Victoria and Albert Museum, and so is "vict"
 				place.ownNames.any(ranking::isNamed) -> begun.add(place to points + BY_WHOLE_NAME)
+				place.ownNames.any { it.size == typed.size && isBegun(it) } && isHere(place, around) -> begun.add(place to points + BY_ALMOST_NAME)
 				place.ownNames.any(::isBegun) -> begun.add(place to points)
 				// And with "swiss" few think of the Swiss Re Building, which is 30 St Mary Axe now
 				place.names.any(::isBegun) -> begun.add(place to points - BY_OTHER_NAME)
@@ -187,6 +195,8 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		}
 	}
 
+	private fun isHere(place: KnownPlace, around: LatLon): Boolean = MapUtils.getDistance(place.location, around) <= HERE_METRES
+
 	private fun isServed(place: KnownPlace): Boolean = SERVED in (place.`object` as? Amenity)?.subType.orEmpty()
 
 	private fun distance(a: KnownPlace, b: KnownPlace): Double = MapUtils.getDistance(a.location, b.location)
@@ -196,6 +206,8 @@ internal class KnownPlaces(places: List<KnownPlace>) {
 		/** More than anybody looks through before the maps have told the rest. */
 		const val MOST = 12
 		const val BY_WHOLE_NAME = 1000
+		const val BY_ALMOST_NAME = 500
+		const val HERE_METRES = 40_000.0
 		const val BY_OTHER_NAME = 500
 		/** So well known is what a word somewhere in its name is enough for, and so many letters of that. */
 		const val KNOWN_TO_ALL = 2400
