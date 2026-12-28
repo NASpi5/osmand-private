@@ -2627,6 +2627,45 @@ def understood(texts):
     check("most of them are understood", min(hits, brings) >= len(texts) * 0.85, f"rows {hits}, search key {brings}, "
           f"of {len(texts)}; first results after {firsts[len(firsts) // 2] if firsts else None} ms (median)")
 
+@step("whole places", 420, "whole-park whole-city whole-part whole-photos", extra=True)
+def _():
+    """A park, a city and a part of town open at the size that they have: the line around them is inside of what the sheet
+    leaves of the map. And the museums in the list have pictures. Asked for by name: it needs Wikipedia and OpenStreetMap."""
+    def line():
+        at = spots(screen(), [OUTLINE], (0, 150, 1080, 1900), near=8, step=3)
+        if len(at) < 60:
+            return None
+        xs, ys, few = sorted(x for x, _ in at), sorted(y for _, y in at), len(at) // 100
+        return xs[few], ys[few], xs[-1 - few], ys[-1 - few]
+    for words, name, picture in (("hyde park", "Hyde Park", "whole-park"), ("berlin", "Berlin", "whole-city"), ("soho", "Soho", "whole-part")):
+        typed(words)
+        # What Wikipedia has on it comes with the row, or a moment after the key
+        row(name)
+        time.sleep(2)
+        since = now()
+        enter()
+        opened = until(lambda: next((b for b in [brought()] if b and b[0] == "place" and b[1]), None), 40)
+        wait_map(ABOVE_SHEET, 40)
+        around = until(line, 30 if name != "Soho" else 10)
+        # The line may have come after the sheet: the map goes to it then
+        time.sleep(4)
+        around = line()
+        shot(picture)
+        found = dump(picture)
+        foot = top_of(found, SHEET, text_only=True) or 0
+        is_whole = around and around[0] > 3 and around[2] < 1077 and around[3] < foot and max(around[2] - around[0], around[3] - around[1]) > 300
+        check(f"all of {name} is on the map", opened and opened[1] == [name] and (is_whole or name == "Soho" and not around),
+              (opened, around, foot, [z[0] for z in logged(r"all of the place is shown, by its line.*, zoom (\d+)", since)]))
+    since = typed("museums")
+    enter()
+    got = until(brought, 40)
+    told = until(lambda: logged(r"Found list: (\d+) pictures for (\d+) places", since), 40)
+    time.sleep(5)
+    shot("whole-photos")
+    found = dump("whole-photos")
+    check("the museums in the list have pictures", got and got[0] == "list" and told and int(told[-1][1]) >= 5
+          and shown(found, "Photo of .*"), (got, told and told[-1][0], len(shown(found, "Photo of .*"))))
+
 @step("online search", 720, "online-world online-world-place online-town online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)
 def _():
