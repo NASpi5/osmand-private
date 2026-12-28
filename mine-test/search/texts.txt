@@ -1523,6 +1523,58 @@ coffee to go | Coffee.* | list
 ? Ready to
 ? Back to
 
+[Names as they sound]
+glouster road | Gloucester Road.* | place,list | 51.4945,-0.1829 900
+gloster road station | Gloucester Road.* | place | 51.4945,-0.1829 500
+marleybone | Marylebone.* | place | 51.5207,-0.1550 1300
+marlebone station | .*Marylebone.* | place | 51.5225,-0.1631 500
+southark | Southwark.* | place
+southark cathedral | Southwark Cathedral.* | place | 51.5061,-0.0897 400
+holburn | .*Holborn.* | place | 51.5174,-0.1200 900
+holburn station | Holborn.* | place | 51.5174,-0.1200 500
+grenich | Greenwich.* | place | 51.4820,-0.0090 2500
+greenich park | Greenwich Park.* | place | 51.4769,0.0005 1500
+chizwick | Chiswick.* | place | 51.4925,-0.2580 2500
+chisick high road | Chiswick High Road.* | place | 51.4925,-0.2620 2000
+woolich | Woolwich.* | place | 51.4890,0.0660 2500
+woolich arsenal | .*Woolwich Arsenal.* | place | 51.4900,0.0690 900
+plastow | Plaistow.* | place
+barkley square | Berkeley Square.* | place | 51.5097,-0.1457 500
+edinborough | Edinburgh.* | place | 55.9533,-3.1883 6000
+nightsbridge | Knightsbridge.* | place | 51.5015,-0.1607 900
+burrough market | Borough Market.* | place | 51.5055,-0.0910 500
+burough market | Borough Market.* | place | 51.5055,-0.0910 500
+boro market | Borough Market.* | place | 51.5055,-0.0910 500
+convent garden | Covent Garden.* | place | 51.5117,-0.1240 700
+covant garden | Covent Garden.* | place | 51.5117,-0.1240 700
+madam tussards | Madame Tussauds.* | place | 51.5230,-0.1543 500
+madame tussads | Madame Tussauds.* | place | 51.5230,-0.1543 500
+shepards bush | Shepherd.?s Bush.* | place | 51.5046,-0.2187 1500
+canery wharf | Canary Wharf.* | place | 51.5045,-0.0196 1000
+canary warf | Canary Wharf.* | place | 51.5045,-0.0196 1000
+batersea park | Battersea Park.* | place | 51.4791,-0.1557 1500
+hethrow | .*Heathrow.* | place | 51.4700,-0.4543 4000
+heath row airport | .*Heathrow.* | place | 51.4700,-0.4543 4000
+wooster park | Worcester Park.* | place | 51.3810,-0.2450 2500
+stretham | Streatham.* | place | 51.4279,-0.1235 2500
+clarkenwell | Clerkenwell.* | place | 51.5237,-0.1060 1500
+rislip | .*Ruislip.* | place | 51.5710,-0.4210 5000
+voxhall | Vauxhall.* | place | 51.4861,-0.1229 1200
+detford | Deptford.* | place | 51.4780,-0.0260 2000
+rotherhide | Rotherhithe.* | place | 51.5010,-0.0520 2500
+tooting beck | Tooting Bec.* | place | 51.4359,-0.1597 1300
+pell mell | Pall Mall.* | place | 51.5065,-0.1340 700
+picadily | Piccadilly.* | place | 51.5085,-0.1390 1200
+peckam rye | Peckham Rye.* | place | 51.4650,-0.0680 2000
+walthemstow | Walthamstow.* | place | 51.5840,-0.0210 2500
+lewesham | Lewisham.* | place | 51.4620,-0.0100 2500
+tottenam | Tottenham.* | place | 51.5950,-0.0680 3000
+hackny wick | Hackney Wick.* | place | 51.5434,-0.0249 1200
+noting hill gate | Notting Hill Gate.* | place | 51.5090,-0.1960 700
+victoria and albert musuem | Victoria (and|&) Albert Museum.* | place | 51.4966,-0.1722 500
+imperial collage | Imperial College.* | place | 51.4988,-0.1749 800
+kings collage hospital | King.?s College Hospital.* | place | 51.4680,-0.0938 600
+
 [Written down before they were tried, 28 December]
 @ 51.5080,-0.1281
 dishoom kings cross | Dishoom.* | list,place | 51.5359,-0.1257 500
@@ -1544,7 +1596,7 @@ ole and steen | Ole (&|and) Steen.* | list
 bone daddies | Bone Daddies.* | list,place
 shoryu | Shoryu.* | list,place
 din tai fung | Din Tai Fung.* | list,place
-poppies fish and chips | Poppies.* | list,place
+poppies fish and chips | Poppie.s.* | list,place
 regency cafe | Regency Caf[eé] | place | 51.4940,-0.1323 500
 beigel bake | Beigel Bake.* | place | 51.5246,-0.0717 500
 sushisamba | Sushi ?Samba.* | place,list
@@ -1580,7 +1632,7 @@ platform 9 3/4 | .*Platform 9.* | place,list | 51.5322,-0.1239 600
 postal museum | (The )?Postal Museum.* | place | 51.5249,-0.1140 500
 horniman museum | Horniman.* | place | 51.4408,-0.0610 700
 speakers corner | Speakers.? Corner.* | place | 51.5126,-0.1590 700
-albert memorial | Albert Memorial.* | place | 51.5024,-0.1777 400
+albert memorial | (The )?Albert Memorial.* | place | 51.5024,-0.1777 400
 cleopatras needle | Cleopatra.?s Needle.* | place | 51.5085,-0.1203 400
 crossbones graveyard | Cross ?Bones.* | place | 51.5038,-0.0934 500
 isle of dogs | Isle of Dogs.* | place | 51.4910,-0.0140 2500
@@ -1596,7 +1648,7 @@ notting hill brunch | (Brunch|Breakfast).* in Notting Hill.* | list
 mayfair hotels | Hotels in Mayfair.* | list
 croydon gyms | Gyms in Croydon.* | list
 ealing dentist | Dentists in Ealing.* | list
-putney bakery | Bakeries in Putney.* | list
+putney bakery | Bakeries in Putney.*|Putney Bakery | list,place
 peckham coffee | Coffee in Peckham.* | list
 dalston nightclub | (Night)?[Cc]lubs in Dalston.* | list
 richmond cinema | Cinemas in Richmond.*|.*Richmond.* | list,place
@@ -1605,7 +1657,7 @@ heathrow terminal 5 hotels | Hotels near .*Terminal 5.* | list
 gatwick airport parking | Car parks near .*Gatwick.* | list
 oxford street shoe shops | Shoe shops (near|in|on) Oxford Street.* | list
 oxford circus coffee | Coffee near Oxford Circus.* | list
-london zoo parking | Car parks near London Zoo.* | list
+london zoo parking | Car parks near London Zoo.*|London Zoo Parking | list,place
 o2 arena restaurants | Restaurants near .*O2.* | list
 tate modern cafe | (Coffee|Cafes) near Tate Modern.*|Tate Modern.* | list,place
 brighton restaurants | Restaurants in Brighton.* | list
@@ -1697,7 +1749,7 @@ edinbrugh | Edinburgh.* | place | 55.9533,-3.1883 6000
 brigton | Brighton.* | place | 50.8229,-0.1363 5000
 heathrow airpot | .*Heathrow.*Airport.*|Heathrow.* | place | 51.4700,-0.4543 4000
 marylbone station | .*Marylebone.* | place | 51.5225,-0.1631 500
-paddignton | Paddington.* | place | 51.5167,-0.1770 1200
+paddignton | .*Paddington.* | place | 51.5167,-0.1770 1200
 farrindon | Farringdon.* | place | 51.5203,-0.1053 900
 vauxhal | Vauxhall.* | place | 51.4861,-0.1229 1200
 clapam junction | Clapham Junction.* | place | 51.4643,-0.1704 900

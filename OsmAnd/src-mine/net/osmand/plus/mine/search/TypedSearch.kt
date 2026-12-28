@@ -190,7 +190,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val isAnswered = news.beginning > 0 || list.isSurelyName || list.isCalledSo || question.isByComma && question.what.any { it.isDigit() }
 			&& news.best.any(NameRanking(news.searched)::answers)
 		val here = host.around(true)
-		if (!isAnswered && news.fitting == 0) {
+		if (!isAnswered) {
 			question = splitBy(news) ?: question
 		}
 		when {
@@ -247,7 +247,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	/**
 	 * "Starbucks Soho" is no name. If the phone took the first words for a place and the others for the part of town it is in, for its
-	 * street or for a station by it, that is what the text says. As many words as can be are the name of the place.
+	 * street or for a station by it, that is what the text says. As many words as can be are the name of the place. If something has all
+	 * of the words somewhere in its name, as the Greggs "@ Primark Oxford St" has, it has to be called just that: a Primark.
 	 */
 	private fun splitBy(news: Found): Question? {
 		if (question.where.isNotEmpty() || question.kind != null) {
@@ -257,7 +258,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		return (words.size - 1 downTo 1).firstNotNullOfOrNull { at ->
 			val (what, where) = listOf(words.take(at), words.drop(at)).map { NameRanking(it.joinToString(" ")) }
 			val isSo = words.drop(at).joinToString(" ").length >= LEAST_SPOT && news.best.any { result ->
-				result.`object` is Amenity && what.fits(result) && result.spatialResult?.objects.orEmpty().any { other ->
+				result.`object` is Amenity && (if (news.fitting == 0) what.fits(result) else what.isNamed(result)) && result.spatialResult?.objects.orEmpty().any { other ->
 					other !== result.`object` && (other is Street || isTown(other) || isStation(other)) && where.fits(other.name.orEmpty())
 				}
 			}

@@ -72,14 +72,17 @@ private val WRITTEN = mapOf(
 	"Caffè Nero" to "cafe nero, cafe neros, caffe neros, nero, neros",
 	"Wetherspoon" to "spoons, weatherspoon, weatherspoons, whetherspoons, jd wetherspoon, jd wetherspoons, j d wetherspoon",
 	"Marks & Spencer" to "marks and sparks, marks sparks, marks and spencers, marks spencers",
-	"Tesco" to "tescos", "Asda" to "asdas", "Lidl" to "lidls", "Aldi" to "aldis", "Sainsbury's" to "sainsburies, sainos",
+	"Tesco" to "tescos, big tesco, big tescos, large tesco", "Asda" to "asdas", "Lidl" to "lidls", "Aldi" to "aldis", "Sainsbury's" to "sainsburies, sainos",
 	"Co-op" to "co op, the co op, cooperative food", "Starbucks" to "star bucks, starbs, starbies",
 	"Domino's" to "dominoes, dominoes pizza, domino pizza", "KFC" to "kentucky fried chicken, kfcs", "Burger King" to "bk, burgerking",
 	"Pret A Manger" to "prets, pret manger", "Five Guys" to "5 guys", "Wagamama" to "wagamamas, waga mama",
 	"Travelodge" to "travel lodge, travellodge", "TK Maxx" to "tk max, t k maxx, tj maxx, tkmax",
 	"Superdrug" to "super drug, super drugs", "Currys" to "currys pc world, pc world", "Timpson" to "timpsons", "Boots" to "boots the chemist",
 	"Holland & Barrett" to "holland and barrets, holland barrat, holland barret", "Apple Store" to "apple shop", "LEGO Store" to "lego shop",
-	"M&M's" to "m and m world, m m world, mm world, mms world, m and m store"
+	"M&M's" to "m and m world, m m world, mm world, mms world, m and m store",
+	// There is a Leinster Square as well, which is a letter nearer
+	"Leicester Square" to "leister square, leister sq, liester square",
+	"Platform 9¾" to "platform 9 3 4, platform 9 and 3 4, platform 9 and three quarters, platform nine and three quarters, platform 9 34"
 ).flatMap { (name, said) -> said.split(", ").map { wordsOf(it).joinToString(" ") to name } }.toMap()
 
 private val MOST_SAID = WRITTEN.keys.maxOf { it.count { letter -> letter == ' ' } + 1 }

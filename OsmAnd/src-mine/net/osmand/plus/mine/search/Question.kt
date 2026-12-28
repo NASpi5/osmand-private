@@ -146,7 +146,12 @@ class Questions(private val kinds: PlaceKinds) {
 					// The "from" of "directions from" is still to be read
 					words = words.drop(lead.words.size - if (lead.words.last() == FROM) 1 else 0)
 				}
-				beginning(words, LEADS) > 0 -> words = words.drop(beginning(words, LEADS))
+				beginning(words, LEADS) > 0 -> {
+					val lead = beginning(words, LEADS)
+					// Who asks where to park looks for no green one
+					words = if (words.size == lead + 1 && isWord(words[lead], PARK) && words[lead - 1].lowercase() in DOERS) listOf(PARKING) else words.drop(lead)
+				}
+				beginning(words, KIND_LEADS).let { it > 0 && asked(words.drop(it)) != null } -> words = words.drop(beginning(words, KIND_LEADS))
 				beginning(words, NEAR_LEADS) > 0 -> {
 					words = words.drop(beginning(words, NEAR_LEADS))
 					// "nearest tube to Buckingham Palace" is one near there
@@ -370,8 +375,16 @@ class Questions(private val kinds: PlaceKinds) {
 		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",
 			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location")
 		val LEADS = phrases("find", "find me", "show me", "search for", "look for", "looking for", "where is", "wheres",
-			"where are", "where can i", "where can i find", "where can i get", "where can i buy", "where to", "i need", "i want", "what is", "whats",
-			"what are")
+			"where are", "where can i", "where can i find", "where can i get", "where can i buy", "where to", "where to find", "where to get",
+			"where to buy", "where can we", "i need", "i want", "what is", "whats", "what are")
+
+		/** Before a kind of places alone: "Places for People" builds houses. */
+		val KIND_LEADS = phrases("somewhere for", "somewhere to get", "somewhere to buy", "place for", "a place for", "place to get", "place to buy",
+			"places for", "places to get", "places to buy", "where do i get", "where do i find", "where do they sell", "im looking for", "i am looking for",
+			"can you find", "find a", "is there a", "are there any")
+		val DOERS = setOf("i", "we", "to")
+		const val PARK = "park"
+		const val PARKING = "parking"
 
 		const val FROM = "from"
 		const val TO = "to"

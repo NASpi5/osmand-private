@@ -72,10 +72,17 @@ Persian restaurants | | persian, persian food, iranian, iranian restaurant | res
 German restaurants | | german, german food, bavarian, austrian | restaurant, pub, bar, fast_food | cuisine=german, cuisine=bavarian, cuisine=austrian, ~german, ~bavarian
 Mediterranean restaurants | | mediterranean, mediterranean food | restaurant | cuisine=mediterranean
 Caribbean restaurants | | caribbean, caribbean food, jamaican, jerk chicken | restaurant, fast_food | cuisine=caribbean, cuisine=jamaican, ~caribbean, ~jerk
-African restaurants | | african, african food, ethiopian, ethiopian restaurant, nigerian, nigerian restaurant, jollof, moroccan, moroccan restaurant | restaurant, fast_food | cuisine=african, cuisine=ethiopian, cuisine=moroccan, cuisine=senegalese, cuisine=egyptian
+African restaurants | | african, african food, nigerian, nigerian restaurant, jollof, west african, west african restaurant | restaurant, fast_food | cuisine=african, cuisine=ethiopian, cuisine=moroccan, cuisine=senegalese, cuisine=egyptian
+Ethiopian restaurants | | ethiopian, ethiopian food, eritrean, eritrean restaurant | restaurant, fast_food, cafe | cuisine=ethiopian, ~ethiopia
+Moroccan restaurants | | moroccan, moroccan food, tagine | restaurant, fast_food, cafe | cuisine=moroccan, ~morocc
 American restaurants | | american food, american restaurant, american diner, diner, bbq, barbecue restaurant | restaurant, fast_food | cuisine=american, cuisine=diner, cuisine=barbecue, ~diner
-South American restaurants | | south american, latin american, brazilian, brazilian restaurant, argentinian, argentinian restaurant, peruvian, peruvian restaurant | restaurant, fast_food | cuisine=brazilian, cuisine=argentinian, cuisine=peruvian, cuisine=latin_american, cuisine=bolivian
-Polish restaurants | | polish, polish food, eastern european restaurant, georgian restaurant, ukrainian restaurant, russian, russian restaurant | restaurant, cafe | cuisine=polish, cuisine=georgian, cuisine=ukrainian, cuisine=russian, cuisine=hungarian
+Brazilian restaurants | | brazilian, brazilian food, churrascaria, rodizio | restaurant, fast_food, cafe | cuisine=brazilian, ~brazil, ~rodizio
+Argentinian restaurants | | argentinian, argentinian food, argentine restaurant, argentinian steakhouse | restaurant | cuisine=argentinian, ~argentin
+Peruvian restaurants | | peruvian, peruvian food, ceviche | restaurant, fast_food, cafe | cuisine=peruvian, ~peru, ~ceviche
+South American restaurants | | south american, latin american | restaurant, fast_food | cuisine=brazilian, cuisine=argentinian, cuisine=peruvian, cuisine=latin_american, cuisine=bolivian
+Polish restaurants | | polish, polish food | restaurant, cafe, fast_food | cuisine=polish, ~polish, ~polski
+Georgian restaurants | | georgian restaurant, georgian food, khachapuri | restaurant, cafe, bakery | cuisine=georgian, ~khachapuri
+Eastern European restaurants | | eastern european, eastern european food, ukrainian restaurant, ukrainian food, russian, russian restaurant, hungarian restaurant | restaurant, cafe | cuisine=polish, cuisine=georgian, cuisine=ukrainian, cuisine=russian, cuisine=hungarian
 British restaurants | | british food, british restaurant, english food, sunday roast, pie and mash | restaurant, pub | cuisine=british, cuisine=english, cuisine=regional, cuisine=pie, ~pie
 Buffets | | buffet, all you can eat | restaurant | ~buffet
 Food halls | food_court | food hall, food court, street food
@@ -95,9 +102,10 @@ Butchers | butcher | meat, butcher shop
 *Shopping centres | mall | shopping center, shopping mall, mall, shopping
 Shops | department_store, mall, clothes, boutique, shoes, bag, leather, jewelry, watches, cosmetics, perfumery, gift, books, toys, games, video_games, electronics, computer, mobile_phone, telecommunication, camera, hifi, music, musical_instrument, video, sports, outdoor, skate, furniture, interior_decoration, houseware, kitchen, lighting, art, shop_craft, antiques, collector, anime, stationery, second_hand, charity, variety_store, confectionery, chocolate, tea, coffee, health_food, baby_goods, party, fabric, tobacco, e_cigarette, pet, hardware, doityourself, car, bicycle, optician | shop
 *Department stores | department_store | department store
-*Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique
+*Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique, mens clothes, womens clothes, ladies clothes, kids clothes, childrens clothes, mens fashion, womens fashion, menswear, womenswear, mens clothes shop, womens clothes shop
 Shoe shops | shoes | shoe, shoe store
-Charity shops | charity, second_hand | charity shop, thrift store, thrift shop, second hand, second hand shop, vintage, vintage shop, vintage clothes
+Charity shops | charity | charity shop, thrift store, thrift shop
+Vintage and second-hand | second_hand | second hand, second hand shop, second hand clothes, used clothes, vintage, vintage shop, vintage clothes, vintage clothing, vintage clothes shop | clothes, boutique, furniture, antiques | clothes_vintage, second_hand, ~vintage, ~retro
 Discount shops | variety_store | discount store, pound shop, bargain store
 *Bookshops | books | book shop, bookstore, book store, book
 *Electronics shops | electronics, computer | electronics, electronics store, computer shop
@@ -110,7 +118,8 @@ Furniture shops | furniture, bed | furniture, furniture store, bed shop
 Gift shops | gift | gifts, souvenirs, souvenir shop, cards, card shop
 Antique shops | antiques | antiques, antique store, antique market
 Fabric shops | fabric, sewing, wool | fabric, fabric store, haberdashery, sewing, sewing shop, wool, wool shop, knitting
-Camera shops | camera, photo, photo_studio, craft_photographer | camera, camera store, photo shop, photo studio, photo printing, passport photo, photographer
+Camera shops | camera | camera, camera store | photo, electronics | ~camera
+Photo shops | photo, photo_studio, craft_photographer, photo_booth | photo, photo shop, photo studio, photo printing, print photos, passport photo, id photo, visa photo, photo booth, photographer
 Baby shops | baby_goods | baby clothes, baby store, pram, pram shop
 Games shops | games, video_games | game shop, game store, video games, board games
 Party shops | party | party supplies, balloons, fancy dress, costume shop
@@ -184,15 +193,16 @@ Piers and ferries | ferry_terminal, pier | ferry, pier, river bus, boat, boat tr
 ^Airports | aerodrome | airport
 *Petrol stations | fuel | petrol, petrol station, gas, gas station, fuel, diesel, filling station
 *EV charging | charging_station | ev charger, ev charging station, charger, charging, charging station, charging point, charge point, electric car charger, electric car charging
-*Car parks | parking | car park, parking, car parking, parking lot, parking space
+*Car parks | parking | car park, parking, car parking, parking lot, parking space, parking spot, public parking, parking garage, multi storey, multi storey car park, place to park, somewhere to park, park my car, park the car, park a car
 *Bike parking | bicycle_parking | bicycle parking, cycle parking, bike rack, bike stand, cycle rack, cycle stand
 Motorbike parking | motorcycle_parking | motorcycle parking, motorbike parking, scooter parking
-*Bike hire | bicycle_rental | cycle hire, bicycle hire, bike rental, bike share, santander cycles, boris bikes, hire bike
+*Bike hire | bicycle_rental | cycle hire, bicycle hire, bike rental, bike share, santander cycles, santander bikes, boris bikes, hire bike
 *Bike shops | bicycle | bike shop, bicycle shop, cycle shop, bike repair, bicycle repair, bike repair shop
 Bike pumps | bicycle_repair_station, compressed_air | bike pump, air pump, bike repair stand
 *Car hire | car_rental, car_sharing | car rental, rent a car, hire car, van hire, car club, car sharing, zipcar
 Car dealers | car | car dealer, car dealership, car showroom
-*Garages | car_repair, tyres, motorcycle_repair | garage, car repair, mechanic, mot, tyres, tyre shop
+*Garages | car_repair, tyres, motorcycle_repair | garage, car repair, mechanic, mot
+Tyre shops | tyres | tyre, tyre shop, tyre fitting, tyre repair, tire, tire shop, puncture repair | car_repair | ~tyre
 Car washes | car_wash | car wash
 
 [Out and about]
@@ -205,7 +215,7 @@ Benches | bench | bench, seat, somewhere to sit
 Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
 *^Parks | park | park, green space
 ^Gardens | garden | garden
-*Playgrounds | playground | playground, play area, play park
+*Playgrounds | playground | playground, play area, play park, kids playground, childrens playground, kids play area, childrens play area
 Dog parks | dog_park | dog park, dog walking
 ^Nature reserves | nature_reserve | nature reserve, nature, wildlife
 Beaches | beach | beach, seaside

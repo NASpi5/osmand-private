@@ -381,6 +381,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private const val LEAST_BEFORE_END = 3
 
 		private const val BRIDGE = "bridge"
+		private val SMALL_WORDS = setOf("of", "de", "la", "le", "on", "in", "at", "to")
 
 		/** Of two letters, and all there more often than the beginning of something: "great russell st". */
 		private val SHORT_WORDS = setOf("st", "rd", "sq", "ct", "ln", "mt", "ft", "uk", "eu", "bp", "kx", "hq", "tv", "pc")
@@ -433,7 +434,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		fun withoutEnd(text: String): String {
 			val words = text.trim().split(' ')
 			val last = words.last()
-			return if (last.length <= 2 && last.all { it.isLetter() } && words.size > 1 && words[words.size - 2].length >= LEAST_BEFORE_END)
+			// "tower of l" as well as "british m"
+			val before = words.dropLast(1).dropLastWhile { it.lowercase() in SMALL_WORDS }
+			return if (last.length <= 2 && last.all { it.isLetter() } && before.isNotEmpty() && before.last().length >= LEAST_BEFORE_END)
 				words.dropLast(1).joinToString(" ") + " " else text
 		}
 
