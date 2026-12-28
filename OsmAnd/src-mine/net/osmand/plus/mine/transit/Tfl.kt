@@ -15,50 +15,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
-
-/** One way to get there, as TfL plans it. */
-class Journey(
-	val departure: Date,
-	val arrival: Date,
-	val minutes: Int,
-	val legs: List<Leg>,
-	/** In pence, when TfL knows it. */
-	val fare: Int?
-) {
-	val disrupted: Boolean get() = legs.any { it.disrupted }
-
-	/** The first ride, which decides when to leave. */
-	val firstRide: Leg? get() = legs.firstOrNull { !it.isWalk }
-}
-
-/** One part of a journey: a walk, or a ride on one line. */
-class Leg(
-	/** TfL's mode id: walking, bus, tube, dlr, overground, elizabeth-line, national-rail, tram... */
-	val mode: String,
-	val lineId: String?,
-	/** Line name or bus number; null for walks. */
-	val lineName: String?,
-	val direction: String?,
-	val from: String,
-	val to: String,
-	val departure: Date,
-	val arrival: Date,
-	val minutes: Int,
-	val stops: Int,
-	val summary: String,
-	val path: List<LatLon>,
-	val disrupted: Boolean
-) {
-	val isWalk: Boolean get() = mode == Tfl.WALKING || mode == Tfl.CYCLE
-}
-
-/** When to travel: now, or so as to leave or to arrive at a time. */
-class TripTime(val at: Date?, val arriving: Boolean) {
-	companion object {
-		val NOW = TripTime(null, false)
-	}
-}
 
 /** A TfL stop or station. */
 class StopPoint(
@@ -73,19 +31,7 @@ class StopPoint(
 
 /** A line that calls at a stop, as TfL names it: "Victoria", "Thameslink", "N73". */
 class StopLine(val id: String, val name: String, val mode: String) {
-	/**
-	 * As on Google's badges: a long railway's initials ("London North Eastern Railway" is LNER, "Great Western
-	 * Railway" GWR), any other name in full.
-	 */
-	val shortName: String
-		get() {
-			val words = name.split(' ').filter { it.isNotEmpty() }
-			return if (mode == "national-rail" && words.size >= 3 && words.last().startsWith("Railway")) {
-				words.joinToString("") { it.take(1) }.uppercase(Locale.UK)
-			} else {
-				name
-			}
-		}
+	val shortName: String get() = shortLineName(name, mode)
 }
 
 /** A bus or train due at a stop. */
@@ -104,21 +50,64 @@ class Arrival(
 		get() = if (towards.contains(" via ")) towards else Tfl.shortName(destination).ifEmpty { towards }
 }
 
-/** TfL answered, but not with journeys. */
-class TflException(val code: Int) : IOException("TfL answered $code")
-
 /** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. */
-class Tfl(private val appKey: String?) {
+class Tfl(private val appKey: String?) : JourneySource {
+
+	/** What a train says that it goes to, if it calls at the end of a ride: by the ride's line and its two stops. */
+	private val calling = ConcurrentHashMap<String, Set<String>>()
+
+	override fun covers(place: LatLon): Boolean = Companion.covers(place)
 
 	@Throws(IOException::class)
-	fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> {
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, "leasttime")
+
+	/** With a change less they can take a little longer, and TfL leaves them out of its first answer. */
+	@Throws(IOException::class)
+	override fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey> = journeys(from, to, time, "leastinterchange")
+
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, preference: String): List<Journey> {
 		val at = time.at?.let { "&date=${londonTime("yyyyMMdd", it)}&time=${londonTime("HHmm", it)}" }.orEmpty()
 		val url = "$BASE/Journey/JourneyResults/${point(from)}/to/${point(to)}" +
-			"?mode=$MODES&journeyPreference=leasttime&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
+			"?mode=$MODES&journeyPreference=$preference&timeIs=${if (time.arriving) "Arriving" else "Departing"}" +
 			at + key('&')
 		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
 		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
 	}
+
+	/**
+	 * Where buses and trains are, not where the timetable has them. National Rail tells TfL nothing of the kind. A line that
+	 * splits has trains that do not go to the end of the ride: those that are due there say what the right ones call themselves.
+	 */
+	@Throws(IOException::class)
+	override fun departures(ride: Leg): List<Departure>? {
+		val line = ride.lineId
+		val stop = ride.from.stopId
+		if (line == null || stop == null || ride.mode !in LIVE_MODES) {
+			return null
+		}
+		val due = arrivals(line, stop, ride.direction)
+		val right = if (ride.mode == Leg.BUS) null else calling(line, ride)
+		val now = System.currentTimeMillis()
+		return due.filter { right == null || it.heading in right }
+			// The Elizabeth line can have several trains at one platform within a second
+			.distinctBy { it.heading to it.seconds / SAME_TRAIN_S }
+			.map { Departure(Date(now + it.seconds * 1000L), Punctuality.LIVE, it.platform) }
+	}
+
+	private fun calling(line: String, ride: Leg): Set<String> {
+		val key = "$line/${ride.from.stopId}/${ride.to.stopId}"
+		calling[key]?.let { return it }
+		val named = setOfNotNull(ride.towards)
+		val end = ride.to.stopId ?: return named
+		val there = arrivals(line, end, ride.direction).map { it.heading }.toSet()
+		// None is due there in the next half hour: what the journey says, until some are
+		return if (there.isEmpty()) named else (there + named).also { calling[key] = it }
+	}
+
+	@Throws(IOException::class)
+	private fun arrivals(line: String, stop: String, direction: String?): List<Arrival> =
+		parseArrivals("$BASE/Line/${encoded(line)}/Arrivals/${encoded(stop)}" +
+			(if (direction == null) key('?') else "?direction=${encoded(direction)}" + key('&')))
 
 	/** Stops and stations of the given NaPTAN types, nearest first. Flat: a hub or a stop cluster has no arrivals. */
 	@Throws(IOException::class)
@@ -137,8 +126,9 @@ class Tfl(private val appKey: String?) {
 
 	/** What is due at a stop or station, soonest first. */
 	@Throws(IOException::class)
-	fun arrivals(stopId: String): List<Arrival> {
-		val url = "$BASE/StopPoint/${URLEncoder.encode(stopId, "UTF-8")}/Arrivals" + key('?')
+	fun arrivals(stopId: String): List<Arrival> = parseArrivals("$BASE/StopPoint/${encoded(stopId)}/Arrivals" + key('?'))
+
+	private fun parseArrivals(url: String): List<Arrival> {
 		val array = json { JSONArray(get(url)) }
 		return (0 until array.length()).mapNotNull { i ->
 			val o = array.optJSONObject(i) ?: return@mapNotNull null
@@ -162,7 +152,9 @@ class Tfl(private val appKey: String?) {
 	}
 
 	private fun key(separator: Char): String =
-		if (appKey.isNullOrEmpty()) "" else separator + "app_key=" + URLEncoder.encode(appKey, "UTF-8")
+		if (appKey.isNullOrEmpty()) "" else separator + "app_key=" + encoded(appKey)
+
+	private fun encoded(text: String): String = URLEncoder.encode(text, "UTF-8")
 
 	private fun coordinate(value: Double): String = String.format(Locale.US, "%.6f", value)
 
@@ -177,7 +169,7 @@ class Tfl(private val appKey: String?) {
 			connection.setRequestProperty("Accept", "application/json")
 			val code = connection.responseCode
 			if (code != HttpURLConnection.HTTP_OK) {
-				throw TflException(code)
+				throw SourceException(code)
 			}
 			return connection.inputStream.bufferedReader().use { it.readText() }
 		} finally {
@@ -191,39 +183,63 @@ class Tfl(private val appKey: String?) {
 		if (legs.isEmpty()) {
 			return null
 		}
-		val fare = o.optJSONObject("fare")?.takeIf { it.has("totalCost") && !it.isNull("totalCost") }?.optInt("totalCost")
-		return Journey(
-			departure = parseTime(text(o, "startDateTime")) ?: legs.first().departure,
-			arrival = parseTime(text(o, "arrivalDateTime")) ?: legs.last().arrival,
-			minutes = o.optInt("duration"),
-			legs = legs,
-			fare = fare?.takeIf { it > 0 })
+		val pence = o.optJSONObject("fare")?.takeIf { it.has("totalCost") && !it.isNull("totalCost") }?.optInt("totalCost") ?: 0
+		return Journey(legs, if (pence > 0) String.format(Locale.UK, "£%.2f", pence / 100.0) else null)
 	}
 
 	private fun parseLeg(o: JSONObject): Leg? {
-		val departure = parseTime(text(o, "departureTime")) ?: return null
-		val arrival = parseTime(text(o, "arrivalTime")) ?: return null
 		val mode = o.optJSONObject("mode")?.let { text(it, "id") }.orEmpty()
+		val isWalk = mode == Leg.WALKING || mode == Leg.CYCLE
 		val option = o.optJSONArray("routeOptions")?.optJSONObject(0)
 		val line = option?.optJSONObject("lineIdentifier")
-		val walk = mode == WALKING || mode == CYCLE
+		val lineId = line?.let { text(it, "id") }?.ifEmpty { null }
+		val name = line?.let { text(it, "name") }?.ifEmpty { null } ?: option?.let { text(it, "name") }?.ifEmpty { null }
 		val path = o.optJSONObject("path")
 		return Leg(
 			mode = mode,
-			lineId = line?.let { text(it, "id") }?.ifEmpty { null },
-			lineName = if (walk) null else (line?.let { text(it, "name") }?.ifEmpty { null }
-				?: option?.let { text(it, "name") }?.ifEmpty { null }),
-			direction = option?.optJSONArray("directions")?.let { if (it.isNull(0)) null else it.optString(0) }
+			lineId = lineId,
+			lineName = if (isWalk) null else name?.let { shortLineName(it, mode) },
+			color = if (isWalk) TflColors.WALK else TflColors.of(lineId, mode),
+			towards = option?.optJSONArray("directions")?.let { if (it.isNull(0)) null else it.optString(0) }
 				?.ifEmpty { null }?.let { shortName(it) },
-			from = shortName(o.optJSONObject("departurePoint")?.let { text(it, "commonName") }.orEmpty()),
-			to = shortName(o.optJSONObject("arrivalPoint")?.let { text(it, "commonName") }.orEmpty()),
-			departure = departure,
-			arrival = arrival,
-			minutes = o.optInt("duration"),
-			stops = path?.optJSONArray("stopPoints")?.length() ?: 0,
-			summary = o.optJSONObject("instruction")?.let { text(it, "summary") }.orEmpty(),
+			direction = option?.let { text(it, "direction") }?.ifEmpty { null },
+			from = parseEnd(o, "departurePoint", "departureTime", "scheduledDepartureTime") ?: return null,
+			to = parseEnd(o, "arrivalPoint", "arrivalTime", "scheduledArrivalTime") ?: return null,
+			stops = if (isWalk) emptyList() else names(path?.optJSONArray("stopPoints")),
+			metres = if (isWalk) o.optDouble("distance", 0.0).toInt() else 0,
 			path = parseLine(path?.let { text(it, "lineString") }),
-			disrupted = o.optBoolean("isDisrupted"))
+			notice = parseNotice(o))
+	}
+
+	private fun parseEnd(leg: JSONObject, point: String, time: String, planned: String): LegEnd? {
+		val at = parseTime(text(leg, time)) ?: return null
+		val timetable = parseTime(text(leg, planned))
+		val stop = leg.optJSONObject(point)
+		// The post of a bus stop has a number of its own, and only by that TfL knows its buses. A station has one for all
+		val post = stop?.let { text(it, "individualStopId") }.orEmpty()
+		val id = if (post.startsWith(POST)) post else stop?.let { text(it, "naptanId") }.orEmpty()
+		val letter = stop?.let { text(it, "stopLetter") }.orEmpty()
+		return LegEnd(
+			name = shortName(stop?.let { text(it, "commonName") }.orEmpty()),
+			stopId = id.ifEmpty { null },
+			// "->N" tells which way the bus goes, for a stop without a letter
+			platform = letter.takeIf { post.startsWith(POST) && it.isNotEmpty() && it.length <= 2 }?.let { "Stop $it" },
+			at = at,
+			planned = timetable,
+			// TfL does not say so, but only a time that is known live differs from the timetable
+			isLive = timetable != null && timetable != at,
+			zone = LONDON)
+	}
+
+	private fun names(stops: JSONArray?): List<String> =
+		(0 until (stops?.length() ?: 0)).mapNotNull { stops?.optJSONObject(it)?.let { stop -> shortName(text(stop, "name")) }?.ifEmpty { null } }
+
+	/** TfL also calls a leg disrupted for a word on where the lifts are. */
+	private fun parseNotice(leg: JSONObject): String? {
+		val all = leg.optJSONArray("disruptions") ?: return null
+		return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+			.filter { text(it, "category") != "Information" }
+			.firstNotNullOfOrNull { text(it, "description").trim().ifEmpty { null } }
 	}
 
 	/** Android's optString turns a JSON null into "null". */
@@ -291,13 +307,15 @@ class Tfl(private val appKey: String?) {
 	}
 
 	companion object {
-		const val WALKING = "walking"
-		const val CYCLE = "cycle"
 		private const val BASE = "https://api.tfl.gov.uk"
 		private const val MODES = "tube,dlr,overground,elizabeth-line,tram,bus,national-rail,cable-car,river-bus,walking"
 		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
 		const val BUS_STOPS = "NaptanPublicBusCoachTram"
 		private const val TIMEOUT_MS = 15000
+		/** What the numbers of the posts of bus stops begin with. */
+		private const val POST = "490"
+		private val LIVE_MODES = setOf(Leg.BUS, "tube", "dlr", "overground", "elizabeth-line", "tram", "river-bus")
+		private const val SAME_TRAIN_S = 30
 		private const val TIME_PATTERN = "yyyy-MM-dd'T'HH:mm:ss"
 		private val LONDON: TimeZone = TimeZone.getTimeZone("Europe/London")
 
@@ -309,8 +327,7 @@ class Tfl(private val appKey: String?) {
 		/** With the key the release build got from its TFL_APP_KEY secret, if any. */
 		fun forApp(context: Context): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null })
 
-		/** Where TfL plans journeys well: Greater London and the lines running out of it. */
-		@JvmStatic
+		/** Where TfL plans journeys: Greater London and the lines running out of it. Of the rest of the country it knows nothing. */
 		fun covers(latLon: LatLon): Boolean =
 			latLon.latitude in 51.2..51.8 && latLon.longitude in -1.05..0.45
 	}
@@ -334,10 +351,8 @@ object TflColors {
 		"elizabeth-line" to 0xFF6950A1, "tram" to 0xFF84B817, "national-rail" to 0xFF3C4043,
 		"river-bus" to 0xFF00A0E2, "cable-car" to 0xFFE21836, "coach" to 0xFF5F6368)
 
-	private const val WALK = 0xFF80868B
+	const val WALK = 0xFF80868B.toInt()
 	private const val OTHER = 0xFF3C4043
-
-	fun of(leg: Leg): Int = if (leg.isWalk) WALK.toInt() else of(leg.lineId, leg.mode)
 
 	fun of(lineId: String?, mode: String): Int = (lineId?.let { LINES[it] } ?: MODES[mode] ?: OTHER).toInt()
 

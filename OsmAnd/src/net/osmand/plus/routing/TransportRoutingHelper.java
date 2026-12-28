@@ -205,9 +205,10 @@ public class TransportRoutingHelper {
 		if (start == null || end == null) {
 			return;
 		}
-		// Mapsand: TfL plans trips around London (MapScreenPlugin's transit card), OsmAnd's search would only cost time
-		if (PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class) != null
-				&& net.osmand.plus.mine.transit.Tfl.covers(start) && net.osmand.plus.mine.transit.Tfl.covers(end)) {
+		// Mapsand: where a service plans the trip (MapScreenPlugin's transit card), OsmAnd's search would only cost time
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null && mine.plansTransit(start, end)) {
 			return;
 		}
 		TransportRouteCalculationParams params = new TransportRouteCalculationParams();

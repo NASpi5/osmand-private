@@ -22,6 +22,10 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 		val minutes: Int?
 		/** It is being asked for. */
 		val isComing: Boolean
+		/** A trip is planned: it can be asked for. */
+		fun prepare()
+		/** The directions are left. */
+		fun stop()
 	}
 
 	var tabs by mutableStateOf(emptyList<ModeTab>())
@@ -45,6 +49,9 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 		}
 		chosen = app.routingHelper.appMode
 		times.update()
+		if (app.routingHelper.isRoutePlanningMode && !app.routingHelper.isFollowingMode && modes.any(::isTransit)) {
+			transit.prepare()
+		}
 	}
 
 	/** As Google Maps has them. What else there is in the phone's list of profiles comes after them, as it stands there. */
@@ -68,7 +75,10 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 	}
 
 	/** The directions are left. */
-	fun stop() = times.stop()
+	fun stop() {
+		times.stop()
+		transit.stop()
+	}
 
 	private fun isTransit(mode: ApplicationMode) = mode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT)
 

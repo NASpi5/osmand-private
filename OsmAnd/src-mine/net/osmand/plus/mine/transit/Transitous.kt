@@ -1,0 +1,220 @@
+package net.osmand.plus.mine.transit
+
+import android.content.Context
+import android.graphics.Color
+import net.osmand.data.LatLon
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.clientName
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Transitous plans trips outside London: volunteers run it, on the timetables and the live times that the operators of some
+ * ninety countries publish. It costs nothing, and wants an app to be open source, to say its name, its version and how to
+ * reach its makers, and to send no more than some hundred questions a day.
+ *
+ * It gets the start and the end of a trip, so it is off until the owner of the phone turns it on: the card of public
+ * transport says what is sent, and has the button. The switch is on our settings page too.
+ */
+class Transitous(private val app: OsmandApplication) : JourneySource {
+
+	private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+	var isOn: Boolean
+		get() = preferences.getBoolean(ON, false)
+		set(on) = preferences.edit().putBoolean(ON, on).apply()
+
+	/** Of most places somebody has put a timetable there. Where not, it finds no journey. */
+	override fun covers(place: LatLon): Boolean = true
+
+	@Throws(IOException::class)
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey> {
+		if (!isOn) {
+			return emptyList()
+		}
+		val address = StringBuilder(preferences.getString(ADDRESS, null) ?: SERVER)
+			.append("?fromPlace=").append(point(from)).append("&toPlace=").append(point(to))
+			.append("&numItineraries=").append(MOST).append("&maxPreTransitTime=").append(LONGEST_WALK_S)
+			.append("&maxPostTransitTime=").append(LONGEST_WALK_S)
+		time.at?.let { address.append("&time=").append(format(ASKED, it)).append("&arriveBy=").append(time.arriving) }
+		val answer = try {
+			JSONObject(get(address.toString()))
+		} catch (e: JSONException) {
+			throw IOException(e)
+		}
+		return objects(answer.optJSONArray("itineraries")).mapNotNull(::parseJourney)
+	}
+
+	/** It gives all it has at once. */
+	override fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey> = emptyList()
+
+	/** They are among the journeys, live where the operator says so: asking again is asking for those. */
+	override fun departures(ride: Leg): List<Departure>? = null
+
+	private fun get(address: String): String {
+		val connection = URL(address).openConnection() as HttpURLConnection
+		try {
+			connection.connectTimeout = TIMEOUT_MS
+			connection.readTimeout = TIMEOUT_MS
+			connection.setRequestProperty("Accept", "application/json")
+			connection.setRequestProperty("User-Agent", clientName(app))
+			val code = connection.responseCode
+			if (code != HttpURLConnection.HTTP_OK) {
+				throw SourceException(code)
+			}
+			return connection.inputStream.bufferedReader().use { it.readText() }
+		} finally {
+			connection.disconnect()
+		}
+	}
+
+	private fun parseJourney(o: JSONObject): Journey? {
+		val legs = objects(o.optJSONArray("legs")).map { parseLeg(it) ?: return null }
+		return if (legs.isEmpty()) null else Journey(legs)
+	}
+
+	private fun parseLeg(o: JSONObject): Leg? {
+		val mode = MODES[text(o, "mode")] ?: OTHER
+		val isWalk = mode == Leg.WALKING
+		val from = parseEnd(o, "from", "startTime", "scheduledStartTime") ?: return null
+		val to = parseEnd(o, "to", "endTime", "scheduledEndTime") ?: return null
+		val name = if (isWalk) null else lineName(o, mode)
+		return Leg(
+			mode = mode,
+			lineId = text(o, "routeId").ifEmpty { null },
+			lineName = name,
+			color = if (name == null) TflColors.WALK else parseColour(text(o, "routeColor")) ?: colourOf(name, mode),
+			towards = text(o, "headsign").ifEmpty { null },
+			direction = text(o, "directionId").ifEmpty { null },
+			from = from,
+			to = to,
+			stops = if (isWalk) emptyList() else objects(o.optJSONArray("intermediateStops")).map { name(it) } + to.name,
+			metres = if (isWalk) o.optDouble("distance", 0.0).toInt() else 0,
+			path = o.optJSONObject("legGeometry")?.let { decode(text(it, "points"), it.optInt("precision", 6)) }.orEmpty(),
+			notice = if (o.optBoolean("cancelled")) CANCELLED else null)
+	}
+
+	/**
+	 * The number of a bus, the name of a tram's line. For trains the companies of Britain put a code of theirs there, which is
+	 * on no board: "TPE", "NT910400". There the company's name is the line's.
+	 */
+	private fun lineName(o: JSONObject, mode: String): String {
+		val short = text(o, "displayName").ifEmpty { text(o, "routeShortName") }
+		val company = text(o, "agencyName")
+		val isCode = mode == RAIL && company.isNotEmpty() && (short.isEmpty() || TRAIN_CODE.matches(short) || text(o, "routeLongName") == company)
+		return shortLineName(if (isCode) company else short.ifEmpty { text(o, "routeLongName").ifEmpty { company } }, mode)
+	}
+
+	private fun parseEnd(leg: JSONObject, end: String, time: String, planned: String): LegEnd? {
+		val at = parse(text(leg, time)) ?: return null
+		val stop = leg.optJSONObject(end)
+		return LegEnd(
+			name = stop?.let(::name).orEmpty(),
+			stopId = stop?.let { text(it, "stopId") }?.ifEmpty { null },
+			platform = stop?.let { text(it, "track") }?.ifEmpty { null }?.let { "Platform $it" },
+			at = at,
+			planned = parse(text(leg, planned)),
+			isLive = leg.optBoolean("realTime"),
+			zone = stop?.let { text(it, "tz") }?.ifEmpty { null }?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault())
+	}
+
+	/** "Deansgate-Castlefield (Manchester Metrolink)" is there to tell it from the railway's station. The line does that. */
+	private fun name(stop: JSONObject): String = text(stop, "name").replace(IN_BRACKETS, "")
+
+	/** Android's optString turns a JSON null into "null". */
+	private fun text(o: JSONObject, name: String): String = if (o.isNull(name)) "" else o.optString(name)
+
+	private fun objects(array: JSONArray?): List<JSONObject> = (0 until (array?.length() ?: 0)).mapNotNull { array?.optJSONObject(it) }
+
+	/** "09a4ec". White, which some give for a line without a colour, is none: it would not be seen on the map. */
+	private fun parseColour(text: String): Int? = try {
+		if (text.length == 6) Color.parseColor("#$text").takeIf { it != Color.WHITE } else null
+	} catch (e: IllegalArgumentException) {
+		null
+	}
+
+	/** Of a line that comes without one: many are called after theirs, as the trams of Manchester ("Yellow Line"). */
+	private fun colourOf(name: String, mode: String): Int {
+		val words = name.lowercase(Locale.UK).split(' ')
+		return COLOURS[words.first()]?.takeIf { words.size == 1 || words[1] == "line" } ?: if (mode == RAIL) RAIL_COLOUR else LINE_COLOUR
+	}
+
+	/** The way of a leg, in few letters as Google's maps write it: each point as the step from the one before. */
+	private fun decode(text: String, precision: Int): List<LatLon> {
+		val points = ArrayList<LatLon>()
+		var unit = 1.0
+		repeat(precision) { unit *= 10 }
+		var at = 0
+		var latitude = 0L
+		var longitude = 0L
+		fun next(): Long {
+			var value = 0L
+			var shift = 0
+			while (at < text.length) {
+				val bits = text[at++].code - 63
+				value = value or ((bits and 0x1F).toLong() shl shift)
+				shift += 5
+				if (bits < 0x20) {
+					break
+				}
+			}
+			return if (value and 1L == 0L) value shr 1 else (value shr 1).inv()
+		}
+		while (at < text.length) {
+			latitude += next()
+			longitude += next()
+			points.add(LatLon(latitude / unit, longitude / unit))
+		}
+		return points
+	}
+
+	private fun point(place: LatLon): String = String.format(Locale.US, "%.5f,%.5f", place.latitude, place.longitude)
+
+	private fun format(pattern: String, at: Date): String =
+		SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(at)
+
+	private fun parse(text: String): Date? = try {
+		if (text.isEmpty()) null else SimpleDateFormat(ANSWERED, Locale.US).parse(text)
+	} catch (e: ParseException) {
+		null
+	}
+
+	private companion object {
+		const val PREFERENCES = "mapsand_transit"
+		const val ON = "transitous"
+		/** Another address in place of Transitous' own: only the test writes one, which has a server of its own. */
+		const val ADDRESS = "address"
+		const val SERVER = "https://api.transitous.org/api/v6/plan"
+		const val TIMEOUT_MS = 20_000
+		/** Several for each way to go: the later ones are its next departures. */
+		const val MOST = 10
+		const val LONGEST_WALK_S = 1500
+		const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+		const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
+		const val CANCELLED = "Cancelled"
+
+		const val RAIL = "national-rail"
+		const val OTHER = "bus"
+		/** Its names for them, and TfL's, by which the rest of the app knows them. */
+		val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "BUS" to Leg.BUS, "COACH" to "coach", "TRAM" to "tram", "SUBWAY" to "tube",
+			"SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
+			"HIGHSPEED_RAIL" to RAIL, "NIGHT_RAIL" to RAIL, "METRO" to RAIL, "FERRY" to "river-bus", "AERIAL_LIFT" to "cable-car", "CABLE_CAR" to "tram",
+			"FUNICULAR" to "tram")
+		const val RAIL_COLOUR = 0xFF3C4043.toInt()
+		const val LINE_COLOUR = 0xFF1B6FE4.toInt()
+		val COLOURS = mapOf("red" to 0xFFD93025, "yellow" to 0xFFFFD300, "green" to 0xFF00843D, "blue" to 0xFF0072CE, "navy" to 0xFF1B2A6B,
+			"purple" to 0xFF7B3FA0, "pink" to 0xFFE76BA6, "orange" to 0xFFEE7C0E, "brown" to 0xFF8A5A2B, "silver" to 0xFF9AA0A6,
+			"grey" to 0xFF80868B, "gold" to 0xFFC99700, "black" to 0xFF1F1F1F, "teal" to 0xFF00897B).mapValues { it.value.toInt() }
+		val TRAIN_CODE = Regex("[A-Z]{2,4}\\d{4,}")
+		val IN_BRACKETS = Regex(" \\([^)]*\\)$")
+	}
+}

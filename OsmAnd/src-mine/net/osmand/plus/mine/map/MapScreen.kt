@@ -102,7 +102,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ settingsPage.open(state.night) }) {
 		click(R.id.map_menu_button)
 	}
-	private val transit = TransitPlanner(activity, plugin.transitLayer)
+	private val transit = TransitPlanner(activity, plugin.transitLayer, lastFix) { choosePoint(PointType.START) }
 	private val routeList = RouteList(activity, plugin.otherRoutes) { choosePoint(PointType.START) }
 	private val mapFit = MapFit(activity.mapView)
 	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, ::leaveDirections)
@@ -280,7 +280,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val directionsTop: Int
 		get() = routePoints.covered.let { if (it > 0) it + AndroidUtils.dpToPx(activity, PIN_ROOM_DP) else 0 }
 
-	fun transitCard(night: Boolean): BaseCard? = transit.card(night)
+	fun transitCard(night: Boolean): BaseCard = transit.card(night)
+
+	/** Whether that card has the journeys, or says why there are none. If not, OsmAnd's own come under it. */
+	val plansTransit: Boolean get() = transit.isPlanning
+
+	fun plansTransit(from: LatLon, to: LatLon): Boolean = transit.plans(from, to)
 
 	fun transitRect(): QuadRect? = transit.rect()
 

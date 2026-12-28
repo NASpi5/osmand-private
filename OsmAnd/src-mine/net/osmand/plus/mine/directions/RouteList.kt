@@ -6,6 +6,7 @@ import android.os.Looper
 import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +47,8 @@ class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val d
 class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
 
 /** Why there is no way to list, and what can be done about it. */
-class RouteTrouble(val title: String, val about: String, val action: String, val act: () -> Unit)
+class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.ic_action_gdirections_dark,
+	val act: () -> Unit)
 
 /** What the list of ways shows. */
 class RouteListState {
@@ -194,7 +196,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		told = null
 		state.trouble = if (routing.lastFixedLocation == null) {
 			RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
-				app.getString(R.string.mine_choose_start), chooseStart)
+				app.getString(R.string.mine_choose_start), act = chooseStart)
 		} else {
 			RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
 				app.getString(R.string.mine_way_try_again)) { routing.onSettingsChanged(true) }

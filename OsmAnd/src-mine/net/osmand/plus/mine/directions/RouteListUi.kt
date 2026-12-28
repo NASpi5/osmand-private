@@ -66,7 +66,7 @@ fun RouteListUi(list: RouteList) {
 }
 
 @Composable
-private fun Trouble(trouble: RouteTrouble) {
+internal fun Trouble(trouble: RouteTrouble) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp)) {
 		Text(trouble.title, style = MaterialTheme.typography.titleMedium)
 		if (trouble.about.isNotEmpty()) {
@@ -74,7 +74,7 @@ private fun Trouble(trouble: RouteTrouble) {
 				color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Spacer(Modifier.height(16.dp))
-		Pill(R.drawable.ic_action_gdirections_dark, trouble.action, filled = true, onClick = trouble.act)
+		Pill(trouble.icon, trouble.action, filled = true, onClick = trouble.act)
 	}
 }
 

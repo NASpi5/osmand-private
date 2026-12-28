@@ -3,6 +3,7 @@ package net.osmand.plus.mine.map
 import android.content.Context
 import android.graphics.PointF
 import android.view.View
+import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
 import net.osmand.plus.OsmAndLocationProvider
@@ -247,9 +248,15 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0
 
-	/** TfL journeys for OsmAnd's directions sheet in public transport mode; null away from London. */
+	/** Journeys with their times for OsmAnd's directions sheet in public transport mode; null while the map screen is not up. */
 	fun transitCard(activity: MapActivity, night: Boolean): BaseCard? =
 		screen?.takeIf { it.activity === activity }?.transitCard(night)
+
+	/** Whether that card is all there is. If not, it only offers to look online, and what OsmAnd finds on the phone comes under it. */
+	fun plansTransit(): Boolean = screen?.plansTransit == true
+
+	/** Whether the journeys between these places are ours to find: OsmAnd's own search is not needed then. */
+	fun plansTransit(from: LatLon, to: LatLon): Boolean = screen?.plansTransit(from, to) == true
 
 	/** Where the TfL journey on the map is, for the directions sheet to fit the map to it. */
 	fun transitRect(): QuadRect? = screen?.transitRect()

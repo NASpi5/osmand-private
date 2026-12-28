@@ -1,0 +1,26 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import java.io.IOException
+
+/** A service that plans trips by public transport. It is asked over the network, so never on the main thread. */
+interface JourneySource {
+
+	/** Whether it knows what runs around that place. */
+	fun covers(place: LatLon): Boolean
+
+	/** The best journeys, as the service puts them in order. */
+	@Throws(IOException::class)
+	fun journeys(from: LatLon, to: LatLon, time: TripTime): List<Journey>
+
+	/** Further ones that a second question brings: with fewer changes, for example. None if the first has them all. */
+	@Throws(IOException::class)
+	fun others(from: LatLon, to: LatLon, time: TripTime): List<Journey>
+
+	/** What leaves next for the end of that ride, by the same line and from the same stop, soonest first; null if the service does not say. */
+	@Throws(IOException::class)
+	fun departures(ride: Leg): List<Departure>?
+}
+
+/** The service answered, but not with what it was asked for. */
+class SourceException(val code: Int) : IOException("The service answered $code")

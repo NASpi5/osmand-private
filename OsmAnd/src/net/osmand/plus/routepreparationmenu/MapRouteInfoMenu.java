@@ -562,7 +562,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 
 		boolean bottomShadowVisible = true;
 		BaseCard routeCard = null;
-		// Mapsand: TfL journeys around London in place of OsmAnd's own public transport routes
+		// Mapsand: journeys with their times (TfL's around London) in place of OsmAnd's own public transport routes
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
 		BaseCard transitCard = mine != null && routingHelper.isPublicTransportMode()
@@ -570,6 +570,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 		if (transitCard != null) {
 			transitCard.setListener(this);
 			menuCards.add(transitCard);
+		}
+		// Where our card can only offer to look for journeys online, OsmAnd's own search has its cards under it
+		if (transitCard != null && mine.plansTransit()) {
 			bottomShadowVisible = false;
 		} else if (isBasicRouteCalculated()) {
 			// Mapsand: the ways to go, as Google Maps lists them (mine.directions.RouteList)
@@ -682,7 +685,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				routeCard.setListener(this);
 				menuCards.add(routeCard);
 				bottomShadowVisible = false;
-			} else {
+			} else if (transitCard == null) {
 				// Home/work card
 				HomeWorkCard homeWorkCard = new HomeWorkCard(mapActivity);
 				menuCards.add(homeWorkCard);

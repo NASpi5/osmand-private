@@ -25,6 +25,11 @@
 	<color name="mine_over_limit_dark">#F28B82</color>
 	<color name="mine_eta_light">#188038</color>
 	<color name="mine_eta_dark">#81C995</color>
+	<!-- Departures that are early or late. On time is green, as the time of arrival -->
+	<color name="mine_early_light">#B06000</color>
+	<color name="mine_early_dark">#FDD663</color>
+	<color name="mine_late_light">#D93025</color>
+	<color name="mine_late_dark">#F28B82</color>
 	<color name="mine_surface_variant_light">#F1F3F4</color>
 	<color name="mine_surface_variant_dark">#303134</color>
 	<color name="mine_outline_light">#DADCE0</color>

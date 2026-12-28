@@ -18,7 +18,7 @@ import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
 import net.osmand.util.MapUtils
 
-/** The chosen TfL journey on the map: each ride in its line's colour with a darker edge, walks as grey dots. */
+/** The chosen journey on the map: each ride in its line's colour with a darker edge, walks as grey dots. */
 class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
 	private var journey: Journey? = null
@@ -75,7 +75,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 			for (point in leg.path) {
 				points.add(PointI(MapUtils.get31TileNumberX(point.longitude), MapUtils.get31TileNumberY(point.latitude)))
 			}
-			val color = TflColors.of(leg)
+			val color = leg.color
 			val builder = VectorLineBuilder()
 			builder.setPoints(points)
 				.setIsHidden(false)
@@ -99,7 +99,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		}
 		lines = collection
 		renderer.addSymbolsProvider(collection)
-		LOG.info("TfL journey on the map: ${shown.legs.size} legs, $drawn points")
+		LOG.info("Journey on the map: ${shown.legs.size} legs, $drawn points")
 	}
 
 	/** The same journey for the new map engine: it is told the lines, and draws them with its map. */
@@ -117,7 +117,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 			if (leg.path.size < 2) {
 				continue
 			}
-			val color = TflColors.of(leg)
+			val color = leg.color
 			if (leg.isWalk) {
 				made.begin("walk", color, color)
 			} else {
@@ -131,7 +131,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		}
 		EngineOverlays.setLines(EngineOverlays.JOURNEY, made.toString())
 		if (shown != null) {
-			LOG.info("TfL journey on the map: ${shown.legs.size} legs, $drawn points")
+			LOG.info("Journey on the map: ${shown.legs.size} legs, $drawn points")
 		}
 	}
 

@@ -15,6 +15,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.search.OnlineSearch
+import net.osmand.plus.mine.transit.Transitous
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.backend.OsmandSettings
@@ -37,6 +38,8 @@ class SettingsState {
 	var engine by mutableStateOf(true)
 	var online by mutableStateOf(true)
 	var photos by mutableStateOf(true)
+	/** Public transport outside London. */
+	var transitous by mutableStateOf(false)
 	/** The server that is asked for places, and whether another is being typed. */
 	var onlineServer by mutableStateOf("")
 	var editingServer by mutableStateOf(false)
@@ -54,6 +57,7 @@ class SettingsPage(private val activity: MapActivity) {
 
 	private val app = activity.getApp()
 	private val onlineSearch = OnlineSearch(activity)
+	private val transitous = Transitous(app)
 	private val wikipedia get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.wikipedia
 
 	// The page draws in a dialog window of its own, so this view only hosts it
@@ -76,6 +80,7 @@ class SettingsPage(private val activity: MapActivity) {
 		state.online = onlineSearch.isOn
 		state.onlineServer = onlineSearch.server
 		state.photos = wikipedia?.isOn == true
+		state.transitous = transitous.isOn
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
@@ -141,6 +146,13 @@ class SettingsPage(private val activity: MapActivity) {
 		wikipedia?.isOn = on
 		state.photos = wikipedia?.isOn == true
 		LOG.info("Settings: photos of places ${if (on) "on" else "off"}")
+	}
+
+	/** Journeys by public transport outside London: see [Transitous] for what is sent, and to whom. */
+	fun setTransitous(on: Boolean) {
+		transitous.isOn = on
+		state.transitous = on
+		LOG.info("Settings: Transitous ${if (on) "on" else "off"}")
 	}
 
 	fun setOnlineServer(address: String) {

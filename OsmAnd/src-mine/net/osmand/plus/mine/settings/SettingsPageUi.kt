@@ -123,6 +123,8 @@ fun SettingsPageUi(page: SettingsPage) {
 						if (state.online) {
 							ServerRow(page)
 						}
+						SwitchRow(R.drawable.ic_action_bus_dark, stringResource(R.string.mine_transitous_setting),
+							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous)
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
 						LinkRow(R.drawable.ic_action_map_download, R.string.mine_settings_maps, page::openOfflineMaps)
 						for ((iconId, titleId, screen) in SCREENS) {

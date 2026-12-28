@@ -1,0 +1,128 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.roundToInt
+
+/** One way to get there by public transport, as a [JourneySource] plans it. */
+class Journey(
+	/** One after the other, at least one. */
+	val legs: List<Leg>,
+	/** What it costs, as it is shown; null where that is not known. */
+	val fare: String? = null
+) {
+	val start: LegEnd get() = legs.first().from
+	val end: LegEnd get() = legs.last().to
+	val minutes: Int = minutesBetween(start.at, end.at)
+
+	/** The first ride, which decides when to leave; null for a way on foot. */
+	val firstRide: Leg? = legs.firstOrNull { !it.isWalk }
+
+	/** What one walks before that. */
+	val walkBefore: Int = legs.takeWhile { it.isWalk }.sumOf { it.minutes }
+
+	/** The lines and where one gets on: journeys that have them in common are one way, at several times. */
+	val lines: List<String> = legs.filter { !it.isWalk }.map { "${it.lineName ?: it.lineId}/${it.from.name}/${it.to.name}" }
+
+	/** What is amiss on the way, in the words of the service; null if nothing is known to be. */
+	val notice: String? = legs.firstNotNullOfOrNull { it.notice }
+}
+
+/** One part of a journey: a walk, or a ride on one line. */
+class Leg(
+	/** As TfL calls it: walking, bus, tube, dlr, overground, elizabeth-line, national-rail, tram, river-bus, cable-car, coach. */
+	val mode: String,
+	val lineId: String?,
+	/** The name of the line or the number of the bus; null for a walk. */
+	val lineName: String?,
+	/** The colour of the line. */
+	val color: Int,
+	/** The end of the line that the ride goes to. */
+	val towards: String?,
+	/** Which way along the line that is, in the word that the service knows it by. */
+	val direction: String?,
+	val from: LegEnd,
+	val to: LegEnd,
+	/** Where the ride stops, the last one included. */
+	val stops: List<String>,
+	/** The length of a walk; 0 where that is not known. */
+	val metres: Int,
+	val path: List<LatLon>,
+	val notice: String?
+) {
+	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE
+
+	/** A walk of a few steps, from the door of a station into it: nothing to tell of. */
+	val isStep: Boolean get() = isWalk && (minutes == 0 || metres in 1..STEP_M)
+
+	val minutes: Int = minutesBetween(from.at, to.at)
+
+	companion object {
+		const val WALKING = "walking"
+		const val CYCLE = "cycle"
+		const val BUS = "bus"
+		private const val STEP_M = 50
+	}
+}
+
+/** Where a part of a journey begins or ends, and when. */
+class LegEnd(
+	val name: String,
+	/** The stop, by the number under which the service knows what leaves there. */
+	val stopId: String?,
+	/** Which of the stops or platforms of that name: "Stop C", "Platform 2". */
+	val platform: String?,
+	val at: Date,
+	/** The same as the timetable has it. */
+	val planned: Date?,
+	/** [at] is where the bus or the train really is, not only the timetable. */
+	val isLive: Boolean,
+	/** Its clocks. */
+	val zone: TimeZone
+) {
+	val punctuality: Punctuality get() = if (isLive) Punctuality.of(at, planned) else Punctuality.PLANNED
+}
+
+/** How a departure stands to the timetable. */
+enum class Punctuality {
+	ON_TIME, EARLY, LATE,
+	/** It is known live, but not when it should have been. */
+	LIVE,
+	/** Only the timetable has it. */
+	PLANNED;
+
+	companion object {
+		/** A minute later than it should be is on time. A minute early is not: one misses it. */
+		fun of(at: Date, planned: Date?): Punctuality {
+			val minutes = ((at.time - (planned ?: return LIVE).time) / 60_000.0).roundToInt()
+			return if (minutes < 0) EARLY else if (minutes > 1) LATE else ON_TIME
+		}
+	}
+}
+
+/** A bus or a train as it leaves a stop. */
+class Departure(val at: Date, val punctuality: Punctuality, val platform: String? = null)
+
+/** When to travel: now, or so as to leave or to arrive at a time. */
+class TripTime(val at: Date?, val arriving: Boolean) {
+	companion object {
+		val NOW = TripTime(null, false)
+	}
+}
+
+/**
+ * As on Google's badges: a long railway's initials ("London North Eastern Railway" is LNER, "Great Western Railway" GWR), any
+ * other name in full.
+ */
+fun shortLineName(name: String, mode: String): String {
+	val words = name.split(' ').filter { it.isNotEmpty() }
+	return if (mode == "national-rail" && words.size >= 3 && words.last().startsWith("Railway")) {
+		words.joinToString("") { it.take(1) }.uppercase(Locale.UK)
+	} else {
+		name
+	}
+}
+
+private fun minutesBetween(from: Date, to: Date): Int = maxOf(0, ((to.time - from.time) / 60_000.0).roundToInt())

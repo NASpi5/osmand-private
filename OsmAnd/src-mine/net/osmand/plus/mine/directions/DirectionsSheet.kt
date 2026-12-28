@@ -78,6 +78,8 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			this.sheet = sheet
 			content = null
 			mapFit.forget()
+			// A route that is known already comes with no word of its own, and the map is still where the place was
+			list.wantsFit = true
 			place(sheet)
 		}
 	}

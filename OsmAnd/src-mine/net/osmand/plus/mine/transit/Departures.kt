@@ -420,7 +420,7 @@ private fun DepartureRow(row: BoardRow, live: Color) {
 			val next = row.seconds.first()
 			Text(
 				if (next < 60) stringResource(R.string.mine_due)
-				else stringResource(R.string.mine_transit_minutes, next / 60),
+				else stringResource(R.string.mine_time_min, next / 60),
 				style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = live)
 			if (row.seconds.size > 1) {
 				Text(stringResource(R.string.mine_departures_later, row.seconds.drop(1).joinToString(", ") { (it / 60).toString() }),
