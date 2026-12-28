@@ -264,10 +264,12 @@
 	<string name="mine_kind_near_me" translatable="false">%1$s near me</string>
 	<string name="mine_kind_near" translatable="false">%1$s near %2$s</string>
 	<string name="mine_kind_in" translatable="false">%1$s in %2$s</string>
-	<string name="mine_kind_open_now" translatable="false">%1$s open now</string>
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
 	<string name="mine_no_map_no_connection" translatable="false">No offline map of this area, and no connection</string>
 	<string name="mine_found_no_hours" translatable="false">Opening hours are not known here</string>
+	<string name="mine_found_not_told" translatable="false">The map does not tell this of any place here: all are shown</string>
+	<string name="mine_found_open_late" translatable="false">Open late</string>
+	<string name="mine_found_open_always" translatable="false">Open 24 hours</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
 	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
 	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>

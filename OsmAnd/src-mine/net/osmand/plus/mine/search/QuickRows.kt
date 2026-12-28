@@ -28,9 +28,10 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 		val named = question.kind.takeIf { question.where.isEmpty() && !onlyPlaces }
 		val rows = ArrayList<QuickRow>()
 		if (named != null) {
-			rows.add(row(search(named, question.isNearMe, question.isOpenNow)))
-		} else if (!onlyPlaces) {
-			questions.completions(question).mapTo(rows) { row(search(it.kind!!, it.isNearMe, it.isOpenNow)) }
+			rows.add(row(search(named, question.isNearMe, question.wishes)))
+		}
+		if (!onlyPlaces) {
+			questions.completions(question).mapTo(rows) { row(search(it.kind!!, it.isNearMe, it.wishes)) }
 		}
 		if (question.name.length >= LEAST_LETTERS) {
 			shortcuts.filter { it.point != null && ranking.fits(it.title) }.mapTo(rows, ::row)
@@ -42,7 +43,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
 		if (named == null && !onlyPlaces) {
-			kinds.begunBy(question.name).map { row(search(it, question.isNearMe, question.isOpenNow)) }
+			kinds.begunBy(question.name).map { row(search(it, question.isNearMe, question.wishes)) }
 				.filter { kind -> rows.none { it.text.title == kind.text.title } }.take(MOST_KINDS).mapTo(rows) { it }
 		}
 		return rows
@@ -51,10 +52,10 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 	override fun titleOf(result: SearchResult): String = texts.describe(result).title
 
 	override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult =
-		result(search(kind, question.isNearMe, question.isOpenNow, near, question.isInside))
+		result(search(kind, question.isNearMe, question.wishes, near, question.isInside))
 
 	/** What a row for the kind stands for: those in view, around the phone, or around a [place], if not [isInside] it. */
-	fun search(kind: PlaceKind, isNearMe: Boolean, isOpenNow: Boolean, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
+	fun search(kind: PlaceKind, isNearMe: Boolean, wishes: Set<Wish>, place: SearchResult? = null, isInside: Boolean = false): KindSearch {
 		val where = when {
 			place != null -> titleAt(kind.title, place, isInside)
 			isNearMe -> app.getString(R.string.mine_kind_near_me, kind.title)
@@ -65,9 +66,9 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			is Amenity -> town.subType !in PARTS
 			else -> true
 		}
-		return KindSearch(kind, if (isOpenNow) app.getString(R.string.mine_kind_open_now, where) else where,
+		return KindSearch(kind, (listOf(where) + wishes.map { it.words }).joinToString(" "),
 			place?.let(texts::describe)?.detail.orEmpty(), place?.location ?: if (isNearMe) lastFix.get() else null,
-			if (place != null && isTown(place) && isLarge) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, isOpenNow)
+			if (place != null && isTown(place) && isLarge) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, wishes)
 	}
 
 	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */

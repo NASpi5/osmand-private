@@ -7,14 +7,22 @@
 
 [Food and drink]
 *Restaurants | restaurant, food_court | food, dinner, lunch, place to eat, somewhere to eat, eat, eatery, dining
-*Coffee | cafe, coffee | cafe, coffee shop, coffee house, coffee bar, espresso, latte, flat white, tea room, tea shop
+*Coffee | cafe, coffee | cafe, coffee shop, coffee house, coffee bar, espresso, latte, flat white, coffee and cake
+Tea rooms | tea | tea, tea shop, tea house, afternoon tea, high tea, cream tea | cafe, restaurant, hotel | cuisine=tea, cuisine=tea_shop, ~tea, ~tearoom
 *Takeaways | fast_food | takeaway, take away, takeout, food to go
 Fast food | fast_food | fast food, fast food restaurant
 *Pubs | pub, biergarten | beer, pint, beer garden, ale, gastropub
 Wetherspoon pubs | | wetherspoon, wetherspoons, spoons, weatherspoons, wetherspoon pub | pub | brand=Wetherspoon, brand=J D Wetherspoon, brand=JD Wetherspoon, operator=Wetherspoon, operator=J D Wetherspoon, operator=JD Wetherspoon, ~wetherspoon
-*Bars | bar | cocktail, cocktail bar, wine bar, drinks, rooftop bar
+*Bars | bar | cocktail, cocktail bar, drinks
+Wine bars | | wine bar | bar, pub, restaurant, cafe | cuisine=wine, ~wine, ~vino, ~enoteca
+Rooftop bars | | rooftop bar, rooftop, sky bar, roof terrace | bar, restaurant, pub | location=rooftop, location=roof, ~rooftop, ~roof, ~sky
+Sports bars | | sports bar, sports pub, watch football | bar, pub | ~sport
+Irish pubs | | irish pub, irish bar, guinness | pub, bar | cuisine=irish, ~irish
+Gay bars | | gay bar, gay club, gay, lgbt, lgbtq, lgbt bar, lgbtq bar | bar, pub, nightclub, cafe | lgbtq=primary, lgbtq=only, ~gay, ~queer
+Karaoke | | karaoke, karaoke bar | bar, pub, nightclub, restaurant, music_venue | ~karaoke
+Shisha bars | hookah_lounge | shisha, shisha bar, shisha lounge, hookah, hookah bar | cafe, bar, restaurant | ~shisha, ~hookah
 *Bakeries | bakery, pastry, craft_bakery | baker, bread, pastry shop, patisserie, croissant, cake, cake shop
-*Ice cream | ice_cream | gelato, ice cream shop, ice cream parlour, frozen yoghurt | cafe, fast_food, restaurant | cuisine=ice_cream, cuisine=frozen_yogurt, ~gelat
+*Ice cream | ice_cream | gelato, ice cream shop, ice cream parlour, frozen yoghurt, frozen yogurt | cafe, fast_food, restaurant | cuisine=ice_cream, cuisine=frozen_yogurt, ~gelat
 *Pizza | | pizzeria, pizza place, pizza restaurant | restaurant, fast_food, cafe | cuisine=pizza, ~pizz
 Burgers | | burger, hamburger, burger bar, burger place | restaurant, fast_food, cafe, pub, bar | cuisine=burger, ~burger
 Sushi | | sushi bar, sushi restaurant | restaurant, fast_food | cuisine=sushi, ~sushi
@@ -26,6 +34,11 @@ Fried chicken | | chicken, chicken shop, wings, chicken wings | restaurant, fast
 Sandwiches | | sandwich, sandwich shop, sandwich bar, bagel, bagel shop, baguette | cafe, fast_food, restaurant | cuisine=sandwich, cuisine=bagel, cuisine=sub, cuisine=baguette, ~sandwich, ~bagel
 Steak | | steakhouse, steak house, steak restaurant, grill | restaurant, pub | cuisine=steak, cuisine=grill, cuisine=barbecue, ~steak, ~grill
 Seafood | | seafood restaurant, fish restaurant, oyster, oyster bar | restaurant, fast_food | cuisine=seafood, cuisine=fish, ~seafood, ~oyster
+Juice bars | | juice, juice bar, smoothie, smoothie bar | cafe, fast_food, restaurant, beverages | cuisine=juice, cuisine=smoothie, ~juice, ~smoothie
+Salads | | salad, salad bar | restaurant, fast_food, cafe | cuisine=salad, ~salad
+Dumplings | | dumpling, gyoza, bao, bao bun | restaurant, fast_food | ~dumpling, ~gyoza, ~bao, ~jiaozi
+Poke bowls | | poke, poke bowl, hawaiian | restaurant, fast_food, cafe | cuisine=hawaiian, ~poke
+Soups | | soup | restaurant, fast_food, cafe | cuisine=soup, ~soup
 Tapas | | tapas bar | restaurant, bar, cafe | cuisine=tapas, ~tapas
 *Breakfast | | brunch, full english, breakfast place | cafe, restaurant | cuisine=breakfast, cuisine=brunch, ~breakfast, ~brunch
 Bubble tea | | boba, boba tea | cafe, fast_food, tea, beverages | cuisine=bubble_tea, ~bubble, ~boba
@@ -41,27 +54,40 @@ Japanese restaurants | | japanese, japanese food, izakaya | restaurant, fast_foo
 Thai restaurants | | thai, thai food | restaurant, fast_food, pub | cuisine=thai, ~thai
 Korean restaurants | | korean, korean food, korean bbq | restaurant, fast_food | cuisine=korean, ~korean
 Vietnamese restaurants | | vietnamese, vietnamese food | restaurant, fast_food, cafe | cuisine=vietnamese, ~pho, ~vietnamese
-Malaysian restaurants | | malaysian, malaysian food | restaurant, fast_food | cuisine=malaysian, cuisine=indonesian
+Malaysian restaurants | | malaysian, malaysian food, indonesian, indonesian restaurant | restaurant, fast_food | cuisine=malaysian, cuisine=indonesian
+Filipino restaurants | | filipino, filipino food | restaurant, fast_food, cafe | cuisine=filipino, ~filipino
+Pakistani restaurants | | pakistani, pakistani food | restaurant, fast_food | cuisine=pakistani, ~pakistani, ~lahore, ~karachi
+Nepalese restaurants | | nepalese, nepalese food, nepali | restaurant, fast_food | cuisine=nepalese, cuisine=tibetan, ~nepal, ~gurkha, ~momo
+Afghan restaurants | | afghan, afghan food | restaurant, fast_food | cuisine=afghan, ~afghan
+Asian restaurants | | asian, asian food, pan asian | restaurant, fast_food | cuisine=asian, cuisine=chinese, cuisine=japanese, cuisine=korean, cuisine=thai, cuisine=vietnamese, cuisine=malaysian
 Mexican restaurants | | mexican, mexican food, taco, burrito, taqueria | restaurant, fast_food | cuisine=mexican, cuisine=tacos, cuisine=burrito, cuisine=tex_mex, ~taqueria, ~burrito, ~taco
 Greek restaurants | | greek, greek food, souvlaki | restaurant, fast_food | cuisine=greek, cuisine=souvlaki, cuisine=gyros
 Turkish restaurants | | turkish, turkish food | restaurant, fast_food, cafe | cuisine=turkish, ~turkish, ~ocakbasi
 French restaurants | | french, french food, bistro, brasserie | restaurant, cafe | cuisine=french, cuisine=bistro, cuisine=brasserie, ~bistro, ~brasserie
 Spanish restaurants | | spanish, spanish food, paella | restaurant, bar | cuisine=spanish, cuisine=tapas
 Portuguese restaurants | | portuguese, portuguese food | restaurant, fast_food, cafe | cuisine=portuguese, ~portuguese
-Lebanese and Middle Eastern | | lebanese, middle eastern, middle eastern food, lebanese restaurant, falafel, persian, persian restaurant, arab | restaurant, fast_food, cafe | cuisine=lebanese, cuisine=middle_eastern, cuisine=arab, cuisine=persian, cuisine=falafel, cuisine=syrian, ~falafel
+Lebanese and Middle Eastern | | lebanese, middle eastern, middle eastern food, lebanese restaurant, falafel, arab | restaurant, fast_food, cafe | cuisine=lebanese, cuisine=middle_eastern, cuisine=arab, cuisine=persian, cuisine=falafel, cuisine=syrian, ~falafel
+Persian restaurants | | persian, persian food, iranian, iranian restaurant | restaurant, fast_food, cafe | cuisine=persian, ~persian, ~iran
+German restaurants | | german, german food, bavarian, austrian | restaurant, pub, bar, fast_food | cuisine=german, cuisine=bavarian, cuisine=austrian, ~german, ~bavarian
 Mediterranean restaurants | | mediterranean, mediterranean food | restaurant | cuisine=mediterranean
 Caribbean restaurants | | caribbean, caribbean food, jamaican, jerk chicken | restaurant, fast_food | cuisine=caribbean, cuisine=jamaican, ~caribbean, ~jerk
-African restaurants | | african food, ethiopian, ethiopian restaurant, nigerian restaurant, moroccan, moroccan restaurant | restaurant, fast_food | cuisine=african, cuisine=ethiopian, cuisine=moroccan, cuisine=senegalese, cuisine=egyptian
-American restaurants | | american food, american restaurant, diner, bbq, barbecue restaurant | restaurant, fast_food | cuisine=american, cuisine=diner, cuisine=barbecue, ~diner
+African restaurants | | african, african food, ethiopian, ethiopian restaurant, nigerian, nigerian restaurant, jollof, moroccan, moroccan restaurant | restaurant, fast_food | cuisine=african, cuisine=ethiopian, cuisine=moroccan, cuisine=senegalese, cuisine=egyptian
+American restaurants | | american food, american restaurant, american diner, diner, bbq, barbecue restaurant | restaurant, fast_food | cuisine=american, cuisine=diner, cuisine=barbecue, ~diner
 South American restaurants | | south american, latin american, brazilian, brazilian restaurant, argentinian, argentinian restaurant, peruvian, peruvian restaurant | restaurant, fast_food | cuisine=brazilian, cuisine=argentinian, cuisine=peruvian, cuisine=latin_american, cuisine=bolivian
-Polish restaurants | | polish, polish food, eastern european restaurant, georgian restaurant, ukrainian restaurant, russian restaurant | restaurant, cafe | cuisine=polish, cuisine=georgian, cuisine=ukrainian, cuisine=russian, cuisine=hungarian
+Polish restaurants | | polish, polish food, eastern european restaurant, georgian restaurant, ukrainian restaurant, russian, russian restaurant | restaurant, cafe | cuisine=polish, cuisine=georgian, cuisine=ukrainian, cuisine=russian, cuisine=hungarian
 British restaurants | | british food, british restaurant, english food, sunday roast, pie and mash | restaurant, pub | cuisine=british, cuisine=english, cuisine=regional, cuisine=pie, ~pie
+Buffets | | buffet, all you can eat | restaurant | ~buffet
+Food halls | food_court | food hall, food court, street food
 
 [Shopping]
 *Groceries | supermarket, convenience, greengrocer | grocery, grocery store, grocery shop, food shop, food shopping, milk
 Supermarkets | supermarket | supermarket
 Convenience stores | convenience | corner shop, convenience store, convenience shop, mini market
 Greengrocers | greengrocer | fruit, vegetables, fruit and veg, fruit shop
+Delis | deli, cheese | deli, delicatessen, cheese, cheese shop, cheesemonger
+Fishmongers | seafood | fishmonger, fish shop, fresh fish
+Health food shops | health_food, nutrition_supplements, herbalist | health food, health food store, health shop, vitamins, supplements
+Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store, chocolate, chocolate shop
 Butchers | butcher | meat, butcher shop
 *Off licences | alcohol, beverages | off license, liquor store, wine shop, wine, booze, alcohol, bottle shop
 *Markets | marketplace | street market, food market, farmers market, flea market
@@ -69,7 +95,8 @@ Butchers | butcher | meat, butcher shop
 *Department stores | department_store | department store
 *Clothes shops | clothes, boutique | clothes, clothing, clothing store, clothes store, fashion, boutique
 Shoe shops | shoes | shoe, shoe store
-Charity shops | charity, second_hand | charity shop, thrift store, second hand, vintage
+Charity shops | charity, second_hand | charity shop, thrift store, thrift shop, second hand, second hand shop, vintage, vintage shop, vintage clothes
+Discount shops | variety_store | discount store, pound shop, bargain store
 *Bookshops | books | book shop, bookstore, book store, book
 *Electronics shops | electronics, computer | electronics, electronics store, computer shop
 Phone shops | mobile_phone, telecommunication | mobile phone, mobile phone shop, phone repair, phone store
@@ -79,6 +106,12 @@ Furniture shops | furniture, bed | furniture, furniture store, bed shop
 *Garden centres | garden_centre | garden center, plants, plant shop, plant nursery
 *Florists | florist | flowers, flower shop
 Gift shops | gift | gifts, souvenirs, souvenir shop, cards, card shop
+Antique shops | antiques | antiques, antique store, antique market
+Fabric shops | fabric, sewing, wool | fabric, fabric store, haberdashery, sewing, sewing shop, wool, wool shop, knitting
+Camera shops | camera, photo, photo_studio | camera, camera store, photo shop, photo studio, photo printing, passport photo, photographer
+Baby shops | baby_goods | baby clothes, baby store, pram, pram shop
+Games shops | games, video_games | game shop, game store, video games, board games
+Party shops | party | party supplies, balloons, fancy dress, costume shop
 Toy shops | toys | toys, toy store
 Sports shops | sports, outdoor | sports store, sporting goods, outdoor shop, camping shop
 Pet shops | pet | pet store, pet food
@@ -105,33 +138,45 @@ Shoe repair | shoe_repair, craft_shoemaker | cobbler, shoe repair shop
 Tailors | craft_tailor, craft_dressmaker | tailor, alterations, clothes alterations
 *Laundrettes | laundry | launderette, laundromat, laundry, washing
 *Dry cleaners | dry_cleaning | dry cleaner, dry cleaning
-*Hairdressers | hairdresser | hair, haircut, hair salon, barber, barber shop, salon
-Beauty salons | beauty, tanning_salon | beauty salon, nails, nail salon, nail bar, beautician, waxing, eyebrows
+*Hairdressers | hairdresser | hair, haircut, hair salon, barber, barber shop, barbershop, salon
+Beauty salons | beauty, tanning_salon | beauty salon, nails, nail salon, nail bar, beautician, waxing, eyebrows, sunbed, tanning, tanning salon
 Massage | massage | massage
+Betting shops | bookmaker | betting shop, betting, bookie, bookies, bookmaker
 Spas and saunas | sauna, public_bath | spa, sauna, steam room, turkish bath
 Tattoo studios | tattoo | tattoo, tattoo parlour, piercing
 Estate agents | estate_agent | estate agent, letting agent, real estate
 Solicitors | lawyer, notary | lawyer, solicitor, notary
 Travel agents | travel_agency, travel_agent | travel agency
+Funeral directors | funeral_directors | funeral, funeral home, undertaker
+Tool hire | tool_hire | tool rental
+Internet cafes | internet_cafe | internet cafe, cyber cafe
+Wi-Fi | internet_access_yes | wifi, free wifi, internet, internet access
 Recycling | recycling | recycling point, recycling centre, bottle bank, tip, dump
 
 [Health]
-*Pharmacies | pharmacy, chemist | chemist, drugstore, medicine, pharmacist
-*Hospitals | hospital | a&e, a and e, accident and emergency, emergency room, emergency department
-*Doctors | doctors, clinic | doctor, gp, gp surgery, medical centre, health centre, walk in centre, clinic
+*Pharmacies | pharmacy, chemist | chemist, drugstore, drug store, medicine, pharmacist
+*Hospitals | hospital | a&e, a and e, accident and emergency, emergency room, emergency department, urgent care, urgent care centre, urgent treatment centre, minor injuries unit, casualty
+*Doctors | doctors, clinic | doctor, gp, gp surgery, medical centre, health centre, walk in centre, walk in clinic, clinic
 *Dentists | dentist | dentist, dental, emergency dentist
 *Opticians | optician, optometrist | optician, glasses, eye test
 *Vets | veterinary | vet, veterinary, animal hospital
 Physiotherapists | physiotherapist | physio, physiotherapy
+Podiatrists | podiatrist | podiatrist, chiropodist, foot clinic
+Therapists | psychotherapist, healthcare_counselling | therapist, therapy, counselling, counsellor, psychologist, psychotherapist
+Hearing aids | hearing_aids | hearing test, audiologist
+Blood donation | blood_donation | blood donor, give blood
 Defibrillators | defibrillator | aed
 
 [Getting around]
 *Tube stations | | tube, underground, underground station, metro, metro station, subway, subway station | railway_station, public_transport_station | subway_station, station=subway
 *Train stations | halt | train, train station, railway station, rail station, station, overground station | railway_station | !station=subway, !station=light_rail
+DLR stations | | dlr, dlr station, light rail | railway_station, public_transport_station | station=light_rail
+Tram stops | tram_stop | tram, tram stop
+Cable cars | aerialway_station | cable car, gondola
 *Bus stops | bus_stop, public_transport_platform | bus, bus stop
 Bus stations | bus_station | bus station, coach station
 Taxis | taxi | taxi, taxi rank, cab, minicab
-Piers and ferries | ferry_terminal | ferry, pier, river bus, boat
+Piers and ferries | ferry_terminal | ferry, pier, river bus, boat, boat trip, river boat, river cruise, thames clippers, uber boat
 Airports | aerodrome | airport
 *Petrol stations | fuel | petrol, petrol station, gas, gas station, fuel, diesel, filling station
 *EV charging | charging_station | ev charger, ev charging station, charger, charging, charging station, charging point, charge point, electric car charger, electric car charging
@@ -141,51 +186,81 @@ Motorbike parking | motorcycle_parking | motorcycle parking, motorbike parking, 
 *Bike hire | bicycle_rental | cycle hire, bicycle hire, bike rental, bike share, santander cycles, boris bikes, hire bike
 *Bike shops | bicycle | bike shop, bicycle shop, cycle shop, bike repair, bicycle repair, bike repair shop
 Bike pumps | bicycle_repair_station, compressed_air | bike pump, air pump, bike repair stand
-*Car hire | car_rental, car_sharing | car rental, rent a car, hire car, van hire, car club, zipcar
+*Car hire | car_rental, car_sharing | car rental, rent a car, hire car, van hire, car club, car sharing, zipcar
+Car dealers | car | car dealer, car dealership, car showroom
 *Garages | car_repair, tyres, motorcycle_repair | garage, car repair, mechanic, mot, tyres, tyre shop
 Car washes | car_wash | car wash
 
 [Out and about]
 *Toilets | toilets | toilet, public toilet, loo, wc, restroom, bathroom
+Accessible toilets | | disabled toilet, accessible toilet, wheelchair toilet, radar toilet | toilets | wheelchair=yes, wheelchair=designated, toilets_wheelchair=yes
+Baby changing | | baby changing room, baby changing facilities, changing table, nappy changing | toilets, cafe, restaurant, fast_food, mall, department_store | changing_table=yes
 *Drinking water | drinking_water, water_tap | water fountain, drinking fountain, tap water, water refill, water bottle refill
-Showers | shower | shower
+Showers | shower | shower, public shower
 Benches | bench | bench, seat, somewhere to sit
 Picnic spots | picnic_site, picnic_table | picnic, picnic area, picnic table
 *^Parks | park | park, green space
 ^Gardens | garden | garden
 *Playgrounds | playground | playground, play area, play park
 Dog parks | dog_park | dog park, dog walking
-*^Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, things to see, what to see, places to visit, sights, sightseeing, landmark, tourist spot
+^Nature reserves | nature_reserve | nature reserve, nature, wildlife
+Beaches | beach | beach, seaside
+For children | playground, zoo, aquarium, theme_park, water_park, indoor_play, trampoline_park, miniature_golf | children, kids, kids activities, activities for kids, activities for children, things to do with kids, things to do with children, family activities, family day out
+Soft play | indoor_play, trampoline_park | soft play centre, indoor play, play centre, trampoline, trampoline park
+*^Attractions | attraction, museum, gallery, castle, zoo, aquarium, theme_park, viewpoint, monument | attraction, tourist attraction, things to do, what to do, things to see, what to see, places to visit, places to see, sights, sightseeing, landmark, tourist spot
 *^Museums | museum | museum
+^Castles | castle | castle, fort
+^Historic sites | archaeological_site, historic_ruins, castle, monument | historic site, historic place, history, ruins
+^Theme parks | theme_park, water_park | theme park, water park, amusement park, funfair
+Public art | artwork | street art, sculpture, statue, mural, graffiti
 ^Observatories | observatory | observatory | museum, attraction | ~observatory
 *^Galleries | gallery, arts_centre | gallery, art gallery, art, exhibition
 *^Viewpoints | viewpoint | viewpoint, view, viewing platform, lookout
 *^Theatres | theatre | theatre, theater, musical, west end show
 *Cinemas | cinema | cinema, movie, movies, film, movie theater
 *Music venues | music_venue | music venue, live music, concert, gig, concert hall
+Jazz clubs | | jazz, jazz club, jazz bar | music_venue, bar, pub, nightclub, restaurant | ~jazz, ~ronnie
+Comedy clubs | | comedy, comedy club, stand up comedy | theatre, music_venue, arts_centre, bar, pub, nightclub | theatre_genre=comedy, ~comedy
+^Opera and ballet | | opera, opera house, ballet | theatre, arts_centre, music_venue | theatre_genre=opera, theatre_genre=ballet, ~opera, ~ballet
 *Nightclubs | nightclub | nightclub, night club, club, clubbing, disco
 Casinos | casino | casino
 Bowling | bowling_alley | bowling, bowling alley, ten pin bowling
 Escape rooms | escape_game | escape room, escape game
+Arcades | amusement_arcade | arcade, amusement arcade, games arcade
+Mini golf | miniature_golf | mini golf, crazy golf, minigolf
+Snooker and pool | snooker, billiards | snooker, billiards, pool table, pool hall, snooker club, pool club
+Go-karting | karting | go karting, karting, go kart
 ^Zoos and aquariums | zoo, aquarium | zoo, aquarium
 *Libraries | library | library
-*Hotels | hotel, motel | hotel, accommodation, place to stay, somewhere to stay
+*Hotels | hotel, motel | hotel, motel, accommodation, place to stay, somewhere to stay
 *Hostels | hostel | hostel, youth hostel, backpackers
 Guest houses | guest_house | guest house, b&b, b and b, bed and breakfast
+Holiday flats | apartment, chalet | holiday flat, holiday home, holiday let, holiday apartment, apartment, airbnb, self catering
 Campsites | camp_site, caravan_site | campsite, camping, caravan park
 ^Churches | christian_church, anglican_church, catholic_church, roman_catholic_church, methodist_church, baptist_church, lutheran_church, orthodox_church, pentecostal_church, protestant_church, presbyterian_church, evangelical_church, united_reformed_church, church_of_scotland | church, chapel, cathedral
 Mosques | mosque | mosque, masjid
 Synagogues | synagogue | synagogue
-Temples | hindu_temple, buddhist_temple | temple, mandir
+Temples | hindu_temple, buddhist_temple | temple, mandir, hindu temple, buddhist temple | place_of_worship | religion=hindu, religion=buddhist, ~temple, ~mandir
+Gurdwaras | | gurdwara, sikh temple | place_of_worship | religion=sikh, ~gurdwara
 
 [Sport]
 *Gyms | fitness_centre, fitness | gym, fitness, fitness centre, health club, workout | sports_centre | ~gym, ~fitness
 *Swimming pools | swimming | swimming, swimming pool, swimming baths, pool, lido, swim | swimming_pool, sports_centre | access=yes, access=customers, ~lido, ~swim, ~pool, ~bath
 Leisure centres | sports_centre, sports_hall | leisure centre, sports centre, sports hall
-*Climbing walls | climbing | climbing, climbing wall, climbing centre, bouldering
+*Climbing walls | climbing | climbing, climbing wall, climbing centre, climbing gym, bouldering
 *Tennis courts | tennis | tennis, tennis court
 *Football pitches | soccer | football, football pitch, five a side
 Golf | golf_course, golf | golf course, golf club
+Boxing and martial arts | boxing, kickboxing, judo, karate, dojo | boxing, boxing gym, boxing club, kickboxing, martial arts, judo, karate, mma, jiu jitsu, bjj
+Dance studios | dance_floor | dance, dance studio, dance class, dance school
+Basketball courts | basketball | basketball, basketball court
+Table tennis | table_tennis | ping pong
+Squash and badminton | squash, badminton | squash, squash court, badminton, badminton court
+Cricket | cricket, cricket_nets | cricket ground, cricket pitch, cricket club
+Rugby | rugby_union, rugby_league | rugby pitch, rugby club
+Running tracks | athletics, running | running track, running, athletics, athletics track
+Horse riding | horse_riding, equestrian, stables | riding school, stables
+Rowing and canoeing | rowing, canoe, sailing | rowing, canoe, canoeing, kayak, kayaking, paddle boarding, sailing, water sports
 *Yoga | yoga, pilates | yoga, yoga studio, pilates
 Ice rinks | ice_rink, ice_skating | ice rink, ice skating
 Skate parks | skateboard | skate park, skatepark
@@ -194,12 +269,22 @@ Outdoor gyms | fitness_station | outdoor gym
 
 [Public services]
 *Schools | school | school
+Primary schools | | primary school, infant school, junior school | school | ~primary, ~infant, ~junior
+Secondary schools | | secondary school, high school, grammar school | school | ~secondary, ~high, ~academy, ~grammar
+Language schools | language_school | language school, english course, language course
+Driving schools | driving_school | driving school, driving lessons, driving instructor
+Music schools | music_school | music school, music lessons, piano lessons
 *Universities | university, college | university, college
 Nurseries | kindergarten, childcare | nursery, nursery school, childcare, preschool
 *Police stations | police | police, police station
 Fire stations | fire_station | fire station
+Courts | courthouse | courthouse, law court, crown court, magistrates court, county court
+Prisons | prison | prison, jail
+Food banks | | food bank | social_facility | social_facility=food_bank
+Tourist information | | tourist information, tourist info, tourist office, visitor centre, information centre | information | information=office, ~visitor
 Embassies | office_diplomatic | embassy, consulate
 *Town halls | townhall | town hall, council
 Community centres | community_centre | community centre, village hall
+Conference centres | conference_centre, events_venue | conference centre, event venue, wedding venue, party venue
 Coworking | coworking_space | coworking, co working, coworking space, office space
 Cemeteries | grave_yard | cemetery, graveyard

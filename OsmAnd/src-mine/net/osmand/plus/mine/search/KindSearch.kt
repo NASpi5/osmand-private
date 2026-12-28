@@ -13,7 +13,8 @@ class KindSearch(
 	val around: LatLon? = null,
 	/** The most of the map to show around that. */
 	val zoom: Int = CLOSE_ZOOM,
-	val isOpenNow: Boolean = false
+	/** What the places are to have. */
+	val wishes: Set<Wish> = emptySet()
 ) {
 	companion object {
 		/** Some two kilometres of streets across the screen. */

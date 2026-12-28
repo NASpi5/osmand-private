@@ -169,7 +169,9 @@ internal class SearchList(private val question: Question, private val around: La
 	 * begin with it: "british" is the museum, "st pauls" the cathedral. As the phone has them, if it does.
 	 */
 	private val sights: List<Sight> by lazy {
-		val told = sightsFor(typed, fitting, finds.world)
+		// The article on a chain has the place of its head office. And "Monument station" is the station that is called Monument
+		val isManyShops = isBrand && (brand?.second?.size ?: 0) >= MANY
+		val told = sightsFor(typed, fitting + called, finds.world).filterNot { it.isNamed && isManyShops }
 		val famous = fitting.filter { place -> fameOf(place) >= SIGHT_FAME && isNear(place.location, around, HERE_METRES) && !isOfChain(place)
 			&& (place in named || ranking.leads(place) && !isArt(place)) && told.none { it.result === place || isSame(it.result, place) } }
 		// With "the crown" typed, and pubs called The Crown around here, nobody means the Crown Jewels
@@ -260,16 +262,21 @@ internal class SearchList(private val question: Question, private val around: La
 
 	private val spots: List<SearchResult> by lazy(::findSpots)
 
+	/** "Bank station" is a station, not a bank near one. */
+	private val isCalled: Boolean by lazy { question.kind != null && called.any(NameRanking(question.called)::isNamed) }
+
 	/**
 	 * "Park Güell" is no park near a Güell: there is a place that goes by all of it, around there or in the world, and what
 	 * follows the kind is none that is known. The museums of London are meant with "museum london", though Ontario has one
-	 * that is called just that. And "Bank station" is a station, not a bank near one.
+	 * that is called just that.
 	 */
 	val isName: Boolean by lazy {
-		question.isMaybeName && !question.isByComma && (question.kind != null && called.any(NameRanking(question.called)::isNamed)
-			|| (finds.tiled.any(typed::begins) || finds.world.any(typed::isNamed))
+		question.isMaybeName && !question.isByComma && (isCalled || (finds.tiled.any(typed::begins) || finds.world.any(typed::isNamed))
 			&& (question.kind == null || !isSpotKnown || !NameRanking(question.where).isNamed(spots[0])))
 	}
+
+	/** The same once nothing can change it: what follows the kind may still turn out to be known. */
+	val isSurelyName: Boolean get() = isName && (isCalled || question.kind == null || question.where.isEmpty() || finds.spots?.finished == true)
 
 	/** Where the places of the kind may be meant to be near to, the first most likely. */
 	val spotPlaces: List<SearchResult> get() = if (isName) emptyList() else spots

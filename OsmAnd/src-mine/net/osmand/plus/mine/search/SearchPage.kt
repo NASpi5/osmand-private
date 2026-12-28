@@ -369,7 +369,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	/** The row for the places of a chain: all that the phone has found of it goes on the map. */
-	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, questions.read(query).isOpenNow)
+	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, questions.read(query).wishes)
 
 	/** The search key of the keyboard: what was meant opens, or everything found goes on the map. */
 	fun submit() {
@@ -390,7 +390,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		when {
 			// "Coffee": there is nothing to find out before the map shows it
 			kind != null && question.where.isEmpty() && !isChoosing ->
-				open(quickRows.search(kind, question.isNearMe, question.isOpenNow))
+				open(quickRows.search(kind, question.isNearMe, question.wishes))
 			shortcut != null -> open(shortcut)
 			// The space tells the engine that the last word is complete
 			else -> search("$text ", submitted = true)
@@ -440,7 +440,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	/** Several places go on the map, one opens. [name]: what to look for in another part of the map. */
-	internal fun showOnMap(text: String, results: List<SearchResult>, name: String, isOpenNow: Boolean) {
+	internal fun showOnMap(text: String, results: List<SearchResult>, name: String, wishes: Set<Wish>) {
 		// A map to download takes a tap: the search key was pressed for a place
 		val best = results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }
 			?: return hideKeyboard()
@@ -457,7 +457,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
 				close()
 				recentSearches.add(text)
-				mapSearch.showPlaces(text, places, name, isOpenNow)
+				mapSearch.showPlaces(text, places, name, wishes)
 			}
 			// Not the type itself: without a filter, opening it would search for its name again
 			isType -> results.firstOrNull { it.`object` is Amenity }?.let { open(it) }

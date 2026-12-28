@@ -47,11 +47,8 @@ internal interface SearchHost {
 	/** What goes by the name on the maps: see [PlaceFinder]. */
 	fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit)
 
-	/** The places of a kind nearest to the spot, or around here, or [isOnWay] along the route of a trip. */
-	fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit)
-
-	/** Null where nobody knows. */
-	fun isOpenNow(place: Amenity): Boolean?
+	/** The places of a kind with all the [wishes] that are nearest to the spot, or around here, or [isOnWay] along the route of a trip. */
+	fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit)
 
 	/** What goes by the name in the tiles of the map; null where there is a map to look in. Waits; an IOException if none comes. */
 	fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>?
@@ -62,7 +59,7 @@ internal interface SearchHost {
 	fun show(list: SearchList, corrected: String?, isFirst: Boolean)
 
 	/** What the search key does in the end. [Choice.None]: the list has all there is. */
-	fun carryOut(choice: Choice, isOpenNow: Boolean)
+	fun carryOut(choice: Choice, wishes: Set<Wish>)
 
 	/** How long it took, for the log. */
 	fun report(told: String)

@@ -129,7 +129,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	/** The places of a kind: in view, or around what it says. On a trip those along the route, if it says nothing. */
 	fun show(search: KindSearch) {
 		if (search.around == null && routeSearch.isOnTrip) {
-			showAlongRoute(search.title, search.isOpenNow, { routeSearch.ofKind(search.kind, it) }) {
+			showAlongRoute(search.title, search.wishes, { routeSearch.ofKind(search.kind, it) }) {
 				app.showShortToastMessage(R.string.mine_way_none)
 				clear()
 			}
@@ -138,15 +138,17 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		// A map of the whole country has no room for all of its cafés
 		val around = search.around ?: if (mapView.zoom < LEAST_ZOOM) lastFix.origin() else null
 		LOG.info("Map search: a kind of places" + (if (search.around != null) " around a spot" else if (around != null) ", closer up" else "") +
-			if (search.isOpenNow) ", those open now" else "")
+			toldOf(search.wishes))
 		showType(search.title, KindFilter(search.kind, app), around, if (search.around == null) LEAST_ZOOM else search.zoom,
-			search.isOpenNow)
+			search.wishes)
 	}
 
+	private fun toldOf(wishes: Set<Wish>): String = wishes.joinToString("") { ", those ${it.words}" }
+
 	/** Pins on the places of a type in view, or those [around] a place, which the map then moves to, no further out than [zoom]. */
-	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null, zoom: Int = AREA_ZOOM, isOpenNow: Boolean = false) {
+	fun showType(title: String, type: PoiUIFilter, around: LatLon? = null, zoom: Int = AREA_ZOOM, wishes: Set<Wish> = emptySet()) {
 		drop()
-		begin(title, isOpenNow)
+		begin(title, wishes)
 		this.type = type
 		val box = mapView.rotatedTileBox
 		if (around != null) {
@@ -161,7 +163,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		handler.postDelayed(showSearching, QUICK_MILLIS)
 		val now = Calendar.getInstance()
 		// With a petrol station or two in view the next ones are wanted as well, and so are those further out that are open
-		findType(type, box, around, LEAST_PLACES, { !isOpenNow || reader.isOpen(it, now) == true }) { places ->
+		findType(type, box, around, LEAST_PLACES, { wishes.isEmpty() || reader.has(it, wishes, now) }) { places ->
 			// On its way to that area, the map has nothing to fit
 			if (around == null || places.count { box.containsLatLon(it.location) } < minOf(LEAST_SEEN, places.size)) {
 				fitPins(around, LEAST_SEEN)
@@ -173,27 +175,27 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	 * Pins on places that were found. [name]: what is looked for in another part of the map. On a trip those of that name
 	 * along the route are meant, if there are any and it is all that was asked for.
 	 */
-	fun showPlaces(title: String, places: List<Amenity>, name: String = title, isOpenNow: Boolean = false) {
+	fun showPlaces(title: String, places: List<Amenity>, name: String = title, wishes: Set<Wish> = emptySet()) {
 		if (name == title && routeSearch.isOnTrip) {
-			showAlongRoute(title, isOpenNow, { routeSearch.named(name, it) }) { showFound(title, places, name, isOpenNow) }
+			showAlongRoute(title, wishes, { routeSearch.named(name, it) }) { showFound(title, places, name, wishes) }
 		} else {
-			showFound(title, places, name, isOpenNow)
+			showFound(title, places, name, wishes)
 		}
 	}
 
-	private fun showFound(title: String, places: List<Amenity>, name: String, isOpenNow: Boolean) {
+	private fun showFound(title: String, places: List<Amenity>, name: String, wishes: Set<Wish>) {
 		drop()
-		begin(title, isOpenNow)
+		begin(title, wishes)
 		query = name
 		list.show(places, byDistance = false) { fitPins() }
 	}
 
 	/** What [find] knows along the route of the trip, in the order in which that comes by. [onNone]: there is nothing. */
-	private fun showAlongRoute(title: String, isOpenNow: Boolean, find: (onFound: (List<PlaceOnWay>) -> Unit) -> Unit, onNone: () -> Unit) {
+	private fun showAlongRoute(title: String, wishes: Set<Wish>, find: (onFound: (List<PlaceOnWay>) -> Unit) -> Unit, onNone: () -> Unit) {
 		drop()
-		LOG.info("Map search: along the route" + if (isOpenNow) ", those open now" else "")
+		LOG.info("Map search: along the route" + toldOf(wishes))
 		isAlongRoute = true
-		begin(title, isOpenNow)
+		begin(title, wishes)
 		find { found ->
 			if (found.isEmpty()) {
 				onNone()
@@ -328,7 +330,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		settledAt = SystemClock.uptimeMillis() + FIT_MILLIS
 	}
 
-	private fun begin(title: String, isOpenNow: Boolean) {
+	private fun begin(title: String, wishes: Set<Wish>) {
 		if (routeSearch.isOnTrip) {
 			isOnTrip = true
 			val tracking = app.mapViewTrackingUtilities
@@ -336,7 +338,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 			tracking.setTrackingPaused(true)
 			tracking.isMapLinkedToLocation = false
 		}
-		list.begin(isOpenNow, title.takeIf { isOnTrip })
+		list.begin(wishes, title.takeIf { isOnTrip })
 		state.searchTitle = title
 		showFewIcons(true)
 		activity.refreshMap()

@@ -38,18 +38,19 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) = page.finder.find(name, around, typing, onFound)
 
-	override fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
+	override fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean,
+		onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
+		val now = Calendar.getInstance()
+		fun has(place: Amenity) = wishes.isEmpty() || page.foundPlaces.has(place, wishes, now)
 		if (spot == null && page.isAlongRoute && !isNearMe) {
 			page.routeSearch.ofKind(kind) { places ->
 				page.onWay = places.associate { it.place to whereOnWay(app, it) }
-				onFound(places.map { it.place }, true)
+				onFound(places.map { it.place }.filter(::has), true)
 			}
 		} else {
-			page.nearby.find(kind, spot ?: around(isNearMe)) { onFound(it, false) }
+			page.nearby.find(kind, spot ?: around(isNearMe), ::has) { places -> onFound(places.filter(::has), false) }
 		}
 	}
-
-	override fun isOpenNow(place: Amenity): Boolean? = page.foundPlaces.isOpen(place, Calendar.getInstance())
 
 	override fun findInTiles(name: String, at: LatLon, isCancelled: () -> Boolean): List<Amenity>? =
 		if (page.tiles.isFor(at)) page.tiles.named(name, at, isCancelled) else null
@@ -73,12 +74,12 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		}
 	}
 
-	override fun carryOut(choice: Choice, isOpenNow: Boolean) {
+	override fun carryOut(choice: Choice, wishes: Set<Wish>) {
 		when {
 			// A point of a route is taken by its full name, home and work only by a tap
 			page.isChoosing -> if (state.routePoint != null && choice is Choice.Open) page.open(choice.result) else page.hideKeyboard()
 			choice is Choice.Open -> page.open(choice.result)
-			choice is Choice.ShowAll -> page.showOnMap(choice.title, choice.results, choice.name, isOpenNow)
+			choice is Choice.ShowAll -> page.showOnMap(choice.title, choice.results, choice.name, wishes)
 			else -> page.hideKeyboard()
 		}
 	}

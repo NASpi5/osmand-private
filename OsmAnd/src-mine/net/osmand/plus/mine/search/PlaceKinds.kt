@@ -112,18 +112,19 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** The kinds that the text may be the beginning of, best known first: "phar". */
 	fun begunBy(text: String): List<PlaceKind> {
 		val typed = wordsOf(text).joinToString(" ")
-		if (typed.length < LEAST_BEGINNING) {
-			return emptyList()
-		}
-		return known.filter { entry -> entry.phrases.any { it.startsWith(typed) } }.map { it.kind }
+		return known.filter { isBegun(it, typed, if (it.isShown) Int.MAX_VALUE else typed.length * 2) }.map { it.kind }
 	}
 
 	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. */
 	fun nearly(text: String): PlaceKind? {
 		val typed = wordsOf(text).joinToString(" ")
-		return if (typed.length < LEAST_BEGINNING) null
-			else known.firstOrNull { entry -> entry.phrases.any { it.startsWith(typed) && it.length <= typed.length * 2 } }?.kind
+		return known.firstOrNull { isBegun(it, typed, typed.length * 2) }?.kind
 	}
+
+	/** With "cam" somebody is on the way to Camden: a kind that few ask for waits for a letter more than the others. */
+	private fun isBegun(entry: Entry, typed: String, most: Int): Boolean =
+		typed.length >= (if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1)
+			&& entry.phrases.any { it.length <= most && it.startsWith(typed) }
 
 	/** The kind that the text may be a misspelling of: "resturants", "farmacy". For a text that is no name either. */
 	fun misspelt(text: String): PlaceKind? {

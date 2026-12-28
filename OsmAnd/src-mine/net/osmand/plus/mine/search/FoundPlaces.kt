@@ -8,6 +8,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.osm.PoiType
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.place.PlaceFact
 import net.osmand.plus.mine.place.isClockOurs
@@ -50,7 +51,8 @@ class FoundPlaces(private val app: OsmandApplication) {
 	 * it is to a café from the middle of the map. There can be a thousand places, which take a moment.
 	 */
 	@WorkerThread
-	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?, onWay: Map<Amenity, PlaceOnWay> = emptyMap()): List<FoundPlace> {
+	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?, onWay: Map<Amenity, PlaceOnWay> = emptyMap(),
+		wishes: Set<Wish> = emptySet()): List<FoundPlace> {
 		val now = Calendar.getInstance()
 		return places.map { place ->
 			val kind = placeKind(place)
@@ -61,9 +63,56 @@ class FoundPlaces(private val app: OsmandApplication) {
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), isOpen(place, now),
-				placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text } + cuisines,
+				offers(place) + cuisines + wishes.filter { it != Wish.OPEN_NOW && has(place, setOf(it), now) }.map(::filterOf),
 				onWay[place]?.let { whereOnWay(app, it) }.orEmpty())
 		}
+	}
+
+	private fun offers(place: Amenity): Set<String> =
+		placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text }
+
+	/** Whether the map says of the place that it has all of that. */
+	fun has(place: Amenity, wishes: Set<Wish>, now: Calendar): Boolean {
+		val told by lazy { offers(place) }
+		return wishes.all { wish ->
+			when (wish) {
+				Wish.OPEN_NOW -> isOpen(place, now) == true
+				Wish.OPEN_LATE -> isOpen(place, if (now.get(Calendar.HOUR_OF_DAY) < EARLY) now else at(now, 0, LATE)) == true
+				// "Mo-Su 00:00-24:00" is a way to write it as well
+				Wish.OPEN_ALWAYS -> isOpen(place, now) == true && isOpen(place, at(now, 1, EARLY - 1)) == true
+				else -> wordsFor(wish).any { app.getString(it) in told }
+			}
+		}
+	}
+
+	private fun at(now: Calendar, days: Int, hour: Int): Calendar = (now.clone() as Calendar).apply {
+		add(Calendar.DAY_OF_MONTH, days)
+		set(Calendar.HOUR_OF_DAY, hour)
+		set(Calendar.MINUTE, 0)
+	}
+
+	/** What the filter of the list is called that stands for it. */
+	fun filterOf(wish: Wish): String = app.getString(wordsFor(wish)[0])
+
+	/** What our words are for a place that has it: see [placeFacts]. */
+	private fun wordsFor(wish: Wish): List<Int> = when (wish) {
+		Wish.OPEN_NOW -> listOf(R.string.mine_found_open_now)
+		Wish.OPEN_LATE -> listOf(R.string.mine_found_open_late)
+		Wish.OPEN_ALWAYS -> listOf(R.string.mine_found_open_always)
+		Wish.FREE -> listOf(R.string.mine_fact_free, R.string.mine_fact_free_entry)
+		Wish.OUTDOOR -> listOf(R.string.mine_fact_outdoor)
+		Wish.WIFI -> listOf(R.string.mine_fact_wifi, R.string.mine_fact_wifi_free)
+		Wish.MUSIC -> listOf(R.string.mine_fact_music)
+		Wish.DOGS -> listOf(R.string.mine_fact_dogs, R.string.mine_fact_dogs_lead)
+		Wish.WHEELCHAIR -> listOf(R.string.mine_fact_wheelchair)
+		Wish.VEGETARIAN -> listOf(R.string.mine_fact_vegetarian, R.string.mine_fact_vegetarian_only, R.string.mine_fact_vegan_only)
+		Wish.VEGAN -> listOf(R.string.mine_fact_vegan, R.string.mine_fact_vegan_only)
+		Wish.GLUTEN_FREE -> listOf(R.string.mine_fact_gluten_free)
+		Wish.HALAL -> listOf(R.string.mine_fact_halal)
+		Wish.TAKEAWAY -> listOf(R.string.mine_fact_takeaway)
+		Wish.DELIVERY -> listOf(R.string.mine_fact_delivery)
+		Wish.COVERED -> listOf(R.string.mine_fact_covered)
+		Wish.BABY_CHANGING -> listOf(R.string.mine_fact_changing_table)
 	}
 
 	/** Null where the map does not know, or the phone's clock is not the place's. */
@@ -88,6 +137,9 @@ class FoundPlaces(private val app: OsmandApplication) {
 	}
 
 	private companion object {
+		/** Open late is open then, and before the hour of [EARLY] it is open now. */
+		const val LATE = 23
+		const val EARLY = 5
 		const val CUISINE = "cuisine"
 		const val MOST_CUISINES = 2
 	}

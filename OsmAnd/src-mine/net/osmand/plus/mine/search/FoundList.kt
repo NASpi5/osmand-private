@@ -68,13 +68,16 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private val app = activity.getApp()
 	private val reader = FoundPlaces(app)
-	private val openNow = app.getString(R.string.mine_found_open_now)
+	private val openNow = reader.filterOf(Wish.OPEN_NOW)
 	private var scope: CoroutineScope? = null
 	private var reading: Job? = null
 
 	/** All that were found: in the order in which they get their pins, and in that of the list. */
 	private var found = emptyList<FoundPlace>()
 	private var listed = emptyList<FoundPlace>()
+
+	/** What the search has asked for besides the kind of places. */
+	private var wishes = emptySet<Wish>()
 
 	/** A search is under way: what the one before it had found stays in the list until then. */
 	private var isWaiting by state::isWaiting
@@ -118,10 +121,10 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	/**
-	 * Another search begins: its places will come up at half of the screen. [isOpenNow]: only those are asked for that are
-	 * open. [tripTitle]: what a search on a trip is for.
+	 * Another search begins: its places will come up at half of the screen. [wishes]: only those are asked for that have all
+	 * of that. [tripTitle]: what a search on a trip is for.
 	 */
-	fun begin(isOpenNow: Boolean = false, tripTitle: String? = null) {
+	fun begin(wishes: Set<Wish> = emptySet(), tripTitle: String? = null) {
 		reading?.cancel()
 		state.tripTitle = tripTitle
 		if (tripTitle != null) {
@@ -131,7 +134,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		pins.clear()
 		found = emptyList()
 		listed = emptyList()
-		state.chosen = if (isOpenNow) setOf(openNow) else emptySet()
+		this.wishes = wishes
+		state.chosen = wishes.mapTo(LinkedHashSet(), reader::filterOf)
 		isWaiting = true
 		sheet.moveTo(SheetHeight.HALF)
 	}
@@ -152,10 +156,11 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		reading?.cancel()
 		val origin = around ?: lastFix.origin()
 		val here = lastFix.near(origin)
+		val wishes = wishes
 		reading = scope?.launch {
 			val began = System.nanoTime()
 			val read = withContext(Dispatchers.Default) {
-				reader.read(places.filter { it.location != null }, origin, here, onWay.associateBy { it.place })
+				reader.read(places.filter { it.location != null }, origin, here, onWay.associateBy { it.place }, wishes)
 			}
 			isWaiting = false
 			found = read
@@ -164,6 +169,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 				// The tiles of the map have no hours: all of the places are better than none
 				state.chosen -= openNow
 				app.showShortToastMessage(R.string.mine_found_no_hours)
+			}
+			val untold = state.chosen.filterTo(HashSet()) { filter -> filter != openNow && read.isNotEmpty() && read.none { filter in it.offers } }
+			if (untold.isNotEmpty()) {
+				// The map says so of none, which need not mean that none has it
+				state.chosen -= untold
+				app.showShortToastMessage(R.string.mine_found_not_told)
 			}
 			state.filters = filters(read)
 			LOG.info("Found list: ${read.size} places read in ${(System.nanoTime() - began) / 1_000_000} ms, " +
@@ -186,6 +197,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		pins.clear()
 		found = emptyList()
 		listed = emptyList()
+		wishes = emptySet()
 		state.chosen = emptySet()
 		sheet.hide()
 	}

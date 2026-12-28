@@ -127,7 +127,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					findInTiles(news.searched.trim())
 				}
 				// "Pizza Soho" is no name: then it is pizza in Soho. "10 Downing Street, London" is none either, but all of it was found
-				val isAnswered = news.beginning > 0 || list().isName || question.isByComma && question.what.any { it.isDigit() }
+				val isAnswered = news.beginning > 0 || list().isSurelyName || question.isByComma && question.what.any { it.isDigit() }
 					&& news.best.any(NameRanking(news.searched)::answers)
 				val here = host.around(true)
 				if (!isAnswered && news.fitting == 0) {
@@ -278,10 +278,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	/** Google Maps lists the next cafés under "Coffee", and so does this: they are there before the names are. */
-	private fun findNearest(kind: PlaceKind, spot: LatLon? = null) = host.findNearest(kind, spot, question.isNearMe) { places, isOnWay ->
+	private fun findNearest(kind: PlaceKind, spot: LatLon? = null) = host.findNearest(kind, question.wishes, spot, question.isNearMe) { places, isOnWay ->
 		if (isCurrent()) {
-			finds.nearest = places.asSequence().filter { !question.isOpenNow || host.isOpenNow(it) == true }
-				.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult).toList()
+			finds.nearest = places.take(if (isOnWay) MOST_ON_WAY else MOST_NEAREST).map(host::toResult)
 			show()
 		}
 	}
@@ -427,7 +426,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		host.isSearching = false
 		if (submitted && !isDone) {
 			isDone = true
-			host.carryOut(choice, question.isOpenNow)
+			host.carryOut(choice, question.wishes)
 		}
 	}
 

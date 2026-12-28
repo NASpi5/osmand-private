@@ -88,7 +88,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			began = System.nanoTime()
 			// As the page does it: the key takes a kind of places at once
 			if (submitted && question.kind != null && question.where.isEmpty()) {
-				carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.isOpenNow)
+				carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
 			} else {
 				// It has to be known before it starts: what it asks for looks at once whether it is still wanted
 				val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
@@ -113,10 +113,11 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	/** What stands there with the key that is pressed: see [QuickRows]. */
 	private fun rowsAbove(question: Question): List<SearchResult> {
 		val kind = question.kind
+		val completions = questions.completions(question).map { words.rowOf(it.kind!!, it, null) }
 		if (kind != null && question.where.isEmpty()) {
-			return listOf(words.rowOf(kind, question, null))
+			return listOf(words.rowOf(kind, question, null)) + completions
 		}
-		return (questions.completions(question).map { words.rowOf(it.kind!!, it, null) } +
+		return (completions +
 			kinds.begunBy(question.name).take(2).map { words.rowOf(it, question, null) }).distinctBy(words::titleOf)
 	}
 
@@ -145,11 +146,13 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) =
 		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, onFound)
 
-	override fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
+	override fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean,
+		onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
 		isReading++
 		val asked = outcome
 		reader.execute {
-			val places = maps.nearest(kind, spot ?: here)
+			// Of what a place has the lab reads its hours only: the words for the rest are the app's
+			val places = maps.nearest(kind, spot ?: here).filter { Wish.OPEN_NOW !in wishes || isOpenNow(it) == true }
 			thread.execute {
 				onFound(places, false)
 				// The next text does not wait for this one's places
@@ -161,7 +164,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		}
 	}
 
-	override fun isOpenNow(place: Amenity): Boolean? {
+	private fun isOpenNow(place: Amenity): Boolean? {
 		val hours = OpeningHoursParser.parseOpenedHours(place.openingHours?.ifBlank { null } ?: return null) ?: return null
 		return if (hours.rules.isNullOrEmpty() || hours.rules.any { it is OpeningHoursParser.UnparseableRule }) null
 			else hours.isOpenedForTime(Calendar.getInstance())
@@ -192,7 +195,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		localeName = chain.title
 	}
 
-	override fun carryOut(choice: Choice, isOpenNow: Boolean) = end(choice)
+	override fun carryOut(choice: Choice, wishes: Set<Wish>) = end(choice)
 
 	override fun report(told: String) = Unit
 
@@ -231,10 +234,10 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 		override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult {
 			val title = (if (near != null) titleAt(kind.title, near, question.isInside) else if (question.isNearMe) "${kind.title} near me" else kind.title) +
-				if (question.isOpenNow) " open now" else ""
+				question.wishes.joinToString("") { " ${it.words}" }
 			return SearchResult().apply {
 				objectType = ObjectType.POI_TYPE
-				`object` = KindSearch(kind, title, "", near?.location, KindSearch.CLOSE_ZOOM, question.isOpenNow)
+				`object` = KindSearch(kind, title, "", near?.location, KindSearch.CLOSE_ZOOM, question.wishes)
 				localeName = title
 			}
 		}
