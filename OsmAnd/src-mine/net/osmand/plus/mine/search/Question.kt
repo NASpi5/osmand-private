@@ -35,7 +35,27 @@ class Question(
 	 */
 	val called: String = "",
 	val calledKind: PlaceKind? = null
-)
+) {
+	/**
+	 * What the phone is to be asked for. Its maps have "Bank" and that this is a station, and nobody there calls it a tube station:
+	 * what they found for "bank tube station" was a bank by another one.
+	 */
+	val asked: String get() = if (calledKind == null) name else name.replace(RAIL_STATION, " station")
+
+	/**
+	 * The same text once it turned out to be no name, and its words from there on to say where: "Tesco Camden" is the Tesco in
+	 * Camden. Null if there is nothing left for that.
+	 */
+	fun split(at: Int): Question? {
+		val words = name.split(' ')
+		return if (at !in 1 until words.size) null else Question(name, where = words.drop(at).joinToString(" "), isInside = true,
+			isMaybeName = true, isNearMe = isNearMe, isOpenNow = isOpenNow, isRoute = isRoute, what = words.take(at).joinToString(" "))
+	}
+
+	private companion object {
+		val RAIL_STATION = Regex(" (tube|underground|train|railway|rail|metro|subway|overground|dlr) station$", RegexOption.IGNORE_CASE)
+	}
+}
 
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
 class Questions(private val kinds: PlaceKinds) {

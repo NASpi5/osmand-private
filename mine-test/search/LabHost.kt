@@ -147,12 +147,16 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun findNearest(kind: PlaceKind, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
 		isReading++
+		val asked = outcome
 		reader.execute {
 			val places = maps.nearest(kind, spot ?: here)
 			thread.execute {
 				onFound(places, false)
-				isReading--
-				endIfDone()
+				// The next text does not wait for this one's places
+				if (outcome === asked) {
+					isReading--
+					endIfDone()
+				}
 			}
 		}
 	}

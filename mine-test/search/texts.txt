@@ -179,7 +179,7 @@ puregym | Pure ?Gym.* | list
 pure gym | Pure ?Gym.* | list
 holland and barrett | Holland (&|and) Barrett | list
 uniqlo | Uniqlo | list
-starbucks soho | Starbucks (in|near) Soho | list
+starbucks soho | Starbucks.* | list
 lego store | .*LEGO.* | list,place
 m&m world | M&M.?s.* | place | 51.5106,-0.1318
 hard rock cafe | Hard Rock Cafe | list,place
@@ -262,7 +262,7 @@ camden | Camden.* | place | 51.5410,-0.1433 2500
 camden town | Camden Town | place | 51.5390,-0.1426
 london | London | place | 51.5074,-0.1278 20000
 soho, london | Soho | place | 51.5137,-0.1337
-westminster | Westminster.* | place | 51.4995,-0.1330 2000
+westminster | (City of )?Westminster.* | place | 51.4995,-0.1330 3000
 kingston | Kingston.* | place | 51.4100,-0.3000 3000
 wembley | Wembley.* | place | 51.5560,-0.2900 3000
 richmond | Richmond.* | place | 51.4610,-0.3030 2000
@@ -334,7 +334,7 @@ madame tussauds | Madame Tussauds.* | place | 51.5229,-0.1550
 london zoo | (ZSL )?London Zoo | place | 51.5353,-0.1534
 sky garden | Sky Garden.* | place | 51.5113,-0.0836
 barbican | (The )?Barbican.* | place | 51.5200,-0.0950
-barbican centre | Barbican Centre.* | place | 51.5200,-0.0950
+barbican centre | Barbican (Arts )?Centre.* | place | 51.5200,-0.0950
 southbank centre | Southbank Centre.* | place | 51.5063,-0.1164
 royal opera house | Royal Opera House | place | 51.5129,-0.1222
 bar italia | Bar Italia | place | 51.5133,-0.1312

@@ -2,9 +2,11 @@ package net.osmand.plus.mine.search
 
 import android.os.SystemClock
 import net.osmand.PlatformUtil
+import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.City.CityType
 import net.osmand.data.LatLon
+import net.osmand.data.Street
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -31,13 +33,13 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private val services = host.services
 	private val typed = text.trim()
-	private val question = host.questions.read(typed)
+	private var question = host.questions.read(typed)
 	private var around = host.around(question.isNearMe)
 	private val above = host.above
 	private val began = SystemClock.elapsedRealtime()
 
 	/** What the phone is asked for: the name without the words around it. The space tells that its last word is complete. */
-	private val name = if (question.name.isEmpty() || question.name == typed) text else question.name + if (submitted) " " else ""
+	private val name = if (question.name.isEmpty() || question.asked == typed) text else question.asked + if (submitted) " " else ""
 
 	/** More words than the phone can look for at once, if they are not all of one name: its search joins each with each. */
 	private val isLong = question.where.isNotEmpty() && question.isMaybeName && question.name.count { it == ' ' } >= MOST_WORDS
@@ -130,6 +132,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 				val isAnswered = news.beginning > 0 || list().isName || question.isByComma && question.what.any { it.isDigit() }
 					&& news.best.any(NameRanking(news.searched)::answers)
 				val here = host.around(true)
+				if (!isAnswered && news.fitting == 0) {
+					question = splitBy(news) ?: question
+				}
 				when {
 					isAnswered -> end()
 					question.where.length >= LEAST_SPOT && finds.spots == null -> findSpots()
@@ -144,8 +149,29 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 	}
 
+	/**
+	 * "Starbucks Soho" is no name. If the phone took the first words for a place and the others for the part of town it is in, for its
+	 * street or for a station by it, that is what the text says. As many words as can be are the name of the place.
+	 */
+	private fun splitBy(news: Found): Question? {
+		if (question.where.isNotEmpty() || question.kind != null) {
+			return null
+		}
+		val words = question.name.split(' ')
+		return (words.size - 1 downTo 1).firstNotNullOfOrNull { at ->
+			val (what, where) = listOf(words.take(at), words.drop(at)).map { NameRanking(it.joinToString(" ")) }
+			val isSo = words.drop(at).joinToString(" ").length >= LEAST_SPOT && news.best.any { result ->
+				result.`object` is Amenity && what.fits(result) && result.spatialResult?.objects.orEmpty().any { other ->
+					other !== result.`object` && (other is Street || isTown(other) || isStation(other)) && where.fits(other.name.orEmpty())
+				}
+			}
+			if (isSo) question.split(at) else null
+		}
+	}
+
 	private fun findSpots() {
-		if (question.isByComma && finds.world.any { NameRanking(question.name).fits(it) }) {
+		val whole = NameRanking(question.name)
+		if (question.isByComma && finds.world.any { whole.isNamed(it) || whole.fits(it) && (it.`object` as? OnlinePlace)?.isOnPhone == false }) {
 			// "Paris, France"
 			end()
 			return
@@ -217,8 +243,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			finds.atSpot = if (isTown) emptyList() else there.filter { result ->
 				// "10 Downing Street London": the town is no part of the name, and is not what is meant
 				if (question.isAddress) result.`object` !is City && (ranking.fits(result) || ranking.answers(result)) else ranking.fits(result)
-			// What is called just that before what is nearer to the middle of the postcode: the British Museum, and no other British museum
-			}.sortedWith(compareBy({ question.lines.size > 1 && !ranking.isNamed(it) }, { !ranking.fits(it) },
+			// What is called just that before what is nearer to the middle of the postcode: the British Museum, and no other British
+			// museum. Of "Soho, London" that is the part of town, and not the first café by that name
+			}.sortedWith(compareBy({ !ranking.isNamed(it) || question.lines.size == 1 && !isNotable(it) }, { !ranking.fits(it) },
 				{ MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
 			if (finished && finds.atSpot.isEmpty() && index < question.lines.lastIndex) {
 				findLine(index + 1)

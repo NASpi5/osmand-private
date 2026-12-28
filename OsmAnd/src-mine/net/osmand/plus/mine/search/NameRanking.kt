@@ -76,6 +76,9 @@ internal class NameRanking(query: String) {
 	/** The same for a name alone. */
 	fun isNamed(name: String): Boolean = typed.isNotEmpty() && isWhole(name)
 
+	/** True for a result that has that for its first name, and not for one of its others. */
+	fun isCalled(result: SearchResult): Boolean = typed.isNotEmpty() && isWhole(nameOf(result))
+
 	private fun isWhole(name: String): Boolean =
 		// "High Street (Camden Town)" is a High Street
 		isWhole(coreOf(name)) || name.endsWith(')') && isWhole(coreOf(name.substringBeforeLast('(')))
@@ -159,7 +162,9 @@ internal class NameRanking(query: String) {
 
 		val SHORT = LONG_WORDS.mapValues { setOf(it.value) } + mapOf("st" to setOf("street", "saint"), "dr" to setOf("drive", "doctor"),
 			"av" to setOf("avenue"), "ln" to setOf("lane"), "blvd" to setOf("boulevard"), "saint" to setOf("st"),
-			"street" to setOf("st"), "road" to setOf("rd"), "square" to setOf("sq"), "cross" to setOf("x"), "x" to setOf("cross"))
+			"street" to setOf("st"), "road" to setOf("rd"), "square" to setOf("sq"), "cross" to setOf("x"), "x" to setOf("cross"),
+			// Burton upon Trent, Stratford-upon-Avon
+			"on" to setOf("upon"), "upon" to setOf("on"))
 
 		val JOINING = setOf("a", "an", "and", "around", "at", "by", "in", "me", "near", "nearby", "of", "on", "the", "to")
 	}
