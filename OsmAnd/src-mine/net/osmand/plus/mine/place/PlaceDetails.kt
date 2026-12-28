@@ -19,6 +19,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
+import net.osmand.data.MapObject
 import net.osmand.data.PointDescription
 import net.osmand.gpx.GPXUtilities
 import net.osmand.osm.MapPoiTypes
@@ -28,6 +29,7 @@ import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.search.OnlinePlaces
+import net.osmand.plus.mine.search.isTown
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.layers.PlaceDetailsObject
@@ -129,6 +131,10 @@ class PlaceDetails {
 			.filter { it.isNotEmpty() }.joinToString(", ")
 	}
 
+	/** The kind of place in the line under its name: nothing where the map has it only for its article. */
+	fun kind(menu: MapContextMenu): String =
+		if (amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
+
 	/**
 	 * The street in the line under the name of a place: the one that a place from online came with, or the one that OsmAnd
 	 * found in the phone's maps. A place whose kind stands there needs no word on a street that is still looked for,
@@ -146,9 +152,16 @@ class PlaceDetails {
 		}
 	}
 
-	/** Empty while OsmAnd looks for the street at the place, and where it found none: it has a sentence for both. */
+	/**
+	 * Empty while OsmAnd looks for the street at the place, and where it found none: it has a sentence for both. And for a town,
+	 * which was a "Town, High Street" by the one that is nearest to its middle.
+	 */
 	private fun foundStreet(menu: MapContextMenu): String {
 		val context = menu.mapActivity ?: return ""
+		val place = menu.`object`
+		if ((place as? MapObject ?: (place as? BaseDetailsObject)?.syntheticAmenity)?.let { isTown(it) } == true) {
+			return ""
+		}
 		return menu.streetStr.orEmpty().takeIf {
 			it != PointDescription.getSearchAddressStr(context) && it != PointDescription.getAddressNotFoundStr(context)
 		}.orEmpty()

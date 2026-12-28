@@ -30,6 +30,7 @@ import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
+import net.osmand.plus.mine.place.isJustArticle
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
@@ -743,6 +744,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun icon(result: SearchResult): Drawable? = when (val thing = result.`object`) {
 		is KindSearch -> kindIcons.of(thing.kind)
 		is PlaceLink -> AppCompatResources.getDrawable(app, R.drawable.ic_action_link)
+		is Amenity -> if (isJustArticle(thing)) AppCompatResources.getDrawable(app, R.drawable.ic_action_marker_dark) else null
 		else -> null
 	} ?: QuickSearchListItem.getIcon(app, result)
 

@@ -8,6 +8,9 @@ import net.osmand.data.Amenity
  */
 fun placeKind(place: Amenity): String {
 	saidKind(place)?.let { return it }
+	if (isJustArticle(place)) {
+		return ""
+	}
 	val kinds = place.subType.orEmpty().split(';')
 	if (kinds.first() != HISTORIC_BUILDING) {
 		return place.mainSubtype
@@ -22,6 +25,14 @@ fun placeKind(place: Amenity): String {
  * paris, france". Its own kinds have no spaces.
  */
 fun saidKind(place: Amenity): String? = place.subType?.takeIf { ' ' in it }
+
+/**
+ * The map has the place only for the article that Wikipedia has on it, and does not know what it is: "Wikipedia", which OsmAnd
+ * says then, is no kind of place.
+ */
+fun isJustArticle(place: Amenity): Boolean = place.subType == WIKI_PLACE
+
+private const val WIKI_PLACE = "wiki_place"
 
 /** The map's key for historic=building. */
 internal const val HISTORIC_BUILDING = "historic_building"

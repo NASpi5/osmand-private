@@ -1849,7 +1849,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			} else {
 				AndroidUiHelper.updateVisibility(line2, true);
 				AndroidUiHelper.updateVisibility(customAddressLine, false);
-				String typeStr = menu.getTypeStr();
+				// Mapsand: "Wikipedia" is no kind of place
+				String typeStr = placeActions.kind(menu);
 				// Mapsand: no "No address determined", and the address of a place that was found online
 				String streetStr = placeActions.street(menu);
 				StringBuilder line2Str = new StringBuilder();

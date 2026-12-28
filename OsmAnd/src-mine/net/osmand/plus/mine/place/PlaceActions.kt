@@ -96,7 +96,10 @@ class PlaceActions {
 		departures.show(bottom, menu, nightMode)
 	}
 
-	/** What the line under a place's name says after its kind. */
+	/** What the line under a place's name says that it is. */
+	fun kind(menu: MapContextMenu): String = details.kind(menu)
+
+	/** What that line says after its kind. */
 	fun street(menu: MapContextMenu): String = details.street(menu)
 
 	/**
