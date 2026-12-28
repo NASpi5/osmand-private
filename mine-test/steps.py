@@ -27,7 +27,7 @@ ROUTE = r"Arrive \d.*"
 WAYS = "Route options"
 JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
 # A line of the list of a route's steps
-STEP = r"(Head|Turn|Slight|Sharp|Keep|Continue|At the roundabout|Make a U-turn|Arrive) ?.*"
+STEP = r"(Head|Turn|Slight|Sharp|Keep|Continue|At the roundabout|Make a U-turn|Arrive at) ?.*"
 LEG = r"Walk \d+ min.*|towards .*|\d+ stops? · .*"
 # The button beside the start and the destination, and how far down the screen their card reaches
 SWAP = "Swap start and destination"
@@ -2364,7 +2364,7 @@ def _():
     shot("where-to-typed")
     dump("where-to-typed")
     tapped = there and tap_row("(The )?British Museum")
-    said = until(lambda: logged("Search page: directions to a place that was asked for$", since), 20)
+    said = until(lambda: logged("Search page: directions to a place that was asked for(?!, from another)", since), 20)
     route = wait_for(ROUTE, 90)
     wait_map(ABOVE_WAYS, 40)
     shot("where-to-way")
@@ -2766,7 +2766,8 @@ def _():
     enter()
     card = until(lambda: ends("Your location", "Tate Modern.*"), 60)
     asked = logged(ASKED, since)
-    on_foot = until(lambda: any(n.get("selected") == "true" for n in shown(nodes(), "Walking.*")), 30)
+    # The headline of the directions tells how
+    on_foot = wait_for("Walk", 30)
     route = wait_for(ROUTE, 90)
     wait_map(ABOVE_SHEET, 40)
     shot("walk-to-directions")

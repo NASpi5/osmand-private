@@ -51,7 +51,8 @@ def dump(name):
     found = nodes()
     (OUT / f"{name}.txt").write_text("\n".join(
         f'{n.get("class")} | {n.get("text")} | {n.get("content-desc")} | {n.get("bounds")}'
-        for n in found if n.get("text") or n.get("content-desc")))
+        + "".join(f" {state}" for state in ("selected", "checked") if n.get(state) == "true")
+        for n in found if n.get("text") or n.get("content-desc") or n.get("selected") == "true" or n.get("checked") == "true"))
     return found
 
 def check(name, ok, detail=""):
