@@ -66,6 +66,9 @@ class SearchPageState {
 
 	/** The places of a chain that was typed: a row shows all of them on the map. */
 	var chain by mutableStateOf<Chain?>(null)
+
+	/** Before which of the [results] that row stands. */
+	var chainAt by mutableIntStateOf(0)
 	var searching by mutableStateOf(false)
 
 	/** How it stands with the search online for the text in the field. */

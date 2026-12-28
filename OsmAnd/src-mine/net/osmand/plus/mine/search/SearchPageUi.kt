@@ -316,12 +316,14 @@ private fun Results(page: SearchPage) {
 					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
 			}
 		}
+		// Where the names that were typed end, what the search online has to say
+		val named = state.results.take(state.onlineAt)
+		val first = if (state.chain == null) emptyList() else named.take(state.chainAt)
+		items(first) { ResultRow(it, page, typed = typed) }
 		state.chain?.let { chain ->
 			item { ResultRow(ResultText(chain.title, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
 		}
-		// Where the names that were typed end, what the search online has to say
-		val named = state.results.take(state.onlineAt)
-		items(named) { ResultRow(it, page, typed = typed) }
+		items(named.drop(first.size)) { ResultRow(it, page, typed = typed) }
 		// Right under the places it is about
 		if (page.showsWorldPlaces()) {
 			item { Note(stringResource(R.string.mine_world_credit)) }

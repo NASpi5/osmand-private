@@ -73,6 +73,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		state.results = list.rows
 		state.onlineAt = list.onlineAt
 		state.chain = list.chain
+		state.chainAt = list.chainAt
 		state.corrected = corrected
 		if (isFirst) {
 			state.listVersion++

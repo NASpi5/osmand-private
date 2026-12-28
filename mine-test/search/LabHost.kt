@@ -224,7 +224,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
-		rows = listOfNotNull(list.chain?.let(::toRow)) + list.rows
+		rows = list.rows.toMutableList().apply { list.chain?.let { add(minOf(list.chainAt, size), toRow(it)) } }
 		this.corrected = corrected
 		if (firstMillis < 0 && rows.isNotEmpty()) {
 			firstMillis = millis()

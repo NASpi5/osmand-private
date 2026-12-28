@@ -469,6 +469,12 @@ internal class SearchList(private val question: Question, private val around: La
 	var onlineAt = 0
 		private set
 
+	/** Before which of the [rows] the one for the [chain] stands: after what the search key takes, as the university that is called Goldsmiths. */
+	val chainAt: Int by lazy {
+		val taken = if (chain == null) null else (choose(Online.OFF) as? Choice.Open)?.result
+		if (taken != null && taken === rows.firstOrNull()) 1 else 0
+	}
+
 	/**
 	 * What the text gives the spot of goes first, and a postcode, after what is at an address with one; then the kind of places
 	 * that was meant, near to what was said; then a town or a sight that most people mean by the name, and what goes by just the
@@ -522,9 +528,11 @@ internal class SearchList(private val question: Question, private val around: La
 		val far = finds.world.firstOrNull { it !== lead && !isOnPhone(it) && typed.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH }
 		// "coop" is Co-op Food, and not a cooperative's office
 		val hasBrand = fitting.any(::isBrandRow)
+		// Tickets for the Heathrow Express come before the Holiday Inn Express at Heathrow
+		val isBegunByOthers = fitting.any { ranking.begins(it) && !isNamedAfter(it) }
 		(meant + listOfNotNull(maybe) + famous.take(MOST_FAMOUS) + known.take(MOST_KNOWN) + listOfNotNull(far) + elsewhere +
 			fitting.filter { it.objectType != ObjectType.SUGGESTION }.sortedWith(compareBy({ hasBrand && it.`object` is AbstractPoiType },
-				{ isFarByOtherName(it) }, { isNamedAfter(it) }))).distinct().take(MOST_BY_NAME).forEach(rows::add)
+				{ isFarByOtherName(it) }, { isNamedAfter(it) && (isBegunByOthers || !ranking.begins(it)) }))).distinct().take(MOST_BY_NAME).forEach(rows::add)
 		// What only another name of a place begins with is not meant where something around here has the name
 		finds.world.filter { it !== lead && !(isOnPhone(it) && fitting.isNotEmpty()) && (question.where.isEmpty() || typed.fits(it))
 			&& (typed.isNamed(it) || typed.begins(nameOf(it)) || named.isEmpty() && chain == null) }
@@ -828,13 +836,17 @@ internal class SearchList(private val question: Question, private val around: La
 			|| named.any { isKnownHere(it) && ofName?.second?.contains(it) != true }
 		// "odeon cinema" is each Odeon, also those that have the name of a square after it
 		ofOneBrand(called, NameRanking(calledName), LEAST_CHAIN)?.takeIf { !isKnown }?.let { (name, places) ->
-			return Chain(name, name, places.sortedBy(::distanceTo))
+			return Chain(name, name, inOrder(places))
 		}
-		// Victoria is not Victoria's Secret
-		val (name, same) = brand?.takeIf { !isKnown || isBrand } ?: ofName?.takeIf { !isKnown } ?: return null
+		// Victoria is not Victoria's Secret. And with a dozen pubs called The Crown "the crown" is not on its way to a Crowne Plaza
+		val (name, same) = brand?.takeIf { (_, places) -> isBrand || !isKnown && places.size >= (ofName?.second?.size ?: 0) }
+			?: ofName?.takeIf { !isKnown } ?: return null
 		// "Costa Coffee" has just "Costa" over most of its doors, and those are cafés too
-		return Chain(name, name, (same + called).distinct().sortedBy(::distanceTo))
+		return Chain(name, name, inOrder((same + called).distinct()))
 	}
+
+	/** The nearest of a chain first, and its cash machines and docking stations after the bank. */
+	private fun inOrder(places: List<SearchResult>): List<SearchResult> = places.sortedWith(compareBy({ isNamedAfter(it) }, { distanceTo(it) }))
 
 	/** The brand that so many of the places have, and those of it: "Tesco Express" and "Tesco Extra" are both Tesco. */
 	private fun ofOneBrand(places: List<SearchResult>, asked: NameRanking, least: Int): Pair<String, List<SearchResult>>? {

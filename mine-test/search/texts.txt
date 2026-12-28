@@ -361,7 +361,7 @@ sherlock holmes museum | .*Sherlock Holmes Museum.* | place | 51.5238,-0.1585
 cutty sark | Cutty Sark.* | place | 51.4829,-0.0096
 ally pally | Alexandra Palace.* | place | 51.5941,-0.1300
 alexandra palace | Alexandra Palace.* | place | 51.5941,-0.1300 1500
-the crown | (The )?Crown.* | list,place
+the crown | The Crown | list,place
 red lion | (The )?(Old )?Red Lion.* | list,place
 directions to british museum | (The )?British Museum | place | 51.5194,-0.1270
 take me to heathrow | (London )?Heathrow.* | place | 51.4700,-0.4543 4000
@@ -1210,7 +1210,7 @@ bicester village | Bicester Village | place | 51.8917,-1.1560 | world: Shopping
 @ 51.5392,-0.1426
 coffee | Coffee | list
 tesco | Tesco | list
-the crown | (The )?Crown.* | list,place
+the crown | The Crown | list,place
 camden market | Camden (Lock )?Market | place | 51.5415,-0.1460
 high street | (Camden )?High Street.* | list,place
 kings cross | (London )?King.s Cross.* | place | 51.5308,-0.1238
@@ -1246,6 +1246,8 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 @ 51.5080,-0.1281
 * what London has of each kind of places
 ? Pret A Manger
+? Crown
+? The Crown
 ? Caffè Nero
 ? Shadwell
 ? Cutty Sark
@@ -1278,7 +1280,7 @@ london to brighton | (London > )?Brighton.* | way | 50.8225,-0.1372 5000
 10 downing street to buckingham palace | (10 Downing Street > )?Buckingham Palace | way | 51.5014,-0.1419
 sw1a 1aa to the shard | (SW1A 1AA > )?(The )?Shard | way | 51.5045,-0.0865
 buckingham palace to sw1a 2aa | (Buckingham Palace > )?SW1A 2AA | way | 51.5034,-0.1276
-directions to sw1a 2aa | (here > )?SW1A 2AA | way | 51.5034,-0.1276
+directions to sw1a 2aa | SW1A 2AA | place | 51.5034,-0.1276
 eiffel tower to louvre | (Eiffel Tower > )?(The )?Louvre.* | way | 48.8606,2.3376
 home to work | (Home > )?Work | way | 51.5055,-0.0754
 home to heathrow | (Home > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000
