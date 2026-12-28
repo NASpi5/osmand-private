@@ -121,8 +121,13 @@ private val STORES = setOf("shop", "shops", "store", "stores", "outlet")
  */
 class PlaceKinds(private val open: () -> InputStream) {
 
-	/** [isShown]: it is on the sheet of kinds, under its heading. */
-	private class Entry(val kind: PlaceKind, val phrases: List<String>, val heading: String, val isShown: Boolean)
+	/** [isShown]: it is on the sheet of kinds, under its heading. The title is the first of the [phrases]; [often]: those that most people type. */
+	private class Entry(val kind: PlaceKind, val phrases: List<String>, val often: Set<String>, val heading: String, val isShown: Boolean) {
+
+		/** Which of the phrases a text most likely becomes that they begin with, if that is one of those that [fits]. */
+		fun begun(typed: String, fits: (String) -> Boolean): String? =
+			phrases.filter { it.startsWith(typed) && fits(it) }.minWithOrNull(compareBy({ it !in often }, { it != phrases[0] }, { it.length }))
+	}
 
 	private val known: List<Entry> by lazy(::read)
 	private val byPhrase: Map<String, PlaceKind> by lazy {
@@ -151,32 +156,35 @@ class PlaceKinds(private val open: () -> InputStream) {
 	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
 		?: known.firstOrNull { it.kind.mainType == type }?.kind
 
-	/** The kinds that the text may be the beginning of, best known first: "phar". */
+	/** The kinds that the text may be the beginning of, the one that is most likely meant first: "phar". */
 	fun begunBy(text: String): List<PlaceKind> {
 		val typed = wordsOf(text).joinToString(" ")
-		return known.filter { isBegun(it, typed, if (it.isShown) Int.MAX_VALUE else typed.length * 2) }.map { it.kind }
+		return begun(typed) { entry, phrase -> typed.length >= leastFor(entry) && (entry.isShown || phrase.length <= typed.length * 2) }.map { it.kind }
 	}
 
-	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. */
-	fun nearly(text: String): PlaceKind? {
-		val typed = wordsOf(text).joinToString(" ")
-		return known.firstOrNull { isBegun(it, typed, typed.length * 2) }?.kind
-	}
-
-	/** The same for the end of a text: "soho resta". Of several kinds one that most people ask for, and then the one that is said soonest. */
+	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. With "hos" it is too early to say, though a hostel is short. */
 	fun halfSaid(text: String): PlaceKind? {
 		val typed = wordsOf(text).joinToString(" ")
-		// "resta" is half of a restaurant, if not of "restaurants"
-		val most = typed.length * 2 + 1
-		fun begun(entry: Entry) = entry.phrases.filter { it.length <= most && it.startsWith(typed) && it.removeSuffix("s").length < most }
-		return known.filter { typed.length >= leastFor(it) && begun(it).isNotEmpty() }
-			.minWithOrNull(compareBy({ !it.isShown }, { entry -> begun(entry).minOf { it.length } }))?.kind
+		fun isHalf(entry: Entry, phrase: String) = typed.length >= leastFor(entry)
+			// Of what most people type four letters are enough: "rest" is no restroom
+			&& (phrase.removeSuffix("s").length <= typed.length * 2 || phrase in entry.often && typed.length > LEAST_BEGINNING)
+		val likely = mostLikely(typed) ?: return begun(typed, ::isHalf).firstOrNull()?.kind
+		return likely.kind.takeIf { likely.begun(typed) { isHalf(likely, it) } != null }
 	}
 
-	/** With "cam" somebody is on the way to Camden: a kind that few ask for waits for a letter more than the others. */
-	private fun isBegun(entry: Entry, typed: String, most: Int): Boolean =
-		typed.length >= leastFor(entry) && entry.phrases.any { it.length <= most && it.startsWith(typed) }
+	/** What most people would go on to type after these letters: with the "r" of "soho r" that is restaurants. */
+	fun likely(text: String): PlaceKind? = mostLikely(wordsOf(text).joinToString(" "))?.kind
 
+	private fun mostLikely(typed: String): Entry? =
+		if (typed.isEmpty()) null else begun(typed) { entry, phrase -> phrase in entry.often }.firstOrNull()
+
+	/** Those that have a phrase which begins so and [fits]: what most people type first, then what has it for its title, then the shortest. */
+	private fun begun(typed: String, fits: (Entry, String) -> Boolean): List<Entry> =
+		known.mapNotNull { entry -> entry.begun(typed) { fits(entry, it) }?.let { entry to it } }
+			.sortedWith(compareBy({ (entry, phrase) -> phrase !in entry.often }, { (entry, phrase) -> phrase != entry.phrases[0] },
+				{ (_, phrase) -> phrase.length }, { (entry, _) -> !entry.isShown })).map { it.first }
+
+	/** With "cam" somebody is on the way to Camden: a kind that few ask for waits for a letter more than the others. */
 	private fun leastFor(entry: Entry): Int = if (entry.isShown) LEAST_BEGINNING else LEAST_BEGINNING + 1
 
 	/** The kinds of shops by what stands before that word: "bike" of the bike shops. */
@@ -217,7 +225,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 				heading = line.trim('[', ']')
 				null
 			} else {
-				read(line.trimStart('*', '^', '<'), heading, line.takeWhile { !it.isLetter() })
+				read(line.trimStart('*', '^', '<', OFTEN), heading, line.takeWhile { !it.isLetter() })
 			}
 		}.toList()
 	}
@@ -226,8 +234,9 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private fun read(line: String, heading: String, signs: String): Entry {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
+		val phrases = (listOf(if (OFTEN in signs) OFTEN + title else title) + parts[2]).map { wordsOf(it).joinToString(" ") to (it[0] == OFTEN) }
 		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, '^' in signs, '<' in signs,
-			heading), (listOf(title) + parts[2]).map { wordsOf(it).joinToString(" ") }, heading, '*' in signs)
+			heading), phrases.map { it.first }, phrases.filter { it.second }.mapTo(HashSet()) { it.first }, heading, '*' in signs)
 	}
 
 	/** A letter is missing: "hotl". Whether one is there twice is what people are least sure of: "piza", "cofe". */
@@ -275,6 +284,8 @@ class PlaceKinds(private val open: () -> InputStream) {
 	}
 
 	private companion object {
+		/** Before what most people type: see [Entry.often]. */
+		const val OFTEN = '+'
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
 		const val SHOP = "shop"

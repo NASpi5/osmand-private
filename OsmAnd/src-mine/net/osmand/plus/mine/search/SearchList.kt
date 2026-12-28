@@ -10,6 +10,7 @@ import net.osmand.osm.AbstractPoiType
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
+import kotlin.math.min
 
 /**
  * All that a search has found so far, by where that was. [known]: what many people look for by a name, or by one that it is the beginning
@@ -749,6 +750,25 @@ internal class SearchList(private val question: Question, private val around: La
 	 */
 	val rows: List<SearchResult> get() = made.all
 
+	/** There is nothing but the row for a kind that has just begun: what the list had before may well be better. */
+	val isJustBegun: Boolean get() = rows.singleOrNull()?.let { it === begunRow } == true
+
+	/**
+	 * "Soho r" may be on its way to the restaurants in Soho: their row comes with the first letter, if people around here know where that is.
+	 * With each letter it stands higher, and once half of the word is there it is what is asked for: see [TypedSearch.foresee].
+	 */
+	private val begunRow: SearchResult? by lazy {
+		question.begunKind?.takeIf { !isChoosing && chain == null }?.let { kind ->
+			knownSpot(question.begun)?.let { words.rowOf(kind, question, it) } }
+	}
+
+	/** What all around here know by that name: Soho, or Victoria station. */
+	private fun knownSpot(name: String): SearchResult? {
+		val called = NameRanking(name)
+		return if (name.length < LEAST_SPOT) null else finds.known(spelledOut(name)).firstOrNull { isNear(it.location, around, AROUND_METRES)
+			&& (called.isNamed(it) && isNotable(it) || called.leads(it) && isTown(it)) }
+	}
+
 	/** The [rows], and among them the places that have a row above the list: the search key takes what it would take without that. */
 	private val whole: List<SearchResult> get() = made.whole
 
@@ -836,6 +856,12 @@ internal class SearchList(private val question: Question, private val around: La
 			// The engine took each word for something: "sculptures in soho". But the Golden Gate Bridge is no bridge near a Golden Gate
 			likely.filter(ranking::answers).take(MOST_OTHERS).forEach(rows::add)
 		}
+		begunRow?.let { row ->
+			val letters = question.name.length - question.begun.length - 1
+			if (rows.insert(row, min(BEGUN_AT[min(letters, BEGUN_AT.size) - 1], onlineAt))) {
+				onlineAt++
+			}
+		}
 		rows
 	}
 
@@ -861,7 +887,7 @@ internal class SearchList(private val question: Question, private val around: La
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
 		// The search key takes a text that is almost a kind for it: "cof". A kind farther down is only one that OsmAnd has a word for
 		val kind = if (isName) null else whole.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }
-			?: kinds.nearly(question.name).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
+			?: kinds.halfSaid(question.name).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
 		val lead = lead
 		val sight = sight
 		val chain = chain
@@ -1404,6 +1430,15 @@ internal class SearchList(private val question: Question, private val around: La
 
 		private fun isFromWikipedia(row: SearchResult): Boolean = (row.`object` as? OnlinePlace)?.isFromWikipedia == true
 
+		/** Puts the row for a kind of places among the others. False if it is there. */
+		fun insert(row: SearchResult, at: Int): Boolean {
+			if (!things.add((row.`object` as KindSearch).title)) {
+				return false
+			}
+			listOf(all, whole).forEach { it.add(min(at, it.size), row) }
+			return true
+		}
+
 		private fun isAbove(row: SearchResult): Boolean {
 			val kind = row.`object` as? KindSearch
 			return above.any { other ->
@@ -1421,6 +1456,10 @@ internal class SearchList(private val question: Question, private val around: La
 	}
 
 	private companion object {
+		/** Two letters are the beginning of anything. */
+		const val LEAST_SPOT = 3
+		/** Where the row for a kind stands that has one letter, two, or more. */
+		val BEGUN_AT = intArrayOf(5, 2, 1)
 		/** The length of Wikipedia's article on a place that goes before those nearby: by its full name, by its beginning. */
 		const val TOWN_LENGTH = 20_000
 		const val FAMOUS_LENGTH = 60_000

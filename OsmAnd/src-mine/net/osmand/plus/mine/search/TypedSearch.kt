@@ -635,7 +635,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val list = knownSpots?.let { spots -> there?.let { list(it, finds.at(spots)) } } ?: list()
 		val rows = list.rows
 		// The old list stays until there is something to put in its place
-		if (rows.isEmpty() && !isSearched && finds.found?.finished != true) {
+		if ((rows.isEmpty() || list.isJustBegun) && !isSearched && finds.found?.finished != true) {
 			return 0
 		}
 		host.show(list, list.searched.takeIf { list.isCorrected && rows.isNotEmpty() }, !listed)

@@ -1954,6 +1954,40 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! directions from soho
 ! directions from soho to
 
+[A place, and the first letters of a kind]
+@ 51.5080,-0.1281
+soho rest | Restaurants in Soho | list
+soho hosp | Hospitals in Soho | list
+soho brea | Breakfast in Soho | list
+soho foo | Restaurants in Soho | list
+soho gard | Garden.* in Soho | list,place
+soho pharm | Pharmacies in Soho | list
+soho supe | Supermarkets in Soho | list
+soho parki | Car parks in Soho | list
+soho cli | Doctors in Soho | list,place
+soho pizz | Pizza in Soho | list,place
+camden thea | Theatres in Camden.* | list,place
+victoria stat | (London )?Victoria.* | place
+rest | Restaurants | list
+hosp | Hospitals | list
+brea | Breakfast | list
+phar | Pharmacies | list
+stat | Train stations | list
+unde | Tube stations | list
+publ | Toilets | list
+parki | Car parks | list
+curr | Indian restaurants | list
+chin | Chinese restaurants | list
+supe | Supermarkets | list
+> soho r | ~Restaurants in Soho
+> soho re | ~Restaurants in Soho
+> soho h | ~Hotels in Soho
+> soho hos | ~Hospitals in Soho
+> soho p | ~Pubs in Soho
+> soho su | ~Supermarkets in Soho
+> camden c | ~Coffee in Camden.*
+> victoria ho | ~Hotels (near|in) .*Victoria.*
+> soho sq | ~Soho Square
 [The best known of a kind]
 @ 51.5080,-0.1281
 > museums | British Museum | Victoria and Albert Museum | Natural History Museum

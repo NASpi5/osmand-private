@@ -42,6 +42,9 @@ data class Question(
 	 */
 	val called: String = "",
 	val calledKind: PlaceKind? = null,
+	/** The same before half of the kind is there: "Soho r" may be on its way to the restaurants there. Good for a row, and for nothing else. */
+	val begun: String = "",
+	val begunKind: PlaceKind? = null,
 	/** The kind stands behind where it is to be: "Soho restaurants". See [asKindAt]. */
 	val isKindLast: Boolean = false,
 	/** What follows the kind, if that is on its way to say what the places are to have: "with a gar". */
@@ -282,8 +285,9 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(name, where = lines.last(), isInside = true, isMaybeName = true, isNearMe = isNearMe, wishes = wishes,
 				what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
 		}
+		val (begunAt, begunKind) = (if (calledKind == null) begunKindAtEnd(words) else null) ?: (0 to null)
 		return Question(name, isNearMe = isNearMe, wishes = wishes, called = called, calledKind = calledKind,
-			isPostcode = POSTCODE_BEGINNING.matches(name))
+			begun = words.take(begunAt).joinToString(" "), begunKind = begunKind, isPostcode = POSTCODE_BEGINNING.matches(name))
 	}
 
 	private fun kindAtEnd(words: List<String>, kindOf: (List<String>) -> PlaceKind?): Pair<Int, PlaceKind>? =
@@ -291,8 +295,12 @@ class Questions(private val kinds: PlaceKinds) {
 
 	/** "Soho resta" is on its way to be restaurants in Soho, but "42 Oxford Street" to no street food. */
 	private fun halfKindAtEnd(words: List<String>): Pair<Int, PlaceKind>? =
-		if (isRoad(words.last()) || words.any { word -> word.any(Char::isDigit) }) null
-		else kindAtEnd(words) { kinds.halfSaid(it.joinToString(" ")) }
+		if (isInStreet(words)) null else kindAtEnd(words) { kinds.halfSaid(it.joinToString(" ")) }
+
+	private fun begunKindAtEnd(words: List<String>): Pair<Int, PlaceKind>? =
+		if (isInStreet(words)) null else kindAtEnd(words) { kinds.likely(it.joinToString(" ")) }
+
+	private fun isInStreet(words: List<String>): Boolean = isRoad(words.last()) || words.any { word -> word.any(Char::isDigit) }
 
 	/** Null for a text without a postcode, or with nothing else. */
 	private fun address(text: String): Question? {
