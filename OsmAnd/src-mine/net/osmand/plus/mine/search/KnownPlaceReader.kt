@@ -25,6 +25,9 @@ internal const val OF_STATION = 400
 private const val OF_TOWN = 300
 private const val OF_PAST = -1000
 
+/** What is known so well has a sign on the map that comes before others: see [net.osmand.plus.mine.engine.KnownSigns]. */
+internal const val KNOWN_ON_MAP = 1500
+
 /**
  * Reads what [KnownPlaces] keeps out of a map: what is so well known that somebody [around] there may think of it. The [settings]
  * have the languages that names are to be in.
@@ -67,6 +70,8 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 		}
 		if (map.containsPoiData()) {
 			val wanted = if (map.isBasemap) TYPES_OF_WORLD else TYPES
+			// Those have their sign wherever the phone is
+			val always = if (map.isBasemap) Int.MAX_VALUE else KNOWN_ON_MAP
 			// The map has a place once for each of OsmAnd's categories. As an article it comes with all that is known of it
 			val places = HashMap<Long, KnownPlace>()
 			map.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(0, Int.MAX_VALUE, 0, Int.MAX_VALUE, -1, object : SearchPoiTypeFilter {
@@ -81,8 +86,8 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 						val types = (kinds.map { it.keyName } + place.subType.split(';')).distinct()
 						val fame = fameOf(place, types)
 						val points = fame + pointsFor(place.name, types)
-						if (isKnown(place, points)) {
-							places[id] = rowOf(shortened(place, kinds, types, fame), place, points)
+						if (place.location != null && points >= always || isKnown(place, points)) {
+							places[id] = rowOf(shortened(place, kinds, types, fame), place, points, file)
 						}
 					}
 					return false
@@ -113,11 +118,13 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 		localeRelatedObjectName = map.regionName
 	}
 
-	private fun rowOf(short: Amenity, place: Amenity, points: Int): KnownPlace =
+	private fun rowOf(short: Amenity, place: Amenity, points: Int, map: BinaryMapIndexReader): KnownPlace =
 		row(short, points, place.travelElo.isNullOrEmpty() && readingOf(place) == 0).apply {
 			objectType = ObjectType.POI
 			preferredZoom = SearchCoreFactory.PREFERRED_POI_ZOOM
+			file = map
 			cityName = place.getCityFromTagGroups(settings.lang)
+			isBuilding = place.additionalInfoKeys.any { it in OF_BUILDINGS || it.startsWith(OF_BRIDGES) }
 		}
 
 	private fun row(place: MapObject, points: Int, isGuess: Boolean): KnownPlace = KnownPlace(phrase, points, isGuess).apply {
@@ -171,6 +178,10 @@ internal class KnownPlaceReader(private val types: MapPoiTypes, private val sett
 
 		/** What the maps have a list of them under. */
 		const val BRANDS = MapPoiTypes.TOP_INDEX_ADDITIONAL_PREFIX + Amenity.BRAND
+
+		/** Only what is built has these. */
+		val OF_BUILDINGS = setOf("architect_name", "height")
+		const val OF_BRIDGES = "bridge_"
 
 		/** What each kind of town is worth where the map does not say more. */
 		val TOWN_POINTS = mapOf(CityType.CITY to 3000, CityType.TOWN to 2300, CityType.BOROUGH to 1900, CityType.DISTRICT to 1900,

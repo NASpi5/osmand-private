@@ -170,6 +170,15 @@ internal class EngineHost private constructor(
 	/** The style that is set, or on its way, lies over pictures from above: its names are the dark map's. */
 	private var satellite = MapEngine.isSatellite(context)
 	private val dark: Boolean get() = night || satellite
+
+	/** What that style leaves out of its tiles: the best-known places, which have layers of their own. */
+	private var leftOut = ""
+
+	init {
+		// The first style has them as the last run of the app left them
+		KnownSigns(app).restore()
+	}
+
 	private var styleText: String? = readStyle(night)
 
 	private val mapView = MapView(context, options())
@@ -572,6 +581,16 @@ internal class EngineHost private constructor(
 	// Since when a part of the map on the screen has not been drawn, 0 while the map is whole
 	private var holesSince = 0L
 	private val lookForHoles = Runnable { tellHoles() }
+
+	/** How many of the best-known places have found room on the screen. */
+	private val tellKnown = Runnable {
+		val map = map
+		if (!destroyed && map?.style != null) {
+			val layers = detailLayers.map { it.id }.filter { it.startsWith(KNOWN_LAYERS) }.toTypedArray()
+			val area = RectF(0f, 0f, mapView.width.toFloat(), mapView.height.toFloat())
+			LOG.info("Map engine: ${map.queryRenderedFeatures(area, *layers).size} of the best-known places are on the screen")
+		}
+	}
 
 	// A round of OsmAnd's layers after one in which some were left out: see skipsLayer()
 	private val askAgain = Runnable {
@@ -1795,10 +1814,13 @@ internal class EngineHost private constructor(
 
 	private fun isNight() = app.daynightHelper.isNightMode(app.settings.applicationMode, ThemeUsageContext.MAP)
 
-	private fun readStyle(night: Boolean): String =
-		context.resources.openRawResource(
+	private fun readStyle(night: Boolean): String {
+		val text = context.resources.openRawResource(
 			if (satellite) R.raw.mapsand_satellite else if (night) R.raw.mapsand_dark else R.raw.mapsand_light)
 			.bufferedReader().use { it.readText() }
+		leftOut = EngineOverlays.knownLeftOut
+		return if (leftOut.isEmpty()) text else text.replace(NOTHING_LEFT_OUT, leftOut)
+	}
 
 	/** The colour of the map's ground in a style: its first background. */
 	private fun groundOf(style: String?, night: Boolean): Int {
@@ -1865,6 +1887,7 @@ internal class EngineHost private constructor(
 		onTrackPoints()
 		onOutline()
 		onTimes()
+		onKnown()
 		onPins()
 		traffic.addTo(style, forNight || forSatellite)
 		showDetails(true)
@@ -1950,6 +1973,27 @@ internal class EngineHost private constructor(
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
 	fun refresh() = onMapRefresh()
+
+	/**
+	 * Others than this style was loaded with: closer up its tiles have most of them as well, at a spot some metres off, and there it goes on with
+	 * the tiles alone. The next style leaves them out.
+	 */
+	override fun onKnown() {
+		val source = source(KNOWN_SOURCE) ?: return
+		source.setGeoJson(EngineOverlays.known)
+		val isOnce = leftOut == EngineOverlays.knownLeftOut
+		for (layer in detailLayers) {
+			if (layer.id.startsWith(KNOWN_LAYERS)) {
+				layer.maxZoom = if (isOnce) ALL_ZOOMS else TWICE_ZOOM
+			}
+		}
+		if (EngineOverlays.knownCount > 0) {
+			LOG.info("Map engine: ${EngineOverlays.knownCount} of the best-known places come first on the map"
+					+ if (isOnce) "" else ", up to zoom ${TWICE_ZOOM.toInt()}")
+			handler.removeCallbacks(tellKnown)
+			handler.postDelayed(tellKnown, KNOWN_TOLD_MILLIS)
+		}
+	}
 
 	override fun onDetails() = showDetails(true)
 
@@ -2318,7 +2362,15 @@ internal class EngineHost private constructor(
 		private const val TRACK_POINTS_SOURCE = "mapsand-track-points"
 		private const val OUTLINE_SOURCE = "mapsand-outline"
 		private const val TIMES_SOURCE = "mapsand-times"
+		private const val KNOWN_SOURCE = "mapsand-known"
 		private const val PLACE_LAYERS = "poi-"
+		private const val KNOWN_LAYERS = "poi-known"
+		/** The condition of the layers of places while nothing is left out of them (make_style.py, NOTHING_LEFT_OUT). */
+		private const val NOTHING_LEFT_OUT = "[\"match\",[\"id\"],[0],false,true]"
+		/** Two signs of one place are apart from here on. */
+		private const val TWICE_ZOOM = 15f
+		private const val ALL_ZOOMS = 30f
+		private const val KNOWN_TOLD_MILLIS = 2000L
 		private const val STATION_LAYERS = "poi-stations"
 		private const val AIRPORT_LAYER = "airport-name"
 		/** The names of towns, their parts, states and countries, and of lakes and seas. */

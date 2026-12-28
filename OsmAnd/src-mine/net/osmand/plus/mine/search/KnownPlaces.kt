@@ -25,6 +25,12 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 	/** What the maps have for the same place besides. */
 	private var others = emptyList<Any>()
 
+	/** All that is this place on the maps. */
+	val things: List<Any> get() = listOf(`object`) + others
+
+	/** The map does not say what kind of place it is, but that somebody has built it: 30 St Mary Axe, and not the Strand. */
+	var isBuilding = false
+
 	/** The words of each name that people have for it here, as the map calls it. */
 	val ownNames: List<List<String>> by lazy(NONE) {
 		(listOf(localeName) + namesWithoutTown(this)).map(::coreOf).filter { it.isNotEmpty() }.distinct()
@@ -49,6 +55,7 @@ internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess
 			else -> maxOf(points, other.points + more)
 		}
 		isGuess = isGuess && other.isGuess
+		isBuilding = isBuilding || other.isBuilding
 		others = others + other.`object` + other.others
 	}
 
@@ -95,7 +102,7 @@ internal class Meant(val name: String, val place: KnownPlace)
  */
 internal class KnownPlaces(places: List<KnownPlace>, private val chains: Map<String, Int> = emptyMap()) {
 
-	private val all = eachOnce(places)
+	val all = eachOnce(places)
 
 	/** By the first letter of each word of their names, and by the first two. */
 	private val byStart = HashMap<String, ArrayList<KnownPlace>>()

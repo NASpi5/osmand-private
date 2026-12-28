@@ -28,6 +28,7 @@ object EngineOverlays {
 		fun onTrackPoints()
 		fun onOutline()
 		fun onTimes()
+		fun onKnown()
 		fun onDetails()
 	}
 
@@ -113,6 +114,17 @@ object EngineOverlays {
 	internal var times = collection("")
 		private set
 	internal var timesCount = 0
+		private set
+
+	/**
+	 * GeoJSON for the style's source of the best-known places, how many they are, and the condition that keeps them out of the style's
+	 * tiles, so that none is on the map twice. [KnownSigns] finds them.
+	 */
+	internal var known = collection("")
+		private set
+	internal var knownCount = 0
+		private set
+	internal var knownLeftOut = ""
 		private set
 
 	/** GeoJSON for the style's source of pins. */
@@ -277,6 +289,22 @@ object EngineOverlays {
 			times = all
 			timesCount = places.count
 			listener?.onTimes()
+		}
+	}
+
+	/** [features] and [count]: what [Known] has made. [leftOut]: from which zoom on the tiles are to have no sign for a thing of that number. */
+	internal fun setKnown(features: String, count: Int, leftOut: Map<Long, Int>) {
+		val all = collection(features)
+		// In order, so that the same are the same text
+		val byZoom = leftOut.entries.groupBy({ it.value }, { it.key }).toSortedMap()
+		val condition = if (byZoom.isEmpty()) "" else byZoom.entries.joinToString(",", "[\"match\",[\"id\"],", ",true]") { (from, numbers) ->
+			"[${numbers.sorted().joinToString(",")}],[\"<\",[\"zoom\"],$from]"
+		}
+		if (known != all || knownLeftOut != condition) {
+			known = all
+			knownLeftOut = condition
+			knownCount = count
+			listener?.onKnown()
 		}
 	}
 
@@ -510,6 +538,45 @@ object EngineOverlays {
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
 		}
+
+		override fun toString(): String = out.toString()
+	}
+
+	/**
+	 * The best-known places as GeoJSON features: those written first get their room on the map first. They are told of in the words of the
+	 * tiles, so that a tap on one finds its place as it does with those.
+	 */
+	internal class Known {
+		private val out = StringBuilder()
+
+		var count = 0
+			private set
+
+		/**
+		 * [number]: see [TilePlace.number]; [from]: the zoom from which it shows; [kind]: one of those that the style has a colour for;
+		 * [type]: OsmAnd's word for what it is, and [icon] the name of its picture for that; [english]: its name in English.
+		 */
+		fun place(number: Long?, latitude: Double, longitude: Double, from: Int, kind: String, type: String, icon: String, name: String,
+			english: String) {
+			if (out.isNotEmpty()) {
+				out.append(',')
+			}
+			out.append("{\"type\":\"Feature\"")
+			if (number != null) {
+				out.append(",\"id\":").append(number)
+			}
+			out.append(",\"properties\":{\"from\":").append(from).append(",\"class\":\"").append(kind)
+				.append("\",\"subclass\":\"").append(word(type)).append("\",\"icon\":\"").append(word(icon))
+				.append("\",\"name\":").append(JSONObject.quote(name))
+			if (english.isNotEmpty() && english != name) {
+				out.append(",\"name_en\":").append(JSONObject.quote(english))
+			}
+			out.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
+			count++
+		}
+
+		private fun word(text: String) = text.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
 
 		override fun toString(): String = out.toString()
 	}

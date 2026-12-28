@@ -170,6 +170,9 @@ STOPS = ["bus", "entrance"]
 # The tiles have these in one class with the hospitals and put that class before all others, so that a town was full of them
 # before a museum showed: they are everyday places, and late ones
 CLINICS = ["clinic", "nursing_home"]
+# A place that the app tells is well known has a sign of its own ("poi-known"), and the tiles do without theirs from the zoom where that shows.
+# The app writes the numbers of those places in place of this condition, which lets all pass: KnownSigns, EngineHost.readStyle
+NOTHING_LEFT_OUT = ["match", ["id"], [0], False, True]
 # Subclasses that stay off the map whatever their class
 NOT_SHOWN = ["post_box", "artwork", "map", "guidepost", "board", "terminal", "bbq", "dormitory"]
 
@@ -682,6 +685,18 @@ def make(night, satellite=False):
         add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
             layout={**poi_layout, **more}, paint=poi_paint)
 
+    def place(layer_id, minzoom, *which, **more):
+        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, **more)
+
+    def known(layer_id, minzoom, *which):
+        """What everybody knows around here, by the app: the kind of each place, OsmAnd's icon for it, and the zoom from which it shows."""
+        def by_known_kind(value):
+            return ["match", ["get", "class"], *[part for kind in KINDS if kind != "transit" for part in (kind, value(kind))], value("other")]
+        add(layer_id, "symbol", source="mapsand-known", minzoom=minzoom, filter=["all", *which, ["<=", ["get", "from"], ["zoom"]]],
+            layout={**poi_layout, **by_side, "text-field": ["get", "name"],
+                    "icon-image": ["concat", "poi/", by_known_kind(badge_of), "/", ["get", "icon"], "/chosen"]},
+            paint={**poi_paint, "text-color": by_known_kind(lambda kind: KINDS[kind][2 if night else 1])})
+
     # The least important first: a later layer takes its room on the map before an earlier one.
     # Summits: those the tiles rank first in their stretch of country from further out, the rest close up.
     # In the green of the outdoors, and places to tap like the others
@@ -693,21 +708,26 @@ def make(night, satellite=False):
         layout=peak_layout, paint=peak_paint)
     add("poi-peak-top", "symbol", "mountain_peak", minzoom=11.5, filter=[*peaks, ["==", ["get", "rank"], 1]],
         layout=peak_layout, paint=peak_paint)
-    poi("poi-late", 17, classes_of(LATE))
+    place("poi-late", 17, classes_of(LATE))
     # In the middle of a city hundreds of places share a square of the tiles' grid, and the restaurants have the last ranks: by rank
     # alone Soho was empty until one stood in the street. So of the lively ones one in sixteen comes early there, whichever it is, and
     # one in four at the next step: the screen is as full of them at each
     lively = one_of("class", LIVELY)
     early, soon = ["all", lively, one_in(16)], ["all", lively, one_in(4)]
     first, second = ["<=", ["get", "rank"], 8], ["<=", ["get", "rank"], 20]
-    poi("poi-rest", 17.3, classes_of(EVERYDAY), named, ["!", ["any", second, soon]])
+    place("poi-rest", 17.3, classes_of(EVERYDAY), named, ["!", ["any", second, soon]])
     clinic = one_of("subclass", CLINICS)
-    poi("poi-low", 16.3, named, ["any", clinic, ["all", classes_of(EVERYDAY), ["!", ["any", first, early]], ["any", second, soon]]])
-    poi("poi-mid", 15.3, classes_of(EVERYDAY), named, ["any", first, early])
-    poi("poi-institution", 14, classes_of(INSTITUTIONS), named, ["!", clinic])
-    poi("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3], **by_side)
-    poi("poi-sight", 13.8, classes_of(SIGHTS), named, [">", ["get", "rank"], 3], **by_side)
-    poi("poi-landmark-top", 12.5, classes_of(SIGHTS, LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
+    place("poi-low", 16.3, named, ["any", clinic, ["all", classes_of(EVERYDAY), ["!", ["any", first, early]], ["any", second, soon]]])
+    place("poi-mid", 15.3, classes_of(EVERYDAY), named, ["any", first, early])
+    place("poi-institution", 14, classes_of(INSTITUTIONS), named, ["!", clinic])
+    place("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3], **by_side)
+    place("poi-sight", 13.8, classes_of(SIGHTS), named, [">", ["get", "rank"], 3], **by_side)
+    place("poi-landmark-top", 12.5, classes_of(SIGHTS, LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
+    # The tiles rank a place within its square of the map, by its kind first: the Tower of London came after a clinic there. The app writes the
+    # best known first. The engine gives the places of one tile their room, and then those of the next: so the few that all the world knows are a
+    # layer of their own, or at the edge of a tile a theatre of one would stand where the British Museum of the other should
+    known("poi-known", 13, [">", ["get", "from"], 12])
+    known("poi-known-top", 11, ["<=", ["get", "from"], 12])
     poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11})
     stations = {"text-size": 12.5, "text-font": BOLD, **by_side}
     poi("poi-stations", 13.5, one_of("class", STATIONS), named, **stations)
@@ -816,6 +836,8 @@ def make(night, satellite=False):
                              "maxzoom": TILES_ZOOMS[1]},
             **imagery,
             "mapsand-outline": empty,
+            # Its signs find their room tile by tile, those of one tile by how well known they are: with large tiles close up as well there are few of these
+            "mapsand-known": {**empty, "maxzoom": 14},
             "mapsand-pois": empty,
             "mapsand-stops": empty,
             "mapsand-lines": empty,
@@ -884,9 +906,11 @@ def main():
                                    (True, True, "mapsand_satellite.json")):
         style = make(night, satellite)
         check(style)
+        text = json.dumps(style, separators=(",", ":"), ensure_ascii=False)
+        # The app looks for it by these letters (EngineHost.NOTHING_LEFT_OUT)
+        assert text.count('["match",["id"],[0],false,true]') == 8, "the app cannot leave the best-known places out of the tiles"
         with open(os.path.join(out, name), "w", encoding="utf-8") as file:
-            json.dump(style, file, separators=(",", ":"), ensure_ascii=False)
-            file.write("\n")
+            file.write(text + "\n")
         print(f"{name}: {len(style['layers'])} layers")
     names = signs()
     with open(os.path.join(out, "mapsand_signs.txt"), "w", encoding="utf-8") as file:

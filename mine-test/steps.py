@@ -1073,6 +1073,69 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
 
+# Three of the places of London that all the world knows: a sight that the map's tiles have after the clinics around it, one that they do
+# not have at all, and one that is a relation of OpenStreetMap's
+KNOWN_PLACES = (("Tower of London", 51.50817, -0.07578, 14), ("Trafalgar Square", 51.50742, -0.12835, 14),
+                ("Buckingham Palace", 51.50033, -0.14243, 13))
+SIGHT = SIGNS[0]
+
+def on_map(latitude, longitude, middle_, zoom):
+    """Where on the screen a spot is while the map has another in its middle: the zoom as a link has it."""
+    world = 256 * 2.625 * 2 ** zoom
+    def flat(lat, lon):
+        return (lon + 180) / 360 * world, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * world
+    (x, y), (mx, my) = flat(latitude, longitude), flat(*middle_)
+    return round(540 + x - mx), round(1184 + y - my)
+
+@step("known places", 480, "known-wide known-town known-near known-close known-open known-dark", extra=True)
+def _():
+    """The best-known places of the maps on the phone come first on the map, as in Google Maps: the search has read how
+    well known they are (KnownSigns), and the next start has them from a file with its first picture."""
+    # A start before this one has read them
+    until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) with map", started), 90)
+    time.sleep(5)
+    fresh()
+    said = until(lambda: engine_said(r"(\d+) of the best-known places come first on the map(, up to zoom \d+)?", started), 40)
+    check("the best-known places are on the map from the start, and once each", said and int(said[0][1]) >= 400 and not said[0][2],
+          said and said[0][0])
+    wait_map()
+    shown_ = until(lambda: engine_said(r"(\d+) of the best-known places are on the screen", started), 20)
+    check("some of them are on the screen", shown_ and int(shown_[-1][1]) >= 3, shown_ and shown_[-1][0])
+
+    def look(latitude, longitude, zoom):
+        follow(f"geo:{latitude},{longitude}?z={zoom}")
+        wait_for(SHEET, 30, text_only=True)
+        back()
+        until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
+        time.sleep(1)
+        return wait_map()
+    for name, zoom in (("wide", 13), ("town", 14), ("near", 15), ("close", 17)):
+        look(51.5101, -0.1246, zoom)
+        shot("known-" + name)
+    for name, latitude, longitude, zoom in KNOWN_PLACES:
+        # Beside the middle, where the link has had its pin
+        middle_ = latitude + 0.004, longitude - 0.006
+        look(*middle_, zoom)
+        x, y = on_map(latitude, longitude, middle_, zoom)
+        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 60, x + 60, y + 60), radius=24), 10)
+        since = now()
+        if sign:
+            sh(f"input tap {sign[0]} {sign[1]}")
+        opened = sign and wait_for(name, 25, text_only=True)
+        told = engine_said(r"tap on a place of the map, known (to OsmAnd|from the map alone)", since)
+        shot("known-open")
+        if not opened:
+            dump("known-" + name.split()[0].lower())
+        check(f"{name} has a sign, and a tap on it opens it", opened and told, (x, y, sign, told and told[-1][1]))
+        back()
+        until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    sh("cmd uimode night yes")
+    look(51.5101, -0.1246, 15)
+    shot("known-dark")
+    sh("cmd uimode night no")
+    # What reading them leaves in the app's memory
+    say(sh(f"dumpsys meminfo {PKG} | grep -E 'Java Heap|Native Heap|TOTAL PSS'"))
+
 @step("areas", 430, "areas areas-saved areas-offline areas-missing", extra=True)
 def _():
     """A part of the new engine's map is saved from the menu, and shows down to its houses with no connection
