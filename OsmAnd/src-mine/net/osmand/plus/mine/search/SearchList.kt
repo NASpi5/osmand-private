@@ -787,6 +787,7 @@ internal class SearchList(private val question: Question, private val around: La
 			finds.atSpot.take(MOST_AT_ADDRESS).forEach(rows::add)
 		}
 		codes.forEach(rows::add)
+		ofStreet?.let(rows::add)
 		if (!isChoosing) {
 			guessedKind()?.let { rows.add(words.rowOf(it, question)) }
 			question.kind?.takeIf { question.where.isNotEmpty() }?.let { kind ->
@@ -873,6 +874,21 @@ internal class SearchList(private val question: Question, private val around: La
 	}
 
 	/**
+	 * The market of Portobello Road is called Portobello Market. So one of the kind that is on the street and has just that for its name, but
+	 * for the "road", is what is meant, and not all of the kind near there.
+	 */
+	private val ofStreet: SearchResult? by lazy {
+		val kind = question.kind
+		val street = question.where.split(' ')
+		if (kind == null || !question.isKindLast || question.isMany || isName || street.size < 2 || !isRoad(street.last())) null
+		else {
+			val name = NameRanking("${street.dropLast(1).joinToString(" ")} ${question.name.removePrefix(question.where).trim()}")
+			spots.firstOrNull { it.objectType == ObjectType.STREET }?.let { spot -> (finds.atSpot + finds.nearest + others).firstOrNull { place ->
+				(place.`object` as? Amenity)?.let(kind::accepts) == true && name.isNamed(place) && isNear(place.location, spot.location, SAME_AREA_METRES) } }
+		}
+	}
+
+	/**
 	 * The place of the world that goes by just the name, where nothing does here: Bicester Village is a place to shop before it is the
 	 * station for that.
 	 */
@@ -926,6 +942,7 @@ internal class SearchList(private val question: Question, private val around: La
 			postcode != null -> postcode
 			lead != null -> lead
 			sight != null -> sight
+			ofStreet != null -> ofStreet
 			// "coffee open" is coffee that is open now, and not coffee near the Open University
 			offered != null -> offered
 			// Of the kind that was meant rather than what has all of its letters somewhere, or was misspelt as well
