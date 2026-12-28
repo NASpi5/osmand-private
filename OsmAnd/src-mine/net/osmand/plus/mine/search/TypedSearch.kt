@@ -69,9 +69,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			return
 		}
 		if (question.where.isNotEmpty() && (!question.isMaybeName || isLong)) findSpots() else findNames()
-		if (question.where.isEmpty() && question.kind != null) {
-			findNearest(question.kind)
-		}
+		question.kind?.takeIf { question.where.isEmpty() }?.let { findNearest(it) }
 		if (!services.isOn) {
 			return
 		}
@@ -209,10 +207,11 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			return
 		}
 		val place = list.spotPlaces.firstOrNull() ?: return
-		if (question.kind != null && !host.isChoosing) {
+		val kind = question.kind
+		if (kind != null && !host.isChoosing) {
 			if (place !== nearestTo) {
 				nearestTo = place
-				findNearest(question.kind, place.location)
+				findNearest(kind, place.location)
 			}
 		} else if (question.what.isNotEmpty() && place !== finds.spot) {
 			finds.spot = place
