@@ -43,6 +43,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override val kinds = PlaceKinds { kindsFile.inputStream() }
 	override val questions = Questions(kinds)
+	override val ways = Ways(questions)
 	override val words = LabWords()
 	override val services = OnlineSearch(android.content.Context(), answers)
 	override val world = WorldPlaces(answers, maps::covers)
@@ -77,8 +78,6 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	fun search(text: String, submitted: Boolean): Outcome? {
 		val waited = CompletableFuture<Outcome>()
 		thread.execute {
-			val question = questions.read(text)
-			above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) }
 			rows = emptyList()
 			corrected = null
 			isAskedOnline = false
@@ -87,15 +86,11 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			firstMillis = -1
 			outcome = waited
 			began = System.nanoTime()
-			// As the page does it: the key takes a kind of places at once
-			if (submitted && question.kind != null && question.where.isEmpty()) {
-				carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
-			} else {
-				// It has to be known before it starts: what it asks for looks at once whether it is still wanted
-				val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
-				current = typed
-				typed.start()
+			if (!submitted) {
+				// Each text is typed into an empty field
+				ways.clear()
 			}
+			begin(text, submitted)
 		}
 		return try {
 			waited.get(MOST_SECONDS, TimeUnit.SECONDS)
@@ -107,6 +102,44 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 				search.cancel()
 			}.get()
 		}
+	}
+
+	/** As the page does it: the key takes a kind of places at once, and home and work. */
+	private fun begin(text: String, submitted: Boolean) {
+		val question = ways.read(text)
+		above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) }
+		val own = ownPlace(question.name)
+		if (submitted && question.kind != null && question.where.isEmpty() && !question.isRoute) {
+			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
+		} else if (submitted && own != null && (question.from.isEmpty() || ways.isStartKnown(question, true))) {
+			carryOut(Choice.Open(own), question.wishes)
+		} else {
+			// It has to be known before it starts: what it asks for looks at once whether it is still wanted
+			val typed = TypedSearch(this, if (submitted) text.trim() + " " else text, submitted)
+			current = typed
+			typed.start()
+		}
+	}
+
+	override fun again(text: String, submitted: Boolean, began: Long) = begin(text, submitted)
+
+	/** Two that everybody knows. */
+	override fun ownPlace(name: String): SearchResult? = OWN[name.lowercase()]?.let { at ->
+		SearchResult().apply {
+			objectType = ObjectType.FAVORITE
+			localeName = name.lowercase().replaceFirstChar { it.uppercase() }
+			location = at
+		}
+	}
+
+	/** "King's Cross > Heathrow Airport by TRANSIT", if the text asks for a way that begins somewhere else. */
+	fun wayOf(text: String, end: String): String? {
+		val question = ways.read(text)
+		if (!question.isRoute || question.from.isEmpty() && question.travel == null) {
+			return null
+		}
+		val start = if (question.from.isEmpty()) "here" else ways.startOf(question)?.let(words::titleOf) ?: "nowhere"
+		return "$start > $end" + question.travel?.let { " by $it" }.orEmpty()
 	}
 
 	fun nearest(kind: PlaceKind): List<Amenity> = reader.submit(Callable { maps.nearest(kind, here) }).get()
@@ -127,7 +160,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		if (kind != null && question.where.isEmpty()) {
 			return listOf(words.rowOf(kind, question, null)) + completions
 		}
-		return (completions +
+		return (listOfNotNull(ownPlace(question.name)) + completions +
 			kinds.begunBy(question.name).take(2).map { words.rowOf(it, question, null) }).distinctBy(words::titleOf)
 	}
 
@@ -153,8 +186,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun ask(question: () -> Unit) = asker.execute(question)
 
-	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) =
-		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, onFound)
+	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
+		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, corrects, onFound)
 
 	override fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean,
 		onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
@@ -207,7 +240,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun carryOut(choice: Choice, wishes: Set<Wish>) = end(choice)
 
-	override fun report(told: String) = Unit
+	override fun report(told: String, parts: String) = Unit
 
 	/** The words of the rows, as [QuickRows] and [RowTexts] have them. */
 	inner class LabWords : SearchWords {
@@ -258,6 +291,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	}
 
 	private companion object {
+		val OWN = mapOf("home" to LatLon(51.5299, -0.1270), "work" to LatLon(51.5055, -0.0754))
 		const val MOST_SECONDS = 60L
 		const val STREET_METRES = 2500.0
 	}

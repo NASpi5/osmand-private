@@ -31,9 +31,9 @@ class PlaceFinder(private val app: OsmandApplication) {
 
 	/**
 	 * Calls [onFound] on the UI thread with everything found so far, best first: see [NameRanking].
-	 * [typing]: the search key was not pressed, see [PlaceSearch.find].
+	 * [typing]: the search key was not pressed, and [corrects]: see [PlaceSearch.find].
 	 */
-	fun find(text: String, around: LatLon, typing: Boolean = false, onFound: (Found) -> Unit) {
+	fun find(text: String, around: LatLon, typing: Boolean = false, corrects: Boolean = true, onFound: (Found) -> Unit) {
 		cancel()
 		if (app.isApplicationInitializing) {
 			val ticket = Any()
@@ -42,19 +42,19 @@ class PlaceFinder(private val app: OsmandApplication) {
 				app.runInUIThread {
 					if (waiting === ticket) {
 						waiting = null
-						start(text, around, typing, onFound)
+						start(text, around, typing, corrects, onFound)
 					}
 				}
 			}
 		} else {
-			start(text, around, typing, onFound)
+			start(text, around, typing, corrects, onFound)
 		}
 	}
 
 	/** While somebody is still looking for the first letter: see [PlaceSearch.WARM_UP]. What is typed then stops it. */
 	fun warmUp(around: LatLon) {
 		if (!search.isWarm) {
-			find(PlaceSearch.WARM_UP, around, true) { }
+			find(PlaceSearch.WARM_UP, around, typing = true) { }
 		}
 	}
 
@@ -63,11 +63,11 @@ class PlaceFinder(private val app: OsmandApplication) {
 		search.cancel()
 	}
 
-	private fun start(text: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) {
+	private fun start(text: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) {
 		val engine = app.searchUICore
 		engine.updateSearchEngine(around)
 		val languages = NameLanguages(app.language, app.settings.MAP_PREFERRED_LOCALE.get(),
 			app.settings.MAP_TRANSLITERATE_NAMES.get())
-		search.find(engine.core, spelledOut(text), around, languages, typing, onFound)
+		search.find(engine.core, spelledOut(text), around, languages, typing, corrects, onFound)
 	}
 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -28,6 +29,7 @@ import net.osmand.data.SpecialPointType
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.isJustArticle
@@ -57,6 +59,9 @@ class SearchPageState {
 
 	/** What stands above the results: it is there with the key that is pressed. */
 	var quick by mutableStateOf(emptyList<QuickRow>())
+
+	/** Above that where a way begins, if the text has that as well: the places found are for its end. */
+	var start by mutableStateOf<WayStart?>(null)
 	var results by mutableStateOf(emptyList<SearchResult>())
 
 	/** The places of a chain that was typed: a row shows all of them on the map. */
@@ -93,6 +98,9 @@ class SearchPageState {
 	var listVersion by mutableIntStateOf(0)
 }
 
+/** Where a way begins: the place, or the words for it, if nothing goes by them. */
+class WayStart(val title: String, val isKnown: Boolean)
+
 /** Home or work, with its place once it has one. [hint] stands in the empty field while that is chosen. */
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
 	val point: FavouritePoint?)
@@ -100,7 +108,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix,
-	private val onDirections: (LatLon, PointDescription) -> Unit) {
+	private val onDirections: (AskedWay) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -111,6 +119,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val routeSearch = RouteSearch(app)
 	internal val foundPlaces = FoundPlaces(app)
 	internal val questions = Questions(kinds)
+	internal val ways = Ways(questions)
 	private val links = PastedLink(activity)
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
@@ -225,6 +234,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			setText(text)
 		}
 		if (text.isEmpty()) {
+			ways.clear()
 			finder.warmUp(lastFix.origin())
 		}
 		loadSuggestions()
@@ -336,6 +346,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (query.isBlank() || link != null) {
 			stopSearch()
 			state.quick = emptyList()
+			state.start = null
 			state.results = listOfNotNull(link?.let(::toResult))
 			state.corrected = null
 			state.searching = false
@@ -345,9 +356,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		} else {
 			// The list follows the typing at once. What was found before stays while it has the name that is typed now, and
 			// all of it where there would be nothing else, until the search has its say
-			val question = questions.read(query)
+			val question = read(query)
 			val ranking = NameRanking(question.name)
-			state.quick = quickRows.read(question, state.recents, if (state.choosing == null) state.shortcuts else emptyList(), isChoosing)
+			showAbove(question)
 			val fitting = state.results.filter { it.`object` !is KindSearch && ranking.fits(it) }
 			if (fitting.isNotEmpty() || state.quick.isNotEmpty()) {
 				state.results = fitting
@@ -356,6 +367,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
 		}
+	}
+
+	/** What the text asks for. While a place is being chosen, only a place. */
+	private fun read(text: String): Question = if (isChoosing) questions.read(text) else ways.read(text)
+
+	/** What does not wait for the search. */
+	private fun showAbove(question: Question) {
+		state.quick = quickRows.read(question, state.recents, if (state.choosing == null) state.shortcuts else emptyList(), isChoosing)
+		state.start = if (question.from.isEmpty() || !question.isRoute || !ways.isStartKnown(question, false)) null
+			else WayStart(ways.startOf(question)?.let(::titleOf) ?: question.from, ways.startOf(question) != null)
 	}
 
 	/** A point of a route, home and work are chosen from this page: a link would lead out of it. */
@@ -374,10 +395,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	/** The row for the places of a chain: all that the phone has found of it goes on the map. */
-	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, questions.read(query).wishes)
+	fun showChain(chain: Chain) = showOnMap(chain.title, chain.places, chain.name, read(query).wishes)
 
 	/** The search key of the keyboard: what was meant opens, or everything found goes on the map. */
-	fun submit() {
+	fun submit() = submit(SystemClock.elapsedRealtime())
+
+	private fun submit(began: Long) {
 		val text = query.trim()
 		if (text.isEmpty()) {
 			return
@@ -387,20 +410,31 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			follow(link)
 			return
 		}
-		val question = questions.read(text)
+		val question = read(text)
 		val kind = question.kind
 		val shortcut = state.quick.firstNotNullOfOrNull { row ->
 			row.shortcut?.takeIf { row.text.title.equals(question.name, ignoreCase = true) }
 		}
 		when {
-			// "Coffee": there is nothing to find out before the map shows it
-			kind != null && question.where.isEmpty() && !isChoosing ->
+			// "Coffee": there is nothing to find out before the map shows it. But the way to Bank leads to a station
+			kind != null && question.where.isEmpty() && !isChoosing && !question.isRoute ->
 				open(quickRows.search(kind, question.isNearMe, question.wishes))
-			shortcut != null -> open(shortcut)
+			// "King's Cross to work": it has to be known where the way begins
+			shortcut != null && (question.from.isEmpty() || ways.isStartKnown(question, true)) -> open(shortcut)
 			// The space tells the engine that the last word is complete
-			else -> search("$text ", submitted = true)
+			else -> search("$text ", submitted = true, began)
 		}
 	}
+
+	/** There is more to know now of the way that the text may be. */
+	internal fun again(text: String, submitted: Boolean, began: Long) {
+		showAbove(read(text.trim()))
+		if (submitted) submit(began) else search(text, false, began)
+	}
+
+	/** Home or work, if that is the name. */
+	internal fun ownPlace(name: String): SearchResult? =
+		state.shortcuts.firstOrNull { it.point != null && it.title.equals(name, ignoreCase = true) }?.let(quickRows::placeOf)
 
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || state.routePoint != null
@@ -421,10 +455,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		routeSearch.cancel()
 	}
 
-	private fun search(text: String, submitted: Boolean) {
+	private fun search(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) {
 		nearby.cancel()
 		routeSearch.cancel()
-		val search = TypedSearch(host, text, submitted)
+		val search = TypedSearch(host, text, submitted, began)
 		searching = search
 		search.start()
 	}
@@ -453,7 +487,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val isType = best.objectType == ObjectType.POI_TYPE
 		// Corrected spelling too: coming back from the map finds the list of these results as it was. But "directions to" is
 		// still to be read there when one of them is opened
-		if (!questions.read(query).isRoute) {
+		if (!read(query).isRoute) {
 			state.text = TextFieldValue(text, TextRange(text.length))
 		}
 		state.corrected = null
@@ -615,15 +649,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		else -> null
 	}
 
-	/** "Directions to the British Museum": the place that was meant is where the way leads. False for any other text. */
+	/**
+	 * "Directions to the British Museum", "King's Cross to Heathrow by train": the place that was meant is where the way leads.
+	 * False for any other text.
+	 */
 	private fun findWay(at: LatLon, name: String): Boolean {
-		if (!questions.read(query).isRoute) {
+		val question = read(query)
+		if (!question.isRoute) {
 			return false
 		}
+		val start = ways.startOf(question)
+		val startName = start?.let { PointDescription(PointDescription.POINT_TYPE_POI, titleOf(it)) }
 		close()
 		mapSearch.clear()
-		LOG.info("Search page: the way to a place is asked for")
-		onDirections(at, PointDescription(PointDescription.POINT_TYPE_POI, name))
+		LOG.info("Search page: the way to a place is asked for" + (if (start != null) ", from another" else "") +
+			question.travel?.let { ", $it" }.orEmpty())
+		onDirections(AskedWay(at, PointDescription(PointDescription.POINT_TYPE_POI, name), start?.location, startName, question.travel))
 		return true
 	}
 

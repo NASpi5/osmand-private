@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.search
 
+import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.engine.EngineReport
@@ -16,6 +17,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override val kinds: PlaceKinds get() = page.kinds
 	override val questions: Questions get() = page.questions
+	override val ways: Ways get() = page.ways
 	override val words: SearchWords get() = page.quickRows
 	override val services: OnlineSearch get() = page.services
 	override val world: WorldPlaces get() = page.world
@@ -36,7 +38,8 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override fun ask(question: () -> Unit) = page.asker.execute(question)
 
-	override fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit) = page.finder.find(name, around, typing, onFound)
+	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
+		page.finder.find(name, around, typing, corrects, onFound)
 
 	override fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean,
 		onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit) {
@@ -64,6 +67,8 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 			preferredZoom = PLACE_ZOOM
 		}
 
+	override fun ownPlace(name: String): SearchResult? = page.ownPlace(name)
+
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
 		state.results = list.rows
 		state.onlineAt = list.onlineAt
@@ -84,9 +89,16 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		}
 	}
 
-	override fun report(told: String) = EngineReport.onSearch(told)
+	override fun again(text: String, submitted: Boolean, began: Long) = page.again(text, submitted, began)
+
+	override fun report(told: String, parts: String) {
+		LOG.info("Search page: $told")
+		LOG.info("Search page: parts $parts")
+		EngineReport.onSearch(told)
+	}
 
 	private companion object {
+		val LOG = PlatformUtil.getLog(PageSearch::class.java)
 		const val PLACE_ZOOM = 16
 	}
 }

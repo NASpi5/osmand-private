@@ -303,6 +303,7 @@ private fun Results(page: SearchPage) {
 	val searched = state.corrected ?: state.text.text
 	val typed = remember(searched) { wordsOf(searched) }
 	LazyColumn(Modifier.fillMaxSize(), list) {
+		state.start?.let { start -> item { StartRow(start) } }
 		items(state.quick) { row ->
 			ResultRow(row.result, page, row.text, row.icon, typed) {
 				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
@@ -352,6 +353,21 @@ private fun Results(page: SearchPage) {
 				}
 			}
 		}
+	}
+}
+
+/** Where a way begins: what is under it is for its end. */
+@Composable
+private fun StartRow(start: WayStart) {
+	val colors = MaterialTheme.colorScheme
+	Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+			Icon(painterResource(R.drawable.ic_action_point_start), null, Modifier.size(20.dp), tint = colors.primary)
+		}
+		Spacer(Modifier.width(12.dp))
+		Text(stringResource(if (start.isKnown) R.string.mine_way_from else R.string.mine_way_from_nowhere, start.title),
+			color = if (start.isKnown) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+			overflow = TextOverflow.Ellipsis)
 	}
 }
 

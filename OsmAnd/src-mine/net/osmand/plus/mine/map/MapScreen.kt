@@ -23,6 +23,7 @@ import net.osmand.plus.dashboard.DashboardType
 import net.osmand.plus.dialogs.DirectionsDialogs
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.ModeTimes
 import net.osmand.plus.mine.directions.QuickStart
@@ -631,7 +632,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Directions to a place of the list, which is there again when they are left. */
-	private fun findWayTo(place: Amenity) = findWay(place.location, describe(place))
+	private fun findWayTo(place: Amenity) = findWay(AskedWay(place.location, describe(place)))
 
 	private fun describe(place: Amenity) =
 		PointDescription(PointDescription.POINT_TYPE_POI, shownName(app, place).ifEmpty { placeKind(place) })
@@ -651,8 +652,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Directions to a place whose sheet is not open. */
-	private fun findWay(at: LatLon, description: PointDescription) {
-		if (!OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
+	private fun findWay(way: AskedWay) {
+		if (way.from == null && !OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
 			ActivityCompat.requestPermissions(activity,
 				arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
 				OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION)
@@ -661,13 +662,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val routing = app.routingHelper
 		if (routing.isFollowingMode || routing.isPauseNavigation) {
 			// On a trip OsmAnd asks what it is to be: a stop on the way, or where the trip goes
-			DirectionsDialogs.addWaypointDialogAndLaunchMap(activity, at.latitude, at.longitude, description)
+			DirectionsDialogs.addWaypointDialogAndLaunchMap(activity, way.to.latitude, way.to.longitude, way.name)
 			return
 		}
 		val targets = app.targetPointsHelper
 		targets.removeAllWayPoints(false, true)
-		targets.navigateToPoint(at, true, -1, description)
-		activity.mapActions.enterRoutePlanningModeGivenGpx(null, null, null, true, true, MenuState.HEADER_ONLY)
+		targets.navigateToPoint(way.to, true, -1, way.name)
+		activity.mapActions.enterRoutePlanningModeGivenGpx(null, way.mode(app), way.from, way.fromName, true, true, MenuState.HEADER_ONLY, null)
 	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */

@@ -1,7 +1,10 @@
 package net.osmand.plus.mine.search
 
+/** How somebody wants to get to a place, if that is said: "walk to the Tate", "to Heathrow by train". */
+enum class Travel { WALK, CYCLE, DRIVE, TRANSIT }
+
 /** What somebody asks for in plain words: "nearest petrol station", "pubs near King's Cross", "Tesco in Camden", "coffee open now". */
-class Question(
+data class Question(
 	/** What is left of the text without the words around it: "where is the British Museum" is "the British Museum". */
 	val name: String,
 	/** The kind of places that is meant, if the words are for one. */
@@ -37,7 +40,14 @@ class Question(
 	val called: String = "",
 	val calledKind: PlaceKind? = null,
 	/** What follows the kind, if that is on its way to say what the places are to have: "with a gar". */
-	val halfWish: String = ""
+	val halfWish: String = "",
+	/**
+	 * Where the way begins and ends, if the text has both: "King's Cross to Heathrow", "directions to Heathrow from Camden". If it
+	 * [isRoute], a way is surely meant, and the question is that for its end. Else all of it may be a name: "Farm to Fork".
+	 */
+	val from: String = "",
+	val to: String = "",
+	val travel: Travel? = null
 ) {
 	/**
 	 * What the phone is to be asked for. Its maps have "Bank" and that this is a station, and nobody there calls it a tube station:
@@ -52,7 +62,8 @@ class Question(
 	fun split(at: Int): Question? {
 		val words = name.split(' ')
 		return if (at !in 1 until words.size) null else Question(name, where = words.drop(at).joinToString(" "), isInside = true,
-			isMaybeName = true, isNearMe = isNearMe, wishes = wishes, isRoute = isRoute, what = words.take(at).joinToString(" "))
+			isMaybeName = true, isNearMe = isNearMe, wishes = wishes, isRoute = isRoute, what = words.take(at).joinToString(" "),
+			from = from, to = to, travel = travel)
 	}
 
 	private companion object {
@@ -66,20 +77,30 @@ class Questions(private val kinds: PlaceKinds) {
 	/** A kind of places, and what these are to have: "dog friendly pubs with a garden". */
 	private class Asked(val kind: PlaceKind, val wishes: Set<Wish> = emptySet())
 
+	/** Words that ask for the way, before a place or behind it. */
+	private class WayWords(val words: List<String>, val travel: Travel?)
+
 	fun read(text: String): Question {
 		if ("://" in text) {
 			// A link has commas and numbers in it, and none of them says where
 			return Question(text.trim())
 		}
 		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		// "go home" is the way there
+		if (words.size > 1 && words.last().lowercase() in OWN
+			&& (words.dropLast(1) + TO).let { asked -> WAY_LEADS.any { it.words.size == asked.size && isAt(asked, 0, it.words) } }) {
+			words = words.dropLast(1) + TO + words.last()
+		}
 		var isNearMe = false
 		var wishes = emptySet<Wish>()
 		var isRoute = false
+		var travel: Travel? = null
 		var isStripped: Boolean
 		do {
 			isStripped = true
 			val near = ending(words, NEAR_ENDS)
 			val wish = Wish.entries.firstOrNull { ending(words, it.afterAll) > 0 }
+			val lead = WAY_LEADS.firstOrNull { it.words.size < words.size && isAt(words, 0, it.words) }
 			when {
 				near > 0 -> {
 					isNearMe = true
@@ -89,14 +110,22 @@ class Questions(private val kinds: PlaceKinds) {
 					wishes = wishes + wish
 					words = words.dropLast(ending(words, wish.afterAll))
 				}
-				beginning(words, ROUTE_LEADS) > 0 -> {
+				lead != null -> {
 					isRoute = true
-					words = words.drop(beginning(words, ROUTE_LEADS))
+					travel = travel ?: lead.travel
+					// The "from" of "directions from" is still to be read
+					words = words.drop(lead.words.size - if (lead.words.last() == FROM) 1 else 0)
 				}
 				beginning(words, LEADS) > 0 -> words = words.drop(beginning(words, LEADS))
 				beginning(words, NEAR_LEADS) > 0 -> {
-					isNearMe = true
 					words = words.drop(beginning(words, NEAR_LEADS))
+					// "nearest tube to Buckingham Palace" is one near there
+					val to = words.indexOfFirst { it.equals(TO, ignoreCase = true) }
+					if (to > 0 && to < words.lastIndex && asked(words.take(to)) != null) {
+						words = words.take(to) + NEAR + words.drop(to + 1)
+					} else {
+						isNearMe = true
+					}
 				}
 				// "open pharmacies", but not "open air theatre"
 				words.size > 1 && words[0].equals(OPEN, ignoreCase = true) && named(words.drop(1)) != null -> {
@@ -106,9 +135,67 @@ class Questions(private val kinds: PlaceKinds) {
 				else -> isStripped = false
 			}
 		} while (isStripped)
-		words = withNumberFirst(asWritten(words))
+		val end = WAY_ENDS.firstOrNull { it.words.size < words.size && isAt(words, words.size - it.words.size, it.words) }
+		if (end != null) {
+			val rest = words.dropLast(end.words.size)
+			// There is a shop called "Bespoke Cycling"
+			if (end.words.size > 1 || isRoute || wayIn(rest, false) != null) {
+				isRoute = true
+				travel = end.travel
+				words = rest
+			}
+		}
+		val way = wayIn(words, isRoute)
+		if (way != null) {
+			val from = way.first.joinToString(" ")
+			val asked = Question("", isNearMe = isNearMe, wishes = wishes, from = if (from.lowercase() in HERE) "" else from,
+				to = way.second.joinToString(" "), travel = travel)
+			if (isRoute || asked.from.isEmpty() || isWord(words[0], FROM)) {
+				return endOf(asked)
+			}
+			val whole = read(words, isNearMe, wishes)
+			// "places to eat" are called so, and "coffee to go" leads nowhere
+			val isNone = whole.kind != null && (whole.where.split(' ').none { isWord(it, TO) }
+				|| way.second.singleOrNull()?.lowercase() in NOWHERE && asked(way.first) != null)
+			return if (isNone) whole else whole.copy(from = asked.from, to = asked.to, travel = travel)
+		}
+		// On its way to be one: "from King's Cross" and "King's Cross to" are King's Cross still
+		if (words.size > 1 && isWord(words[0], FROM)) {
+			isRoute = false
+			words = words.drop(1)
+		}
+		if (words.size > 1 && (isWord(words.last(), TO) && words[words.size - 2].lowercase() !in BEFORE_TO || isRoute && isWord(words.last(), FROM))) {
+			words = words.dropLast(1)
+		}
+		return read(words, isNearMe, wishes).copy(isRoute = isRoute, travel = travel)
+	}
+
+	/** What is asked for at the end of a way: "nearest Tesco" of "King's Cross to the nearest Tesco". */
+	fun endOf(way: Question): Question = read(way.to).let { end ->
+		end.copy(isNearMe = end.isNearMe || way.isNearMe, wishes = end.wishes + way.wishes, isRoute = true, from = way.from, to = way.to,
+			travel = way.travel ?: end.travel)
+	}
+
+	/** Where a way begins and where it ends: "Camden to Soho", "from Camden to Soho", and "Soho from Camden" if one [isAsked] for. */
+	private fun wayIn(words: List<String>, isAsked: Boolean): Pair<List<String>, List<String>>? {
+		val isFromFirst = words.isNotEmpty() && isWord(words[0], FROM)
+		val all = if (isFromFirst) words.drop(1) else words
+		val to = (1 until all.lastIndex).firstOrNull { isWord(all[it], TO) && all[it - 1].lowercase() !in BEFORE_TO }
+		val from = if (isAsked && !isFromFirst) (1 until all.lastIndex).firstOrNull { isWord(all[it], FROM) } else null
+		return when {
+			to != null -> all.take(to) to all.drop(to + 1)
+			from != null -> all.drop(from + 1) to all.take(from)
+			else -> null
+		}?.takeIf { (start, end) -> start.sumOf { it.count(Char::isLetterOrDigit) } >= LEAST_START && end.any { it.any(Char::isLetterOrDigit) } }
+	}
+
+	private fun isWord(word: String, wanted: String): Boolean = word.equals(wanted, ignoreCase = true)
+
+	/** The question without the words around it. */
+	private fun read(asked: List<String>, isNearMe: Boolean, wishes: Set<Wish>): Question {
+		var words = withNumberFirst(asWritten(asked))
 		val typed = words.joinToString(" ")
-		address(typed, isRoute)?.let { return it }
+		address(typed)?.let { return it }
 		val lines = lines(typed)
 		// "London, UK" is London
 		val name = if (lines.size == 1) lines[0] else typed
@@ -118,7 +205,7 @@ class Questions(private val kinds: PlaceKinds) {
 			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
 			val asked = asked(words.take(i)) ?: continue
 			val where = words.drop(i + joint.first.size).joinToString(" ")
-			return Question(name, asked.kind, where, words[i].equals(IN, ignoreCase = true), joint.second, isNearMe, wishes + asked.wishes)
+			return Question(name, asked.kind, where, isWord(words[i], IN), joint.second, isNearMe, wishes + asked.wishes)
 		}
 		// As many of the last words as are a kind: "tube station" rather than "station"
 		val at = (1 until words.size).firstOrNull { named(words.drop(it)) != null } ?: words.size
@@ -141,20 +228,20 @@ class Questions(private val kinds: PlaceKinds) {
 		// The last of these words, as a name may have one as well
 		for (i in words.size - 2 downTo 1) {
 			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
-			return Question(name, where = words.drop(i + joint.first.size).joinToString(" "), isInside = words[i].equals(IN, ignoreCase = true),
-				isMaybeName = true, isNearMe = isNearMe, wishes = wishes, isRoute = isRoute, what = words.take(i).joinToString(" "))
+			return Question(name, where = words.drop(i + joint.first.size).joinToString(" "), isInside = isWord(words[i], IN),
+				isMaybeName = true, isNearMe = isNearMe, wishes = wishes, what = words.take(i).joinToString(" "))
 		}
 		// "The Shard, 32 London Bridge Street, London", but not "51.5007, -0.1246"
 		if (lines.size > 1 && lines[0].any { it.isLetter() }) {
 			return Question(name, where = lines.last(), isInside = true, isMaybeName = true, isNearMe = isNearMe, wishes = wishes,
-				isRoute = isRoute, what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
+				what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
 		}
-		return Question(name, isNearMe = isNearMe, wishes = wishes, isRoute = isRoute, called = called, calledKind = calledKind,
+		return Question(name, isNearMe = isNearMe, wishes = wishes, called = called, calledKind = calledKind,
 			isPostcode = POSTCODE_BEGINNING.matches(name))
 	}
 
 	/** Null for a text without a postcode, or with nothing else. */
-	private fun address(text: String, isRoute: Boolean): Question? {
+	private fun address(text: String): Question? {
 		val code = POSTCODE.findAll(text).lastOrNull() ?: return null
 		val lines = lines(text.removeRange(code.range))
 		if (lines.isEmpty()) {
@@ -162,7 +249,7 @@ class Questions(private val kinds: PlaceKinds) {
 		}
 		// The last of several is the town
 		val asked = withNumbers(if (lines.size > 1) lines.dropLast(1) else lines)
-		return Question(text, where = code.value, isMaybeName = true, isRoute = isRoute, what = asked[0], isAddress = true, lines = asked)
+		return Question(text, where = code.value, isMaybeName = true, what = asked[0], isAddress = true, lines = asked)
 	}
 
 	/** What stands between the commas, without the country, and without the number of a flat: no map has that. */
@@ -237,11 +324,44 @@ class Questions(private val kinds: PlaceKinds) {
 		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",
 			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location")
 		val LEADS = phrases("find", "find me", "show me", "search for", "look for", "looking for", "where is", "wheres",
-			"where are", "where can i", "where can i find", "where can i get", "where can i buy", "where to", "i need", "i want")
-		val ROUTE_LEADS = phrases("directions to", "direction to", "navigate to", "navigation to", "take me to", "take me",
-			"how do i get to", "how to get to", "way to", "route to", "go to", "drive to", "walk to", "cycle to")
+			"where are", "where can i", "where can i find", "where can i get", "where can i buy", "where to", "i need", "i want", "what is", "whats",
+			"what are")
+
+		const val FROM = "from"
+		const val TO = "to"
+		val OWN = setOf("home", "work")
+
+		/** "directions to", and "directions from" where they begin. */
+		private fun ways(travel: Travel?, vararg stems: String): List<WayWords> =
+			stems.flatMap { stem -> listOf(TO, FROM).map { WayWords("$stem $it".split(' '), travel) } }
+
+		/** Longest first. */
+		private val WAY_LEADS = (ways(null, "directions", "direction", "get directions", "give me directions", "navigate", "navigate me",
+			"navigation", "start navigation", "the way", "way", "the best way", "best way", "the quickest way", "quickest way", "the fastest way",
+			"fastest way", "the best route", "best route", "the fastest route", "fastest route", "quickest route", "shortest route", "route", "go",
+			"to go", "lets go", "get", "to get", "take me", "get me", "how do i get", "how do you get", "how to get", "how can i get",
+			"the best way to get", "best way to get", "quickest way to get", "fastest way to get", "distance", "the distance", "how far", "how far is it",
+			"how long", "how long is it", "how long to get", "how long does it take", "how long does it take to get", "travel", "travel time") +
+			ways(Travel.WALK, "walk", "walking", "walking directions", "walking distance", "walking route", "how long to walk", "how long does it take to walk") +
+			ways(Travel.CYCLE, "cycle", "cycling", "bike", "ride", "cycling directions", "cycle route", "cycling route", "how long to cycle",
+				"how long does it take to cycle") +
+			ways(Travel.DRIVE, "drive", "driving", "driving directions", "how long to drive", "how long does it take to drive") +
+			ways(Travel.TRANSIT, "bus", "buses", "which bus", "next bus", "train", "trains", "next train", "tube", "which tube", "public transport", "transit") +
+			listOf("how far is", "how far away is").map { WayWords(it.split(' '), null) }).sortedByDescending { it.words.size }
+		private val WAY_ENDS = mapOf(Travel.WALK to listOf("on foot", "by foot", "walking"), Travel.CYCLE to listOf("by bike", "by bicycle", "cycling"),
+			Travel.DRIVE to listOf("by car", "driving"), Travel.TRANSIT to listOf("by public transport", "by train", "by bus", "by tube", "by underground",
+				"by transit", "by rail")).flatMap { (travel, ends) -> ends.map { WayWords(it.split(' '), travel) } }.sortedByDescending { it.words.size }
+
+		/** "pubs close to Bank" are no pubs on the way there. */
+		val BEFORE_TO = setOf("close", "next", "near", "nearest", "closest", "opposite", "adjacent", "how", "where", "go", "get", "way")
+
+		/** What people do with the places of a kind: "coffee to go". */
+		val NOWHERE = setOf("go", "eat", "drink", "do", "see", "visit", "rent", "let", "buy", "stay", "hire", "sit", "swim", "sleep")
+		val HERE = setOf("here", "me", "my location", "my current location", "current location", "your location", "where i am")
+		const val LEAST_START = 2
 		val NEAR_LEADS = phrases("nearest", "closest", "the nearest", "the closest")
 		const val IN = "in"
+		const val NEAR = "near"
 		const val OPEN = "open"
 		const val LEAST_WISH = 4
 		const val MOST_WISHES = 3
@@ -258,7 +378,8 @@ class Questions(private val kinds: PlaceKinds) {
 		val PRAISE = setOf("a", "an", "any", "best", "cheap", "good", "great", "local", "nice", "some", "the", "top")
 
 		/** What stands between a kind and where it is to be, and whether that is found in names as well. */
-		val JOINTS = phrases("close to", "next to").map { it to false } + phrases(IN, "near", "around", "nearby").map { it to false } +
+		val JOINTS = phrases("close to", "next to", "near to", "nearest to", "closest to").map { it to false } +
+			phrases(IN, NEAR, "around", "nearby", "opposite").map { it to false } +
 			phrases("at", "by", "on").map { it to true }
 	}
 }

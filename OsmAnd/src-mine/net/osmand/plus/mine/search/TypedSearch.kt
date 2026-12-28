@@ -26,17 +26,20 @@ import kotlin.concurrent.thread
  * the typing has paused, a postcode is asked for online, and so are the well-known places of the world that a name may be
  * the beginning of. Addresses and all other names are asked for only when somebody asks for them ([askForNames]), or when
  * the text was sent off with the search key and nothing else has that name.
+ *
+ * A text may also ask for a way: "King's Cross to Heathrow". Then it is looked for where that begins, and after that this is a
+ * search for where it ends: see [Ways].
  */
-internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean) {
+internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean,
+	private val began: Long = SystemClock.elapsedRealtime()) {
 
 	private enum class Service { NAMES, POSTCODES, WORLD, WORLD_SPOTS }
 
 	private val services = host.services
 	private val typed = text.trim()
-	private var question = host.questions.read(typed)
+	private var question = if (host.isChoosing) host.questions.read(typed) else host.ways.read(typed)
 	private var around = host.around(question.isNearMe)
 	private val above = host.above
-	private val began = SystemClock.elapsedRealtime()
 
 	/** What the phone is asked for: the name without the words around it. The space tells that its last word is complete. */
 	private val name = if (question.name.isEmpty() || question.asked == typed) text else question.asked + if (submitted) " " else ""
@@ -60,6 +63,38 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	fun start() {
 		host.isSearching = true
 		host.online = services.offers(typed)
+		val ways = host.ways
+		when {
+			question.from.isEmpty() || host.isChoosing -> findPlaces()
+			// Where it begins has a place, or nobody knows of any
+			ways.isStartKnown(question, submitted) && (question.isRoute || ways.startOf(question) == null) -> findPlaces()
+			question.isRoute || ways.isNoName(question) -> findStart()
+			else -> findWhole()
+		}
+	}
+
+	/** A text with a "to" in it is a way, unless something goes by all of it: "Farm to Fork". Not a path from Richmond to Hampton Court. */
+	private fun findWhole() = host.find(name, around, !submitted, corrects = false) { news ->
+		when {
+			news.results.take(news.fitting).any { (it.`object` as? Amenity)?.isRouteTrack != true } -> findPlaces()
+			news.finished -> {
+				host.ways.keepNoName(question)
+				if (host.ways.startOf(question) != null) host.again(text, submitted, began) else findStart()
+			}
+		}
+	}
+
+	/** Then the text is searched anew: for the place where the way ends, or as a name, if nobody knows where it would begin. */
+	private fun findStart() {
+		val way = question
+		// Nobody online is asked for the "talk" of "talk to the hand"
+		StartSearch(host, way, submitted && (way.isRoute || way.from.any { it.isDigit() }), ::isCurrent) { place ->
+			host.ways.keepStart(way, place, submitted)
+			host.again(text, submitted, began)
+		}.start()
+	}
+
+	private fun findPlaces() {
 		if (question.isAddress) {
 			if (services.isOn) {
 				ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(question.where) }
@@ -96,7 +131,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 		val known = host.world.remembered(name)
 		keep(known.places, service)
-		if (!known.isAll) {
+		if (!known.isAll && host.asksWorld) {
 			ask(if (submitted) 0 else host.world.pauseMillis, service) { host.world.begunBy(name, host.language()) }
 		}
 	}
@@ -406,9 +441,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			(if (all.any { news -> news.results.any { MissingHouse.isAbout(it) } }) ", a house by those next to it" else "") +
 			// What the wait felt like: when the list first had something in it
 			if (firstMillis >= 0) ", the first after $firstMillis ms" else ""
-		LOG.info("Search page: $told")
-		LOG.info("Search page: parts ${all.joinToString(" || ") { it.parts }}")
-		host.report(told)
+		host.report(told, all.joinToString(" || ") { it.parts })
 		show()
 		finish()
 	}

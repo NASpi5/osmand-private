@@ -13,9 +13,13 @@ internal interface SearchHost {
 
 	val kinds: PlaceKinds
 	val questions: Questions
+	val ways: Ways
 	val words: SearchWords
 	val services: OnlineSearch
 	val world: WorldPlaces
+
+	/** False for only what the services said before. */
+	val asksWorld: Boolean get() = true
 
 	/** The rows that stand above the list for the text. */
 	val above: List<RowAbove>
@@ -44,8 +48,8 @@ internal interface SearchHost {
 	/** Runs that on another thread, one question to a service after the other. */
 	fun ask(question: () -> Unit)
 
-	/** What goes by the name on the maps: see [PlaceFinder]. */
-	fun find(name: String, around: LatLon, typing: Boolean, onFound: (Found) -> Unit)
+	/** What goes by the name on the maps: see [PlaceFinder]. [corrects]: by one that is written much like it as well. */
+	fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean = true, onFound: (Found) -> Unit)
 
 	/** The places of a kind with all the [wishes] that are nearest to the spot, or around here, or [isOnWay] along the route of a trip. */
 	fun findNearest(kind: PlaceKind, wishes: Set<Wish>, spot: LatLon?, isNearMe: Boolean, onFound: (places: List<Amenity>, isOnWay: Boolean) -> Unit)
@@ -55,12 +59,18 @@ internal interface SearchHost {
 
 	fun toResult(place: Amenity): SearchResult
 
+	/** Home or work, if that is the name, and it has a place. */
+	fun ownPlace(name: String): SearchResult?
+
 	/** All that was found so far. [corrected]: the spelling it goes by, if that is another one. [isFirst]: of this search. */
 	fun show(list: SearchList, corrected: String?, isFirst: Boolean)
 
 	/** What the search key does in the end. [Choice.None]: the list has all there is. */
 	fun carryOut(choice: Choice, wishes: Set<Wish>)
 
-	/** How long it took, for the log. */
-	fun report(told: String)
+	/** Searches the same text anew, now that there is more to know of the way that it may be: see [Ways]. It [began] before that. */
+	fun again(text: String, submitted: Boolean, began: Long)
+
+	/** How long it took, for the log, and the [parts] of that. */
+	fun report(told: String, parts: String)
 }

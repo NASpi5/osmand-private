@@ -110,7 +110,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		val sent = host.search(wanted.typed, true)
 		val rows = typed?.rows.orEmpty()
 		val isListed = rows.take(3).any { wanted.name.matches(host.words.titleOf(it)) && isThere(it, wanted) }
-		val (key, title, place) = keyOf(sent)
+		val (key, title, place) = keyOf(wanted.typed, sent)
 		val isTaken = key in wanted.keys && wanted.name.matches(title) && (place == null || isThere(place, wanted))
 		all++
 		if (typed != null && typed.firstMillis >= 0) {
@@ -145,13 +145,14 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		wanted.at == null || place.location != null && MapUtils.getDistance(place.location, wanted.at) <= wanted.metres
 
 	/** What the page would do: see [SearchPage]. */
-	private fun keyOf(sent: Outcome?): Triple<String, String, SearchResult?> {
+	private fun keyOf(text: String, sent: Outcome?): Triple<String, String, SearchResult?> {
 		val choice = sent?.choice
 		return when {
 			sent == null -> Triple("no end", "", null)
 			sent.isAskedOnline -> Triple("online", "", null)
 			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Triple("list", host.words.titleOf(choice.result), null)
 			choice is Choice.Open -> Triple("place", host.words.titleOf(choice.result), choice.result)
+				.let { (key, title, place) -> host.wayOf(text, title)?.let { Triple("way", it, place) } ?: Triple(key, title, place) }
 			choice is Choice.ShowAll -> {
 				val places = choice.results.filter { it.`object` is Amenity }
 				val best = choice.results.firstOrNull { it.objectType != ObjectType.SUGGESTION && it.objectType != ObjectType.INDEX_ITEM }

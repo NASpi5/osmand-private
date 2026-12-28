@@ -63,16 +63,17 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 	/**
 	 * Calls [onFound], on the thread of [post], with everything found so far. [typing]: the search key was
 	 * not pressed yet, so the spelling is corrected only where the text finds nothing by its name; without it,
-	 * every misspelled word is corrected.
+	 * every misspelled word is corrected. None is unless it [corrects]: then a text that nothing goes by is known to be no name
+	 * after one search.
 	 */
-	fun find(core: SearchUICore, text: String, around: LatLon, languages: NameLanguages, typing: Boolean,
+	fun find(core: SearchUICore, text: String, around: LatLon, languages: NameLanguages, typing: Boolean, corrects: Boolean,
 		onFound: (Found) -> Unit) {
 		cancel()
 		isWarm = true
 		if (typing) {
 			typed = null
 		}
-		val run = Run(core, text, around, languages, typing, onFound)
+		val run = Run(core, text, around, languages, typing, corrects, onFound)
 		current = run
 		// A misspelling that was corrected while it was typed stays corrected at the search key: the search
 		// of the correction may not have finished, and the key stops it
@@ -92,6 +93,7 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 		private val around: LatLon,
 		private val languages: NameLanguages,
 		private val typing: Boolean,
+		private val corrects: Boolean,
 		private val onFound: (Found) -> Unit
 	) {
 		@Volatile
@@ -221,6 +223,9 @@ internal class PlaceSearch(private val post: (() -> Unit) -> Unit) {
 			}
 
 			private fun finish(ranked: NameRanking.Ranked) {
+				if (!corrects) {
+					return tell(ranked, true)
+				}
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
 				// A café on a street that somebody has misspelt on the map is no reason to leave a "wimbeldon" as it is

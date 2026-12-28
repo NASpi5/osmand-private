@@ -398,6 +398,7 @@ internal class SearchList(private val question: Question, private val around: La
 			}
 		}
 		lead?.let(rows::add)
+		knownEnd?.let(rows::add)
 		if (!isName) {
 			finds.nearest.forEach(rows::add)
 			if (!question.isAddress) {
@@ -440,9 +441,15 @@ internal class SearchList(private val question: Question, private val around: La
 		rows.all
 	}
 
+	/** The way to Bank leads to the station by that name, and not to the next bank. */
+	private val knownEnd: SearchResult? by lazy { if (question.isRoute && question.kind != null && question.where.isEmpty()) best?.takeIf(::isNotable) else null }
+
 	/** What the search key does. [online]: how it stands with the search of a service online for the name. */
 	fun choose(online: Online): Choice {
 		points.firstOrNull()?.let { return Choice.Open(it) }
+		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing) {
+			return Choice.Open(knownEnd ?: words.rowOf(question.kind, question))
+		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
 		// The search key takes a text that is almost a kind for it: "cof". A kind farther down is only one that OsmAnd has a word for
 		val kind = if (isName) null else rows.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }

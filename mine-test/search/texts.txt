@@ -1260,6 +1260,59 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 ? Royal Festival Hall
 ? Union Chapel
 
+[Ways from one place to another]
+king's cross to heathrow | ((London )?King.?s Cross.* > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000
+kings x to heathrow | ((London )?King.?s Cross.* > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000
+from king's cross to heathrow | ((London )?King.?s Cross.* > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000
+king's cross to heathrow by train | ((London )?King.?s Cross.* > )?(London )?Heathrow.*?( by TRANSIT)? | way | 51.4700,-0.4543 4000
+directions from camden town to soho | (Camden Town > )?Soho | way | 51.5137,-0.1337
+directions to soho from camden town | (Camden Town > )?Soho | way | 51.5137,-0.1337
+camden town to soho on foot | (Camden Town > )?Soho( by WALK)? | way | 51.5137,-0.1337
+british museum to national gallery | ((The )?British Museum > )?(The )?National Gallery | way | 51.5089,-0.1283
+brtish museum to natonal galery | ((The )?British Museum > )?(The )?National Gallery | way | 51.5089,-0.1283
+oxford circus to liverpool street | (Oxford Circus > )?(London )?Liverpool Street.* | way | 51.5178,-0.0823
+paddington to stansted airport | ((London )?Paddington.* > )?(London )?Stansted.* | way | 51.8850,0.2350 5000
+london to brighton | (London > )?Brighton.* | way | 50.8225,-0.1372 5000
+10 downing street to buckingham palace | (10 Downing Street > )?Buckingham Palace | way | 51.5014,-0.1419
+sw1a 1aa to the shard | (SW1A 1AA > )?(The )?Shard | way | 51.5045,-0.0865
+buckingham palace to sw1a 2aa | (Buckingham Palace > )?SW1A 2AA | way | 51.5034,-0.1276
+eiffel tower to louvre | (Eiffel Tower > )?(The )?Louvre.* | way | 48.8606,2.3376
+home to work | (Home > )?Work | way | 51.5055,-0.0754
+home to heathrow | (Home > )?(London )?Heathrow.* | way | 51.4700,-0.4543 4000
+camden town to home | (Camden Town > )?Home | way | 51.5299,-0.1270
+go home | Home | place | 51.5299,-0.1270
+take me home | Home | place | 51.5299,-0.1270
+directions to work | Work | place | 51.5055,-0.0754
+home | Home | place | 51.5299,-0.1270
+walk to tate modern | (here > )?Tate Modern( by WALK)? | way | 51.5076,-0.0994
+walking directions to tower bridge | (here > )?Tower Bridge( by WALK)? | way | 51.5055,-0.0754
+cycle to greenwich park | (here > )?Greenwich Park( by CYCLE)? | way | 51.4769,0.0005 1500
+drive to brighton | (here > )?Brighton.*?( by DRIVE)? | way | 50.8225,-0.1372 5000
+bus to brixton | (here > )?Brixton( by TRANSIT)? | way | 51.4613,-0.1156 1500
+tube to bank | (here > )?Bank.*?( by TRANSIT)? | way | 51.5133,-0.0886
+way to bank | Bank.* | place | 51.5133,-0.0886
+how far is wembley stadium | Wembley Stadium | place | 51.5560,-0.2796
+how far is it to big ben | Big Ben | place | 51.5007,-0.1246
+how to get to covent garden | Covent Garden | place | 51.5120,-0.1229
+how long to walk to covent garden | (here > )?Covent Garden( by WALK)? | way | 51.5120,-0.1229
+heathrow by train | (here > )?(London )?Heathrow.*?( by TRANSIT)? | way | 51.4700,-0.4543 4000
+directions to nearest petrol station | Petrol stations.* | list
+nearest tube to buckingham palace | Tube stations near Buckingham Palace | list
+closest pub to trafalgar square | Pubs near Trafalgar Square | list
+coffee near to st pancras | Coffee near .*St.? Pancras.* | list
+from euston | (London )?Euston.* | place,list
+euston to | (London )?Euston.* | place,list
+places to eat | Restaurants.* | list
+coffee to go | Coffee.* | list
+? Farm to Fork
+? Bean to Cup
+? Something to Crow About
+? Welcome to
+? Talk to Me
+? Road to
+? Ready to
+? Back to
+
 [What means nothing yet]
 !
 ! near me
@@ -1298,3 +1351,26 @@ london bridge | London Bridge.* | place | 51.5055,-0.0870
 ! best
 ! 💈
 ! 東京
+! a to b
+! to to to
+! from to
+! from from
+! from a to
+! to heathrow
+! to a from b
+! walk to
+! take me
+! go
+! home to
+! by train
+! how far
+! how far is
+! nearest to
+! king's cross to 12
+! king's cross to the
+! soho to soho
+! soho to camden to bank
+! talk to the hand
+! directions from
+! directions from soho
+! directions from soho to
