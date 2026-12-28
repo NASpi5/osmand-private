@@ -22,6 +22,9 @@ internal class NameRanking(query: String) {
 	private val phrase = typed.joinToString(" ")
 	private val joined = typed.joinToString("")
 
+	/** It has more than one word. */
+	val isLong: Boolean get() = typed.size > 1
+
 	/**
 	 * The results with those first that have the name, how many these are, and how many of them begin with it. [likely]:
 	 * these and what the engine itself would show first.

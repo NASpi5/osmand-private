@@ -82,6 +82,8 @@ private val WRITTEN = mapOf(
 	"M&M's" to "m and m world, m m world, mm world, mms world, m and m store",
 	// There is a Leinster Square as well, which is a letter nearer
 	"Leicester Square" to "leister square, leister sq, liester square",
+	"Warner Bros. Studio Tour London" to "harry potter studio, harry potter studios, harry potter studio tour, harry potter tour, " +
+		"harry potter world, warner brothers studio, warner brothers studios, warner bros studio, warner bros studios, warner bros studio tour",
 	"Platform 9¾" to "platform 9 3 4, platform 9 and 3 4, platform 9 and three quarters, platform nine and three quarters, platform 9 34"
 ).flatMap { (name, said) -> said.split(", ").map { wordsOf(it).joinToString(" ") to name } }.toMap()
 

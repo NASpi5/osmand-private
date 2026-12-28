@@ -1623,7 +1623,7 @@ fabric nightclub | [Ff]abric.* | place | 51.5196,-0.1025 500
 the globe theatre | (Shakespeare.s )?Globe.* | place | 51.5081,-0.0972 500
 the gherkin | .*Gherkin.*|30 St.? Mary Axe.* | place | 51.5145,-0.0803 400
 wellcome collection | Wellcome Collection | place | 51.5259,-0.1339 400
-greenwich observatory | .*Observatory.* | place | 51.4778,-0.0015 700
+greenwich observatory | .*Observatory.* | place | 51.4778,-0.0015 1100
 columbia road flower market | Columbia Road.* | place,list | 51.5293,-0.0697 700
 portobello road market | Portobello.* | place,list | 51.5155,-0.2050 1500
 little venice | Little Venice.* | place | 51.5216,-0.1832 900
@@ -1764,7 +1764,7 @@ totenham hotspur stadium | Tottenham Hotspur Stadium.* | place | 51.6043,-0.0663
 50 berkeley street | 50 Berkeley Street.* | place | 51.5078,-0.1432 500
 n1c 4ag | N1C 4AG.* | place | 51.5350,-0.1250 900
 ec2a 4bx | EC2A 4BX.* | place | 51.5250,-0.0830 1200
-w1d 3df | W1D 3DF.* | place | 51.5135,-0.1310 700
+w1d 6ng | W1D 6NG.* | place | 51.5120,-0.1300 900
 soho square | Soho Square.* | place | 51.5153,-0.1322 400
 golden square | Golden Square.* | place | 51.5117,-0.1372 400
 hoxton square | Hoxton Square.* | place | 51.5276,-0.0806 400
