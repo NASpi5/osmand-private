@@ -159,7 +159,8 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** The kinds that the text may be the beginning of, the one that is most likely meant first: "phar". */
 	fun begunBy(text: String): List<PlaceKind> {
 		val typed = wordsOf(text).joinToString(" ")
-		return begun(typed) { entry, phrase -> typed.length >= leastFor(entry) && (entry.isShown || phrase.length <= typed.length * 2) }.map { it.kind }
+		return begun(typed) { entry, phrase ->
+			typed.length >= leastFor(entry) && (entry.isShown || phrase in entry.often || phrase.length <= typed.length * 2) }.map { it.kind }
 	}
 
 	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. With "hos" it is too early to say, though a hostel is short. */

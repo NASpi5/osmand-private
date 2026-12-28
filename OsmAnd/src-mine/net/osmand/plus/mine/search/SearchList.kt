@@ -657,6 +657,10 @@ internal class SearchList(private val question: Question, private val around: La
 	 * London Museum with "london museums". But with "camden markets" that is Camden Market.
 	 */
 	private fun isWhole(place: SearchResult): Boolean {
+		// All know Soho, and few the shop there that is called Soho Food & Wine: with "soho food" that is not meant
+		if (calledSpot != null && !isNotable(place) && !ranking.isNamed(place)) {
+			return false
+		}
 		// The phone looks for a "Soho theatre" where it knows of no "Soho theatres"
 		val name = if (place.`object` is OnlinePlace || searched.equals(question.name.dropLast(1), ignoreCase = true)) typed else ranking
 		return !question.isMany || name.beginsToTheLetter(place)
@@ -761,6 +765,9 @@ internal class SearchList(private val question: Question, private val around: La
 		question.begunKind?.takeIf { !isChoosing && chain == null }?.let { kind ->
 			knownSpot(question.begun)?.let { words.rowOf(kind, question, it) } }
 	}
+
+	/** What stands before the kind, if all around here know where that is. */
+	private val calledSpot: SearchResult? by lazy { if (question.calledKind == null) null else knownSpot(question.called) }
 
 	/** What all around here know by that name: Soho, or Victoria station. */
 	private fun knownSpot(name: String): SearchResult? {
@@ -922,7 +929,7 @@ internal class SearchList(private val question: Question, private val around: La
 			// "coffee open" is coffee that is open now, and not coffee near the Open University
 			offered != null -> offered
 			// Of the kind that was meant rather than what has all of its letters somewhere, or was misspelt as well
-			kind != null && (named.isEmpty() || guessedKind() != null) -> kind
+			kind != null && (named.all(::isFarAbroad) || guessedKind() != null) -> kind
 			chain != null -> null
 			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there
 				?: typed.onlyMatch(finds.online) ?: finds.online.singleOrNull()?.takeIf { fitting.isEmpty() } ?: onlyBegun()
@@ -957,6 +964,9 @@ internal class SearchList(private val question: Question, private val around: La
 		all.groupBy(::kindOf).values.maxByOrNull { it.size }?.takeIf { same ->
 			spotsOf(same) >= LEAST_CHAIN && same.size * 2 > all.size && named.all { it in same } }
 	}
+
+	/** It goes by that only in the words of another country, and is far from here: "rest" is how some write Rasht in Iran. */
+	private fun isFarAbroad(place: SearchResult): Boolean = ranking.isNamedAbroad(place) && !isNear(place.location, around, HERE_METRES)
 
 	/** "N1 9GU" is a postcode, and not a spot in the Gulf of Guinea. And an article on something without a name is none on a place to go to. */
 	private fun isWanted(result: SearchResult): Boolean = !(question.isPostcode && isPoint(result)) && !isNoStreet(result)

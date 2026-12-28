@@ -1960,6 +1960,8 @@ soho rest | Restaurants in Soho | list
 soho hosp | Hospitals in Soho | list
 soho brea | Breakfast in Soho | list
 soho foo | Restaurants in Soho | list
+soho food | Restaurants in Soho | list
+soho hot | Hotels in Soho | list,place
 soho gard | Garden.* in Soho | list,place
 soho pharm | Pharmacies in Soho | list
 soho supe | Supermarkets in Soho | list
