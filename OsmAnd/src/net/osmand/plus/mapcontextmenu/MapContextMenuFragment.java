@@ -1832,7 +1832,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		RotatedTileBox cp = map.getRotatedTileBox();
 		cp.setCenterLocation(0.5f, getMapRatioY());
 		cp.setLatLonCenter(flat, flon);
-		cp.setZoom(zoom);
+		// Mapsand: the map ends on a whole step of the zoom, also from between two: or the pin came to stand beside its place
+		cp.setZoomAndAnimation(zoom, 0, 0);
 		flat = cp.getLatFromPixel(cp.getPixWidth() / 2f, cp.getPixHeight() / 2f);
 		flon = cp.getLonFromPixel(cp.getPixWidth() / 2f, cp.getPixHeight() / 2f);
 
@@ -1856,7 +1857,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			menu.setMapCenter(mapCenter);
 		}
 		if (!alreadyAdjusted) {
-			calcLatLon = getAdjustedMarkerLocation(getPosY(), calcLatLon, true, zoom);
+			calcLatLon = getAdjustedMarkerLocation(getPosY(), calcLatLon, true, zoom, true);
 		}
 		thread.startMoving(calcLatLon.getLatitude(), calcLatLon.getLongitude(), zoom);
 	}
@@ -2207,7 +2208,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	private void adjustMapPosition(int y, boolean animated, boolean center, int dZoom) {
 		map.getAnimatedDraggingThread().stopAnimatingSync();
 		int zoom = getZoom() + dZoom;
-		LatLon latlon = getAdjustedMarkerLocation(y, menu.getLatLon(), center, zoom);
+		LatLon latlon = getAdjustedMarkerLocation(y, menu.getLatLon(), center, zoom, animated);
 
 		if (displayPositionManager.hasCustomMapRatio()
 				|| (map.getLatitude() == latlon.getLatitude() && map.getLongitude() == latlon.getLongitude() && dZoom == 0)) {
@@ -2226,7 +2227,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		}
 	}
 
-	private LatLon getAdjustedMarkerLocation(int y, LatLon reqMarkerLocation, boolean center, int zoom) {
+	/** Mapsand: [toWholeZoom] the map ends on that zoom, and does not stay between it and the next one */
+	private LatLon getAdjustedMarkerLocation(int y, LatLon reqMarkerLocation, boolean center, int zoom, boolean toWholeZoom) {
 		// Skip manual padding calculations if the map focus is already shifted from the physical center.
 		// This prevents a double-shift and ensures the marker aligns perfectly with the visual center.
 		if (center) {
@@ -2240,7 +2242,11 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		double markerLon = reqMarkerLocation.getLongitude();
 		RotatedTileBox box = map.getRotatedTileBox();
 		box.setCenterLocation(0.5f, getMapRatioY());
-		box.setZoom(zoom);
+		if (toWholeZoom) {
+			box.setZoomAndAnimation(zoom, 0, 0);
+		} else {
+			box.setZoom(zoom);
+		}
 		boolean hasMapCenter = mapCenter != null;
 		int markerMapCenterX = 0;
 		int markerMapCenterY = 0;

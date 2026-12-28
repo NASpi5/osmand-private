@@ -68,7 +68,8 @@ class WholePlace(private val activity: MapActivity) {
 		box.rotate = 0f
 		box.setLatLonCenter(at.latitude, at.longitude)
 		return (nearest downTo FARTHEST_ZOOM).firstOrNull { zoom ->
-			box.zoom = zoom
+			// The sheet takes the map to a whole step of the zoom, wherever between two of them it is now
+			box.setZoomAndAnimation(zoom, 0.0, 0.0)
 			val left = box.getPixXFrom31(place.x.min(), place.y.min())
 			val right = box.getPixXFrom31(place.x.max(), place.y.max())
 			val top = box.getPixYFrom31(place.x.min(), place.y.min())

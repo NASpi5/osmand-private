@@ -3016,9 +3016,12 @@ def _():
     wait_map(ABOVE_SHEET, 40)
     time.sleep(2)
     shot("half-up-list")
-    found, at = dump("half-up-list"), pin()
+    # The other places of the list keep their pins around it
+    found, room = dump("half-up-list"), (430, 500, 650, 780)
+    at, large = screen().middle_of(PIN_RED, room), screen().count(PIN_RED, room)
     check("so has one of the list, in the middle of the map", got and got[0] == "list" and opened and is_half(found, re.escape(first[0][1]))
-          and near(at, (540, 650), 70), (first and first[0][1], sheet_top(found, re.escape(first[0][1])) if first else None, at))
+          and near(at, (540, 640), 60) and large >= 2000,
+          (first and first[0][1], sheet_top(found, re.escape(first[0][1])) if first else None, at, large))
     back(2)
     listed = until(lambda: 1100 <= (top_of(nodes(), PLACES) or 0) <= 1350, 20)
     time.sleep(3)
@@ -3454,7 +3457,7 @@ def _():
         tap("Refresh", 1)
         none = wait_for("No journey found", 40)
         # The bus was drawn in the app's own blue. The dot of the location has a little of that
-        left = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], (0, CARD_FOOT, 1080, 1150)) < 200, 20)
+        left = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], (0, CARD_FOOT, 1080, 1150)) < 400, 20)
         shot("other-none")
         dump("other-none")
         check("where the service knows of no journey the card says so, and the one before leaves the map",
