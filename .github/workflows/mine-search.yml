@@ -115,6 +115,11 @@ jobs:
           java "-Xmx${HEAP}m" -XX:+ExitOnOutOfMemoryError -cp "lab.jar:jars/*" net.osmand.plus.mine.search.LabKt \
             maps android out "$ONLY" "${{ matrix.part }}/4" > out/log.txt 2>&1 || { echo "::error::the lab ended with $?"; tail -40 out/log.txt; exit 1; }
           tail -3 out/results.txt
+      - name: Lines of public transport
+        if: matrix.part == 1
+        run: |
+          kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' jars/*.jar)" -d lines.jar android/mine-test/lines/*.kt
+          java -Xmx6g -cp "lines.jar:jars/*" net.osmand.plus.mine.engine.LinesLabKt maps out
       - name: Results
         if: always()
         run: |
