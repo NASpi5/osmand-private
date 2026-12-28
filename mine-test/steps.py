@@ -263,7 +263,8 @@ def tab_times(found):
     """How long the trip takes, as the tabs of the directions sheet tell it, by the mode of each."""
     says = {}
     for mode in ("Driving", "Cycling", "Walking", "Public transport"):
-        tab = shown(found, mode)
+        # The headline over the tabs may say the same
+        tab = [n for n in shown(found, mode) if n.get("content-desc")]
         if tab:
             left, top, right, bottom = bounds(tab[0])
             for n in shown(found, TIME, text_only=True):
@@ -3452,9 +3453,12 @@ def _():
         server.empty = True
         tap("Refresh", 1)
         none = wait_for("No journey found", 40)
+        # The bus was drawn in the app's own blue. The dot of the location has a little of that
+        left = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], (0, CARD_FOOT, 1080, 1150)) < 200, 20)
         shot("other-none")
         dump("other-none")
-        check("where the service knows of no journey the card says so", none and find("Try again"))
+        check("where the service knows of no journey the card says so, and the one before leaves the map",
+              none and find("Try again") and left)
         tap("Close", 3)
         # The switch on the settings page takes it back
         shown_on = set_elsewhere(True)
