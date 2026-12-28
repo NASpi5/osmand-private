@@ -136,10 +136,15 @@ KINDS = {
 # bollards, bins and the like.
 # Landmarks show from far out; the everyday ones by their rank among their neighbours; the late ones only
 # close up.
+SIGHTS = {
+    "sight": ["museum", "castle", "zoo", "aquarium", "amusement_park", "stadium"],
+}
 LANDMARKS = {
-    "sight": ["attraction", "museum", "castle", "zoo", "aquarium", "amusement_park", "stadium", "theatre"],
-    "health": ["hospital"],
+    "sight": ["attraction", "theatre"],
     "outdoors": ["park", "golf"],
+}
+INSTITUTIONS = {
+    "health": ["hospital"],
     "civic": ["college"],
 }
 EVERYDAY = {
@@ -157,8 +162,14 @@ LATE = {
     "civic": ["atm", "parking", "bicycle_rental", "toilets", "drinking_water", "office", "information"],
     "outdoors": ["picnic_site", "pitch"],
 }
+# Of the everyday ones those that somebody may be looking for while they look at the map
+LIVELY = [*EVERYDAY["food"], "shop", "grocery", "clothing_store", "butcher", "music", "gift", "alcohol_shop", "bicycle", "lodging",
+          "cinema", "library", "art_gallery"]
 STATIONS = ["railway", "airport", "ferry_terminal", "harbor", "aerialway"]
 STOPS = ["bus", "entrance"]
+# The tiles have these in one class with the hospitals and put that class before all others, so that a town was full of them
+# before a museum showed: they are everyday places, and late ones
+CLINICS = ["clinic", "nursing_home"]
 # Subclasses that stay off the map whatever their class
 NOT_SHOWN = ["post_box", "artwork", "map", "guidepost", "board", "terminal", "bbq", "dormitory"]
 
@@ -179,7 +190,7 @@ RAMP = ["case", ["==", ["get", "ramp"], 1], 0.6, 1]
 def kinds_of_classes():
     """The kind of each class of place that shows on the map."""
     kind_of_class = {}
-    for group in (LANDMARKS, EVERYDAY, LATE):
+    for group in (SIGHTS, LANDMARKS, INSTITUTIONS, EVERYDAY, LATE):
         for kind, classes in group.items():
             for name in classes:
                 assert name not in kind_of_class, name
@@ -241,6 +252,9 @@ ROADS = [
 ]
 STREET = (14, 1.5, 16, 5, 18, 14, 20, 30)
 FOOTPATH = (14, 0.6, 16, 1.4, 18, 3, 20, 6)
+# How far apart the dots of a way on foot are, at the least, and how wide the app draws one (EngineImages), in dp
+FOOTSTEP = 17
+FOOTSTEP_DOT = 10
 
 
 def make(night, satellite=False):
@@ -471,11 +485,21 @@ def make(night, satellite=False):
 
     # What is walked is dots, as in Google Maps. Images along the line and not a dashed line: that begins anew in every
     # tile, and has a dot cut in half where two of them meet. The app draws the image (EngineImages)
+    # The engine sets them once for each whole step of the zoom, and until the next one they stand up to twice as far apart. So
+    # there are three rows of them, closer and closer, and each shows for a third of the step
     def footsteps(layer_id, source, kind, fill):
-        add(layer_id, "symbol", source=source, filter=["==", ["get", "kind"], kind],
-            layout={"symbol-placement": "line", "symbol-spacing": 19,
-                    "icon-image": ["concat", "step/", fill, "/" + colour("halo")], "icon-padding": 0,
-                    "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True})
+        for third in range(3):
+            apart = FOOTSTEP / 2 ** (third / 3)
+            # Where less than a quarter of that would be free between two of them, the engine takes a dot and a quarter of it
+            spacing = apart if apart * 3 / 4 >= FOOTSTEP_DOT else 4 * (apart - FOOTSTEP_DOT)
+            shows = ["step", ["zoom"], 0]
+            for step in range(3, 23):
+                shows += [round(step + third / 3, 3), 1] + ([round(step + (third + 1) / 3, 3), 0])
+            add(layer_id + ("", "-closer", "-closest")[third], "symbol", source=source, filter=["==", ["get", "kind"], kind],
+                layout={"symbol-placement": "line", "symbol-spacing": round(spacing, 1),
+                        "icon-image": ["concat", "step/", fill, "/" + colour("halo")], "icon-padding": 0,
+                        "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True},
+                paint={"icon-opacity": shows})
 
     # ---- Our lines: the other routes of a trip in a light blue, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes
@@ -647,8 +671,12 @@ def make(night, satellite=False):
     shown = ["!", one_of("subclass", NOT_SHOWN)]
     named = ["has", "name"]
 
-    def classes_of(group):
-        return one_of("class", [name for classes in group.values() for name in classes])
+    def classes_of(*groups):
+        return one_of("class", [name for group in groups for classes in group.values() for name in classes])
+
+    def one_in(count):
+        """One place in so many, by its number in OpenStreetMap."""
+        return ["==", ["%", ["floor", ["/", ["id"], 10]], count], 0]
 
     def poi(layer_id, minzoom, *which, maxzoom=None, **more):
         add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
@@ -666,11 +694,20 @@ def make(night, satellite=False):
     add("poi-peak-top", "symbol", "mountain_peak", minzoom=11.5, filter=[*peaks, ["==", ["get", "rank"], 1]],
         layout=peak_layout, paint=peak_paint)
     poi("poi-late", 17, classes_of(LATE))
-    poi("poi-rest", 17.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 20])
-    poi("poi-low", 16.3, classes_of(EVERYDAY), named, [">", ["get", "rank"], 8], ["<=", ["get", "rank"], 20])
-    poi("poi-mid", 15.3, classes_of(EVERYDAY), named, ["<=", ["get", "rank"], 8])
+    # In the middle of a city hundreds of places share a square of the tiles' grid, and the restaurants have the last ranks: by rank
+    # alone Soho was empty until one stood in the street. So of the lively ones one in sixteen comes early there, whichever it is, and
+    # one in four at the next step: the screen is as full of them at each
+    lively = one_of("class", LIVELY)
+    early, soon = ["all", lively, one_in(16)], ["all", lively, one_in(4)]
+    first, second = ["<=", ["get", "rank"], 8], ["<=", ["get", "rank"], 20]
+    poi("poi-rest", 17.3, classes_of(EVERYDAY), named, ["!", ["any", second, soon]])
+    clinic = one_of("subclass", CLINICS)
+    poi("poi-low", 16.3, named, ["any", clinic, ["all", classes_of(EVERYDAY), ["!", ["any", first, early]], ["any", second, soon]]])
+    poi("poi-mid", 15.3, classes_of(EVERYDAY), named, ["any", first, early])
+    poi("poi-institution", 14, classes_of(INSTITUTIONS), named, ["!", clinic])
     poi("poi-landmark", 14.3, classes_of(LANDMARKS), named, [">", ["get", "rank"], 3], **by_side)
-    poi("poi-landmark-top", 12.5, classes_of(LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
+    poi("poi-sight", 13.8, classes_of(SIGHTS), named, [">", ["get", "rank"], 3], **by_side)
+    poi("poi-landmark-top", 12.5, classes_of(SIGHTS, LANDMARKS), named, ["<=", ["get", "rank"], 3], **by_side)
     poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11})
     stations = {"text-size": 12.5, "text-font": BOLD, **by_side}
     poi("poi-stations", 13.5, one_of("class", STATIONS), named, **stations)
