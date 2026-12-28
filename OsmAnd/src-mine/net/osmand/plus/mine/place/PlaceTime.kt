@@ -13,6 +13,7 @@ import android.widget.TextView
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
+import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
@@ -53,6 +54,16 @@ class PlaceTime(private val activity: MapActivity) {
 	private var round = 0
 	private val later = Runnable { ask() }
 
+	/** A sheet that opened before the phone knew where it is gets its time, and its "Start", once it does: a link opens one so. */
+	private val firstFix = object : OsmAndLocationListener {
+		override fun updateLocation(location: Location?) {
+			if (location != null) {
+				app.locationProvider.removeLocationListener(this)
+				app.runInUIThread { line?.menu?.updateMenuUI() }
+			}
+		}
+	}
+
 	/** Called each time the [sheet] is filled in. */
 	fun show(sheet: View, menu: MapContextMenu, night: Boolean) {
 		val row = sheet.findViewById<ViewGroup>(R.id.additional_info_row) ?: return
@@ -67,6 +78,9 @@ class PlaceTime(private val activity: MapActivity) {
 	private fun update() {
 		val line = line ?: return
 		val from = app.locationProvider.lastKnownLocation
+		if (from == null) {
+			app.locationProvider.addLocationListener(firstFix)
+		}
 		val to = line.menu.latLon
 		val mode = activity.mapActions.routeMode
 		if (from == null || to == null || !line.menu.displayDistanceDirection() || !isUseful(from, to, mode)
@@ -176,6 +190,7 @@ class PlaceTime(private val activity: MapActivity) {
 			override fun onViewDetachedFromWindow(view: View) {
 				if (line?.all === view) {
 					line = null
+					app.locationProvider.removeLocationListener(firstFix)
 					stop()
 				}
 			}
