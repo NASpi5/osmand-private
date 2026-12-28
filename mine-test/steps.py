@@ -2733,6 +2733,23 @@ MORE_NAMES = [
     ("hilton hotel", ".*Hilton.*", "list|place"),
 ]
 
+# The place first and the kind after it, shops by what they are called, and texts that end in half a word
+PLACE_AND_KIND = [
+    ("soho restaurants", "Restaurants in Soho", "list"),
+    ("soho resta", "Restaurants in Soho", "list"),
+    ("camden pubs", "Pubs in Camden Town", "list"),
+    ("covent garden hotels", "Hotels in Covent Garden", "list"),
+    ("paris hotels", "Hotels in Paris", "list"),
+    ("soho theatres", "Theatres in Soho", "list"),
+    ("boots store", "Boots", "list"),
+    ("zara shop", "Zara.*", "list"),
+    ("sheo shop", "Shoe shops", "list"),
+    ("monmouth coffee", "Monmouth Coffee.*", "list"),
+    # The other one is twice as far away
+    ("columbia road", "Columbia Road", "place"),
+    ("leicester square stati", "Leicester Square", "place"),
+]
+
 # Addresses of public places, as somebody would type or paste them
 ADDRESSES = [
     ("10 downing st", "10 Downing Street.*|10", "place"),
@@ -2829,6 +2846,23 @@ def _():
 def _():
     """The other half of them."""
     understood(MORE_NAMES)
+
+@step("place and kind", 800, "streets-to-choose", extra=True)
+def _():
+    """The place before the kind, as many type it, and what the search key does where many streets have the name: it leaves the
+    list to choose from, each with its part of the town. Asked for by name."""
+    understood(PLACE_AND_KIND)
+    since = typed("high street")
+    until(lambda: logged(r"Search page: \d+ letters searched in", since), 25)
+    enter()
+    time.sleep(3)
+    listed = result_rows(nodes())
+    shot("streets-to-choose")
+    streets = [row_ for row_ in listed if re.fullmatch("High Street", row_[0], re.I) and len(row_) > 1]
+    check("many streets have the name: the search key leaves them to choose from", len(streets) >= 3 and brought() is None, listed)
+    check("each tells where it is", len({row_[1] for row_ in streets}) == len(streets), [row_[1] for row_ in streets])
+    back(2)
+    at_map()
 
 @step("from to", 400, "from-to from-to-directions walk-to walk-to-directions", extra=True)
 def _():
