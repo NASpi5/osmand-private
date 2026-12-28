@@ -52,7 +52,7 @@ internal interface SearchHost {
 	fun isLate(search: TypedSearch)
 
 	/** What many people look for by that name, or by one that it is the beginning of. It is in memory: see [KnownPlaces]. */
-	fun known(name: String, around: LatLon): List<SearchResult>
+	fun known(name: String, around: LatLon): List<KnownPlace>
 
 	/** What goes by the name on the maps: see [PlaceFinder]. [corrects]: by one that is written much like it as well. */
 	fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean = true, onFound: (Found) -> Unit)

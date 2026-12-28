@@ -53,7 +53,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** It has a place after what is looked for, and that is looked up first: "pubs near King's Cross". */
 	private val isSpotFirst = question.where.isNotEmpty() && (!question.isMaybeName || isLong)
 
-	private val finds = Finds()
+	/** With "coffee" typed, what is only known by a longer name is not meant. */
+	private val finds = Finds { name -> host.known(name, around).filter { question.kind == null || question.where.isNotEmpty() || NameRanking(name).isNamed(it) } }
 	private var isAtSpotKnown = !question.isAddress
 
 	/** What the list had with the last key: see [foresee]. */
@@ -104,7 +105,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val ranking = NameRanking(text)
 		val last = before?.finds?.run { if (before.isSpotFirst) spots else found }?.takeIf { !it.corrected }?.results.orEmpty()
 			.filter { it.objectType != ObjectType.SUGGESTION && ranking.fits(it) }
-		val news = withMore(Found(last, false, text, false, 0), host.known(text, around))
+		val news = withMore(Found(last, false, text, false, 0), finds.known(text))
 		foreseen = news
 		if (isSpotFirst) finds.spots = news else finds.found = news
 		before?.question?.takeIf { question.kind != null && it.kind == question.kind && it.wishes == question.wishes && it.isNearMe == question.isNearMe
@@ -119,13 +120,23 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** With those of the [places] that are not there yet. */
 	private fun withMore(news: Found, places: List<SearchResult>): Found {
 		val there = news.results.flatMapTo(HashSet()) { listOfNotNull(it.`object`, it.spatialResult?.unitedObject?.syntheticAmenity) }
-		val ranked = NameRanking(news.searched).rank(news.results + places.filter { it.`object` !in there })
+		val more = places.filter { place -> place.`object` !in there && (place !is KnownPlace || news.results.none(place::isAlso)) }
+		if (more.isEmpty()) {
+			return news
+		}
+		val ranked = NameRanking(news.searched).rank(news.results + more)
 		return Found(ranked.results, news.finished, news.searched, news.corrected, news.millis, news.parts, ranked.fitting, ranked.beginning,
 			ranked.likely, news.asTyped)
 	}
 
-	/** Until the maps have told all, the list keeps what it had with the last key. */
-	private fun withForeseen(news: Found): Found = foreseen?.takeIf { !news.finished && !news.corrected }?.let { withMore(news, it.results) } ?: news
+	/**
+	 * Until the maps have told all, the list keeps what it had with the last key: see [foresee]. And what is known by the name stays, as they
+	 * have no more to say on a town far away.
+	 */
+	private fun withKnown(news: Found, isForeseen: Boolean): Found {
+		val all = withMore(news, finds.known(news.searched))
+		return foreseen?.takeIf { isForeseen && !news.finished && !news.corrected }?.let { withMore(all, it.results) } ?: all
+	}
 
 	/** A text with a "to" in it is a way, unless something goes by all of it: "Farm to Fork". Not a path from Richmond to Hampton Court. */
 	private fun findWhole() = host.find(name, around, !submitted, corrects = false) { news ->
@@ -216,7 +227,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun findNames() {
 		host.find(name, around, !submitted) { news ->
-			finds.found = withForeseen(news)
+			finds.found = withKnown(news, !isSpotFirst)
 			if (!isCurrent()) {
 				return@find host.isLate(this)
 			}
@@ -329,7 +340,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		}
 		// Soho of "Soho, London"
 		host.find(question.where.substringBefore(',') + if (submitted) " " else "", around, !submitted) { news ->
-			finds.spots = if (isSpotFirst) withForeseen(news) else news
+			finds.spots = withKnown(news, isSpotFirst)
 			if (!isCurrent()) {
 				return@find host.isLate(this)
 			}

@@ -14,8 +14,9 @@ import java.io.IOException
 import java.io.RandomAccessFile
 
 /**
- * The [KnownPlaces] of the maps on the phone, as far as they are around here. Reading them takes a second or so, on a thread that gives
- * way to all others: once the map is on the screen, and again when the search is around some other place, or there are other maps.
+ * The [KnownPlaces] of the maps on the phone, as far as somebody around here may think of them. Reading them takes a second or so, on a
+ * thread that gives way to all others: once the map is on the screen, and again when the search is around some other place, or there are
+ * other maps.
  */
 class KnownMaps(private val app: OsmandApplication) {
 
@@ -64,7 +65,7 @@ class KnownMaps(private val app: OsmandApplication) {
 	}
 
 	private fun read(maps: List<BinaryMapIndexReader>, spot: LatLon, settings: SearchSettings) {
-		val reader = KnownPlaceReader(app.poiTypes, settings)
+		val reader = KnownPlaceReader(app.poiTypes, settings, spot)
 		val all = LinkedHashMap<Any, KnownPlace>()
 		for ((i, map) in maps.withIndex()) {
 			val began = SystemClock.elapsedRealtime()
@@ -73,9 +74,7 @@ class KnownMaps(private val app: OsmandApplication) {
 				val own = BinaryMapIndexReader(RandomAccessFile(map.file, "r"), map.file)
 				try {
 					for (place in reader.read(own, map)) {
-						if (place.weightAt(spot) > 0) {
-							all.putIfAbsent((place.`object` as MapObject).let { it.javaClass to it.id }, place)
-						}
+						all.putIfAbsent((place.`object` as MapObject).let { it.javaClass to it.id }, place)
 					}
 				} finally {
 					own.close()
@@ -83,25 +82,26 @@ class KnownMaps(private val app: OsmandApplication) {
 			} catch (e: IOException) {
 				LOG.warn("Known places: a map cannot be read", e)
 			}
-			places = KnownPlaces(all.values.toList())
-			LOG.info("Known places: ${all.size} with map ${i + 1} of ${maps.size}, in ${SystemClock.elapsedRealtime() - began} ms")
+			val news = KnownPlaces(all.values.toList())
+			places = news
+			LOG.info("Known places: ${news.size} with map ${i + 1} of ${maps.size}, in ${SystemClock.elapsedRealtime() - began} ms")
 		}
 	}
 
-	/** The nearest first. The map of the whole world has none of these, and those of heights, of articles or of roads are not maps of their own. */
+	/** The nearest one, the map of the world for its towns, and the others by how near they are. Those of heights or of roads are not maps of their own. */
 	private fun mapsAround(spot: LatLon): List<BinaryMapIndexReader> {
 		val x = MapUtils.get31TileNumberX(spot.longitude)
 		val y = MapUtils.get31TileNumberY(spot.latitude)
-		return app.resourceManager.fileReaders.mapNotNull { it.shallowReader }
-			.filter { it.containsAddressData() && it.containsPoiData() && !it.file.name.startsWith(WORLD, ignoreCase = true) }
-			.map { map -> map to map.poiIndexes.minOf {
-				MapUtils.measuredDist31(x, y, x.coerceIn(it.left31, it.right31), y.coerceIn(it.top31, it.bottom31)) } }
+		val (world, others) = app.resourceManager.fileReaders.mapNotNull { it.shallowReader }
+			.filter { it.containsPoiData() && (it.isBasemap || it.containsAddressData()) }.partition { it.isBasemap }
+		val near = others.map { map -> map to map.poiIndexes.minOf {
+			MapUtils.measuredDist31(x, y, x.coerceIn(it.left31, it.right31), y.coerceIn(it.top31, it.bottom31)) } }
 			.filter { it.second <= AROUND_METRES }.sortedBy { it.second }.take(MOST_MAPS).map { it.first }
+		return near.take(1) + world + near.drop(1)
 	}
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(KnownMaps::class.java)
-		const val WORLD = "World"
 		const val AROUND_METRES = 100_000.0
 		const val MOST_MAPS = 6
 		/** From here on others are the well-known ones around there. */

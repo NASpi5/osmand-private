@@ -1844,7 +1844,7 @@ finsberry park | Finsbury Park.* | place | 51.5650,-0.1040 1500
 highgat cemetery | Highgate Cemetery.* | place | 51.5670,-0.1470 800
 hampsted heath | Hampstead Heath.* | place | 51.5600,-0.1650 2500
 primerose hill | Primrose Hill.* | place | 51.5400,-0.1590 1500
-regents prak | Regent.?s Park.* | place | 51.5300,-0.1530 1500
+regents prak | (The )?Regent.?s Park.* | place | 51.5300,-0.1530 1500
 padington | (London )?Paddington.* | place | 51.5160,-0.1760 900
 bayswarter | Bayswater.* | place | 51.5120,-0.1880 1300
 portobelo road | Portobello Road.* | place | 51.5150,-0.2050 1500

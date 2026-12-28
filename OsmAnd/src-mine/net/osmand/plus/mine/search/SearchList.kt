@@ -11,8 +11,11 @@ import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 
-/** All that a search has found so far, by where that was. */
-internal class Finds {
+/**
+ * All that a search has found so far, by where that was. [known]: what many people look for by a name, or by one that it is the beginning
+ * of, what is most likely meant around there first. It is in memory: see [KnownPlaces].
+ */
+internal class Finds(val known: (String) -> List<KnownPlace>) {
 
 	/** What has the name on the phone, and what the places of a kind are to be near to. */
 	var found: Found? = null
@@ -47,7 +50,9 @@ internal fun isTown(result: SearchResult): Boolean = when (val place = result.`o
 	else -> false
 }
 
-internal fun isTown(place: MapObject): Boolean = place is City || place is Amenity && place.subType.orEmpty().split(';').any { it in TOWNS }
+internal fun isTown(place: MapObject): Boolean = place is City || place is Amenity && place.subType.orEmpty().split(';').any(::isTownType)
+
+internal fun isTownType(type: String): Boolean = type in TOWNS
 
 /** Hotels are in a town, and not in an airport or a lake, however large it is: those are near to that. */
 internal fun isToBeIn(result: SearchResult): Boolean = isTown(result) && (result.`object` as? OnlinePlace)?.isSpot != true
@@ -55,7 +60,9 @@ internal fun isToBeIn(result: SearchResult): Boolean = isTown(result) && (result
 /** A railway or bus station. */
 internal fun isStation(result: SearchResult): Boolean = (result.`object` as? MapObject)?.let { isStation(it) } == true
 
-internal fun isStation(place: MapObject): Boolean = place is Amenity && place.subType.orEmpty().split(';').any { it in STATIONS }
+internal fun isStation(place: MapObject): Boolean = place is Amenity && place.subType.orEmpty().split(';').any(::isStationType)
+
+internal fun isStationType(type: String): Boolean = type in STATIONS
 
 /** A hospital that people know: it has an article. */
 private fun isHospital(result: SearchResult): Boolean =
@@ -90,13 +97,6 @@ private fun isPast(result: SearchResult): Boolean = (result.`object` as? OnlineP
 
 /** The map has it for no more than its article: the old City Hall is a building with another name now. */
 private fun isOnlyArticle(result: SearchResult): Boolean = result.`object` is Amenity && typesOf(result).isEmpty()
-
-/**
- * How well known a place of the phone is: OsmAnd's maps have a number from 900 to some 4000 for how much its articles are read.
- * A street that has an article comes as one with it.
- */
-internal fun fameOf(place: SearchResult): Int =
-	(place.`object` as? Amenity ?: place.spatialResult?.unitedObject?.syntheticAmenity)?.travelEloNumber ?: 0
 
 /** Who types its name means this, and not what has that name next door: Soho is a part of London before it is a café. */
 internal fun isNotable(place: SearchResult): Boolean = isTown(place) && !isBoundary(place) || isStation(place) || isAirport(place)
@@ -263,6 +263,9 @@ internal class SearchList(private val question: Question, private val around: La
 				else all.sortedWith(compareBy({ isThe(it) && !isThe(question.name) }, { -weight(it) }, { !isTown(it) }))
 		}
 	}
+
+	/** What is looked for most by the name or by one that begins with it, as the maps have it, in the order that the list had with the key. */
+	private val known: List<SearchResult> by lazy { finds.known(searched).mapNotNull { place -> fitting.firstOrNull(place::isAlso) }.distinct() }
 
 	/** What may be one of a chain: no part of a town, and no stop. */
 	private val shops: List<SearchResult> by lazy {
@@ -453,8 +456,9 @@ internal class SearchList(private val question: Question, private val around: La
 	/** The one of them at hand, if the others are far away. Not what has that for another name, where something has it for its own. */
 	private val nearest: SearchResult? by lazy { if (chain != null) null else nearestOf(named.filter(ranking::isCalled).ifEmpty { named }) }
 
-	/** The name is that of a chain. */
-	private val isBrand: Boolean get() = brand?.let { ranking.isNamed(it.first) } == true
+	/** The name is that of a chain. But Hoxton is a part of London before it is one of three hotels. */
+	private val isBrand: Boolean get() = brand?.let { (name, places) -> ranking.isNamed(name) && (places.size >= MANY
+		|| named.none { isPartOfTown(it) && ranking.isCalled(it) && isNear(it.location, around, AROUND_METRES) }) } == true
 
 	/** Or its first words, with shops of that chain all around: "marks and" is not on its way to Marks Gate. */
 	private val isChainBegun: Boolean get() = brand?.let { (name, places) -> places.size >= MANY && ranking.leads(name) } == true
@@ -665,7 +669,7 @@ internal class SearchList(private val question: Question, private val around: La
 		val early = if (question.name.length > MOST_EARLY_LETTERS || named.isEmpty() || named.any(::isKnown)) emptyList()
 			else listOfNotNull(townBegun) + famous.filter(ranking::begins).take(MOST_EARLY)
 		// "heathr" is the airport before it is a shop for train tickets to it
-		val known = if (chain != null || named.isNotEmpty()) emptyList()
+		val notable = if (chain != null || named.isNotEmpty()) emptyList()
 			else fitting.filter { ranking.begins(it) && isNotable(it) && !isAside(it) && !isNamedAfter(it) && isNear(it.location, around, AROUND_METRES) }
 				.sortedBy { if (isAirport(it)) 0 else if (isTown(it)) 1 else if (isStation(it)) 2 else 3 }
 		// The next shop of a chain, whether it is a "Tesco" or a "Tesco Express". But the O2 is there as well with "o2"
@@ -674,8 +678,11 @@ internal class SearchList(private val question: Question, private val around: La
 			&& it !in branches && isNear(it.location, around, AROUND_METRES) }.maxByOrNull(::fameOf)
 		// Trafalgar Square was once a name of the station Charing Cross as well
 		val namesakes = sights.filter { it.isNamed }.map { it.result }.let { all -> all.filter { it === best || typed.isCalled(it) }.ifEmpty { all } }
-		val meant = listOfNotNull(best) + namesakes + early + listOfNotNull(nearest, noBranch) + branches +
-			here + (if (here.any(::isNotable)) emptyList() else elsewhere) + listOfNotNull(there.takeIf { called.isEmpty() }) + begun +
+		// With "camden" Camden Market comes before a bar on the edge of London that is called Camden
+		fun isAtHand(place: SearchResult) = isNotable(place) || distanceTo(place) <= AT_HAND_METRES
+		val (close, farther) = here.partition(::isAtHand)
+		val meant = listOfNotNull(best) + namesakes + early + listOfNotNull(nearest?.takeIf(::isAtHand), noBranch) + branches + close + known +
+			farther + (if (here.any(::isNotable)) emptyList() else elsewhere) + listOfNotNull(there.takeIf { called.isEmpty() }) + begun +
 			sights.sortedByDescending { weightOf(it) }.map { it.result } + called + listOfNotNull(there, if (chain != null) null else townBegun)
 		val maybe = if (isChoosing) null else mistypedKind()?.let { words.rowOf(it, question) }
 		val far = finds.world.firstOrNull { it !== lead && !isOnPhone(it) && typed.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH }
@@ -687,7 +694,7 @@ internal class SearchList(private val question: Question, private val around: La
 		val (stops, things) = fitting.filter { it.objectType != ObjectType.SUGGESTION && !(isPlaceMeant && isTypeRow(it)) }
 			.sortedWith(compareBy({ hasBrand && it.`object` is AbstractPoiType }, { isFarByOtherName(it) }))
 			.partition { isNamedAfter(it) && (isBegunByOthers || !ranking.begins(it)) }
-		(meant + listOfNotNull(maybe) + famous.take(MOST_FAMOUS) + known.take(MOST_KNOWN) + listOfNotNull(far) + elsewhere + things)
+		(meant + listOfNotNull(maybe) + famous.take(MOST_FAMOUS) + notable.take(MOST_KNOWN) + listOfNotNull(far) + elsewhere + things)
 			.distinct().take(MOST_BY_NAME).forEach(rows::add)
 		// What only another name of a place begins with is not meant where something around here has the name
 		finds.world.filter { it !== lead && !(isOnPhone(it) && fitting.isNotEmpty()) && (question.where.isEmpty() || typed.fits(it))
@@ -828,9 +835,13 @@ internal class SearchList(private val question: Question, private val around: La
 	private fun isKnownAs(name: NameRanking, place: SearchResult): Boolean =
 		name.isNamed(place) && (name.isNamed(nameOf(place)) || lengthOf(place) >= TOWN_LENGTH)
 
-	/** Stretham is a village far from here, and Wikipedia has more to say on Streatham, which it lists for that as well. */
+	/**
+	 * Stretham is a village far from here, and Wikipedia has more to say on Streatham, which it lists for that as well. And Holburn is a hamlet
+	 * in the far north that there is little to say on, while everybody here knows Holborn.
+	 */
 	private fun isOutdone(place: SearchResult, corrected: String): Boolean = NameRanking(corrected).let { name ->
-		finds.world.any { isOnPhone(it) && name.isNamed(it) && weightOf(it) > weightOf(place) } }
+		finds.world.any { isOnPhone(it) && name.isNamed(it) && weightOf(it) > weightOf(place) } || lengthOf(place) < TOWN_LENGTH
+			&& finds.known(corrected).any { name.isNamed(it) && isNear(it.location, around, AROUND_METRES) } }
 
 	/** How much Wikipedia has to say on a place of the world, which tells how well known it is. */
 	private fun lengthOf(place: SearchResult): Int = (place.`object` as OnlinePlace).articleLength
@@ -853,9 +864,21 @@ internal class SearchList(private val question: Question, private val around: La
 			// The University of Westminster was once the Regent Street Polytechnic
 			val isOther = !isNamed && !name.begins(nameOf(sight)) && here.any { isAlmost(it) && lengthOf(it) >= TOWN_LENGTH }
 			if (lengthOf(sight) < (if (isNamed || isAlmost(sight)) TOWN_LENGTH else FAMOUS_LENGTH) || !isNamed && !name.begins(sight) || isOther) null
-			// Of a part of London the phone has no more than the name. "North Greenwich" is one as well, but the station has that name
-			else Sight(asOnPhone(sight, name, places)?.takeIf { !isTown(sight) || !isTown(it) } ?: sight, isNamed, lengthOf(sight))
+			else {
+				val there = asOnPhone(sight, name, places)
+				// Of a part of London the phone has no more than the name, and where it is. "North Greenwich" is one as well, but the station has that name
+				Sight(if (there != null && isTown(sight) && isTown(there)) at(sight, there.location) else there ?: sight, isNamed, lengthOf(sight))
+			}
 		}.sortedBy { !it.isNamed }
+	}
+
+	private fun at(town: SearchResult, spot: LatLon) = SearchResult().apply {
+		objectType = town.objectType
+		`object` = (town.`object` as OnlinePlace).at(spot)
+		localeName = town.localeName
+		otherNames = town.otherNames
+		location = spot
+		preferredZoom = town.preferredZoom
 	}
 
 	/**
@@ -1107,6 +1130,10 @@ internal class SearchList(private val question: Question, private val around: La
 	private fun mainOf(places: List<SearchResult>): SearchResult? {
 		val here = places.filter { isNear(it.location, around, HERE_METRES) }
 		val near = if (here.any(::isNotable)) here else places
+		// Paris is what most is read about by that name, and no hairdresser
+		if (near !== here) {
+			known.firstOrNull { it in places && isTown(it) }?.let { return it }
+		}
 		// Not what has that for another of its names, if something else is known by it, nor the City Hall that is none any more
 		val called = near.filter { ranking.isCalled(it) }.takeIf { it.any(::isNotable) } ?: near
 		val all = called.filterNot(::isOnlyArticle).takeIf { those -> those.any { fameOf(it) >= KNOWN_FAME } } ?: called
@@ -1279,6 +1306,7 @@ internal class SearchList(private val question: Question, private val around: La
 		/** Farther away than this, nothing is around here, and this is as far as a town and its suburbs go. */
 		const val HERE_METRES = 100_000.0
 		const val AROUND_METRES = 40_000.0
+		const val AT_HAND_METRES = 2000.0
 		/** Nearer than this, a place of just that name is meant before one of the world that begins with it. */
 		const val CLOSE_METRES = 5000.0
 		/** A place from online this near a place of the same name on the phone is that place. */

@@ -43,7 +43,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override val kinds = PlaceKinds { kindsFile.inputStream() }
 	private val search = PlaceSearch(kinds, maps.known::nearly) { block -> thread.execute(block) }
 
-	var here = LatLon(51.5080, -0.1281)
+	var here = LabMaps.HERE
 
 	override val questions = Questions(kinds)
 	override val ways = Ways(questions)
@@ -209,7 +209,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun isLate(search: TypedSearch) = Unit
 
-	override fun known(name: String, around: LatLon): List<SearchResult> = maps.known.named(name, around)
+	override fun known(name: String, around: LatLon): List<KnownPlace> = maps.known.named(name, around)
 
 	override fun find(name: String, around: LatLon, typing: Boolean, corrects: Boolean, onFound: (Found) -> Unit) =
 		search.find(maps.core, spelledOut(name), around, NameLanguages("en", "", false), typing, corrects, onFound)

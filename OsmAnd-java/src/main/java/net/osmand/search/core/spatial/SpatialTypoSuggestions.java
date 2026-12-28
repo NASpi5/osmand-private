@@ -335,6 +335,14 @@ public class SpatialTypoSuggestions {
 			} else if (c == 't' && next == 'c' && i + 2 < word.length() && word.charAt(i + 2) == 'h' || c == 'p' && before == 'm' && "st".indexOf(next) >= 0) {
 				// "Shordich", "Hamsted"
 				continue;
+			} else if (c == 'w' && vowel && "aeiouy".indexOf(before) < 0 && (next == 'i' || word.startsWith("wark", i))) {
+				// "Chisick", "Southark"
+				continue;
+			} else if (c == 'd' && next == 'g' && isSoft(word, i + 1)) {
+				// "Gooch Street" is Goodge Street
+				said = 'c';
+			} else if (c == 'g' && before == 'd' && isSoft(word, i)) {
+				said = 'h';
 			} else if (c == 'c' && next != 'h') {
 				said = "eiy".indexOf(next) >= 0 ? 's' : 'k';
 			} else if (c == 'q') {
@@ -354,6 +362,10 @@ public class SpatialTypoSuggestions {
 			}
 		}
 		return b.toString();
+	}
+
+	private static boolean isSoft(String word, int g) {
+		return g + 1 == word.length() || "eiy".indexOf(word.charAt(g + 1)) >= 0;
 	}
 
 	// the word replaced in the input; a capital letter of the word stays

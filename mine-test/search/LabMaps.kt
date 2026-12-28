@@ -40,7 +40,7 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 	/** What the app reads once its search page is there: see [KnownPlaces]. */
 	val known: KnownPlaces = open().let { maps ->
-		val reader = KnownPlaceReader(types, core.searchSettings.setLangs("en", "", false))
+		val reader = KnownPlaceReader(types, core.searchSettings.setLangs("en", "", false), HERE)
 		val before = used()
 		for (map in maps) {
 			val began = System.nanoTime()
@@ -98,8 +98,8 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 			if (places.isEmpty()) {
 				continue
 			}
-			val sample = places.sortedByDescending { it.fame }.filterIndexed { i, _ -> i % (places.size / SAMPLE + 1) == 0 }
-			say("  " + sample.filterIndexed { i, _ -> i % 10 == 0 }.joinToString("; ") { "${it.localeName} ${it.fame} ${(it.`object` as Amenity).subType}" })
+			val sample = places.sortedByDescending { it.points }.filterIndexed { i, _ -> i % (places.size / SAMPLE + 1) == 0 }
+			say("  " + sample.filterIndexed { i, _ -> i % 10 == 0 }.joinToString("; ") { "${it.localeName} ${it.points} ${(it.`object` as Amenity).subType}" })
 			var same = 0
 			var sameFirst = 0
 			val others = ArrayList<String>()
@@ -112,6 +112,9 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 				if (mine.firstOrNull() == its.firstOrNull()) sameFirst++ else others.add("${place.localeName}: $mine, not $its")
 			}
 			say("  of ${sample.size} of them $same have the same kinds as in the search, $sameFirst the same one first. Others: " + others.take(40).joinToString("; "))
+		}
+		for (letter in 'a'..'z') {
+			say("  with \"$letter\": " + known.named("$letter", HERE).joinToString("; ") { "${it.localeName} ${it.points}" })
 		}
 	}
 
@@ -165,15 +168,18 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		override fun getAllLanguagesTranslationSuffix(): String = "all languages"
 	}
 
-	private companion object {
-		const val SAMPLE = 400
-		const val NEAR = 60
-		val ALL = object : SearchPoiTypeFilter {
+	companion object {
+		/** Trafalgar Square. */
+		val HERE = LatLon(51.5080, -0.1281)
+
+		private const val SAMPLE = 400
+		private const val NEAR = 60
+		private val ALL = object : SearchPoiTypeFilter {
 			override fun accept(type: PoiCategory, subcategory: String): Boolean = true
 
 			override fun isEmpty(): Boolean = false
 		}
-		val WIDTHS = listOf(700, 3000, 12_000, 40_000)
-		const val LEAST = 6
+		private val WIDTHS = listOf(700, 3000, 12_000, 40_000)
+		private const val LEAST = 6
 	}
 }

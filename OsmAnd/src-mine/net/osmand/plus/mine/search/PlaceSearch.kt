@@ -48,7 +48,7 @@ class NameLanguages(val app: String, val map: String, val transliterate: Boolean
  * [kinds]: people look for places by their words, though the maps may not have them. [nearly]: the name that is meant by a misspelt one,
  * if many people look for that around there: see [KnownPlaces]. [post] runs a block on the thread that asks for the searches.
  */
-internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (String, LatLon) -> String?, private val post: (() -> Unit) -> Unit) {
+internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (String, LatLon) -> Meant?, private val post: (() -> Unit) -> Unit) {
 
 	/** What a part of the engine's searches is called in the timings: the app knows its own parts by name. */
 	var nameOf: (Any?) -> String? = { null }
@@ -132,7 +132,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		private val saidTried = hashSetOf<String>()
 
 		/** What everybody around here knows by a name that is written much like the text. A "resturant" is no name. */
-		private val near: String? by lazy {
+		private val near: Meant? by lazy {
 			asked.trim().takeIf { corrects && kinds.named(it) == null && kinds.misspelt(it) == null }?.let { nearly(it, around) }
 		}
 
@@ -238,16 +238,22 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 			 * there is a Holburne Close, and "marleybone" is Marylebone, though that is how a café there writes it.
 			 */
 			private fun isDoubtful(ranked: NameRanking.Ranked): Boolean {
-				if (text.trim() != asked.trim() || near == null) {
+				val known = near?.place
+				if (text.trim() != asked.trim() || known == null) {
 					return false
 				}
-				val there = ranked.results.take(ranked.fitting).filter { isPlace(it) && !isNamedAfter(it) }
+				// The road at Russell Square is on the map as "Russel Square"
+				fun isMisspelt(place: SearchResult) = place.objectType == ObjectType.STREET && MapUtils.getDistance(place.location, known.location) <= BESIDE_METRES
+				val there = ranked.results.take(ranked.fitting).filter { isPlace(it) && !isNamedAfter(it) && !isMisspelt(it) }
+				// A Farrington Place on the edge of London is no reason to leave a "farrington" as it is, with Farringdon next door
+				fun isMeant(place: SearchResult) = isNotable(place) || distanceTo(place) < distanceTo(known)
 				return there.none { place -> ranking.isNamed(place) && (isHere(place) || isNotable(place)) || ranking.begins(place) && isNotable(place) && isHere(place) }
-					&& there.count { ranking.leads(it) && isHere(it) } < LEAST_NAMED
+					&& there.count { ranking.leads(it) && isHere(it) && isMeant(it) } < LEAST_NAMED
 			}
 
-			private fun isHere(place: SearchResult): Boolean =
-				place.location == null || MapUtils.getDistance(place.location, around) <= HERE_METRES
+			private fun isHere(place: SearchResult): Boolean = distanceTo(place) <= HERE_METRES
+
+			private fun distanceTo(place: SearchResult): Double = place.location?.let { MapUtils.getDistance(it, around) } ?: 0.0
 
 			private fun withBefore(results: List<SearchResult>): List<SearchResult> {
 				if (before.isEmpty() || text.trim() != asked.trim()) {
@@ -264,7 +270,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 				}
 				if (isDoubtful) {
 					uncorrected = ranked
-					return search(withEnd(near.orEmpty(), text))
+					return search(withEnd(near?.name.orEmpty(), text))
 				}
 				val results = ranked.results
 				val isCorrection = text.trim() != asked.trim()
@@ -422,6 +428,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		/** So many of a name are no slip on the map. */
 		private const val LEAST_NAMED = 2
 		private const val HERE_METRES = 100_000.0
+		private const val BESIDE_METRES = 500.0
 		private const val LEAST_BEGUN = 2
 		private const val LEAST_BEFORE_END = 3
 

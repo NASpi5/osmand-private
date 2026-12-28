@@ -51,6 +51,10 @@ class OnlinePlace(
 	fun called(another: String) = OnlinePlace(name, otherNames + another, kind, detail, location, zoom, isPostcode, id, address, tags,
 		articleLength, isOnPhone, outline, isSpot)
 
+	/** The same place where the map has it. */
+	fun at(spot: LatLon) = OnlinePlace(name, otherNames, kind, detail, spot, zoom, isPostcode, id, address, tags, articleLength, isOnPhone, outline,
+		isSpot)
+
 	/** The same place with what OpenStreetMap knows of it. Of a town Wikipedia has more to say than "City", and it has no address. */
 	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isArea) kind else details.kind, detail, location, zoom, id = id,
 		address = if (isArea) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,

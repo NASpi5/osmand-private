@@ -1,5 +1,9 @@
 package net.osmand.plus.mine.search
 
+import kotlin.LazyThreadSafetyMode.NONE
+import kotlin.math.log2
+import net.osmand.data.Amenity
+import net.osmand.data.City
 import net.osmand.data.LatLon
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
@@ -7,94 +11,200 @@ import net.osmand.util.MapUtils
 
 /**
  * One of the [KnownPlaces], as a row of the list. Of its place it has no more than a row tells: once it is tapped, that is looked up
- * on its map. [fame]: as [fameOf] has it, and for a town by its size.
+ * on its map. [points]: how well known it is, see [KnownPlaceReader]. That [isGuess] where the map has no more than what kind of place it is.
  */
-internal class KnownPlace(phrase: SearchPhrase, val fame: Int) : SearchResult(phrase) {
+internal class KnownPlace(phrase: SearchPhrase, points: Int, private var isGuess: Boolean) : SearchResult(phrase) {
 
-	/** The words of each name that it goes by here. */
-	val names: List<List<String>> by lazy {
-		(listOf(localeName) + otherNames.orEmpty() + namesWithoutTown(this)).map(::coreOf).filter { it.isNotEmpty() }.distinct()
+	var points = points
+		private set
+
+	/** What else the maps have for the same place. */
+	private var others = emptyList<Any?>()
+
+	/** The words of each name that people have for it here, as the map calls it. */
+	val ownNames: List<List<String>> by lazy(NONE) {
+		(listOf(localeName) + namesWithoutTown(this)).map(::coreOf).filter { it.isNotEmpty() }.distinct()
 	}
 
-	/** How likely it is meant by somebody around there. Nothing or less, and hardly anybody there thinks of it. */
-	fun weightAt(around: LatLon): Double = fame - MapUtils.getDistance(location, around) / METRES_OF_FAME
+	/** The same with its other names. */
+	val names: List<List<String>> by lazy(NONE) {
+		(ownNames + otherNames.orEmpty().map(::coreOf).filter { it.isNotEmpty() }).distinct()
+	}
 
-	private companion object {
-		/** So much farther away a place has to be one point better known. */
-		const val METRES_OF_FAME = 50.0
+	/** And as people say them: of a station called "Old Street" the map has no more than that. */
+	val said: List<List<String>> by lazy(NONE) {
+		if (isStation(this)) names + names.filter { STATION !in it }.map { it + STATION } else names
+	}
+
+	/** How likely somebody [around] there means it: the farther away it is, the fewer think of it. */
+	fun pointsFrom(around: LatLon): Double = pointsFrom(around, location, points)
+
+	/** Something else on a map is this place too. [more]: what being this kind of place adds to how well that is known. */
+	fun unite(other: KnownPlace, more: Int = 0) {
+		if (isAlso(other)) {
+			return
+		}
+		points = when {
+			isGuess && !other.isGuess -> other.points + more
+			!isGuess && other.isGuess -> points
+			else -> maxOf(points, other.points + more)
+		}
+		isGuess = isGuess && other.isGuess
+		others = others + other.`object` + other.others
+	}
+
+	/** The search of the maps has found the same place. A street that has an article comes as one with it. */
+	fun isAlso(place: SearchResult): Boolean =
+		listOfNotNull(place.`object`, place.spatialResult?.unitedObject?.syntheticAmenity).any { it == `object` || it in others }
+
+	companion object {
+		private const val STATION = "station"
+		/** Something this far away has to be read about three times as much as what is right here, and so on with each time as far. */
+		private const val NEAR_METRES = 10_000.0
+		private const val BY_DISTANCE = 300
+
+		fun pointsFrom(around: LatLon, spot: LatLon, points: Int): Double =
+			points - log2(1 + MapUtils.getDistance(spot, around) / NEAR_METRES) * BY_DISTANCE
 	}
 }
 
+/** The [name] that is meant by a misspelt one, and of which [place]. */
+internal class Meant(val name: String, val place: KnownPlace)
+
 /**
  * What people look for most by its name, all of it in memory: towns and the parts of them, stations, airports, and what has an
- * article that is read, on the maps around here. The list has these with the key that is pressed, where a search of the maps takes
- * some tenths of a second. And a misspelt name is compared with these as a whole, where the maps know single words.
+ * article that is read, on the maps around here, and the towns of the world. The list has these with the key that is pressed, where
+ * a search of the maps takes some tenths of a second. And a misspelt name is compared with these as a whole, where the maps know
+ * single words.
  */
-internal class KnownPlaces(private val all: List<KnownPlace>) {
+internal class KnownPlaces(places: List<KnownPlace>) {
+
+	private val all = eachOnce(places)
 
 	/** By the first letter of each word of their names, and by the first two. */
 	private val byStart = HashMap<String, ArrayList<KnownPlace>>()
+
+	/** All words of their names. */
+	private val words = HashSet<String>()
 
 	val size: Int get() = all.size
 
 	init {
 		for (place in all) {
-			place.names.asSequence().flatten().flatMapTo(HashSet()) { listOf(it.take(1), it.take(LETTERS)) }
-				.forEach { start -> byStart.getOrPut(start) { ArrayList() }.add(place) }
+			val own = place.names.flatten()
+			words.addAll(own)
+			own.flatMapTo(HashSet()) { listOf(it.take(1), it.take(LETTERS)) }.forEach { start -> byStart.getOrPut(start) { ArrayList() }.add(place) }
+			// On the thread that has the time for it
+			place.said
 		}
-	}
-
-	/** Those with that name, or with one that it is the beginning of: first what begins with it, and the best known around there before others. */
-	fun named(name: String, around: LatLon): List<SearchResult> {
-		val ranking = NameRanking(name)
-		val (begun, others) = byStart[ranking.longest.take(LETTERS)].orEmpty().filter { place -> place.names.any(ranking::fits) }
-			.partition { place -> place.names.any(ranking::begins) }
-		return (inOrder(begun, around) + inOrder(others, around)).take(MOST)
 	}
 
 	/**
-	 * The name that is meant, if this one is misspelt: that of something around there which is written or said much like it, with the fewest
-	 * slips, and of several with as many that of the best known. Null if there is none, or if something there is called just that.
+	 * Those with that name, or with one that begins with it, and after them what everybody knows with that somewhere in its name:
+	 * Buckingham Palace with "palace". What somebody [around] there most likely means comes first.
 	 */
-	fun nearly(name: String, around: LatLon): String? {
-		val words = coreOf(name)
-		if (words.sumOf { it.length } < LEAST_LETTERS) {
+	fun named(name: String, around: LatLon): List<KnownPlace> {
+		val ranking = NameRanking(name)
+		val typed = coreOf(name)
+		// "H&M" is no Horniman Museum
+		val letters = typed.dropLast(1).filter { it.length == 1 }
+		fun isBegun(words: List<String>) = ranking.begins(words) && words.containsAll(letters)
+		val begun = ArrayList<Pair<KnownPlace, Double>>()
+		val others = ArrayList<Pair<KnownPlace, Double>>()
+		for (place in byStart[ranking.longest.take(LETTERS)].orEmpty()) {
+			val points = place.pointsFrom(around)
+			when {
+				// "Victoria" is the station before it is the Victoria and Albert Museum
+				place.ownNames.any(ranking::isNamed) -> begun.add(place to points + BY_WHOLE_NAME)
+				place.ownNames.any(::isBegun) -> begun.add(place to points)
+				// And with "swiss" few think of the Swiss Re Building, which is 30 St Mary Axe now
+				place.names.any(::isBegun) -> begun.add(place to points - BY_OTHER_NAME)
+				typed.last().length >= LEAST_INSIDE && place.points >= KNOWN_TO_ALL && ranking.fits(place.localeName.orEmpty()) ->
+					others.add(place to points)
+			}
+		}
+		return (begun.sortedByDescending { it.second } + others.sortedByDescending { it.second }).take(MOST).map { it.first }
+	}
+
+	/**
+	 * What is meant, if that name is misspelt: something that is written or said much like it, with the fewest slips, and of several with as
+	 * many what people around there think of first. Null if there is none, or if one of these is called just that.
+	 */
+	fun nearly(name: String, around: LatLon): Meant? {
+		val typed = coreOf(name)
+		if (typed.sumOf { it.length } < LEAST_LETTERS) {
 			return null
 		}
 		val ranking = NameRanking(name)
-		val misspelling = Misspelling(words)
-		var best: List<String>? = null
+		val misspelling = Misspelling(typed, words)
+		var best: Meant? = null
 		var fewest = Int.MAX_VALUE
 		var most = 0.0
 		for (place in all) {
-			for (other in place.names) {
-				val slips = misspelling.slipsTo(other) ?: continue
-				if (slips > fewest || MapUtils.getDistance(place.location, around) > AROUND_METRES) {
-					continue
-				}
+			for (other in place.said) {
+				val slips = misspelling.slipsTo(other)?.takeIf { it <= fewest } ?: continue
 				if (ranking.isNamed(other)) {
 					return null
 				}
-				val weight = place.weightAt(around)
-				if (slips < fewest || weight > most) {
-					best = other
+				val points = place.pointsFrom(around)
+				if (slips < fewest || points > most) {
+					best = Meant(other.joinToString(" "), place)
 					fewest = slips
-					most = weight
+					most = points
 				}
 			}
 		}
-		return best?.joinToString(" ")
+		return best
 	}
 
-	private fun inOrder(places: List<KnownPlace>, around: LatLon): List<SearchResult> =
-		places.map { it to it.weightAt(around) }.sortedByDescending { it.second }.map { it.first }
+	/**
+	 * Each of them once. A town and the article on it are two on the map, and so may be the two halves of a station, or the spot where its
+	 * trains stop, if the article is on that. London is on the map of the world too, and the Shard is there as a house and as a sight.
+	 */
+	private fun eachOnce(places: List<KnownPlace>): List<KnownPlace> {
+		val byName = HashMap<List<String>, ArrayList<KnownPlace>>()
+		val byNumber = HashMap<String, KnownPlace>()
+		// A town is what the maps have as one, and a station the one that trains stop at
+		return places.sortedWith(compareBy({ it.`object` !is City }, { isNamedAfter(it) }, { !isServed(it) }, { -it.points })).filter { place ->
+			val number = (place.`object` as? Amenity)?.wikidata?.ifEmpty { null }
+			val sameNumber = number?.let(byNumber::get)?.takeIf { distance(it, place) < SAME_NUMBER_METRES }
+			val sameName = byName.getOrPut(place.ownNames.firstOrNull().orEmpty()) { ArrayList() }
+			val isAfter = isNamedAfter(place)
+			val same = sameNumber ?: sameName.firstOrNull { other ->
+				distance(other, place) < when {
+					isTown(place) && isTown(other) -> SAME_TOWN_METRES
+					isStation(other) && (isStation(place) || isAfter) -> SAME_STATION_METRES
+					else -> 0.0
+				}
+			}
+			same?.unite(place, if (isAfter && isStation(same)) OF_STATION else 0)
+			val isNew = same == null && !isAfter
+			if (isNew) {
+				sameName.add(place)
+				number?.let { byNumber.putIfAbsent(it, place) }
+			}
+			isNew
+		}
+	}
+
+	private fun isServed(place: KnownPlace): Boolean = SERVED in (place.`object` as? Amenity)?.subType.orEmpty()
+
+	private fun distance(a: KnownPlace, b: KnownPlace): Double = MapUtils.getDistance(a.location, b.location)
 
 	private companion object {
 		const val LETTERS = 2
 		/** More than anybody looks through before the maps have told the rest. */
-		const val MOST = 40
+		const val MOST = 12
+		const val BY_WHOLE_NAME = 1000
+		const val BY_OTHER_NAME = 500
+		/** So well known is what a word somewhere in its name is enough for, and so many letters of that. */
+		const val KNOWN_TO_ALL = 2400
+		const val LEAST_INSIDE = 4
 		/** Fewer are like too many names. */
 		const val LEAST_LETTERS = 5
-		const val AROUND_METRES = 60_000.0
+		const val SERVED = "public_transport_station"
+		const val SAME_TOWN_METRES = 8000.0
+		const val SAME_STATION_METRES = 500.0
+		const val SAME_NUMBER_METRES = 2000.0
 	}
 }
