@@ -281,7 +281,7 @@ private fun Suggestions(page: SearchPage) {
 		if (routePoint != null) {
 			if (myLocation) {
 				item {
-					ActionRow(R.drawable.ic_action_my_location, stringResource(R.string.mine_your_location)) {
+					ActionRow(R.drawable.ic_my_location, stringResource(R.string.mine_your_location)) {
 						page.chooseMyLocation()
 					}
 				}

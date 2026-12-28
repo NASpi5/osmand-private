@@ -41,7 +41,7 @@ fun RouteLocationButton(buttons: RouteButtons) {
 		val colors = MaterialTheme.colorScheme
 		Popping(buttons.state.location) {
 			Box(Modifier.padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 16.dp)) {
-				RoundButton(R.drawable.ic_action_my_location, stringResource(R.string.mine_my_location), 56.dp, colors.surface,
+				RoundButton(R.drawable.ic_my_location, stringResource(R.string.mine_my_location), 56.dp, colors.surface,
 					colors.onSurfaceVariant, onClick = buttons.onLocation)
 			}
 		}

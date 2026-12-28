@@ -295,7 +295,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 							!state.locationKnown -> R.drawable.ic_action_location_off
 							// A compass: the map turns with the phone
 							state.turnsWithPhone -> R.drawable.ic_action_explore
-							else -> R.drawable.ic_action_my_location
+							else -> R.drawable.ic_my_location
 						},
 						stringResource(R.string.mine_my_location), 56.dp, colors.surface, tint,
 						onClick = { screen.goToMyLocation() })
