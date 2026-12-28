@@ -488,8 +488,8 @@ internal class SearchList(private val question: Question, private val around: La
 			// The Monmouth Coffee Company before a bakery called Monmouth. Of one place that is there twice the phone has the better one first
 			meant.sortedWith(compareBy({ !isStationAsked && !ranking.begins(it) }, { !name.isNamed(it) },
 				{ if (isStationAsked) 0 else (distanceTo(it) / SAME_PLACE_METRES).toInt() }))
-				// A "Shell garage" repairs nothing
-				.ifEmpty { ofOneBrand(alone, name, MANY)?.second.orEmpty() }
+				// A "Shell garage" repairs nothing. But a "Hackney supermarket" is none of the charging stations called Hackney Light and Power
+				.ifEmpty { ofOneBrand(alone, name, MANY)?.second.orEmpty().takeIf { alone.none { isPartOfTown(it) && name.isNamed(it) } }.orEmpty() }
 		}
 	}
 

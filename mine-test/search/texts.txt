@@ -982,7 +982,7 @@ waterloo stat | (London )?Waterloo.* | place | 51.5033,-0.1125
 covent gar | Covent Garden.* | place | 51.5120,-0.1230
 hyde par | Hyde Park | place | 51.5080,-0.1650 2000
 kew gar | Kew Gardens.*|Royal Botanic Gardens.* | place | 51.4780,-0.2950 1500
-camden mar | Camden Market | place | 51.5410,-0.1460 800
+camden mar | Camden Market.* | place | 51.5410,-0.1460 800
 camden loc | Camden Lock.* | place,list | 51.5410,-0.1460 800
 south ban | South Bank.* | place,list
 tower bri | Tower Bridge | place | 51.5055,-0.0754
