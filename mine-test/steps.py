@@ -329,6 +329,20 @@ def half_sheet():
         time.sleep(2)
     return False
 
+def tap_beside(text):
+    """A tap on the map above the sheet with that text, somewhere with nothing on it: the sheet goes, and leaves the whole map to the way. Gives the spot."""
+    for spot in ((60, 800), (60, 900), (60, 640), (200, 640), (60, 1120)):
+        sh("input tap {} {}".format(*spot))
+        if not wait_gone(text, 20):
+            continue
+        time.sleep(1)
+        # On the name of a place or of a part of the town it opens that: the search bar has it then, with a cross
+        if not find("Clear"):
+            return spot
+        back(1)
+        wait_for(text, 20)
+    return None
+
 def sheet_top(found, name):
     """How far down the screen the name of the open place stands on its sheet. The search bar has it too."""
     return max((bounds(n)[1] for n in shown(found, name, text_only=True) if bounds(n)[1] > 320), default=None)
@@ -2439,17 +2453,12 @@ def _():
         time.sleep(2)
     # A tap on the map that is on none of them leaves the whole of it to the route, and the next one brings the sheet
     # back; so does Back. On the name of a place or of a part of the town it opens that: then beside it
-    beside, whole = (60, 900), []
-    for at in (beside, (60, 640), (60, 1120), (200, 640)):
-        sh("input tap {} {}".format(*at))
-        wait_gone(WAYS, 20)
-        time.sleep(1)
-        is_sign = find("Add stop", text_only=True)
+    beside, whole = tap_beside(WAYS), []
+    if beside:
         back(1)
         wait_for(WAYS, 20)
-        if not is_sign:
-            beside = at
-            break
+    else:
+        beside = (60, 900)
     for bring in (lambda: sh("input tap {} {}".format(*beside)), lambda: back(1)):
         sh("input tap {} {}".format(*beside))
         gone = wait_gone(WAYS, 20)
@@ -3781,9 +3790,9 @@ def journeys(car_route_first):
     check("each says in how many minutes its first ride leaves, and from where", len(said) >= 2, said)
     # TfL does not say what it knows live: only a time that differs from the timetable is. In the middle of a morning all can be on time
     known = logged(r"Public transport: [1-9]\d* journeys in \d+ ms, (\d+) live", since)
-    # Nor is there a timetable for the trains of the Tube: if there is no bus in time, there is only how many of them are known live
+    # Nor is there a timetable for the trains of the Tube, or for each bus: then there is only how many of them are known live
     heard = logged(r"Public transport: \d+ ways asked after, (\d+) departures live, (\d+) of them held against the timetable", since)
-    check("and how that stands to the timetable, live", live or known and known[-1][1] == "0" or heard and int(heard[-1][1]) > 0 and heard[-1][2] == "0",
+    check("and how that stands to the timetable, live", live or known and known[-1][1] == "0" or heard and int(heard[-1][1]) > 0,
           (live and live[0], known and known[-1][0], heard and heard[-1][0]))
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
@@ -3832,8 +3841,7 @@ def journeys(car_route_first):
     shot("transit-walk")
     check("a tap on a walk lowers the sheet, and the map shows it", walk and low, (head, top_of(nodes(), PAGE)))
     # A tap beside the sheet leaves the whole map to the journey, as to the route of a car
-    sh("input tap 60 800")
-    gone = wait_gone(PAGE, 20)
+    gone = tap_beside(PAGE)
     time.sleep(3)
     shot("transit-on-map")
     dump("transit-on-map")
@@ -4039,8 +4047,7 @@ def _():
                 break
             finger.move((540, 260, 540, 1300), ms=400, hold=150)
             time.sleep(2)
-        sh("input tap 60 800")
-        gone = wait_gone(PAGE, 20)
+        gone = tap_beside(PAGE)
         time.sleep(4)
         shot("other-on-map")
         lines = logged(r"Journey on the map: (\d+) legs, (\d+) points", since)
@@ -4337,13 +4344,14 @@ def _():
         at_map()
         tap_for("Menu", "All tools")
         tap_for("Settings", "Distance units")
+        # Its second line has to be in view too
         for _ in range(4):
-            if find(name):
+            on = find("On, from National Rail")
+            if on:
                 break
             finger.move((540, 1900, 540, 1000), ms=400, hold=150)
             time.sleep(1)
         shot("trains-on")
-        on = find("On, from National Rail")
         tap(name, 2, text_only=True)
         tap("Remove the key from this phone", 3)
         off = find("Off. National Rail gives a free key for it")
