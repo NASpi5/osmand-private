@@ -3,6 +3,7 @@ package net.osmand.plus.mine.directions
 import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.traffic.MeasuredWay
+import net.osmand.router.GeneralRouter
 import net.osmand.router.RouteCalculationProgress
 import net.osmand.router.RoutePlannerFrontEnd
 import net.osmand.router.RoutePlannerFrontEnd.RouteCalculationMode
@@ -20,7 +21,7 @@ import kotlin.math.hypot
 import kotlin.system.exitProcess
 
 /**
- * Ways across London by car, told as another map would have them (a few metres to the side, not quite straight), and the roads that are found along them.
+ * Ways across London by car, told as another map would have them (a few metres to the side, not quite straight), and the roads that are found along them. Then how long a walk or a ride takes.
  * RoadsLab <folder with the maps>
  */
 private class RoadsLab(private val maps: File) {
@@ -43,9 +44,9 @@ private class RoadsLab(private val maps: File) {
 	private val readers get() = maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
 		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray()
 
-	private fun context(router: RoutePlannerFrontEnd): RoutingContext {
+	private fun context(router: RoutePlannerFrontEnd, profile: String = "car"): RoutingContext {
 		val limits = RoutingConfiguration.RoutingMemoryLimits(1024, 1024)
-		val config = RoutingConfiguration.getDefault().build("car", limits, HashMap<String, String>())
+		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>())
 		return router.buildRoutingContext(config, null, readers, RouteCalculationMode.NORMAL).apply {
 			leftSideNavigation = true
 			calculationProgress = RouteCalculationProgress()
@@ -172,8 +173,38 @@ private class RoadsLab(private val maps: File) {
 				println("  the roads: " + told(found))
 			}
 		}
+		paces()
 		println("$right ways as wanted, $wrong not")
 		return wrong == 0
+	}
+
+	/** On foot three miles an hour and by bicycle ten, a little less where it goes up, whatever there is on the way. */
+	private fun paces() {
+		val walks = listOf(
+			Trip("Trafalgar Square to King's Cross", LatLon(51.50800, -0.12810), LatLon(51.53080, -0.12380)),
+			Trip("Trafalgar Square to the British Museum", LatLon(51.50800, -0.12810), LatLon(51.51940, -0.12700)),
+			Trip("Hyde Park Corner to the Natural History Museum", LatLon(51.50270, -0.15270), LatLon(51.49670, -0.17640)),
+			Trip("Kentish Town to Highgate", LatLon(51.55040, -0.14060), LatLon(51.57130, -0.14910)),
+			Trip("Waterloo to Greenwich", LatLon(51.50310, -0.11320), LatLon(51.48270, -0.00960)),
+		)
+		for (profile in listOf("pedestrian", "bicycle")) {
+			for (trip in walks) {
+				val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+				val context = context(router, profile)
+				val way = router.searchRoute(context, trip.from, trip.to, null)?.list.orEmpty()
+				val before = way.sumOf { it.segmentTime.toDouble() }
+				Pace.of(context.router as GeneralRouter, null)?.tell(way)
+				val after = way.sumOf { it.segmentTime.toDouble() }
+				val metres = metresOf(way)
+				val fast = metres / after * 3.6
+				// Highgate is ninety metres up
+				val (least, most) = if (profile == "bicycle") 12.0 to 16.2 else if ("Highgate" in trip.name) 3.5 to 4.5 else 4.2 to 4.9
+				check("${trip.name}, $profile", way.isNotEmpty() && fast in least..most,
+					"%.2f km, %.0f min instead of %.0f, %.1f km/h".format(metres / 1000, after / 60, before / 60, fast))
+			}
+		}
+		val router = RoutePlannerFrontEnd()
+		check("a car has none", Pace.of(context(router).router as GeneralRouter, null) == null, null)
 	}
 }
 
