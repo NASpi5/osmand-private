@@ -46,6 +46,9 @@ class RoutePoints(private val activity: MapActivity) {
 	private val app = activity.getApp()
 	private var sheet: View? = null
 
+	/** The sheet has the page of a journey, with both its ends on it: the card is away. */
+	var isAway = false
+
 	/** The destination, if it is where the phone was when the two ends changed places. */
 	private var endHere: LatLon? = null
 	private val spot = IntArray(2)
@@ -58,11 +61,14 @@ class RoutePoints(private val activity: MapActivity) {
 	private val isUsed: Boolean
 		get() = AndroidUiHelper.isOrientationPortrait(activity) && app.routingHelper.currentGPXRoute == null
 
-	/** How far down the screen the card reaches, in pixels: the map is free from there on. 0 without the card. */
+	/** How far down the screen the card reaches, in pixels: the map is free from there on. 0 without the card on a screen on its side. */
 	val covered: Int
 		get() {
 			if (!isUsed) {
 				return 0
+			}
+			if (isAway) {
+				return statusBar
 			}
 			val rows = if (app.targetPointsHelper.intermediatePoints.isEmpty()) 2 else 3
 			// A line of one dp between the rows
@@ -111,7 +117,7 @@ class RoutePoints(private val activity: MapActivity) {
 			sheet.findViewById<View>(R.id.route_menu_top_shadow_all).getLocationInWindow(spot)
 			sheetTop = if (isUsed) spot[1] else null
 		}
-		val shown = isThere && isUsed && spot[1] >= covered
+		val shown = isThere && isUsed && !isAway && spot[1] >= covered
 		if (shown != state.shown) {
 			state.shown = shown
 		}

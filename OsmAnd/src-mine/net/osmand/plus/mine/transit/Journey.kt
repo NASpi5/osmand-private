@@ -4,6 +4,7 @@ import net.osmand.data.LatLon
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** One way to get there by public transport, as a [JourneySource] plans it. */
@@ -36,8 +37,50 @@ class Journey(
 	/** The lines and where one gets on: journeys that have them in common are one way, at several times. */
 	val lines: List<String> = legs.filter { !it.isWalk }.map { "${it.lineName ?: it.lineId}/${it.from.name}/${it.to.name}" }
 
-	/** What is amiss on the way, in the words of the service; null if nothing is known to be. */
-	val notice: String? = legs.firstNotNullOfOrNull { it.notice }
+	/** What the service has to say of the way, the most serious first. */
+	val notices: List<Notice> = legs.flatMap { it.notices }.distinctBy { it.text to it.title }.sortedByDescending { it.weight }
+
+	/** Who runs what one rides on, where the service says. */
+	val companies: List<String> = legs.mapNotNull { it.company }.distinct()
+
+	/** That journey, or the same at another hour. */
+	fun isAsAt(other: Journey): Boolean = abs(timetabled - other.timetabled) < SAME_RIDE_MS
+
+	/** When the first ride leaves by the timetable, whatever is known of it live. */
+	private val timetabled: Long get() = (firstRide?.from ?: start).let { it.planned ?: it.at }.time
+
+	private companion object {
+		const val SAME_RIDE_MS = 45_000L
+	}
+}
+
+/** What the service says of a ride or of one of its stops: that it is late, that it stops elsewhere, that a lift is out of order. */
+class Notice(
+	/** In a few words; null if there is only the text. */
+	val title: String?,
+	val text: String,
+	val weight: Weight,
+	/** Where there is more to read. */
+	val link: String? = null
+) {
+	/** A mere [WORD] is on the page of a journey only, the list of the journeys has the others. */
+	enum class Weight { WORD, WARNING, SEVERE }
+}
+
+/** A stop that a bus or a train makes on its way. */
+class Stop(
+	val name: String,
+	/** Null where the service does not say. */
+	val place: LatLon?,
+	/** By which the service knows what leaves there. */
+	val id: String? = null,
+	/** When one gets on or off there; null where only the time at the ends of a ride is known. */
+	val at: Date? = null,
+	/** The same as the timetable has it. */
+	val planned: Date? = null,
+	val isLive: Boolean = false
+) {
+	val punctuality: Punctuality get() = if (isLive && at != null) Punctuality.of(at, planned) else Punctuality.PLANNED
 }
 
 /** One part of a journey: a walk, or a ride on one line. */
@@ -56,11 +99,15 @@ class Leg(
 	val from: LegEnd,
 	val to: LegEnd,
 	/** Where the ride stops, the last one included. */
-	val stops: List<String>,
+	val stops: List<Stop>,
 	/** The length of a walk; 0 where that is not known. */
 	val metres: Int,
 	val path: List<LatLon>,
-	val notice: String?
+	val notices: List<Notice>,
+	/** Who runs it; null where the service does not say. */
+	val company: String? = null,
+	/** By which the service knows this one bus or train on its way from end to end; null if it has no such number. */
+	val run: String? = null
 ) {
 	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE
 
@@ -90,7 +137,10 @@ class LegEnd(
 	/** [at] is where the bus or the train really is, not only the timetable. */
 	val isLive: Boolean,
 	/** Its clocks. */
-	val zone: TimeZone
+	val zone: TimeZone,
+	val place: LatLon? = null,
+	/** What the service knows the spot by, for a start or an end that is no stop: "5 Trafalgar Square". */
+	val address: String? = null
 ) {
 	val punctuality: Punctuality get() = if (isLive) Punctuality.of(at, planned) else Punctuality.PLANNED
 }

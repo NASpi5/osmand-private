@@ -20,8 +20,8 @@ SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostT
 BY = {"transitModes"}
 STEP_FREE = {"pedestrianProfile", "useRoutedTransfers"}
 STEP_FREE_WALKS = {"pedestrianProfile", "transferTimeFactor"}
-# The minutes until one has to set off for the first journey, and by how many the two buses are late
-AHEAD, LATE = 2, (0, 4)
+# The minutes until one has to set off for the first journey, and by how many the two buses are late, at first and a minute later
+AHEAD, LATE, LATER = 2, (0, 4), (3, 4)
 
 # By tram with a change in Cornbrook, as the real one answers in other towns when the ways are to be without steps: how long the change is. For
 # the first it knows of no such way, for the second the timetable has not enough time, and in the third both platforms are at one spot
@@ -45,8 +45,12 @@ def with_changes(said):
             {**ride, "displayName": line, "from": there, "startTime": on, "scheduledStartTime": on}, end]})
     return said
 
-def answer(modes=None, changes=False):
-    """The journeys as from now: the first sets off in AHEAD minutes. Only those by these modes, if any are given."""
+def soon():
+    """When the first of the journeys sets off that are asked for now."""
+    return datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=AHEAD)
+
+def answer(start, modes=None, changes=False, late=LATE):
+    """The journeys, the first of which sets off at the start. Only those by these modes, if any are given."""
     said = json.loads((Path(__file__).parent / "journeys_manchester.json").read_text(encoding="utf-8"))
     if changes:
         said = with_changes(said)
@@ -55,17 +59,21 @@ def answer(modes=None, changes=False):
         if not said["itineraries"]:
             return json.dumps(said).encode()
     first = min(datetime.strptime(it["startTime"], STAMP) for it in said["itineraries"])
-    start = datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=AHEAD)
-    late = list(LATE)
+    late = list(late)
+    def moved(parts, keys, by=0):
+        for key in keys:
+            if key in parts:
+                parts[key] = (datetime.strptime(parts[key], STAMP) - first + start + timedelta(minutes=by)).strftime(STAMP)
     for it in said["itineraries"]:
         for leg in it["legs"]:
             by = 0
             if leg.get("displayName") == "250" and len(it["legs"]) == 3 and late:
                 leg["realTime"], by = True, late.pop(0)
-            for key in ("startTime", "endTime"):
-                leg[key] = (datetime.strptime(leg[key], STAMP) - first + start + timedelta(minutes=by)).strftime(STAMP)
-            for key in ("scheduledStartTime", "scheduledEndTime"):
-                leg[key] = (datetime.strptime(leg[key], STAMP) - first + start).strftime(STAMP)
+            moved(leg, ("startTime", "endTime"), by)
+            moved(leg, ("scheduledStartTime", "scheduledEndTime"))
+            for stop in leg.get("intermediateStops", []):
+                moved(stop, ("arrival", "departure"), by)
+                moved(stop, ("scheduledArrival", "scheduledDeparture"))
         it["startTime"], it["endTime"] = it["legs"][0]["startTime"], it["legs"][-1]["endTime"]
     return json.dumps(said).encode()
 
@@ -77,6 +85,8 @@ class JourneyServer:
         self.asked = []
         # Without any journey, as where nobody has put a timetable there
         self.empty = False
+        # When the first journey sets off, for those that were asked for last without a time
+        self.start = None
         outer = self
 
         class Answer(BaseHTTPRequestHandler):
@@ -89,7 +99,11 @@ class JourneyServer:
                 if parts.path != PATH:
                     return self.answer(404, b"{}")
                 modes = [mode for mode in given.get("transitModes", "").split(",") if mode]
-                self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given) else answer(modes, STEP_FREE_WALKS <= set(given)))
+                # With a time it is one of these journeys that is asked for again: by then the first bus is late too
+                again = "time" in given and outer.start
+                outer.start = outer.start if again else soon()
+                self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given)
+                            else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), LATER if again else LATE))
 
             def answer(self, code, body):
                 self.send_response(code)

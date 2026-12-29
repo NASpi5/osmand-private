@@ -3387,6 +3387,8 @@ def _():
 LEAVES = r"((in \d+ min|now)( \(.*\))?(, \d+ min.*)?|\d{1,2}:\d{2}.*) from .*"
 # The sign on the headline of the directions while public transport is chosen: its own way to choose the time
 AT_ONCE = "Leave now"
+# The cross on the page of a journey
+PAGE = "All journeys"
 
 def journeys(car_route_first):
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
@@ -3425,7 +3427,10 @@ def journeys(car_route_first):
     check("each says in how many minutes its first ride leaves, and from where", len(said) >= 2, said)
     # TfL does not say what it knows live: only a time that differs from the timetable is. In the middle of a morning all can be on time
     known = logged(r"Public transport: [1-9]\d* journeys in \d+ ms, (\d+) live", since)
-    check("and how that stands to the timetable, live", live or known and known[-1][1] == "0", (live and live[0], known and known[-1][0]))
+    # Nor is there a timetable for the trains of the Tube: if there is no bus in time, there is only how many of them are known live
+    heard = logged(r"Public transport: \d+ ways asked after, (\d+) departures live, (\d+) of them held against the timetable", since)
+    check("and how that stands to the timetable, live", live or known and known[-1][1] == "0" or heard and int(heard[-1][1]) > 0 and heard[-1][2] == "0",
+          (live and live[0], known and known[-1][0], heard and heard[-1][0]))
     check("the lines to take", shown(found, "Bakerloo|Victoria|Piccadilly|Northern|Circle|Metropolitan|"
                                             "Hammersmith & City|Central|Elizabeth line|[0-9]{1,3}", text_only=True))
     # The first of them is on the map above the sheet
@@ -3454,15 +3459,27 @@ def journeys(car_route_first):
     found = dump("transit-legs")
     check("a journey opens into its parts", shown(found, r"Walk \d+ min.*") and rows(found, LEG) >= 2,
           [n.get("text") for n in shown(found, LEG, text_only=True)])
-    up = pull_up((540, 1900, 540, 700), JOURNEY)
+    check("on a page of its own: the list, the tabs and the card with both ends of the trip are away", shown(found, PAGE)
+          and shown(found, "Share", text_only=True) and not rows(found, JOURNEY) and not shown(found, "Driving.*") and not shown(found, SWAP))
+    head = top_of(found, PAGE)
+    up = pull_up((540, 1900, 540, 700), LEG)
     shot("transit-full")
-    dump("transit-full")
-    check("the journeys come up with the finger", *up)
+    found = dump("transit-full")
+    check("the page comes up with the finger", *up)
+    check("and has both ends of the trip on it, what it costs, and how old all this is",
+          all(shown(found, text, text_only=True) for text in ("Your location", r".*King.s Cross.*", r"Fare £\d.*", "Updated .*")),
+          [n.get("text") for n in shown(found, "Your location|.*Cross.*|Fare .*|Updated .*", text_only=True)])
     finger.move((540, 700, 540, 1700), ms=400, hold=150)
     time.sleep(3)
+    # A walk on the map: the sheet makes room for it
+    walk = tap_for(r"Walk \d+ min.*", PAGE)
+    low = until(lambda: (top_of(nodes(), PAGE) or 0) > (head or 0) + 300, 15)
+    time.sleep(2)
+    shot("transit-walk")
+    check("a tap on a walk lowers the sheet, and the map shows it", walk and low, (head, top_of(nodes(), PAGE)))
     # A tap beside the sheet leaves the whole map to the journey, as to the route of a car
     sh("input tap 60 800")
-    gone = wait_gone("Public transport", 20)
+    gone = wait_gone(PAGE, 20)
     time.sleep(3)
     shot("transit-on-map")
     dump("transit-on-map")
@@ -3474,16 +3491,21 @@ def journeys(car_route_first):
     line = coloured(TFL, (0, 330, 1080, 2200), 3)
     check("the whole map shows it once the sheet is out of the way", gone and line >= 3000, (gone, line))
     back(1)
-    wait_for("Public transport", 20)
-    tap("Driving", 4)
+    again = wait_for(PAGE, 20)
+    tap(PAGE, 2)
+    shot("transit-list")
+    found = dump("transit-list")
+    check("the page is there again with the sheet, and its cross brings the list back", again and rows(found, JOURNEY) and shown(found, "Driving.*")
+          and not shown(found, PAGE), (again, rows(found, JOURNEY)))
+    tap("Driving.*", 4)
     tap("Close", 3)
     at_map()
 
-@step("transit", 330, "transit-before transit transit-time transit-arrive transit-legs transit-full transit-on-map")
+@step("transit", 360, "transit-before transit transit-time transit-arrive transit-legs transit-full transit-walk transit-on-map transit-list")
 def _():
     journeys(car_route_first=True)
 
-@step("transit early", 330, "", extra=True)
+@step("transit early", 360, "", extra=True)
 def _():
     """Public transport chosen while the car's route is still being worked out."""
     journeys(car_route_first=False)
@@ -3546,7 +3568,8 @@ def _():
     tap("Close", 3)
     at_map()
 
-@step("other city", 600, "other-offer other-journeys other-options other-by-tram other-by-train other-opened other-on-map other-none other-settings other-off", extra=True)
+@step("other city", 720, "other-offer other-journeys other-options other-by-tram other-by-train other-opened other-stops other-late other-on-map other-none "
+      "other-settings other-off", extra=True)
 def _():
     """Public transport outside London, which TfL knows nothing of. Transitous could plan the trip: the card says so and
     what it would get to know, and nothing is asked before the button is tapped. Then the journeys are there as in London.
@@ -3639,8 +3662,19 @@ def _():
         found = dump("other-opened")
         check("a journey opens into its parts", shown(found, r"Walk \d+ min.*") and shown(found, "towards The Trafford Centre.*"),
               [n.get("text") for n in shown(found, LEG, text_only=True)])
+        tap(r"\d+ stops · .*", 1)
+        pull_up((540, 1900, 540, 900), LEG)
+        shot("other-stops")
+        found = dump("other-stops")
+        check("the ride unfolds into its stops with their times", shown(found, "Oxford Road Station", text_only=True)
+              and shown(found, "Aquatics Centre", text_only=True) and rows(found, r"\d+:\d\d.*") >= 5, rows(found, r"\d+:\d\d.*"))
+        # A minute after the journeys came the open one is asked for again, and by then its bus is late
+        late = until(lambda: find("3 min late", text_only=True), 100)
+        shot("other-late")
+        dump("other-late")
+        check("the page is kept up to date by itself", late, logged("Public transport: news of the open journey, .*", since))
         sh("input tap 60 800")
-        gone = wait_gone("Public transport.*", 20)
+        gone = wait_gone(PAGE, 20)
         time.sleep(4)
         shot("other-on-map")
         lines = logged(r"Journey on the map: (\d+) legs, (\d+) points", since)
@@ -3648,7 +3682,9 @@ def _():
         check("and is on the map with its stops and its line", gone and lines and int(lines[-1][2]) > 10
               and signs and int(signs[-1][1]) == 3, (lines and lines[-1][0], signs and signs[-1][0]))
         back(1)
-        wait_for("Public transport.*", 20)
+        wait_for(PAGE, 20)
+        back(1)
+        check("Back leads from the page to the list", wait_for("Public transport.*", 20) and find(JOURNEY))
         # Where nobody has put a timetable
         server.empty = True
         tap("Refresh", 1)

@@ -409,7 +409,22 @@
 	<string name="mine_transit_stops" translatable="false">%1$d stops · %2$s</string>
 	<string name="mine_transit_walk" translatable="false">Walk %1$s</string>
 	<string name="mine_transit_walk_far" translatable="false">Walk %1$s (%2$s)</string>
-	<string name="mine_transit_disrupted" translatable="false">Disruption</string>
+	<string name="mine_transit_all_journeys" translatable="false">All journeys</string>
+	<string name="mine_transit_in_min" translatable="false">in %1$d min</string>
+	<string name="mine_transit_next" translatable="false">Then %1$s</string>
+	<string name="mine_transit_state_on_time" translatable="false">On time</string>
+	<string name="mine_transit_state_early" translatable="false">Early</string>
+	<string name="mine_transit_state_early_by" translatable="false">%1$d min early</string>
+	<string name="mine_transit_state_late" translatable="false">Delayed</string>
+	<string name="mine_transit_state_late_by" translatable="false">%1$d min late</string>
+	<string name="mine_transit_state_live" translatable="false">Live</string>
+	<string name="mine_transit_state_planned" translatable="false">Scheduled</string>
+	<string name="mine_transit_fare" translatable="false">Fare %1$s</string>
+	<string name="mine_transit_run_by" translatable="false">Run by %1$s</string>
+	<string name="mine_transit_age_now" translatable="false">Updated just now</string>
+	<string name="mine_transit_age_s" translatable="false">Updated %1$d s ago</string>
+	<string name="mine_transit_age_min" translatable="false">Updated %1$d min ago</string>
+	<string name="mine_transit_text_title" translatable="false">%1$s to %2$s</string>
 	<string name="mine_transitous_offer" translatable="false">Look for journeys online?</string>
 	<string name="mine_transitous_offer_about" translatable="false">Outside London, journeys with their times come from Transitous, a free service run by volunteers. It gets the start and the end of the trip, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
 	<string name="mine_transitous_turn_on" translatable="false">Turn on</string>

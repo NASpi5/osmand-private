@@ -105,10 +105,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ settingsPage.open(state.night) }) {
 		click(R.id.map_menu_button)
 	}
-	private val transit = TransitPlanner(activity, plugin.transitLayer, lastFix) { choosePoint(PointType.START) }
 	private val mapFit = MapFit(activity)
+	private val transit = TransitPlanner(activity, plugin.transitLayer, lastFix, mapFit) { choosePoint(PointType.START) }
 	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
-	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, ::leaveDirections)
+	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, transit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
@@ -196,6 +196,17 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	// The page of a journey by public transport is there in place of the list of them
+	private val pageOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() = transit.closePage()
+	}
+
+	private fun onJourneyPage(isOpen: Boolean) {
+		routePoints.isAway = isOpen
+		pageOnBack.isEnabled = isOpen
+		directions.showPage(isOpen)
+	}
+
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
 		val index = parent.indexOfChild(hudContainer) + 1
@@ -215,7 +226,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.options.attach(parent)
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
+		activity.onBackPressedDispatcher.addCallback(activity, pageOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
+		transit.onPage = ::onJourneyPage
 		tidyMap.attach()
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
@@ -252,6 +265,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
 		clearOnBack.remove()
+		pageOnBack.remove()
 		sheetOnBack.remove()
 		tidyMap.detach()
 		searchPage.detach()
@@ -363,6 +377,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 		showNavigation(active && following && !routeDialog, button.isNight)
 		transit.followMenu(wholeRoute)
+		pageOnBack.isEnabled = transit.state.isOpened && routeDialog
 		// A place opened on a bare map (a tap on an empty spot had cleared the bars away, MapScreenPlugin)
 		// brings the bars back with its sheet, as in Google Maps. OsmAnd left them away until the next tap
 		if (active && activity.contextMenu.isVisible && hudContainer.visibility != View.VISIBLE) {

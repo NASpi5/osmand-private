@@ -8,10 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -40,8 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -60,12 +62,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.Trouble
+import net.osmand.plus.mine.directions.bigTime
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
 import java.util.Date
+import java.util.TimeZone
 
-/** The journeys as Google Maps lists them: the lines, when one sets off and is there, and in how many minutes the first ride leaves. */
+/**
+ * The journeys as Google Maps lists them: how long each takes in large, when one sets off and is there, the lines, and in how many
+ * minutes the first ride leaves. A tap on one brings its page.
+ */
 @Composable
 fun TransitCardUi(planner: TransitPlanner) {
 	val state = planner.state
@@ -75,6 +82,12 @@ fun TransitCardUi(planner: TransitPlanner) {
 			Column(Modifier.fillMaxWidth()) {
 				if (state.isOffered) {
 					Offer(planner)
+					return@Column
+				}
+				val opened = state.selected
+				if (state.isOpened && opened != null) {
+					JourneyPage(opened, planner)
+					Source(planner)
 					return@Column
 				}
 				TimeRow(planner)
@@ -87,7 +100,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 				when {
 					state.choices.isNotEmpty() -> state.choices.forEachIndexed { index, choice ->
 						if (index > 0) {
-							HorizontalDivider(Modifier.padding(horizontal = SIDE), color = colors.outlineVariant)
+							HorizontalDivider(Modifier.padding(start = BESIDE_X, end = SIDE), color = colors.outlineVariant)
 						}
 						ChoiceRow(choice, planner)
 					}
@@ -214,12 +227,15 @@ private fun Finding() {
 	val label = stringResource(R.string.mine_transit_loading)
 	Column(Modifier.semantics { contentDescription = label }) {
 		repeat(3) { row ->
-			Column(Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = SIDE).padding(top = 17.dp)) {
-				Box(Modifier.size((150 - 20 * row).dp, 16.dp).background(grey, RoundedCornerShape(4.dp)))
-				Spacer(Modifier.height(15.dp))
-				Box(Modifier.size(130.dp, 14.dp).background(grey, RoundedCornerShape(4.dp)))
-				Spacer(Modifier.height(11.dp))
-				Box(Modifier.size((230 - 20 * row).dp, 12.dp).background(grey, RoundedCornerShape(4.dp)))
+			Box(Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(end = SIDE)) {
+				Box(Modifier.padding(start = MINUTES_X - 16.dp, top = 18.dp).size(32.dp, 38.dp).background(grey, RoundedCornerShape(6.dp)))
+				Column(Modifier.padding(start = BESIDE_X, top = 17.dp)) {
+					Box(Modifier.size(130.dp, 16.dp).background(grey, RoundedCornerShape(4.dp)))
+					Spacer(Modifier.height(14.dp))
+					Box(Modifier.size((180 - 20 * row).dp, 16.dp).background(grey, RoundedCornerShape(4.dp)))
+					Spacer(Modifier.height(14.dp))
+					Box(Modifier.size((230 - 20 * row).dp, 12.dp).background(grey, RoundedCornerShape(4.dp)))
+				}
 			}
 		}
 	}
@@ -230,31 +246,49 @@ private fun ChoiceRow(choice: Choice, planner: TransitPlanner) {
 	val colors = MaterialTheme.colorScheme
 	val state = planner.state
 	val journey = choice.journey
-	val isOpened = state.isOpened && state.selected === choice
-	Column(Modifier.fillMaxWidth()) {
-		Column(Modifier.fillMaxWidth().clickable { planner.select(choice) }.heightIn(min = ROW_HEIGHT).padding(horizontal = SIDE)
-			.padding(top = 13.dp, bottom = 15.dp)) {
-			Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-				Box(Modifier.weight(1f).padding(end = 12.dp)) { LineStrip(journey) }
-				Text(lasting(journey.minutes), fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-			}
-			Row(Modifier.padding(top = 7.dp).heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-				Text("${clockAt(journey.start)} – ${clockAt(journey.end)}", Modifier.weight(1f), fontSize = 16.sp, maxLines = 1)
-				journey.fare?.let { Text(it, fontSize = 14.sp, maxLines = 1, color = colors.onSurfaceVariant) }
-			}
-			Text(leaves(choice, state), Modifier.padding(top = 3.dp).heightIn(min = 20.dp), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2,
-				overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
-			if (journey.notice != null && !isOpened) {
-				Text(stringResource(R.string.mine_transit_disrupted), fontSize = 14.sp, lineHeight = 20.sp, color = colorOf(Punctuality.LATE))
-			}
+	Box(Modifier.fillMaxWidth().clickable { planner.open(choice) }.heightIn(min = ROW_HEIGHT)) {
+		val time = bigTime(LocalContext.current, journey.minutes * 60)
+		Column(Modifier.padding(start = MINUTES_X - 30.dp, top = 14.dp).width(60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+			Text(time.number, fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+			Text(time.rest, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1, color = colors.onSurfaceVariant)
 		}
-		if (isOpened) {
-			JourneyLegs(journey, state.from, state.to, planner::distance)
+		Column(Modifier.padding(start = BESIDE_X, end = SIDE, top = 13.dp, bottom = 14.dp)) {
+			Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+				Text(hours(journey), Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				journey.fare?.let { Text(it, Modifier.padding(start = 12.dp), fontSize = 14.sp, maxLines = 1, color = colors.onSurfaceVariant) }
+			}
+			LineStrip(journey, Modifier.padding(top = 6.dp))
+			Row(Modifier.padding(top = 6.dp).heightIn(min = 20.dp)) {
+				soonest(choice, state).firstOrNull()?.takeIf { it.punctuality != Punctuality.PLANNED }?.let {
+					LiveSign(colorOf(it.punctuality), Modifier.padding(top = 5.dp, end = 4.dp))
+				}
+				Text(leaves(choice, state), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+			}
+			journey.notices.firstOrNull { it.weight != Notice.Weight.WORD }?.let { notice ->
+				Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+					Icon(painterResource(R.drawable.ic_action_alert), null, Modifier.size(14.dp), tint = colorOf(Punctuality.EARLY))
+					Text(notice.title ?: notice.text, Modifier.padding(start = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1,
+						overflow = TextOverflow.Ellipsis, color = colorOf(Punctuality.EARLY))
+				}
+			}
 		}
 	}
 }
 
-/** "in 5 min (on time), 13 min from Trafalgar Square": what one can still catch. For another day or a later hour the time of day. */
+/** "11:02 – 11:34", and which day that is if it is not today. */
+@Composable
+private fun hours(journey: Journey): String {
+	val hours = "${clockAt(journey.start)} – ${clockAt(journey.end)}"
+	val start = journey.start.at.time
+	return if (DateUtils.isToday(start)) hours
+		else "$hours (${DateUtils.formatDateTime(LocalContext.current, start, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)})"
+}
+
+/** The next that one can still catch, if it is about now that one wants to go. */
+private fun soonest(choice: Choice, state: TransitState): List<Departure> = if (state.time.at != null) emptyList() else choice.reachable(state.now)
+	.takeWhile { it.at.time - state.now < COUNTED_MS }.distinctBy { it.at.time / 60_000 }.take(3)
+
+/** "in 5 min (on time), 13 min from Trafalgar Square". For another day or a later hour the time of day. */
 @Composable
 private fun leaves(choice: Choice, state: TransitState): AnnotatedString {
 	val journey = choice.journey
@@ -263,8 +297,7 @@ private fun leaves(choice: Choice, state: TransitState): AnnotatedString {
 		return AnnotatedString(stringResource(R.string.mine_transit_on_foot))
 	}
 	val from = stringResource(R.string.mine_transit_from_stop, listOfNotNull(ride.from.name, ride.from.platform).joinToString(", "))
-	val next = if (state.time.at != null) emptyList() else choice.reachable(state.now)
-		.takeWhile { it.at.time - state.now < COUNTED_MS }.distinctBy { it.at.time / 60_000 }.take(3)
+	val next = soonest(choice, state)
 	if (next.isEmpty()) {
 		return AnnotatedString("${clockAt(ride.from)} $from")
 	}
@@ -309,32 +342,53 @@ internal fun colorOf(punctuality: Punctuality): Color {
 	}
 }
 
+/** What it stands beside is known live: a word that comes over the air. Not everybody sees that it is green. */
+@Composable
+internal fun LiveSign(color: Color, modifier: Modifier = Modifier) {
+	Canvas(modifier.size(9.dp)) {
+		val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+		val foot = Offset(1.dp.toPx(), size.height - 1.dp.toPx())
+		drawCircle(color, 1.25.dp.toPx(), foot)
+		for (radius in floatArrayOf(3.75.dp.toPx(), 7.dp.toPx())) {
+			drawArc(color, -90f, 90f, false, Offset(foot.x - radius, foot.y - radius), Size(2 * radius, 2 * radius), style = stroke)
+		}
+	}
+}
+
 /** So long, in the words that the other ways to travel have for it. */
 @Composable
 internal fun lasting(minutes: Int): String = tripTime(LocalContext.current, minutes * 60)
 
 /** The time of day there. */
 @Composable
-internal fun clockAt(end: LegEnd): String {
-	val context = LocalContext.current
-	return DateFormat.getTimeFormat(context).apply { timeZone = end.zone }.format(end.at)
+internal fun clockAt(end: LegEnd): String = clockAt(end.at, end.zone)
+
+@Composable
+internal fun clockAt(at: Date, zone: TimeZone): String = DateFormat.getTimeFormat(LocalContext.current).apply { timeZone = zone }.format(at)
+
+/** The walks and the lines in their order, in as many rows as they take. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LineStrip(journey: Journey, modifier: Modifier = Modifier) {
+	FlowRow(modifier.heightIn(min = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Lines(journey) }
 }
 
-/** The walks and the lines in their order. */
+/** What a [LineStrip] is made of: each with the arrow that leads on from it, so that no row begins with one. */
 @Composable
-private fun LineStrip(journey: Journey) {
+internal fun Lines(journey: Journey) {
 	val colors = MaterialTheme.colorScheme
-	Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-		journey.legs.filter { !it.isStep }.ifEmpty { journey.legs }.forEachIndexed { index, leg ->
-			if (index > 0) {
-				Then(colors.onSurfaceVariant)
-			}
+	val legs = journey.legs.filter { !it.isStep }.ifEmpty { journey.legs }
+	legs.forEachIndexed { index, leg ->
+		Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
 			Icon(painterResource(modeIcon(leg.mode)), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
 			if (leg.isWalk) {
 				// At its foot, as small as an index
 				Text(leg.minutes.toString(), Modifier.align(Alignment.Bottom), fontSize = 11.sp, lineHeight = 12.sp, color = colors.onSurfaceVariant)
 			} else {
 				Box(Modifier.padding(start = 4.dp).widthIn(max = 132.dp)) { LineBadge(leg.lineName ?: leg.mode, leg.color, 13.sp) }
+			}
+			if (index < legs.lastIndex) {
+				Then(colors.onSurfaceVariant)
 			}
 		}
 	}
@@ -371,6 +425,9 @@ internal fun modeIcon(mode: String): Int = when (mode) {
 
 internal val SIDE = 20.dp
 /** From one line between the journeys to the next. */
-private val ROW_HEIGHT = 104.dp
+private val ROW_HEIGHT = 114.dp
+/** The middle of the minutes, and where all that is written beside them begins. */
+private val MINUTES_X = 38.dp
+private val BESIDE_X = 74.dp
 /** What leaves later than that has the time of day. */
 private const val COUNTED_MS = 60 * 60_000L

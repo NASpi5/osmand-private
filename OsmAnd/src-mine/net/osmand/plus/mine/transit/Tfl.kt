@@ -93,7 +93,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 			(if (wish.route == RouteWish.STEP_FREE) "&accessibilityPreference=stepFreeToVehicle" else "") +
 			"&timeIs=${if (time.arriving) "Arriving" else "Departing"}" + at + key('&')
 		val journeys = json { JSONObject(get(url)).optJSONArray("journeys") } ?: return emptyList()
-		return (0 until journeys.length()).mapNotNull { journeys.optJSONObject(it)?.let(::parseJourney) }
+		val isStepFree = wish.route == RouteWish.STEP_FREE
+		return objects(journeys).mapNotNull { parseJourney(it, isStepFree) }
 	}
 
 	/**
@@ -199,9 +200,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 		}
 	}
 
-	private fun parseJourney(o: JSONObject): Journey? {
-		val array = o.optJSONArray("legs") ?: return null
-		val legs = (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(::parseLeg) }
+	private fun parseJourney(o: JSONObject, isStepFree: Boolean): Journey? {
+		val legs = objects(o.optJSONArray("legs")).mapNotNull { parseLeg(it, isStepFree) }
 		if (legs.isEmpty()) {
 			return null
 		}
@@ -209,7 +209,7 @@ class Tfl(private val appKey: String?) : JourneySource {
 		return Journey(legs, if (pence > 0) String.format(Locale.UK, "£%.2f", pence / 100.0) else null)
 	}
 
-	private fun parseLeg(o: JSONObject): Leg? {
+	private fun parseLeg(o: JSONObject, isStepFree: Boolean): Leg? {
 		val mode = o.optJSONObject("mode")?.let { text(it, "id") }.orEmpty()
 		val isWalk = mode == Leg.WALKING || mode == Leg.CYCLE
 		val option = o.optJSONArray("routeOptions")?.optJSONObject(0)
@@ -227,10 +227,11 @@ class Tfl(private val appKey: String?) : JourneySource {
 			direction = option?.let { text(it, "direction") }?.ifEmpty { null },
 			from = parseEnd(o, "departurePoint", "departureTime", "scheduledDepartureTime") ?: return null,
 			to = parseEnd(o, "arrivalPoint", "arrivalTime", "scheduledArrivalTime") ?: return null,
-			stops = if (isWalk) emptyList() else names(path?.optJSONArray("stopPoints")),
+			stops = if (isWalk) emptyList() else objects(path?.optJSONArray("stopPoints"))
+				.map { Stop(shortName(text(it, "name")), null, text(it, "id").ifEmpty { null }) }.filter { it.name.isNotEmpty() },
 			metres = if (isWalk) o.optDouble("distance", 0.0).toInt() else 0,
 			path = parseLine(path?.let { text(it, "lineString") }),
-			notice = parseNotice(o))
+			notices = parseNotices(o, isStepFree))
 	}
 
 	private fun parseEnd(leg: JSONObject, point: String, time: String, planned: String): LegEnd? {
@@ -241,8 +242,11 @@ class Tfl(private val appKey: String?) : JourneySource {
 		val post = stop?.let { text(it, "individualStopId") }.orEmpty()
 		val id = if (post.startsWith(POST)) post else stop?.let { text(it, "naptanId") }.orEmpty()
 		val letter = stop?.let { text(it, "stopLetter") }.orEmpty()
+		val name = stop?.let { text(it, "commonName") }.orEmpty()
+		val latitude = stop?.optDouble("lat") ?: Double.NaN
+		val longitude = stop?.optDouble("lon") ?: Double.NaN
 		return LegEnd(
-			name = shortName(stop?.let { text(it, "commonName") }.orEmpty()),
+			name = shortName(name),
 			stopId = id.ifEmpty { null },
 			// "->N" tells which way the bus goes, for a stop without a letter
 			platform = letter.takeIf { post.startsWith(POST) && it.isNotEmpty() && it.length <= 2 }?.let { "Stop $it" },
@@ -250,19 +254,44 @@ class Tfl(private val appKey: String?) : JourneySource {
 			planned = timetable,
 			// TfL does not say so, but only a time that is known live differs from the timetable
 			isLive = timetable != null && timetable != at,
-			zone = LONDON)
+			zone = LONDON,
+			place = if (latitude.isNaN() || longitude.isNaN()) null else LatLon(latitude, longitude),
+			address = if (id.isEmpty() && letter.isEmpty()) tidied(name.replace(IN_LONDON, "")).ifEmpty { null } else null)
 	}
 
-	private fun names(stops: JSONArray?): List<String> =
-		(0 until (stops?.length() ?: 0)).mapNotNull { stops?.optJSONObject(it)?.let { stop -> shortName(text(stop, "name")) }?.ifEmpty { null } }
-
-	/** TfL also calls a leg disrupted for a word on where the lifts are. */
-	private fun parseNotice(leg: JSONObject): String? {
-		val all = leg.optJSONArray("disruptions") ?: return null
-		return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
-			.filter { text(it, "category") != "Information" }
-			.firstNotNullOfOrNull { text(it, "description").trim().ifEmpty { null } }
+	/**
+	 * TfL also calls a leg disrupted for a word on where the lifts are, or if one of them is out of order. That is for those who asked
+	 * for a way without steps.
+	 */
+	private fun parseNotices(leg: JSONObject, isStepFree: Boolean): List<Notice> = objects(leg.optJSONArray("disruptions")).mapNotNull { o ->
+		val text = text(o, "description").replace(SPACES, " ").trim()
+		val isWord = text(o, "category") == "Information"
+		if (text.isEmpty() || (isWord || LIFTS.containsMatchIn(text)) && !isStepFree) {
+			return@mapNotNull null
+		}
+		// "BANK AND MONUMENT STATIONS: From Monday ..."
+		val head = text.substringBefore(": ", "").takeIf { it.length in 1..LONGEST_HEAD && ". " !in it }
+		Notice(head?.let(::tidied), if (head == null) text else text.substring(head.length + 2),
+			if (isWord) Notice.Weight.WORD else if (HARD.containsMatchIn(text)) Notice.Weight.SEVERE else Notice.Weight.WARNING)
 	}
+
+	/** Not all in capitals: "5 TRAFALGAR SQUARE" is "5 Trafalgar Square". */
+	private fun tidied(text: String): String {
+		val words = text.replace(SPACES, " ").trim()
+		if (words.any { it.isLowerCase() }) {
+			return words
+		}
+		return words.split(' ').mapIndexed { index, word ->
+			val small = word.lowercase(Locale.UK)
+			val first = word.indexOfFirst { it.isLetter() }
+			// Not a postcode
+			if (first < 0 || word.any { it.isDigit() }) word
+			else if (index > 0 && small in SMALL_WORDS) small
+			else small.replaceRange(first, first + 1, word.substring(first, first + 1))
+		}.joinToString(" ")
+	}
+
+	private fun objects(array: JSONArray?): List<JSONObject> = (0 until (array?.length() ?: 0)).mapNotNull { array?.optJSONObject(it) }
 
 	/** Android's optString turns a JSON null into "null". */
 	private fun text(o: JSONObject, name: String): String = if (o.isNull(name)) "" else o.optString(name)
@@ -344,9 +373,20 @@ class Tfl(private val appKey: String?) : JourneySource {
 		private val LONDON: TimeZone = TimeZone.getTimeZone("Europe/London")
 
 		private val STATION_SUFFIX = Regex(" (Underground|Rail|DLR|Overground|Tram) Station$| Station$| \\(London\\)$")
+		private val SPACES = Regex("\\s+")
+		/** Some stops of buses have names as if each letter cost something: "Tottenham Ct Rd Stn  / Gt Russell St". */
+		private val SHORT_WORD = Regex("\\b(Stn|Ct|Rd|Gt|Sq)\\b")
+		private val SHORT_WORDS = mapOf("Stn" to "Station", "Ct" to "Court", "Rd" to "Road", "Gt" to "Great", "Sq" to "Square")
+		private val SMALL_WORDS = setOf("and", "of", "the", "at", "to", "for", "in", "on", "via")
+		private val IN_LONDON = Regex(", London$", RegexOption.IGNORE_CASE)
+		private val LIFTS = Regex("step.free|\\blifts?\\b", RegexOption.IGNORE_CASE)
+		/** Words for what upsets a journey, and not only makes it a little longer. */
+		private val HARD = Regex("severe delay|suspended|no service|part closure|station closed|will not stop|not stopping", RegexOption.IGNORE_CASE)
+		private const val LONGEST_HEAD = 60
 
 		/** "Charing Cross Underground Station" as people say it: "Charing Cross". */
-		fun shortName(name: String): String = name.replace(STATION_SUFFIX, "")
+		fun shortName(name: String): String = name.replace(SPACES, " ").trim()
+			.replace(SHORT_WORD) { SHORT_WORDS.getValue(it.value) }.replace(STATION_SUFFIX, "")
 
 		/** With the key the release build got from its TFL_APP_KEY secret, if any. */
 		fun forApp(context: Context): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null })

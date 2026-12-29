@@ -212,7 +212,8 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
 			TransportType.LIGHT_RAIL, TransportType.TRAM)
 
-		const val TRAFFIC_SITE = "https://developer.tomtom.com/"
+		/** Where TomTom gives out its keys. */
+		const val TRAFFIC_SITE = "https://my.tomtom.com/"
 
 		/** OsmAnd's name of the kind of place, and of the choice to show that kind. */
 		const val BIKE_PARKING_KIND = "bicycle_parking"

@@ -50,7 +50,7 @@ class RouteButtons(private val activity: MapActivity, private val points: RouteP
 	/** Called before each frame of the window, once [points] has looked where the sheet is: they go with it, and make way for it. */
 	fun follow() {
 		val edge = points.sheetTop
-		val room = if (points.state.shown && edge != null) edge - points.covered else 0
+		val room = if ((points.state.shown || points.isAway) && edge != null) edge - points.covered else 0
 		state.location = room >= lowerRoom
 		state.upper = room >= lowerRoom + upperRoom
 		if (edge == null) {

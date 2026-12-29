@@ -60,12 +60,25 @@ import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.transit.JourneyFoot
+import net.osmand.plus.mine.transit.Lines
 
 /** The headline with the two round buttons, and the tabs. */
 @Composable
 fun DirectionsHead(sheet: DirectionsSheet) {
 	val state = sheet.state
+	val opened = sheet.transit.state.selected?.journey
 	MineTheme(state.night) {
+		if (state.isPage && opened != null) {
+			Column(Modifier.fillMaxWidth()) {
+				Row(Modifier.fillMaxWidth().height(44.dp).padding(start = PAGE_START, end = SIDE - ROUND_ROOM), verticalAlignment = Alignment.CenterVertically) {
+					Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Lines(opened) }
+					RoundButton(R.drawable.ic_action_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
+				}
+				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+			}
+			return@MineTheme
+		}
 		Column(Modifier.fillMaxWidth()) {
 			if (state.isUpright) {
 				Row(Modifier.fillMaxWidth().height(40.dp).padding(start = SIDE, end = SIDE - ROUND_ROOM), verticalAlignment = Alignment.CenterVertically) {
@@ -254,6 +267,10 @@ fun DirectionsFoot(sheet: DirectionsSheet) {
 	val state = sheet.state
 	val list = sheet.list
 	MineTheme(state.night) {
+		if (state.isPage) {
+			JourneyFoot(sheet.transit)
+			return@MineTheme
+		}
 		Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			val canStart = state.isOnTrip || state.isFromHere
 			if (canStart) {
@@ -272,6 +289,8 @@ fun DirectionsFoot(sheet: DirectionsSheet) {
 }
 
 private val SIDE = 20.dp
+/** Where the lines of a journey begin over its page. */
+private val PAGE_START = 24.dp
 /** What a round button of 32 dp takes more than that, for the finger. */
 private val ROUND_ROOM = 8.dp
 private val TABS_START = 18.dp

@@ -70,7 +70,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		} catch (e: JSONException) {
 			throw IOException(e)
 		}
-		return objects(answer.optJSONArray("itineraries")).mapNotNull { parseJourney(it, isUnsure) }
+		val isStepFree = wish.route == RouteWish.STEP_FREE
+		return objects(answer.optJSONArray("itineraries")).mapNotNull { parseJourney(it, isUnsure, isStepFree) }
 	}
 
 	/** It gives all it has at once. */
@@ -97,9 +98,9 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	}
 
 	/** [isUnsure]: it is to be without steps, and nothing is known of the vehicles. Null if there is a change that cannot be made then. */
-	private fun parseJourney(o: JSONObject, isUnsure: Boolean): Journey? {
+	private fun parseJourney(o: JSONObject, isUnsure: Boolean, isStepFree: Boolean): Journey? {
 		val parts = objects(o.optJSONArray("legs"))
-		val legs = parts.map { parseLeg(it) ?: return null }
+		val legs = parts.map { parseLeg(it, isStepFree) ?: return null }
 		val changes = if (isUnsure) (1 until legs.lastIndex).filter { legs[it].isWalk } else emptyList()
 		// Without a length: it knows of no way there without steps. And for some the timetable has no more time than somebody quick on foot needs
 		if (legs.isEmpty() || changes.any { parts[it].isNull("distance") || isTooQuick(legs[it].metres, legs[it - 1].to.at, legs[it + 1].from.at) }) {
@@ -111,7 +112,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 
 	private fun isTooQuick(metres: Int, from: Date, to: Date): Boolean = metres > WHEELCHAIR_M_S * (to.time - from.time) / 1000
 
-	private fun parseLeg(o: JSONObject): Leg? {
+	private fun parseLeg(o: JSONObject, isStepFree: Boolean): Leg? {
 		val mode = MODES[text(o, "mode")] ?: OTHER
 		val isWalk = mode == Leg.WALKING
 		val from = parseEnd(o, "from", "startTime", "scheduledStartTime") ?: return null
@@ -126,10 +127,41 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 			direction = text(o, "directionId").ifEmpty { null },
 			from = from,
 			to = to,
-			stops = if (isWalk) emptyList() else objects(o.optJSONArray("intermediateStops")).map { name(it) } + to.name,
+			stops = if (isWalk) emptyList() else objects(o.optJSONArray("intermediateStops")).map { parseStop(it, isLive = o.optBoolean("realTime")) } +
+				Stop(to.name, to.place, to.stopId, to.at, to.planned, to.isLive),
 			metres = if (isWalk) o.optDouble("distance", 0.0).toInt() else 0,
 			path = o.optJSONObject("legGeometry")?.let { decode(text(it, "points"), it.optInt("precision", 6)) }.orEmpty(),
-			notice = if (o.optBoolean("cancelled")) CANCELLED else null)
+			notices = if (isWalk) emptyList() else parseNotices(o, isStepFree),
+			company = if (isWalk) null else text(o, "agencyName").ifEmpty { null },
+			run = text(o, "tripId").ifEmpty { null })
+	}
+
+	private fun parseStop(o: JSONObject, isLive: Boolean) = Stop(name(o), placeOf(o), text(o, "stopId").ifEmpty { null },
+		parse(text(o, "departure").ifEmpty { text(o, "arrival") }), parse(text(o, "scheduledDeparture").ifEmpty { text(o, "scheduledArrival") }), isLive)
+
+	/** Of the ride, and of the two stops where one gets on and off. */
+	private fun parseNotices(leg: JSONObject, isStepFree: Boolean): List<Notice> {
+		val cancelled = if (leg.optBoolean("cancelled")) listOf(Notice(CANCELLED, "", Notice.Weight.SEVERE)) else emptyList()
+		return cancelled + listOfNotNull(leg, leg.optJSONObject("from"), leg.optJSONObject("to")).flatMap { objects(it.optJSONArray("alerts")) }.mapNotNull { o ->
+			val title = text(o, "headerText").trim()
+			val text = text(o, "descriptionText").trim()
+			val effect = text(o, "effect")
+			// A lift out of order matters to those who asked for a way without steps
+			if (title.isEmpty() && text.isEmpty() || effect == "ACCESSIBILITY_ISSUE" && !isStepFree) {
+				return@mapNotNull null
+			}
+			Notice(title.ifEmpty { null }, text, when {
+				text(o, "severityLevel") == "SEVERE" || effect == "NO_SERVICE" -> Notice.Weight.SEVERE
+				text(o, "severityLevel") == "INFO" || effect in HARMLESS -> Notice.Weight.WORD
+				else -> Notice.Weight.WARNING
+			}, text(o, "url").takeIf { it.startsWith("https://") })
+		}.distinctBy { it.title to it.text }
+	}
+
+	private fun placeOf(stop: JSONObject): LatLon? {
+		val latitude = stop.optDouble("lat")
+		val longitude = stop.optDouble("lon")
+		return if (latitude.isNaN() || longitude.isNaN()) null else LatLon(latitude, longitude)
 	}
 
 	/**
@@ -153,7 +185,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 			at = at,
 			planned = parse(text(leg, planned)),
 			isLive = leg.optBoolean("realTime"),
-			zone = stop?.let { text(it, "tz") }?.ifEmpty { null }?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault())
+			zone = stop?.let { text(it, "tz") }?.ifEmpty { null }?.let { TimeZone.getTimeZone(it) } ?: TimeZone.getDefault(),
+			place = stop?.let(::placeOf))
 	}
 
 	/** "Deansgate-Castlefield (Manchester Metrolink)" is there to tell it from the railway's station. The line does that. */
@@ -236,6 +269,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		private const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
 		private const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
 		private const val CANCELLED = "Cancelled"
+		private val HARMLESS = setOf("NO_EFFECT", "ADDITIONAL_SERVICE")
 
 		private const val RAIL = "national-rail"
 		private const val OTHER = "bus"

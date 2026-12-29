@@ -55,21 +55,28 @@ class MapFit(private val activity: MapActivity) {
 		last = null
 	}
 
+	/** A look at a spot, with so many [metres] around it to each side: a step of the way, or where the phone is. */
+	fun look(at: LatLon, metres: Double, isLow: Boolean = false) =
+		look(QuadRect(at.longitude, at.latitude, at.longitude, at.latitude), isLow, metres)
+
 	/**
-	 * A look at a spot, with so many [metres] around it to each side: a step of the way, or where the phone is. When the sheet
-	 * next moves it is the ways again. [isLow]: the sheet makes room for it.
+	 * A look at a part of the way: all of [part], and at least so many [metres] to each side of its middle. When the sheet next moves
+	 * it is the ways again. [isLow]: the sheet makes room for it.
 	 */
-	fun look(at: LatLon, metres: Double, isLow: Boolean = false) {
+	fun look(part: QuadRect, isLow: Boolean = false, metres: Double = LEAST_METRES) {
+		val latitude = (part.top + part.bottom) / 2
+		val longitude = (part.left + part.right) / 2
 		val north = metres / METRES_A_DEGREE
-		val east = north / cos(Math.toRadians(at.latitude))
-		part = QuadRect(at.longitude - east, at.latitude + north, at.longitude + east, at.latitude - north)
+		val east = north / cos(Math.toRadians(latitude))
+		this.part = QuadRect(minOf(part.left, longitude - east), maxOf(part.top, latitude + north),
+			maxOf(part.right, longitude + east), minOf(part.bottom, latitude - north))
 		val menu = activity.mapRouteInfoMenu
 		if (isLow) {
 			menu.openMenuHeaderOnly()
 		}
 		// Also where the sheet was down before, or lies beside the map
 		menu.findMenuFragment()?.get()?.takeIf { it.isVisible }?.fitRouteToMap()
-		part = null
+		this.part = null
 	}
 
 	/** Degrees for each pixel, for all of [part] to be in the [room] with the middle of [middle] in the middle of that. */
@@ -99,5 +106,7 @@ class MapFit(private val activity: MapActivity) {
 		/** Something smaller than this is worth going closer. */
 		const val SMALLER = 0.75
 		const val METRES_A_DEGREE = 111_320.0
+		/** A walk across the road does not need all of the screen. */
+		const val LEAST_METRES = 90.0
 	}
 }

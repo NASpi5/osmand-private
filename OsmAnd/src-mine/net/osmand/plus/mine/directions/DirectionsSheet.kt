@@ -16,6 +16,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.helpers.AndroidUiHelper
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.map.keptComposeView
+import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.routepreparationmenu.MapRouteInfoMenuFragment
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.SimpleRouteCard
@@ -36,6 +37,8 @@ class DirectionsSheetState {
 	var isByCar by mutableStateOf(true)
 	/** By public transport: OsmAnd's router has nothing to work out. */
 	var isTransit by mutableStateOf(false)
+	/** One of the journeys has the sheet to itself. */
+	var isPage by mutableStateOf(false)
 }
 
 /**
@@ -47,7 +50,7 @@ class DirectionsSheetState {
  * of settings and its two buttons, which do their work from where they are not seen.
  */
 class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val list: RouteList, private val mapFit: MapFit,
-	private val onLeave: () -> Unit) {
+	val transit: TransitPlanner, private val onLeave: () -> Unit) {
 
 	private enum class Content { WAYS, JOURNEYS, OTHER }
 
@@ -62,6 +65,9 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 	/** The view of OsmAnd's sheet that ours stand on. */
 	private var sheet: View? = null
 	private var content: Content? = null
+
+	/** How high the sheet was with the list of the journeys, while the page of one is there. */
+	private var listState = 0
 
 	/** Where ours are before a sheet opens for the first time. */
 	private var waiting: ViewGroup? = null
@@ -95,10 +101,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 	/** Puts ours where they belong on a sheet that has just been made. */
 	private fun place(sheet: View) {
 		state.isUpright = AndroidUiHelper.isOrientationPortrait(activity)
-		val high = dp(if (state.isUpright) HEAD_DP else HEAD_ASIDE_DP)
-		listOf(R.id.modes_layout_list_container, R.id.modes_layout_toolbar_container).forEach { id ->
-			sheet.findViewById<View>(id).layoutParams.height = high
-		}
+		sizeHead(sheet)
 		val row = sheet.findViewById<ViewGroup>(R.id.app_modes)
 		(sheet.findViewById<View>(R.id.modes_layout_list_container).layoutParams as LinearLayout.LayoutParams).topMargin = dp(HEAD_TOP_DP)
 		row.setPadding(0, 0, 0, 0)
@@ -125,6 +128,40 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 
 	private fun taken(view: View): View = view.also { (it.parent as? ViewGroup)?.removeView(it) }
 
+	private fun sizeHead(sheet: View) {
+		val high = dp(if (state.isPage) HEAD_PAGE_DP else if (state.isUpright) HEAD_DP else HEAD_ASIDE_DP)
+		HEADS.forEach { id ->
+			val head = sheet.findViewById<View>(id)
+			head.layoutParams.height = high
+			head.requestLayout()
+		}
+	}
+
+	/** The page of a journey takes the place of the list of them, with a head and a foot of its own, or the list comes back as it was. */
+	fun showPage(isOpen: Boolean) {
+		state.isPage = isOpen
+		val sheet = sheet ?: return
+		sizeHead(sheet)
+		foot.value.visibility = if (isOpen || content == Content.WAYS) View.VISIBLE else View.GONE
+		PAGE_PARTS.forEach { id ->
+			sheet.findViewById<View>(id)?.apply {
+				alpha = 0f
+				animate().alpha(1f).setDuration(TURN_MILLIS).start()
+			}
+		}
+		val fragment = fragment() ?: return
+		if (state.isUpright) {
+			if (isOpen) {
+				listState = fragment.currentMenuState
+			}
+			val next = if (isOpen || listState == 0) MenuState.HALF_SCREEN else listState
+			while (fragment.currentMenuState < next && fragment.slideUp()) Unit
+			while (fragment.currentMenuState > next && fragment.slideDown()) Unit
+		}
+		fragment.updateLayout()
+		list.wantsFit = true
+	}
+
 	/** Called once OsmAnd has chosen its [cards]: a way to go is told on the sheet itself, and that is low then. */
 	fun showCards(cards: List<BaseCard>) {
 		sheet ?: return
@@ -139,9 +176,11 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			return
 		}
 		content = next
-		val visibility = if (next == Content.WAYS) View.VISIBLE else View.GONE
-		summary.value.visibility = visibility
-		foot.value.visibility = visibility
+		if (next != Content.JOURNEYS) {
+			transit.closePage()
+		}
+		summary.value.visibility = if (next == Content.WAYS) View.VISIBLE else View.GONE
+		foot.value.visibility = if (next == Content.WAYS || state.isPage) View.VISIBLE else View.GONE
 		val fragment = fragment() ?: return
 		if (state.isUpright) {
 			if (next != Content.WAYS) {
@@ -223,6 +262,8 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		/** The headline, the tabs and the line under them; only the tabs where the sheet stands beside the map. */
 		const val HEAD_DP = 98
 		const val HEAD_ASIDE_DP = 49
+		/** Of the page of a journey: its lines, and the cross. */
+		const val HEAD_PAGE_DP = 45
 		/** Under the handle. */
 		const val HEAD_TOP_DP = 2
 		const val SUMMARY_DP = 63
@@ -231,6 +272,11 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		const val LOW_DP = 4
 		/** The shadow over the buttons is there in full once the sheet is so far up. */
 		const val SHADOW_DP = 24
+		const val TURN_MILLIS = 150L
+
+		/** Where OsmAnd has the head of its sheet: on it, and at the top of the screen once the sheet goes on under that. */
+		val HEADS = intArrayOf(R.id.modes_layout_list_container, R.id.modes_layout_toolbar_container)
+		val PAGE_PARTS = intArrayOf(R.id.modes_layout, R.id.mine_directions_foot, R.id.route_menu_cards_container)
 
 		val TITLES = mapOf(ApplicationMode.CAR to R.string.mine_head_drive, ApplicationMode.PUBLIC_TRANSPORT to R.string.mine_head_transit,
 			ApplicationMode.PEDESTRIAN to R.string.mine_head_walk, ApplicationMode.BICYCLE to R.string.mine_head_cycle)
