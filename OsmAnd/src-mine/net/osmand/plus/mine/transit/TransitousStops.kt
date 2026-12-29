@@ -57,7 +57,8 @@ internal class TransitousStops(private val transitous: Transitous, private val r
 		val answer = transitous.ask("trip", "tripId=${encoded(departure.run ?: return)}")
 		val ride = reader.objects(answer.optJSONArray("legs")).firstNotNullOfOrNull { reader.parseLeg(it, isStepFree = false) } ?: return
 		val start = ride.from.let { Stop(it.name, it.place, it.stopId, it.at, it.planned, it.isLive, it.platform) }
-		val stops = listOf(start) + ride.stops
+		// If all of it does not come, that need not be said of each stop
+		val stops = (listOf(start) + ride.stops).let { all -> if (ride.isCancelled) all.map { Stop(it.name, it.place, it.id, it.at, it.planned, it.isLive, it.platform, isCancelled = true) } else all }
 		// It can come by there more than once
 		val here = stops.indices.filter { stops[it].id == line.stop.id }.ifEmpty { stops.indices.filter { stops[it].name == line.stop.name } }
 		val own = here.minByOrNull { abs((stops[it].at ?: departure.at).time - departure.at.time) } ?: return

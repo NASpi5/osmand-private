@@ -18,6 +18,9 @@
 	<color name="mine_accent_soft_light">#E3EDFD</color>
 	<color name="mine_accent_soft_dark">#1E3557</color>
 	<color name="mine_nav_banner">#0F7A4A</color>
+	<color name="mine_behind">#9AA0A6</color>
+	<color name="mine_slow">#F39C1F</color>
+	<color name="mine_held_up">#E23B30</color>
 	<color name="mine_nav_on_banner">#FFFFFF</color>
 	<color name="mine_nav_lanes">#0B6139</color>
 	<color name="mine_limit_ring">#D93025</color>

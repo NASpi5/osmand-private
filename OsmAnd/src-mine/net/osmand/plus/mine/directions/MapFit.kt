@@ -1,13 +1,11 @@
 package net.osmand.plus.mine.directions
 
 import android.os.SystemClock
-import android.view.MotionEvent
-import android.view.ViewConfiguration
 import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.map.MapFingers
 import net.osmand.plus.settings.backend.ApplicationMode
-import net.osmand.plus.views.OsmandMapTileView.TouchListener
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -42,40 +40,9 @@ class MapFit(private val activity: MapActivity) {
 	var part: QuadRect? = null
 		private set
 
-	/** Hears of each touch on the map before that does, whichever engine draws it. */
-	private val fingers = object : TouchListener {
-		private val slops = ViewConfiguration.get(activity)
-		private var x = 0f
-		private var y = 0f
-		private var liftedAt = 0L
-		private var isMoving = false
-
-		private fun isNear(event: MotionEvent, reach: Int) = abs(event.x - x) <= reach && abs(event.y - y) <= reach
-
-		override fun onTouchEvent(event: MotionEvent) {
-			val moves = when (event.actionMasked) {
-				MotionEvent.ACTION_DOWN -> {
-					// The second tap of two zooms the map
-					val isSecond = event.eventTime - liftedAt < ViewConfiguration.getDoubleTapTimeout() && isNear(event, slops.scaledDoubleTapSlop)
-					x = event.x
-					y = event.y
-					isMoving = false
-					isSecond
-				}
-				MotionEvent.ACTION_MOVE -> !isNear(event, slops.scaledTouchSlop)
-				MotionEvent.ACTION_POINTER_DOWN -> true
-				MotionEvent.ACTION_UP -> {
-					liftedAt = event.eventTime
-					false
-				}
-				else -> false
-			}
-			if (moves && !isMoving) {
-				isMoving = true
-				if (app.routingHelper.isRoutePlanningMode || activity.mapRouteInfoMenu.isVisible) {
-					held = question()
-				}
-			}
+	private val fingers = MapFingers(activity) {
+		if (app.routingHelper.isRoutePlanningMode || activity.mapRouteInfoMenu.isVisible) {
+			held = question()
 		}
 	}
 
@@ -185,6 +152,17 @@ internal fun QuadRect.withRoom(metres: Double): QuadRect {
 	val north = metres / METRES_A_DEGREE
 	val east = north / cos(Math.toRadians(latitude))
 	return QuadRect(minOf(left, longitude - east), maxOf(top, latitude + north), maxOf(right, longitude + east), minOf(bottom, latitude - north))
+}
+
+/**
+ * The map goes to where all of [part] is between what lies over its top, as far down as [above], and what lies over its foot from [below] on: pixels from the
+ * top of the map.
+ */
+internal fun MapActivity.fitBetween(part: QuadRect, above: Int, below: Int) {
+	val map = mapView
+	// With the directions there OsmAnd counts from the top of the map, and else from the spot that is its middle just now
+	val from = if (mapRouteInfoMenu.isVisible) above else (above + below) / 2 - map.currentRotatedTileBox.centerPixelY
+	map.fitRectToMap(part.left, part.right, part.top, part.bottom, 0, below - above, from)
 }
 
 private const val METRES_A_DEGREE = 111_320.0

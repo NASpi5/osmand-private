@@ -58,6 +58,8 @@ import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.settings.SettingsPage
+import net.osmand.plus.mine.traffic.TrafficTimes
+import net.osmand.plus.mine.transit.FollowSheet
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.mine.transit.TransitSheet
@@ -96,8 +98,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
-	private val navigation = NavigationPanels(activity)
-	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
+	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic)
+	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
 	private val saveSheet = SaveSheet(activity, savedPlaces)
@@ -110,10 +112,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val mapFit = MapFit(activity)
-	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, lastFix, mapFit) { choosePoint(PointType.START) }
-	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit) { if (isNavigating) navigation.covered else 0 }
-	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
-	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, transit, ::leaveDirections)
+	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, lastFix, mapFit) { choosePoint(PointType.START) }
+	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit,
+		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
+	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
+		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.trafficTimes, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app, plugin.trafficTimes), transit), routeList, mapFit, transit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
@@ -121,11 +126,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val locationNotice = LocationNotice(activity)
 
 	/** One sheet of OsmAnd's becomes the next. */
-	val sheetSwap = SheetSwap(activity, foundList::edge)
+	val sheetSwap = SheetSwap(activity) { higher(foundList.edge(it), followSheet.edge(it)) }
 
 	private val phoneTurn = PhoneTurn(activity)
 	private val tidyMap = TidyMap(activity, sheetRise)
-	private val placeTime = PlaceTime(activity)
+	private val placeTime = PlaceTime(activity, plugin.trafficTimes)
+	private val onTraffic = TrafficTimes.Listener { route ->
+		directions.tabs.trafficChanged(route)
+		placeTime.trafficChanged(route)
+	}
 	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -174,6 +183,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			topBar.alpha = hudContainer.alpha
 		}
 		foundList.fade(hudContainer.alpha, visibility != View.VISIBLE)
+		followSheet.fade(hudContainer.alpha, visibility != View.VISIBLE)
+		followOnBack.isEnabled = followSheet.isRaised
 		rideOnSheet()
 		namePlace()
 		transitSheet.follow()
@@ -221,6 +232,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		override fun handleOnBackPressed() = transit.closePage()
 	}
 
+	// The page of the journey that somebody is on is up, over what there is to do next
+	private val followOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() = followSheet.makeRoom()
+	}
+
+	/** Somebody is on a journey of the directions from now on. */
+	private fun onSetOff() {
+		leaveWholeRoute()
+		tidyMap.setOff()
+		mapSearch.clear()
+	}
+
 	private fun onJourneyPage(isOpen: Boolean) {
 		routePoints.isAway = isOpen
 		pageOnBack.isEnabled = isOpen
@@ -230,10 +253,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
 		val index = parent.indexOfChild(hudContainer) + 1
-		foundList.attach(parent, index)
-		parent.addView(topBar, index + 1, FrameLayout.LayoutParams(
+		followSheet.attach(parent, index)
+		foundList.attach(parent, index + 1)
+		parent.addView(topBar, index + 2, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-		navigation.attach(parent, index + 2)
+		navigation.attach(parent, index + 3)
 		routeButtons.attach()
 		routePoints.attach()
 		layersSheet.attach(parent)
@@ -246,13 +270,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.options.attach(parent)
 		transitSheet.attach()
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
+		// The last one is asked first: the page of a journey closes before the directions are left
+		tidyMap.attach()
+		activity.onBackPressedDispatcher.addCallback(activity, followOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, pageOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		transit.onPage = ::onJourneyPage
 		transit.onRun = { openTransit(it, transit.state.night) }
+		transit.onSetOff = ::onSetOff
 		routePoints.edgeOver = transitSheet::edge
-		tidyMap.attach()
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
 			if (isNavigating) navigation.covered else if (state.barVisible) state.barFoot else 0
@@ -260,6 +287,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
+		plugin.trafficTimes.addListener(onTraffic)
 		// The file has them at once, the maps after some seconds, which may as well begin when the first picture is there
 		plugin.knownMaps.prepare(lastFix.origin(), isJustKept = true)
 		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
@@ -278,6 +306,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		phoneTurn.detach()
 		mapFit.detach()
+		plugin.trafficTimes.removeListener(onTraffic)
 		placeTime.stop()
 		quickStart.giveUp()
 		transitSheet.detach()
@@ -290,6 +319,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		areasSheet.detach()
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
+		followSheet.detach()
+		followOnBack.remove()
 		clearOnBack.remove()
 		pageOnBack.remove()
 		sheetOnBack.remove()
@@ -339,11 +370,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
 
-	/** Our settings page, with the question for the key of National Rail over it. */
+	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
 
+	/** That for the key to TomTom. */
+	fun askTrafficKey() = settingsPage.openTrafficKey(state.night)
+
 	/** That lies over the sheet of a place, and has the map. */
-	val isPlaceCovered: Boolean get() = transitSheet.isOpen && !transitSheet.isOverDirections
+	val isPlaceCovered: Boolean get() = transitSheet.isOverPlace
 
 	fun transitCard(night: Boolean): BaseCard = transit.card(night)
 
@@ -412,6 +446,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		val bottomShown = button.areBottomButtonsShown && !wholeRoute
 		val routeDialog = button.isRouteDialogOpen || wholeRoute
+		val journey = plugin.journeyTrip
+		if (following) {
+			// By car, by bicycle or on foot from now on
+			journey.end()
+		}
 
 		showNavigation(active && following && !routeDialog, button.isNight)
 		transit.followMenu(wholeRoute || tidyMap.isBeside)
@@ -429,11 +468,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& !activity.isTopToolbarActive
 		state.layersVisible = state.barVisible && bottomShown
 		// Not over what was looked for, which has filters of its own in the list
-		state.chipsVisible = state.layersVisible && state.searchTitle == null
+		state.chipsVisible = state.layersVisible && state.searchTitle == null && !journey.isOn
 		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
 		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following
+		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn
 		state.locationCurrent = app.locationProvider.lastKnownLocation != null
 		state.locationKnown = app.locationProvider.lastStaleKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -464,13 +503,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			activity.refreshMap()
 		}
 		// So a route stands out, or where a bus goes, and on foot there is still something to go by
-		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode || transitSheet.isOpen)
+		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode || transitSheet.isOpen || journey.isOn)
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.TRIP, following && routing.appMode.isDerivedRoutingFrom(ApplicationMode.CAR))
 		quickStart.follow()
 		tidyMap.follow(state.layersVisible && activity.supportFragmentManager.backStackEntryCount == 0)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
 		mapSearch.follow(hasRoom)
+		followSheet.follow(state.layersVisible && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routeDialog, state.night)
 
 		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible)
@@ -553,11 +593,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			sheet.getLocationInWindow(spot)
 			spot[1]
 		} else {
-			foundList.edge(spot)
+			higher(foundList.edge(spot), followSheet.edge(spot))
 		}
 		// One that comes up over the other takes them along once it is the higher one
-		val over = transitSheet.edge(spot)
-		val top = if (under == null || over != null && over < under) over else under
+		val top = higher(under, transitSheet.edge(spot))
 		if (top != null) {
 			hud.getLocationInWindow(spot)
 			shift = minOf(0, top - (spot[1] + roundButtons.bottom)).toFloat()
@@ -581,6 +620,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			roundButtons.translationY = shift
 		}
 	}
+
+	/** Of two edges of sheets, in pixels from the top; null for one that is away. */
+	private fun higher(one: Int?, other: Int?): Int? = if (one == null || other != null && other < one) other else one
 
 	/**
 	 * The name of the place whose sheet is open stands in the search bar, with a cross that closes the sheet and takes
@@ -663,6 +705,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 */
 	fun goToMyLocation() {
 		foundList.makeRoom()
+		followSheet.makeRoom()
+		if (transitSheet.isOpen && !isPlaceCovered) {
+			transitSheet.sheet.moveTo(SheetHeight.LOW)
+		}
 		if (mapSearch.isOnTrip) {
 			mapSearch.followTrip()
 		}
@@ -685,9 +731,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
 			activity.contextMenu.updateMapCenter(null)
 		} else {
-			if (app.locationProvider.lastStaleKnownLocation == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+			val isOld = app.locationProvider.lastKnownLocation == null
+			if (isOld && app.locationProvider.lastStaleKnownLocation == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
 				lookForLocation()
 			} else {
+				if (isOld && tracking.isMapLinkedToLocation) {
+					// Until a fix comes such a map stays where it was when the app was left, and OsmAnd takes it to be there
+					tracking.isMapLinkedToLocation = false
+				}
 				click(R.id.map_my_location_button)
 			}
 		}
@@ -744,6 +795,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
+
+	/** See [TidyMap.openBeside]. */
+	val isOpeningBeside: Boolean get() = tidyMap.isOpening
 
 	/** A place is about to open: see [TidyMap.openBeside]. */
 	fun makeWayForPlace() = tidyMap.makeWay()

@@ -8,6 +8,8 @@ import androidx.core.graphics.ColorUtils
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.traffic.Flow
+import net.osmand.plus.mine.traffic.RouteTraffic
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.views.layers.RouteActionPoint
@@ -33,6 +35,8 @@ import kotlin.math.min
  */
 internal class EngineRoute(
 	private val app: OsmandApplication,
+	/** What the cars do on a route; null where nobody knows. */
+	private val trafficOn: (RouteCalculationResult) -> RouteTraffic?,
 	/** A source of the style that is loaded; null while there is none. */
 	private val source: (String) -> GeoJsonSource?
 ) {
@@ -42,6 +46,9 @@ internal class EngineRoute(
 
 	private var route: RouteCalculationResult? = null
 	private var colour = 0
+
+	/** As it is on the map now: where the cars are held up the route has the colours of that. */
+	private var traffic: RouteTraffic? = null
 
 	/** The route is one on foot: a row of dots. */
 	private var isWalked = false
@@ -92,7 +99,8 @@ internal class EngineRoute(
 		val first = start.coerceIn(0, last)
 		val placeLatitude = projection?.latitude ?: Double.NaN
 		val placeLongitude = projection?.longitude ?: Double.NaN
-		val another = route !== this.route || opaque != this.colour
+		val traffic = trafficOn(route)
+		val another = route !== this.route || opaque != this.colour || traffic !== this.traffic
 		val now = SystemClock.uptimeMillis()
 		if (!another && shown) {
 			if (first == from && same(placeLatitude, latitude) && same(placeLongitude, longitude)) {
@@ -118,6 +126,7 @@ internal class EngineRoute(
 		}
 		val before = from
 		this.route = route
+		this.traffic = traffic
 		this.colour = opaque
 		isWalked = isWalked(route)
 		from = first
@@ -127,14 +136,15 @@ internal class EngineRoute(
 
 		if (another) {
 			split = min(headFrom + NEAR_POINTS, last)
-			showFar(locations, split, last, opaque, 0)
+			showFar(locations, split, last, opaque, traffic, 0)
 		} else if (split < last && headFrom > split - NEAR_MARGIN) {
 			// The near part reaches further at once, and lies over the start of the far part until that is cut
 			split = min(headFrom + NEAR_POINTS, last)
-			showFar(locations, split, last, opaque, FAR_DELAY)
+			showFar(locations, split, last, opaque, traffic, FAR_DELAY)
 		}
 		val made = EngineOverlays.Lines()
 		lines(made, locations, min(headFrom, split), split, headLatitude, headLongitude, opaque)
+		traffic?.let { jams(made, it, min(headFrom, split), split, headLatitude, headLongitude) }
 		val told = made.toString()
 		near.setGeoJson(EngineOverlays.collection(told))
 		if (!shown) {
@@ -269,6 +279,7 @@ internal class EngineRoute(
 		turnsSaid = false
 		turnsRoute = null
 		route = null
+		traffic = null
 		from = -1
 		latitude = Double.NaN
 		longitude = Double.NaN
@@ -282,11 +293,12 @@ internal class EngineRoute(
 	}
 
 	/** The far part, from [split] to the end. A long one is put into words on a thread of its own. */
-	private fun showFar(locations: List<Location>, split: Int, last: Int, colour: Int, delay: Long) {
+	private fun showFar(locations: List<Location>, split: Int, last: Int, colour: Int, traffic: RouteTraffic?, delay: Long) {
 		val ticket = ++farTicket
 		val build = Runnable {
 			val made = EngineOverlays.Lines()
 			lines(made, locations, split, last, Double.NaN, Double.NaN, colour)
+			traffic?.let { jams(made, it, split, last, Double.NaN, Double.NaN) }
 			val data = EngineOverlays.collection(made.toString())
 			handler.postDelayed({
 				if (ticket == farTicket) {
@@ -350,13 +362,38 @@ internal class EngineRoute(
 		made.end()
 	}
 
+	/** Where the cars are held up from the route's point [begin] to [end], as lines over its own: from the place of the phone on, as that one. */
+	private fun jams(made: EngineOverlays.Lines, traffic: RouteTraffic, begin: Int, end: Int, headLatitude: Double, headLongitude: Double) {
+		val way = traffic.way
+		if (end >= way.points.size) {
+			return
+		}
+		val next = way.points[begin]
+		val ahead = if (headLatitude.isNaN() || headLongitude.isNaN()) 0.0 else MapUtils.getDistance(headLatitude, headLongitude, next.latitude, next.longitude)
+		made.jams(traffic, way.metres[begin] - ahead, way.metres[end]) {
+			val colour = colourOf(it)
+			made.begin(ON_ROAD, colour, ColorUtils.blendARGB(colour, Color.BLACK, EDGE_DARKEN) or OPAQUE)
+		}
+	}
+
 	private fun isEnd(location: Location) = RouteCalculationResult.FIRST_LAST_LOCATION_PROVIDER == location.provider
 
 	/** Also when both are not a number. */
 	private fun same(a: Double, b: Double) = a == b || a.isNaN() && b.isNaN()
 
+	/** As the traffic beside the roads has them. */
+	private fun colourOf(flow: Flow): Int = when (flow) {
+		Flow.SLOW -> SLOW
+		Flow.HEAVY -> HEAVY
+		Flow.STANDING, Flow.CLOSED -> STANDING
+	}
+
 	private companion object {
 		val LOG = PlatformUtil.getLog(EngineRoute::class.java)
+
+		const val SLOW = 0xFFF39C1F.toInt()
+		const val HEAVY = 0xFFE23B30.toInt()
+		const val STANDING = 0xFF8F1D17.toInt()
 
 		/** The sources of the style, as mine-style/make_style.py names them, and the kinds of line in them. */
 		const val FAR_SOURCE = "mapsand-route"

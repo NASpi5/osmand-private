@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,13 +42,14 @@ import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import java.util.Date
 import java.util.TimeZone
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What goes down the side of a page beside the words: the line that one rides on in its colour, or the dots of a walk. [isPale]: that part lies behind. */
 internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false)
 
-internal val Leg.rail: Rail get() = Rail(color, isWalk)
+internal val Leg.rail: Rail get() = rail(false)
+
+internal fun Leg.rail(isPale: Boolean): Rail = Rail(color, isWalk, isPale)
 
 /** A stop that one passes: small and in grey, a light dot on the line. */
 @Composable
@@ -104,18 +106,8 @@ internal fun NoticeCard(notice: Notice, rail: Rail?) {
 	if (rail == null) Box(Modifier.padding(horizontal = SIDE)) { card() } else Beside(rail) { card() }
 }
 
-/** "On time", "3 min late", "Live", "By the timetable". */
 @Composable
-internal fun standing(at: Date, planned: Date?, punctuality: Punctuality): String {
-	val minutes = abs(((at.time - (planned ?: at).time) / 60_000.0).roundToInt())
-	return when (punctuality) {
-		Punctuality.ON_TIME -> stringResource(R.string.mine_transit_state_on_time)
-		Punctuality.EARLY -> if (minutes == 0) stringResource(R.string.mine_transit_state_early) else stringResource(R.string.mine_transit_state_early_by, minutes)
-		Punctuality.LATE -> if (minutes == 0) stringResource(R.string.mine_transit_state_late) else stringResource(R.string.mine_transit_state_late_by, minutes)
-		Punctuality.LIVE -> stringResource(R.string.mine_transit_state_live)
-		Punctuality.PLANNED -> stringResource(R.string.mine_transit_state_planned)
-	}
-}
+internal fun standing(at: Date, planned: Date?, punctuality: Punctuality): String = standing(LocalContext.current, at, planned, punctuality)
 
 /** How a departure stands to the timetable, with the sign that it is known live. */
 @Composable
@@ -138,11 +130,11 @@ internal fun Standing(departure: Departure, planned: Date?, modifier: Modifier =
 
 /** When it leaves, in large, and under that when it should have, and in how many minutes that is. */
 @Composable
-internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier) {
+internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier, hasLeft: Boolean = false) {
 	val colors = MaterialTheme.colorScheme
 	Column(modifier, horizontalAlignment = Alignment.End) {
 		Text(clockAt(departure.at, zone), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-			color = if (departure.isCancelled) colors.onSurfaceVariant else colorOf(departure.punctuality),
+			color = if (departure.isCancelled || hasLeft) colors.onSurfaceVariant else colorOf(departure.punctuality),
 			textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
 		if (departure.isHeld) {
 			// That is when it was to leave. Nobody knows when it does
@@ -211,7 +203,7 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 	val count = ((to - from) / 14.dp.toPx()).roundToInt()
 	for (dot in 0 until count) {
 		val y = from + (dot + 0.5f) * (to - from) / count
-		drawCircle(grey, 3.5.dp.toPx(), Offset(x, y))
+		drawCircle(if (rail.isPale) lerp(grey, surface, PALE) else grey, 3.5.dp.toPx(), Offset(x, y))
 	}
 }
 

@@ -25,6 +25,14 @@ on:
         description: "What draws for the emulator: swangle_indirect (ANGLE on software Vulkan), or swiftshader_indirect (old software OpenGL), which OsmAnd's own map engine needs and which leaves out the names and signs of the new one"
         type: string
         default: "swangle_indirect"
+      api:
+        description: "The Android of the emulator, by the number that its images have (34 is Android 14, 36 Android 16, 36.1 its first larger update)"
+        type: string
+        default: "34"
+      features:
+        description: "Parts of the emulator to turn on, or off with a - before them, with commas (empty: those that this Android needs)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -96,21 +104,31 @@ jobs:
       - name: Emulator
         env:
           GPU: ${{ inputs.gpu }}
+          API: ${{ inputs.api }}
+          FEATURES: ${{ inputs.features }}
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           # google_apis, not the plain AOSP image: only it translates ARM code, and the app is arm64 only
-          IMG="system-images;android-34;google_apis;x86_64"
+          [[ "$API" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::unknown Android $API"; exit 1; }
+          IMG="system-images;android-$API;google_apis;x86_64"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          [ "$API" = 34 ] || "$SDK/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-3[5-9][^ ]*;google_apis[^ ]*;x86_64' | sort -u || true
           yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
           "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force
           printf 'hw.ramSize=4096\ndisk.dataPartition.size=6G\nhw.keyboard=no\n' >> "$ANDROID_AVD_HOME/shots.avd/config.ini"
+          # Since 16.1 Android reads the picture of its screen back by a way that needs both of these on the side of
+          # the emulator, and goes down where they are missing: run 52525104754
+          [ -n "$FEATURES" ] || case "$API" in 36.*|3[7-9]*) FEATURES="GLDirectMem,HasSharedSlotsHostMemoryAllocator" ;; esac
+          [[ "$FEATURES" =~ ^[A-Za-z0-9,-]*$ ]] || { echo "::error::unknown features"; exit 1; }
+          MORE=(); [ -z "$FEATURES" ] || MORE=(-feature "$FEATURES")
+          [ "$API" = 34 ] || cat "$ANDROID_HOME/system-images/android-$API/google_apis/x86_64/advancedFeatures.ini" || true
           # Bounded waits: an emulator that dies at start would otherwise hold the job until its timeout.
           # A second try renders in the guest, in case the host GPU emulation is what broke.
           boot() {
             nohup "$ANDROID_HOME/emulator/emulator" -avd shots -no-window -no-audio -no-boot-anim -no-snapshot \
-              -gpu "$1" -cores 4 -memory 4096 > "emulator-$1.log" 2>&1 &
+              -gpu "$1" -cores 4 -memory 4096 "${MORE[@]}" > "emulator-$1.log" 2>&1 &
             timeout 180 adb wait-for-device && timeout 360 bash -c \
               'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           }

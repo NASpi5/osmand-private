@@ -135,6 +135,25 @@ jobs:
           java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.RailLab \
             android/OsmAnd/res-mine/raw/mine_rail_stations.txt > out/trains.txt 2>&1 || { echo "::error::the trains are not as wanted"; tail -80 out/trains.txt; exit 1; }
           tail -1 out/trains.txt
+      # Somebody who walks and rides along a journey, and what the app tells on the way
+      - name: Trips
+        if: matrix.part == 2
+        run: |
+          java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.FollowLab > out/trips.txt 2>&1 || { echo "::error::a trip is not followed as wanted"; tail -80 out/trips.txt; exit 1; }
+          tail -1 out/trips.txt
+      # What TomTom would say of a way by car, laid over ours
+      - name: Traffic
+        if: matrix.part == 2
+        run: |
+          java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.traffic.TrafficLabKt > out/traffic.txt 2>&1 || { echo "::error::the traffic is not as wanted"; tail -80 out/traffic.txt; exit 1; }
+          tail -1 out/traffic.txt
+      # A way across London as another map has it, and the roads of ours that it goes along
+      - name: Roads
+        if: matrix.part == 3
+        run: |
+          bash android/mine-test/roads/build.sh jars roads.jar
+          java -Xmx3g -cp "roads.jar:jars/*" net.osmand.plus.mine.directions.RoadsLabKt maps > out/roads.txt 2> out/roads-log.txt || { echo "::error::the roads along a way are not found as wanted"; tail -80 out/roads.txt; tail -40 out/roads-log.txt; exit 1; }
+          tail -1 out/roads.txt
       # Asks TfL, as the app does and as nobody in particular: some hundred questions, at the pace that it allows
       - name: Departures
         if: matrix.part == 2 && inputs.transit

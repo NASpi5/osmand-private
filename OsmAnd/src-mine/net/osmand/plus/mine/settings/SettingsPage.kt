@@ -14,8 +14,10 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.Version
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.search.OnlineSearch
+import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.transit.NationalRail
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.settings.backend.ApplicationMode
@@ -44,6 +46,9 @@ class SettingsState {
 	var transitous by mutableStateOf(false)
 	/** The key for National Rail is being typed. */
 	var editingRailKey by mutableStateOf(false)
+	/** That for TomTom, and whether driving times go by the traffic. */
+	var editingTrafficKey by mutableStateOf(false)
+	var trafficTimes by mutableStateOf(true)
 	/** The server that is asked for places, and whether another is being typed. */
 	var onlineServer by mutableStateOf("")
 	var editingServer by mutableStateOf(false)
@@ -68,6 +73,9 @@ class SettingsPage(private val activity: MapActivity) {
 	/** Who tells where the trains of Great Britain are, with a key. */
 	val rail: NationalRail? get() = plugin?.transitSources?.rail
 
+	/** Who tells how fast the cars go, with a key as well. */
+	val tomtom: TomTom? get() = plugin?.tomtom
+
 	// The page draws in a dialog window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
 		setContent { SettingsPageUi(this@SettingsPage) }
@@ -89,19 +97,56 @@ class SettingsPage(private val activity: MapActivity) {
 		state.onlineServer = onlineSearch.server
 		state.photos = wikipedia?.isOn == true
 		state.transitous = transitous?.isOn == true
+		state.trafficTimes = tomtom?.givesTimes == true
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
 
-	/** With the question for the key of National Rail over it. */
+	/** Only the question for the key of National Rail, over the sheet of a station: that is there again once the key is good. */
 	fun openRailKey(night: Boolean) {
-		open(night)
+		state.night = night
 		state.editingRailKey = true
+	}
+
+	/** That question goes. [isTakenBack]: what was typed last is not to stay, as when it was refused. */
+	fun closeRailKey(isTakenBack: Boolean) {
+		if (isTakenBack) {
+			rail?.takeBack()
+		}
+		state.editingRailKey = false
+	}
+
+	/** Only the question for the key to TomTom, over the directions: their times go by the traffic once the key is good. */
+	fun openTrafficKey(night: Boolean) {
+		state.night = night
+		state.editingTrafficKey = true
+	}
+
+	/** That question goes, as the one above. */
+	fun closeTrafficKey(isTakenBack: Boolean) {
+		if (isTakenBack) {
+			tomtom?.takeBack()
+		}
+		state.editingTrafficKey = false
+	}
+
+	/** The traffic leaves the map and the driving times with it. */
+	fun removeTrafficKey() {
+		tomtom?.removeKey()
+		Traffic.setOn(activity, false)
+		MapEngine.trafficChanged()
+		state.editingTrafficKey = false
+	}
+
+	/** Driving times go by the traffic: see [TomTom] for what is sent. */
+	fun setTrafficTimes(on: Boolean) {
+		tomtom?.givesTimes = on
+		state.trafficTimes = tomtom?.givesTimes == true
+		LOG.info("Settings: driving times ${if (on) "with" else "without"} traffic")
 	}
 
 	fun close() {
 		state.open = false
-		state.editingRailKey = false
 	}
 
 	/**
@@ -173,7 +218,6 @@ class SettingsPage(private val activity: MapActivity) {
 	/** Live trains of Great Britain: see [NationalRail] for what is sent, and to whom. Nothing [typed]: the key that is there stays. */
 	fun setRailKey(typed: String, address: String) {
 		rail?.set(typed, address)
-		state.editingRailKey = false
 		LOG.info("Settings: National Rail ${if (rail?.isOn == true) "on" else "off"}")
 	}
 

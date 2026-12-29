@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.backend.ApplicationMode
 import java.util.function.Consumer
 
@@ -81,6 +82,9 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 			onChoose.accept(mode)
 		}
 	}
+
+	/** A way by car takes another time than before. */
+	fun trafficChanged(route: RouteCalculationResult) = times.trafficChanged(route)
 
 	/** The directions are left. */
 	fun stop() {

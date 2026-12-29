@@ -12,9 +12,9 @@ import kotlin.math.cos
 
 /**
  * How long each way to go takes, in a bubble on it where no other way runs, as in Google Maps. The new map engine
- * draws them with its map; OsmAnd's own map has none.
+ * draws them with its map; OsmAnd's own map has none. [labelOf]: what one says.
  */
-internal class RouteTimes(private val app: OsmandApplication) {
+internal class RouteTimes(private val app: OsmandApplication, private val labelOf: (RouteWay) -> String) {
 
 	private class Bubble(val way: RouteWay, val place: LatLon, val text: String, val toRight: Boolean)
 
@@ -90,7 +90,7 @@ internal class RouteTimes(private val app: OsmandApplication) {
 		val room = box.pixWidth / 2 - ROOM_DP * box.density
 		val across = known.map { (it.middle!!.longitude - centre) * narrow * scale }
 		return known.mapIndexed { index, way ->
-			val text = tripTime(app, way.seconds)
+			val text = labelOf(way)
 			val x = across[index]
 			val width = art.width(text)
 			val fitsRight = x + width <= room

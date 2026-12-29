@@ -1,48 +1,81 @@
 package net.osmand.plus.mine.directions
 
-import net.osmand.Location
+import android.os.SystemClock
 import net.osmand.PlatformUtil
-import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.LatLon
 import net.osmand.data.ValueHolder
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.traffic.ToldWay
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.IRouteInformationListener
-import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
 import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.router.RouteCalculationProgress
-import net.osmand.router.RoutePlannerFrontEnd.RouteCalculationMode
-import net.osmand.router.RouteSegmentResult
 import net.osmand.util.MapUtils
-import java.io.RandomAccessFile
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.max
 
 /**
- * The ways to go for a trip that is being planned: the route, and next to it others, for car and bicycle.
- * OsmAnd's native router returns one route; its Java router can find more (HHAlternativeRoutes), so that one
- * searches once the route is there, and the route itself comes as fast as before.
+ * The ways to go for a trip that is being planned: the route, and next to it others, for car and bicycle. On a
+ * trip there is one at most, which is offered for a while (mine.navigation.TripTraffic).
+ * OsmAnd's native router returns one route; its Java router can find more ([PhoneRoutes]), so that one searches
+ * once the route is there, and the route itself comes as fast as before. Where the [traffic] is known each of
+ * them takes as long as it does now, and one that is faster than the route by that is among them.
  */
-class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListener {
+class OtherRoutes(private val app: OsmandApplication, private val traffic: TrafficTimes) : IRouteInformationListener, TrafficTimes.Listener {
 
-	private val routing: RoutingHelper get() = app.routingHelper
-	private val executor: ExecutorService = Executors.newSingleThreadExecutor { task ->
-		Thread(task, "Other routes").apply { priority = Thread.NORM_PRIORITY - 1 }
+	/** A trip that is planned, by the [route] that was found first. Only for the UI thread, but for what stops a search. */
+	private class Trip(val route: RouteCalculationResult) {
+		val search = RouteCalculationProgress()
+		var matching: RouteCalculationProgress? = null
+
+		/** What was found beside it: by the traffic, and on the phone's maps. */
+		var faster: RouteCalculationResult? = null
+		var more = emptyList<RouteCalculationResult>()
+
+		/** Those of them that are shown, the route at the head, and what tells them apart. */
+		var ways = listOf(RouteWay.of(route))
+
+		/** Counts what was found: of two answers to what tells the ways apart the later one holds. */
+		var count = 0
+
+		/** When somebody saw it first, and whether one of the ways was chosen since: by a finger, or as the fastest by far. */
+		var beganAt = SystemClock.elapsedRealtime()
+			private set
+		var isChosen = false
+
+		/** A faster way was asked for. */
+		var isAsked = false
+
+		fun has(route: RouteCalculationResult) = ways.any { it.route === route }
+
+		fun beginAnew() {
+			beganAt = SystemClock.elapsedRealtime()
+			isChosen = false
+		}
+
+		fun stop() {
+			search.isCancelled = true
+			matching?.isCancelled = true
+		}
 	}
 
-	// The route that was found first and the others, whichever of them is chosen. Only for the UI thread
-	private var all = emptyList<RouteCalculationResult>()
-	private var underWay: RouteCalculationProgress? = null
+	private val routing: RoutingHelper get() = app.routingHelper
+	private val phone = PhoneRoutes(app)
+	private val searcher = workerNamed("Other routes")
+
+	/** For what takes a moment only: it does not wait until the others are found. */
+	private val worker = workerNamed("Ways to go")
+
+	private var trip: Trip? = null
+
+	/** The last few trips with all their ways, for a route that is taken up again (KnownRoutes): they are there with it. */
+	private val before = ArrayList<Trip>()
 
 	private var told = emptyList<RouteWay>()
-
-	/** What was found for a route of the last few trips: the route, the others, and what tells them apart. */
-	private class Found(val routes: List<RouteCalculationResult>, val ways: List<RouteWay>)
-
-	/** For a route that is taken up again (KnownRoutes): its others are there with it. Only for the UI thread. */
-	private val before = ArrayList<Found>()
 
 	@Volatile
 	private var others = emptyList<RouteCalculationResult>()
@@ -58,15 +91,50 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 	val ways: List<RouteWay>
 		get() = if (isPlanning()) told else emptyList()
 
-	/** The routes beside the chosen one, while a trip is planned. The same list until they change. */
-	val shown: List<RouteCalculationResult>
-		get() = if (isPlanning()) others else emptyList()
+	/** On a trip: another way than the one that is followed, and what its bubble says. */
+	private class Offered(val way: RouteWay, val label: String) {
+		val ways = listOf(way)
+		val routes = listOf(way.route)
+	}
 
-	fun attach() = routing.addListener(this)
+	@Volatile
+	private var offered: Offered? = null
+
+	/** The routes beside the chosen one, on the map. The same list until they change. */
+	val shown: List<RouteCalculationResult>
+		get() = if (isPlanning()) others else if (routing.isFollowingMode) offered?.routes ?: emptyList() else emptyList()
+
+	/** The ways with a bubble on the map. The same list until they change. */
+	val marked: List<RouteWay>
+		get() = if (routing.isFollowingMode) offered?.ways ?: emptyList() else ways
+
+	/** What the bubble of a way says. */
+	fun labelOf(way: RouteWay): String = offered?.takeIf { it.way === way }?.label ?: tripTime(app, way.seconds)
+
+	/** Shows a way beside the one that is followed on a trip, or none any more. */
+	fun offer(way: RouteWay?, label: String) {
+		if (way !== offered?.way) {
+			offered = way?.let { Offered(it, label) }
+			app.osmandMap.refreshMap()
+		}
+	}
+
+	/** One of them is touched on the map: what that does on a trip. */
+	var onTakeOffered: () -> Unit = {}
+
+	fun attach() {
+		routing.addListener(this)
+		traffic.addListener(this)
+	}
 
 	fun detach() {
 		routing.removeListener(this)
+		traffic.removeListener(this)
 		forget()
+	}
+
+	private fun workerNamed(name: String): ExecutorService = Executors.newSingleThreadExecutor { task ->
+		Thread(task, name).apply { priority = Thread.NORM_PRIORITY - 1 }
 	}
 
 	/** The route shown at the point, at most so many metres away, unless the chosen route is as close. */
@@ -78,8 +146,13 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 
 	/** Makes one of them the route: the sheet shows it, and Start follows it. */
 	fun choose(route: RouteCalculationResult) {
+		if (routing.isFollowingMode) {
+			onTakeOffered()
+			return
+		}
+		trip?.isChosen = true
 		// Not on the UI thread: OsmAnd looks up the points along the route
-		executor.execute {
+		worker.execute {
 			if (routing.chooseRoute(route)) {
 				LOG.info("Other route chosen")
 			} else {
@@ -90,45 +163,52 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 
 	override fun newRouteIsCalculated(newRoute: Boolean, showToast: ValueHolder<Boolean>?) {
 		val route = routing.route
-		if (all.any { it === route }) {
-			others = all.filter { it !== route }
-			changed()
+		val same = trip
+		if (same != null && same.has(route)) {
+			show(same)
 			return
 		}
 		forget()
 		if (routing.isFollowingMode) {
 			before.clear()
+			offer(null, "")
 		}
 		val end = routing.finalLocation
-		if (end != null && isPlanning() && route.isCalculated && !route.isInitialCalculation) {
-			val found = before.lastOrNull { found -> found.routes.any { it === route } }
-			if (found != null) {
-				take(found, route)
-				return
-			}
-			val progress = RouteCalculationProgress()
-			underWay = progress
-			told = listOf(RouteWay.of(route))
-			changed()
+		if (end == null || !isPlanning() || !route.isCalculated || route.isInitialCalculation) {
+			return
+		}
+		val known = before.lastOrNull { it.has(route) }
+		if (known != null) {
+			known.beginAnew()
+			look(known)
+			show(known)
+			takeFastest(known)
+			return
+		}
+		val trip = Trip(route)
+		// The question first: until it is answered nobody says that there is no traffic
+		look(trip)
+		show(trip)
+		tellApart(trip)
+		if (canHaveOthers()) {
 			val mode = routing.appMode
-			val search = canHaveOthers()
-			executor.execute {
-				tellApart(listOf(route), progress, !search)
-				if (search) {
-					search(route, mode, end, progress)
-				}
-			}
+			searcher.execute { search(trip, mode, end) }
+		} else {
+			keep(trip)
 		}
 	}
 
-	override fun routeWasCancelled() = forget()
+	override fun routeWasCancelled() {
+		offer(null, "")
+		forget()
+	}
 
-	override fun routeWasFinished() = forget()
+	override fun routeWasFinished() = routeWasCancelled()
 
 	private fun forget() {
-		underWay?.isCancelled = true
-		underWay = null
-		all = emptyList()
+		trip?.stop()
+		trip = null
+		traffic.watch(emptyList())
 		others = emptyList()
 		if (told.isNotEmpty()) {
 			told = emptyList()
@@ -136,13 +216,12 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		}
 	}
 
-	/** They are what is shown from now on. */
-	private fun take(found: Found, route: RouteCalculationResult) {
-		if (found.routes.size > 1) {
-			all = found.routes
-			others = found.routes.filter { it !== route }
-		}
-		told = found.ways
+	/** Its ways are what is shown from now on. In lists of their own each time: who shows them looks whether they are the same ones. */
+	private fun show(trip: Trip) {
+		this.trip = trip
+		val route = routing.route
+		others = trip.ways.map { it.route }.filter { it !== route }
+		told = ArrayList(trip.ways)
 		changed()
 	}
 
@@ -158,14 +237,13 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 	private fun canHaveOthers(): Boolean = routing.appMode.routeService == RouteService.OSMAND
 		&& routing.intermediatePoints.isNullOrEmpty() && routing.currentGPXRoute == null
 
-	private fun search(route: RouteCalculationResult, mode: ApplicationMode, end: LatLon,
-		progress: RouteCalculationProgress) {
-		if (progress.isCancelled) {
+	private fun search(trip: Trip, mode: ApplicationMode, end: LatLon) {
+		if (trip.search.isCancelled) {
 			return
 		}
 		val began = System.currentTimeMillis()
 		val found = try {
-			find(route, mode, end, progress)
+			phone.others(trip.route, mode, end, MAX_OTHERS, trip.search)
 		} catch (e: Exception) {
 			LOG.error("No other routes", e)
 			return
@@ -174,97 +252,113 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 			return
 		}
 		LOG.info("Other routes: ${found.size} in ${System.currentTimeMillis() - began} ms")
-		tellApart(listOf(route) + found, progress, true)
+		app.runInUIThread {
+			if (!trip.search.isCancelled) {
+				trip.more = found
+				keep(trip)
+				tellApart(trip)
+			}
+		}
 	}
 
-	/** Finds out what tells the routes apart, the trip's own at their head, and has them shown. [isAll]: no more are to come. */
-	private fun tellApart(routes: List<RouteCalculationResult>, progress: RouteCalculationProgress, isAll: Boolean) {
-		if (progress.isCancelled) {
+	/** No more is looked for: it is there with all its ways when it is planned again. */
+	private fun keep(trip: Trip) {
+		if (before.size == MOST_BEFORE) {
+			before.removeAt(0)
+		}
+		before.add(trip)
+	}
+
+	/** Finds out what tells the ways of a trip apart, now that there is another one, and has them shown. */
+	private fun tellApart(trip: Trip) {
+		val count = ++trip.count
+		val faster = trip.faster
+		val more = trip.more
+		val language = app.settings.MAP_PREFERRED_LOCALE.get()
+		val latin = app.settings.MAP_TRANSLITERATE_NAMES.get()
+		worker.execute {
+			val beside = if (faster == null) more else listOf(faster) + more.filter { !phone.isAlike(it, faster) }
+			val routes = listOf(trip.route) + beside.take(MAX_OTHERS)
+			val apart = try {
+				RouteWay.tellApart(routes, language, latin)
+			} catch (e: RuntimeException) {
+				LOG.error("The ways are not told apart", e)
+				routes.map { RouteWay.of(it) }
+			}
+			app.runInUIThread {
+				if (count == trip.count) {
+					trip.ways = apart
+					// Another trip may be planned by now
+					if (this.trip === trip) {
+						look(trip)
+						show(trip)
+						takeFastest(trip)
+					}
+				}
+			}
+		}
+	}
+
+	/** The traffic on all its ways is asked about, now and as long as they are looked at. */
+	private fun look(trip: Trip) {
+		askFaster(trip)
+		traffic.watch(trip.ways.map { it.route })
+	}
+
+	/** Once for each trip. Not with stops on the way, of which such a way would know nothing. */
+	private fun askFaster(trip: Trip) {
+		if (!trip.isAsked && isPlanning() && canHaveOthers()) {
+			trip.isAsked = traffic.ask(trip.route, fasterAfter = 0) { told -> if (told != null) match(trip, told) }
+		}
+	}
+
+	/** A faster way was told: it becomes one of the ways to go if the phone's maps have its roads. */
+	private fun match(trip: Trip, told: ToldWay) {
+		val end = routing.finalLocation
+		val mode = trip.route.appMode
+		if (this.trip !== trip || end == null || mode == null) {
 			return
 		}
-		val settings = app.settings
-		val apart = try {
-			RouteWay.tellApart(routes, settings.MAP_PREFERRED_LOCALE.get(), settings.MAP_TRANSLITERATE_NAMES.get())
-		} catch (e: RuntimeException) {
-			LOG.error("The ways are not told apart", e)
-			routes.map { RouteWay.of(it) }
-		}
-		app.runInUIThread {
-			// The trip may have changed since
-			if (!progress.isCancelled && routing.route === routes.first()) {
-				val found = Found(routes, apart)
-				if (isAll) {
-					if (before.size == MOST_BEFORE) {
-						before.removeAt(0)
-					}
-					before.add(found)
+		val progress = RouteCalculationProgress()
+		trip.matching = progress
+		worker.execute {
+			val route = phone.along(told.points, trip.route.immutableAllLocations.first(), end, mode, progress)
+			app.runInUIThread {
+				val saved = if (route != null && traffic.lay(route, told) != null) traffic.costOf(trip.route) - traffic.costOf(route) else null
+				LOG.info("Faster way: ${if (saved == null) "not on the phone's maps" else "$saved s less"}")
+				if (saved != null && saved > 0 && !progress.isCancelled) {
+					trip.faster = route
+					tellApart(trip)
 				}
-				take(found, routes.first())
 			}
 		}
 	}
 
-	private fun find(route: RouteCalculationResult, mode: ApplicationMode, end: LatLon,
-		progress: RouteCalculationProgress): List<RouteCalculationResult> {
-		val from: Location = route.immutableAllLocations.first()
-		val start = LatLon(from.latitude, from.longitude)
-		if (MapUtils.getDistance(start, end) > MAX_DISTANCE_M) {
-			return emptyList()
+	override fun trafficChanged(route: RouteCalculationResult) {
+		val trip = trip ?: return
+		if (!isPlanning() || !trip.has(route)) {
+			return
 		}
-		// The profile's own settings: roads to avoid, vehicle size and so on
-		val environment = routing.getRoutingEnvironment(app, mode, start, end) ?: return emptyList()
-		val router = environment.router
-		// None for walks, which only the slow router plans
-		val config = router.getHHRoutingConfig() ?: return emptyList()
-		config.calcAlternative(MAX_OTHERS)
-		router.setHHRouteCpp(false)
-		router.setUseOnlyHHRouting(true)
-		val leftSide = app.settings.DRIVING_REGION.get().leftHandDriving
-		val readers = ArrayList<BinaryMapIndexReader>()
-		try {
-			// Readers of its own: a reader has one place in its file, and the next route may need the app's
-			for (reader in environment.ctx.maps) {
-				readers.add(BinaryMapIndexReader(RandomAccessFile(reader.file, "r"), reader))
-			}
-			val context = router.buildRoutingContext(environment.ctx.config, null, readers.toTypedArray(),
-				RouteCalculationMode.NORMAL)
-			context.leftSideNavigation = leftSide
-			context.calculationProgress = progress
-			val result = router.searchRoute(context, start, end, emptyList())
-			if (result == null || !result.isCorrect || progress.isCancelled) {
-				return emptyList()
-			}
-			val params = RouteCalculationParams()
-			params.ctx = app
-			params.mode = mode
-			params.start = from
-			params.end = end
-			params.leftSide = leftSide
-			val roads = route.immutableAllSegments.mapTo(HashSet()) { it.getObject().getId() }
-			// The Java router's best route as well, in case it is not the native one's
-			val ways = ArrayList<List<RouteSegmentResult>>()
-			ways.add(result.list)
-			ways.addAll(result.alternatives)
-			return ways.filter { it.isNotEmpty() && share(it, roads) < MAX_SHARED }
-				.take(MAX_OTHERS)
-				.map { RouteCalculationResult(it, params, null, null, true) }
-				.filter { it.isCalculated }
-		} finally {
-			readers.forEach { it.close() }
+		if (route === trip.route) {
+			// It may have been asked about for something else before
+			askFaster(trip)
 		}
+		show(trip)
+		takeFastest(trip)
 	}
 
-	/** How much of the route's length runs on the roads. */
-	private fun share(route: List<RouteSegmentResult>, roads: Set<Long>): Double {
-		var length = 0.0
-		var shared = 0.0
-		for (segment in route) {
-			length += segment.distance
-			if (segment.getObject().getId() in roads) {
-				shared += segment.distance
-			}
+	/** The ways have only just come and nobody has chosen one: if one is faster by far with the traffic as it is, that is the one to take. */
+	private fun takeFastest(trip: Trip) {
+		val route = routing.route
+		if (trip.isChosen || !isPlanning() || SystemClock.elapsedRealtime() - trip.beganAt > CHOOSE_MS || traffic.of(route) == null) {
+			return
 		}
-		return if (length > 0) shared / length else 1.0
+		val best = trip.ways.map { it.route }.filter { traffic.of(it) != null }.minByOrNull(traffic::costOf) ?: return
+		val seconds = traffic.costOf(route)
+		if (best !== route && seconds - traffic.costOf(best) >= max(LEAST_SAVED_S, seconds * LEAST_SAVED)) {
+			LOG.info("The fastest way with the traffic is taken")
+			choose(best)
+		}
 	}
 
 	private fun distance(route: RouteCalculationResult, point: LatLon): Double {
@@ -283,9 +377,9 @@ class OtherRoutes(private val app: OsmandApplication) : IRouteInformationListene
 		val LOG = PlatformUtil.getLog(OtherRoutes::class.java)
 		const val MAX_OTHERS = 2
 		const val MOST_BEFORE = 8
-		/** A route that has more of its way in common with the chosen one is the same route. */
-		const val MAX_SHARED = 0.8
-		/** As the crow flies. The Java router needs far more time and memory than the native one. */
-		const val MAX_DISTANCE_M = 150_000.0
+		/** After that somebody has read what is there. */
+		const val CHOOSE_MS = 6000L
+		const val LEAST_SAVED_S = 60.0
+		const val LEAST_SAVED = 0.04
 	}
 }

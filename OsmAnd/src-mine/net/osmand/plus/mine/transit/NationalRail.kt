@@ -47,6 +47,13 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 	@Volatile
 	private var server: String = preferences.getString(ADDRESS, null) ?: SERVER
 
+	/** Counts the keys and addresses: what comes of a question with the last one says nothing of this one. */
+	@Volatile
+	private var version = 0
+
+	/** The key and the address that were there before, until it is known that the new ones are right. */
+	private var before: Pair<String, String>? = null
+
 	/** The next question goes out then: about one a second is what it bears. */
 	private var turn = 0L
 
@@ -71,13 +78,10 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 
 	/** An empty [typed] key leaves the one that is there. An empty [address] is the usual one. The answer to a first question tells whether both are right. */
 	fun set(typed: String, address: String) {
+		before = before ?: (key to server)
 		// What else came along with a paste is not part of it
 		val clean = typed.filter { it in '!'..'~' }
-		key = clean.ifEmpty { key }
-		server = baseOf(address).ifEmpty { SERVER }
-		preferences.edit().putString(KEY, key).apply { if (server == SERVER) remove(ADDRESS) else putString(ADDRESS, server) }.apply()
-		boards.clear()
-		isWholeOnly = false
+		put(clean.ifEmpty { key }, baseOf(address).ifEmpty { SERVER })
 		state = if (isOn) State.CHECKING else State.OFF
 		if (isOn) {
 			background.execute {
@@ -87,12 +91,31 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		}
 	}
 
+	/** What was [set] last does not count, unless it is known to be good: the key is there again that was there before, or none. */
+	fun takeBack() {
+		val (key, server) = before ?: return
+		before = null
+		put(key, server)
+		state = if (isOn) State.ON else State.OFF
+	}
+
 	/** It is off the phone from then on, and nothing is asked any more. */
 	fun removeKey() {
-		key = ""
-		preferences.edit().remove(KEY).apply()
-		boards.clear()
+		before = null
+		put("", server)
 		state = State.OFF
+	}
+
+	private fun put(key: String, server: String) {
+		version++
+		this.key = key
+		this.server = server
+		preferences.edit().apply {
+			if (key.isEmpty()) remove(KEY) else putString(KEY, key)
+			if (server == SERVER) remove(ADDRESS) else putString(ADDRESS, server)
+		}.apply()
+		boards.clear()
+		isWholeOnly = false
 	}
 
 	@Throws(IOException::class)
@@ -116,11 +139,14 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 	}
 
 	/** The settings page hears what comes of the question. */
-	private fun told(question: () -> JSONObject): JSONObject = try {
-		question().also { tell(State.ON) }
-	} catch (e: IOException) {
-		tell(if (e is KeyRefusedException) State.KEY_REFUSED else if (e is SourceException) State.NO_ANSWER else State.NO_CONNECTION)
-		throw e
+	private fun told(question: () -> JSONObject): JSONObject {
+		val asked = version
+		return try {
+			question().also { tell(asked, State.ON) }
+		} catch (e: IOException) {
+			tell(asked, if (e is KeyRefusedException) State.KEY_REFUSED else if (e is SourceException) State.NO_ANSWER else State.NO_CONNECTION)
+			throw e
+		}
 	}
 
 	private fun ask(wanted: String): JSONObject = try {
@@ -168,9 +194,12 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		}
 	}
 
-	private fun tell(next: State) = main.post {
-		if (isOn) {
+	private fun tell(asked: Int, next: State) = main.post {
+		if (isOn && asked == version) {
 			state = next
+			if (next == State.ON) {
+				before = null
+			}
 		}
 	}
 

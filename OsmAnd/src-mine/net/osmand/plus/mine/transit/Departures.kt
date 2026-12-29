@@ -180,7 +180,7 @@ class Departures {
 		turnTo(state, sources.at(state.place))
 	}
 
-	/** Our settings page, with the question for the key over it. */
+	/** The question for the key. */
 	internal fun askRailKey() {
 		plugin?.askRailKey()
 	}

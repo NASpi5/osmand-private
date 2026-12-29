@@ -32,6 +32,8 @@ import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.auto.NavigationCarAppService;
 import net.osmand.plus.auto.NavigationSession;
 import net.osmand.plus.helpers.TargetPoint;
+import net.osmand.plus.mine.map.MapScreenPlugin;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.routing.RouteCalculationResult;
 import net.osmand.plus.routing.NextDirectionInfo;
 import net.osmand.plus.routing.RouteDirectionInfo;
@@ -134,6 +136,11 @@ public class NavigationNotification extends OsmandNotification {
 		ongoing = true;
 		RoutingHelper routingHelper = app.getRoutingHelper();
 		if (isUsedByService(service)) {
+			// Mapsand: from Android 16 on the next turn is in the status bar and on the lock screen too
+			MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+			if (mine != null && mine.getTripNotice().isWanted()) {
+				return wearable ? null : mine.getTripNotice().build(service != null);
+			}
 			color = app.getColor(R.color.osmand_orange);
 
 			String distanceStr = OsmAndFormatter.getFormattedDistance(routingHelper.getLeftDistance(), app,

@@ -1,9 +1,13 @@
 package net.osmand.plus.mine.engine
 
 import gnu.trove.list.array.TIntArrayList
+import net.osmand.plus.mine.traffic.Flow
+import net.osmand.plus.mine.traffic.RouteTraffic
 import net.osmand.util.MapUtils
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * What our own layers, and OsmAnd's of favourites, markers, stops and chosen places, have on the new engine's
@@ -368,7 +372,25 @@ object EngineOverlays {
 			}
 		}
 
+		/** Where the cars are held up on a route, from so many metres along it to so many, as lines of their own: told after the route's line, they lie over it. [begin]: begins one. */
+		internal fun jams(traffic: RouteTraffic, from: Double = 0.0, to: Double = traffic.way.length, begin: (Flow) -> Unit) {
+			for (jam in traffic.jams) {
+				val begins = max(jam.from, from)
+				val ends = min(jam.to, to)
+				if (ends - begins >= LEAST_JAM) {
+					begin(jam.flow)
+					traffic.way.part(begins, ends).forEach { point(it.latitude, it.longitude) }
+					end()
+				}
+			}
+		}
+
 		override fun toString(): String = out.toString()
+
+		private companion object {
+			/** In metres. */
+			const val LEAST_JAM = 2.0
+		}
 	}
 
 	/**
@@ -398,6 +420,12 @@ object EngineOverlays {
 		fun line(latitude: Double, longitude: Double, colour: Int, name: String) {
 			begin("line")
 			out.append(",\"image\":").append(JSONObject.quote(EngineImages.LINE + hex(colour).drop(1) + '/' + name))
+			end(latitude, longitude)
+		}
+
+		/** Where the journey goes to. The directions have a pin of their own there. */
+		fun goal(latitude: Double, longitude: Double) {
+			begin("goal")
 			end(latitude, longitude)
 		}
 

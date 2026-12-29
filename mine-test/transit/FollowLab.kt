@@ -1,0 +1,490 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import java.util.Date
+import java.util.Random
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.system.exitProcess
+
+private var right = 0
+private var wrong = 0
+
+private fun check(what: String, isRight: Boolean, found: Any? = null) {
+	if (isRight) right++ else wrong++
+	println("${if (isRight) "right" else "WRONG"} $what${if (isRight || found == null) "" else ": $found"}")
+}
+
+/** Midday of some day: the trips of the lab begin then. In seconds from it all else is counted. */
+private const val START = 1_798_545_600_000L
+private const val SECOND = 1000L
+
+private fun at(seconds: Int) = Date(START + seconds * SECOND)
+
+/** So many metres to the east and to the north of a point in the middle of London. */
+private class Point(val east: Double, val north: Double) {
+	val place: LatLon get() = LatLon(51.51 + north / 111_200.0, -0.12 + east / (111_200.0 * cos(Math.toRadians(51.51))))
+
+	fun to(other: Point, share: Double) = Point(east + (other.east - east) * share, north + (other.north - north) * share)
+
+	fun metres(other: Point) = hypot(other.east - east, other.north - north)
+}
+
+private fun p(east: Number, north: Number) = Point(east.toDouble(), north.toDouble())
+
+private fun end(name: String, at: Int, place: Point, isLive: Boolean = false, planned: Int? = at) =
+	LegEnd(name, null, null, at(at), planned?.let(::at), isLive, TimeZone.getTimeZone("Europe/London"), place.place)
+
+private fun walk(from: Int, to: Int, vararg path: Point): Leg = Leg(Leg.WALKING, null, null, 0, null, null, end("a", from, path.first()), end("b", to, path.last()), emptyList(),
+	path.toList().zipWithNext { a, b -> a.metres(b) }.sum().toInt(), path.map { it.place }, emptyList())
+
+/** [stops]: where it calls, the first one is where one gets on. [path]: its way, if that is not straight from stop to stop. */
+private fun ride(mode: String, leaves: Int, comes: Int, stops: List<Point>, path: List<Point> = stops, arePlaced: Boolean = true): Leg =
+	Leg(mode, mode, mode, 0, "the end", null, end("on", leaves, stops.first()), end("off", comes, stops.last()),
+		stops.drop(1).mapIndexed { i, stop -> Stop("stop ${i + 1}", stop.place.takeIf { arePlaced }) }, 0, path.map { it.place }, emptyList())
+
+/** Somebody on the way: from one point to the next in so many seconds, or waiting there. */
+private class Walker(start: Point, private val noise: Double = 8.0, private val accuracy: Float = 12f) {
+
+	private class Piece(val from: Point, val to: Point, val begins: Int, val lasts: Int, val isHidden: Boolean)
+
+	private val pieces = ArrayList<Piece>()
+	private var here = start
+	private val random = Random(7)
+	var seconds = 0
+		private set
+
+	fun go(to: Point, speed: Double, isHidden: Boolean = false) = apply {
+		val lasts = maxOf(1, (here.metres(to) / speed).toInt())
+		pieces += Piece(here, to, seconds, lasts, isHidden)
+		seconds += lasts
+		here = to
+	}
+
+	fun stay(lasts: Int, isHidden: Boolean = false) = apply {
+		pieces += Piece(here, here, seconds, maxOf(1, lasts), isHidden)
+		seconds += maxOf(1, lasts)
+	}
+
+	/** Until that moment. */
+	fun stayUntil(moment: Int, isHidden: Boolean = false) = apply { if (moment > seconds) stay(moment - seconds, isHidden) }
+
+	/** From stop to stop at that speed on the average, with a halt at each of them. */
+	fun ride(stops: List<Point>, speed: Double, halt: Int = 15, isHidden: Boolean = false, areStopsHidden: Boolean = isHidden) = apply {
+		for ((i, stop) in stops.withIndex()) {
+			go(stop, speed, isHidden)
+			if (i < stops.lastIndex) {
+				stay(halt, areStopsHidden)
+			}
+		}
+	}
+
+	/** Null where no satellites are to be seen. */
+	fun fixAt(moment: Int): Fix? {
+		val piece = pieces.firstOrNull { moment < it.begins + it.lasts } ?: pieces.last()
+		if (piece.isHidden) {
+			return null
+		}
+		val place = piece.from.to(piece.to, ((moment - piece.begins).toDouble() / piece.lasts).coerceIn(0.0, 1.0))
+		return Fix(Point(place.east + random.nextGaussian() * noise, place.north + random.nextGaussian() * noise).place, accuracy, START + moment * SECOND)
+	}
+}
+
+/** What somebody was told on the way, and when. */
+private class Told(val at: Int, val progress: Progress) {
+	override fun toString() = "$at s ${progress.doing} ${progress.index}${if (progress.isByClock) " by the clock" else ""}"
+}
+
+/** The trip from the beginning to [until], looked at every [step] seconds. [change]: what else happens meanwhile. */
+private fun follow(journey: Journey, walker: Walker, until: Int = walker.seconds + 60, step: Int = 3, from: Int = 0, isBlind: Boolean = false,
+	change: (Int, JourneyTracker) -> Unit = { _, _ -> }): List<Told> {
+	val tracker = JourneyTracker(journey)
+	var fix: Fix? = null
+	return (from..until step step).map { moment ->
+		change(moment, tracker)
+		if (!isBlind) {
+			walker.fixAt(moment)?.let { fix = it }
+		}
+		Told(moment, tracker.update(START + moment * SECOND, fix))
+	}
+}
+
+/** Only where something else is to be done. */
+private fun List<Told>.turns(): List<Told> = filterIndexed { i, told -> i == 0 || !told.progress.isAs(this[i - 1].progress) }
+
+private fun List<Told>.first(doing: Doing, index: Int): Int? = firstOrNull { it.progress.doing == doing && it.progress.index == index }?.at
+
+private fun checkTurns(what: String, told: List<Told>, vararg wanted: Triple<Doing, Int, IntRange>) {
+	val turns = told.turns()
+	val isRight = turns.size == wanted.size && turns.zip(wanted).all { (is_, was) -> is_.progress.doing == was.first && is_.progress.index == was.second && is_.at in was.third }
+	check(what, isRight, turns)
+}
+
+/** Tells when the buses and the trains of a journey really leave, and where each of them is: [leaves] has that for the parts that go by them. */
+private class Service(private val journey: Journey, private val leaves: Map<Int, List<Int>>) {
+
+	/** What has left is not among them any more. */
+	fun due(index: Int, moment: Int): List<Departure> = leaves[index].orEmpty().withIndex().filter { it.value >= moment && it.value < moment + 1800 }
+		.map { Departure(at(it.value), Punctuality.LIVE, run = "$index-${it.index}", destination = "the end") }
+
+	fun run(index: Int, departure: Departure, moment: Int): Run? {
+		val leg = journey.legs[index]
+		val begins = leaves[index].orEmpty().getOrNull(departure.run?.substringAfter('-')?.toInt() ?: return null) ?: return null
+		val lasts = ((leg.to.at.time - leg.from.at.time) / SECOND).toInt()
+		val count = leg.stops.size
+		val stops = (0..count).map { Stop(if (it == 0) leg.from.name else if (it == count) leg.to.name else "stop $it", null, null, at(begins + lasts * it / count), isLive = true) }
+		return Run(stops, 0, stops.indexOfFirst { it.at!! > at(moment) }.takeIf { it >= 0 }, null, leg.path)
+	}
+}
+
+/** What the app has by then: what there is to do, what stands in the way, the journey, and the bus or the train that it counts on. */
+private class Step(val at: Int, val progress: Progress, val hitch: Pair<Hitch, Int>?, val journey: Journey, val counted: String?) {
+	override fun toString() = "$at s ${progress.doing} ${progress.index}${if (progress.isByClock) " by the clock" else ""}, by $counted${if (hitch == null) "" else ", $hitch"}"
+}
+
+/** Follows somebody as the app does: looks where one is every few seconds, and asks the [service] twice a minute. */
+private fun accompany(journey: Journey, walker: Walker, service: Service, until: Int = walker.seconds + 60, isBlind: Boolean = false, frequent: Set<String> = FREQUENT,
+	change: (Int, FollowedJourney) -> Unit = { _, _ -> }): List<Step> {
+	val followed = FollowedJourney(journey, frequent)
+	var fix: Fix? = null
+	return (0..until step 3).map { moment ->
+		if (!isBlind) {
+			walker.fixAt(moment)?.let { fix = it }
+		}
+		val now = START + moment * SECOND
+		change(moment, followed)
+		followed.update(now, fix)
+		val ride = followed.ride
+		if (ride != null && moment % 30 == 0) {
+			val counted = if (followed.isBegun(ride)) followed.countedOn(ride) else followed.hear(ride, service.due(ride, moment), now)
+			counted?.let { one -> service.run(ride, one, moment)?.let { followed.hear(ride, one, it) } }
+		}
+		Step(moment, followed.progress, followed.hitch, followed.journey, ride?.let { followed.countedOn(it).run })
+	}
+}
+
+/** Only where something else is to be done, or it is another bus or train. */
+private fun List<Step>.changes(): List<Step> = filterIndexed { i, step -> i == 0 || !step.progress.isAs(this[i - 1].progress) || step.counted != this[i - 1].counted || step.hitch != this[i - 1].hitch }
+
+private fun List<Step>.told(): List<Told> = map { Told(it.at, it.progress) }
+
+/** On foot to a bus, with it to the Tube, and from there on foot again. */
+private object Town {
+	val home = p(0, 0)
+	val stops = listOf(p(480, 0), p(480, 400), p(480, 800), p(480, 1200), p(480, 1600))
+	val station = p(620, 1750)
+	val tube = listOf(station, p(1400, 1800), p(2200, 1900), p(3000, 1900), p(3800, 1800), p(4600, 1700))
+	val goal = p(4900, 1500)
+
+	fun journey(later: Int = 0) = Journey(listOf(
+		walk(later, 400 + later, home, p(480, 0)),
+		ride(Leg.BUS, 480 + later, 900 + later, stops),
+		walk(900 + later, 1100 + later, stops.last(), station),
+		ride("tube", 1200 + later, 1800 + later, tube, arePlaced = false),
+		walk(1800 + later, 2160 + later, tube.last(), goal)))
+
+	/** As the plan has it. */
+	fun walker(noise: Double = 8.0, accuracy: Float = 12f, busLeaves: Int = 485, tubeLeaves: Int = 1205) = Walker(home, noise, accuracy)
+		.go(stops.first(), 1.3).stayUntil(busLeaves).ride(stops.drop(1), 5.0, 20).go(station, 1.3)
+		.stayUntil(tubeLeaves, isHidden = true).ride(tube.drop(1), 9.0, 25, isHidden = true).stay(90, isHidden = true).go(goal, 1.3)
+}
+
+object FollowLab {
+
+	@JvmStatic
+	fun main(args: Array<String>) {
+		asPlanned()
+		late()
+		missed()
+		blind()
+		astray()
+		begunOnTheWay()
+		rail()
+		stations()
+		changes()
+		times()
+		nextOnes()
+		accompanied()
+		missedOnes()
+		hitches()
+		println("\n$right things as wanted, $wrong not")
+		if (wrong > 0) {
+			exitProcess(1)
+		}
+	}
+
+	private fun asPlanned() {
+		val walker = Town.walker()
+		val told = follow(Town.journey(), walker)
+		checkTurns("on foot, by bus and by Tube", told, Triple(Doing.WALK, 0, 0..0), Triple(Doing.WAIT, 1, 320..370), Triple(Doing.RIDE, 1, 495..560), Triple(Doing.GET_OFF, 1, 720..860),
+			Triple(Doing.WALK, 2, 820..880), Triple(Doing.WAIT, 3, 890..1010), Triple(Doing.RIDE, 3, 1200..1240), Triple(Doing.GET_OFF, 3, 1700..1730), Triple(Doing.WALK, 4, 1800..1840),
+			Triple(Doing.THERE, 4, (walker.seconds - 40)..walker.seconds))
+		val bus = told.filter { it.progress.index == 1 && it.progress.doing == Doing.RIDE }
+		check("the next stop of the bus is one after the other", bus.map { it.progress.next }.distinct() == listOf(0, 1, 2, 3).filter { it in bus.map { b -> b.progress.next } }, bus.map { it.progress.next }.distinct())
+		val underground = told.filter { it.progress.index == 3 && it.progress.doing == Doing.RIDE }
+		check("below the ground the clock says so", underground.all { it.progress.isByClock }, underground.firstOrNull { !it.progress.isByClock })
+		check("all five stops of the Tube come one after the other", told.filter { it.progress.index == 3 && it.progress.doing != Doing.WAIT }.map { it.progress.next }.distinct() == listOf(0, 1, 2, 3, 4),
+			told.filter { it.progress.index == 3 }.map { it.progress.next }.distinct())
+		val walk = told.filter { it.progress.index == 0 && it.progress.doing == Doing.WALK }
+		check("the way to the stop becomes shorter", walk.first().progress.metres in 440..500 && walk.last().progress.metres < 90 && walk.last().progress.share > 0.8, walk.map { it.progress.metres })
+		check("nobody is astray", told.none { it.progress.isAstray || it.progress.isLeft }, told.firstOrNull { it.progress.isAstray || it.progress.isLeft })
+
+		val rough = follow(Town.journey(), Town.walker(noise = 30.0, accuracy = 60f)).turns()
+		check("the same where the satellites are hardly to be seen", rough.map { it.progress.doing to it.progress.index } == told.turns().map { it.progress.doing to it.progress.index }, rough)
+
+		val early = Walker(Town.home).stay(500).go(Town.stops.first(), 1.3).stayUntil(1085)
+		checkTurns("time is left until one has to go", follow(Town.journey(600), early, 1080), Triple(Doing.LEAVE, 0, 0..0), Triple(Doing.WALK, 0, 500..545), Triple(Doing.WAIT, 1, 820..870))
+		val late = Walker(Town.home).stay(580).go(Town.stops.first(), 1.3)
+		check("then it is time to go", follow(Town.journey(600), late, 700).first(Doing.WALK, 0) in 538..546, follow(Town.journey(600), late, 700).turns())
+	}
+
+	private fun late() {
+		// Four minutes after the timetable, and nobody says so
+		val walker = Town.walker(busLeaves = 720, tubeLeaves = 1440)
+		val told = follow(Town.journey(), walker)
+		check("a late bus is waited for, whatever the timetable says", told.first(Doing.RIDE, 1) in 730..800, told.turns())
+		check("the last walk ends where it does", told.first(Doing.THERE, 4).let { it != null && abs(it - walker.seconds) < 45 }, told.turns())
+		check("the train below the ground is taken for gone too early, and nobody minds", told.none { it.progress.isAstray }, told.firstOrNull { it.progress.isAstray })
+
+		// The same with news of it
+		val known = follow(Town.journey(), walker) { moment, tracker ->
+			if (moment == 300) {
+				tracker.journey = Journey(tracker.journey.legs.asOf(listOf(null, news(tracker.journey.legs[1], 720), null, null, null), 0))
+			}
+			if (moment == 1200) {
+				tracker.journey = Journey(tracker.journey.legs.asOf(listOf(null, null, null, news(tracker.journey.legs[3], 1440), null), 3))
+			}
+		}
+		checkTurns("with news of both it is right to the minute", known, Triple(Doing.WALK, 0, 0..0), Triple(Doing.WAIT, 1, 320..370), Triple(Doing.RIDE, 1, 730..800), Triple(Doing.GET_OFF, 1, 950..1100),
+			Triple(Doing.WALK, 2, 1055..1120), Triple(Doing.WAIT, 3, 1120..1250), Triple(Doing.RIDE, 3, 1440..1480), Triple(Doing.GET_OFF, 3, 1930..1970), Triple(Doing.WALK, 4, 2030..2080),
+			Triple(Doing.THERE, 4, (walker.seconds - 40)..walker.seconds))
+	}
+
+	private fun news(ride: Leg, leaves: Int) = RideNews(Departure(at(leaves), Punctuality.LATE, planned = ride.from.planned), null)
+
+	private fun missed() {
+		val walker = Walker(Town.home).go(Town.stops.first(), 1.3).stay(1500)
+		val told = follow(Town.journey(), walker, 900) { moment, tracker -> tracker.hasLeft = moment > 500 }
+		check("whoever still stands at the stop a minute after the bus has missed it", told.firstOrNull { it.progress.isLeft }?.at in 541..550, told.firstOrNull { it.progress.isLeft })
+		val unknown = follow(Town.journey(), walker, 900)
+		check("where nobody says whether it has left, that takes five minutes", unknown.firstOrNull { it.progress.isLeft }?.at in 781..790, unknown.firstOrNull { it.progress.isLeft })
+	}
+
+	private fun blind() {
+		val told = follow(Town.journey(300), Town.walker(), 3600, isBlind = true)
+		checkTurns("without a location the clock does it all", told, Triple(Doing.LEAVE, 0, 0..0), Triple(Doing.WALK, 0, 240..245), Triple(Doing.WAIT, 1, 699..705), Triple(Doing.RIDE, 1, 800..806),
+			Triple(Doing.GET_OFF, 1, 1109..1116), Triple(Doing.WALK, 2, 1218..1225), Triple(Doing.WAIT, 3, 1418..1427), Triple(Doing.RIDE, 3, 1520..1526), Triple(Doing.GET_OFF, 3, 2009..2016),
+			Triple(Doing.WALK, 4, 2118..2125), Triple(Doing.THERE, 4, 3360..3366))
+	}
+
+	private fun astray() {
+		// Two stops too far
+		val far = Walker(Town.home).go(Town.stops.first(), 1.3).stayUntil(485).ride(Town.stops.drop(1) + p(480, 2000) + p(480, 2400) + p(480, 2800), 5.0, 20).stay(300)
+		val passed = follow(Town.journey(), far)
+		check("whoever stays in the bus is told", passed.firstOrNull { it.progress.isAstray }?.at.let { it != null && it in 880..1060 }, passed.firstOrNull { it.progress.isAstray } ?: passed.turns())
+		// To the west
+		val other = Walker(Town.home).go(p(-600, 0), 1.3)
+		val turned = follow(Town.journey(), other)
+		check("and who walks the other way", turned.firstOrNull { it.progress.isAstray }?.at.let { it != null && it in 180..300 }, turned.firstOrNull { it.progress.isAstray } ?: turned.turns())
+		// By a parallel street
+		val beside = Walker(Town.home).go(p(0, 110), 1.3).go(p(480, 110), 1.3).go(Town.stops.first(), 1.3)
+		check("not who takes the next street", follow(Town.journey(), beside).none { it.progress.isAstray })
+		// The bus comes from where one comes from, and goes there again
+		val against = Journey(listOf(walk(0, 700, p(480, 900), p(480, 0)), ride(Leg.BUS, 720, 1200, Town.stops)))
+		val towards = Walker(p(480, 900)).go(p(480, 0), 1.3)
+		checkTurns("whoever walks along the way of the bus does not sit in it", follow(against, towards, 700), Triple(Doing.WALK, 0, 0..0), Triple(Doing.WAIT, 1, 640..700))
+	}
+
+	private fun begunOnTheWay() {
+		val walker = Town.walker()
+		val told = follow(Town.journey(), walker, from = 600)
+		check("begun in the bus, it is there within a minute", told.first(Doing.RIDE, 1) in 600..650, told.turns())
+		check("and goes on from there", told.first(Doing.THERE, 4).let { it != null && abs(it - walker.seconds) < 45 }, told.turns())
+	}
+
+	private fun rail() {
+		// A railway of which only the stations are known: the track goes far around
+		val stations = listOf(p(0, 0), p(9000, 0), p(20000, 3000), p(30000, 3000))
+		val journey = Journey(listOf(ride("national-rail", 300, 1800, stations), walk(1800, 2100, stations.last(), p(30300, 3000))))
+		fun walker(leaves: Int) = Walker(stations.first()).stayUntil(leaves).go(p(4500, 1500), 22.0).go(stations[1], 22.0).stay(60).go(p(14000, 3200), 22.0).go(stations[2], 22.0).stay(60)
+			.go(p(25000, 1800), 22.0).go(stations[3], 22.0).go(p(30300, 3000), 1.3)
+		val told = follow(journey, walker(305))
+		// It is there after 1862 seconds, and the way out takes 230 more
+		checkTurns("a train on a track that is not known", told, Triple(Doing.WAIT, 0, 0..0), Triple(Doing.RIDE, 0, 310..345), Triple(Doing.GET_OFF, 0, 1755..1815), Triple(Doing.WALK, 1, 1850..1868),
+			Triple(Doing.THERE, 1, 2045..2092))
+		check("its stops come one after the other", told.filter { it.progress.doing == Doing.RIDE }.map { it.progress.next }.distinct() == listOf(0, 1, 2), told.filter { it.progress.doing == Doing.RIDE }.map { it.progress.next }.distinct())
+		val late = follow(journey, walker(900))
+		check("ten minutes late, nobody is told to get off too soon", late.first(Doing.GET_OFF, 0) in 2350..2410 && late.first(Doing.WALK, 1) in 2445..2463, late.turns())
+		check("nor that it is astray", late.none { it.progress.isAstray }, late.firstOrNull { it.progress.isAstray })
+		// Into a tunnel, six minutes late, and out of it at the end
+		val hidden = Walker(stations.first()).stayUntil(660).go(p(4500, 1500), 22.0).go(stations[1], 22.0).stay(60).go(p(14000, 3200), 22.0, isHidden = true).go(stations[2], 22.0, isHidden = true)
+			.stay(60, isHidden = true).go(p(25000, 1800), 22.0, isHidden = true).go(stations[3], 22.0).go(p(30300, 3000), 1.3)
+		val dark = follow(journey, hidden)
+		check("out of sight it stays as late as it was", dark.first(Doing.GET_OFF, 0) in 2105..2170 && dark.first(Doing.WALK, 1) in 2205..2223 && dark.turns().count { it.progress.index == 1 && it.progress.doing == Doing.WALK } == 1, dark.turns())
+	}
+
+	private fun times() {
+		val ride = ride("tube", 0, 600, Town.tube, arePlaced = false)
+		check("the times between two that are known", JourneyTracker.timesOf(ride).map { ((it - START) / SECOND).toInt() } == listOf(120, 240, 360, 480, 600), JourneyTracker.timesOf(ride).map { (it - START) / SECOND })
+		val legs = Town.journey().legs
+		val later = legs.asOf(listOf(null, news(legs[1], 720), null, null, null))
+		check("a late bus makes all of the journey later, and the Tube waits for nobody", later.map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(640, 1140, 1340, 1940, 2300),
+			later.map { (it.to.at.time - START) / SECOND })
+		val walked = legs.asOf(listOf(null, null, null, null, null), 0, START + 460 * SECOND)
+		check("who walks slowly has the bus of the plan as long as that is there", walked[0].to.at == at(460) && walked[1].from.at == at(480), walked.map { (it.to.at.time - START) / SECOND })
+		val slow = legs.asOf(listOf(null, null, null, null, null), 0, START + 600 * SECOND)
+		check("and later the next one", slow[1].from.at == at(600) && slow[3].from.at == at(1200) && slow[4].to.at == at(2160), slow.map { (it.to.at.time - START) / SECOND })
+		val train = listOf(legs[0], ride("national-rail", 480, 900, Town.stops)).asOf(listOf(null, null), 0, START + 600 * SECOND)
+		check("a train of the timetable is missed then", train[1].isMissed)
+		val begun = legs.asOf(listOf(null, null, null, news(legs[3], 1500), null), 2, START + 1300 * SECOND)
+		check("what lies behind stays as it was", begun[0] === legs[0] && begun[1] === legs[1], begun.map { (it.to.at.time - START) / SECOND })
+		check("and what comes goes by what is known", begun.drop(2).map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(1300, 2100, 2460) && !begun[3].isMissed, begun.map { (it.to.at.time - START) / SECOND })
+		val gone = legs.asOf(listOf(null, null, null, news(legs[3], 1230), null), 2, START + 1300 * SECOND)
+		check("a Tube train that leaves before one is there is as good as the next one", !gone[3].isMissed && gone[3].from.at == at(1300), gone.map { (it.to.at.time - START) / SECOND })
+		val byTrain = legs.take(3) + ride("national-rail", 1200, 1800, Town.tube)
+		check("any other train that leaves before one is there is missed", byTrain.asOf(listOf(null, null, null, news(byTrain[3], 1230)), 2, START + 1300 * SECOND)[3].isMissed)
+		val slowly = legs.asOf(listOf(null, null, null, null, null), 2, START + 1130 * SECOND, START + 950 * SECOND)
+		check("a walk begins when one sets off", slowly[2].from.at == at(950) && slowly[2].to.at == at(1130), slowly.map { (it.from.at.time - START) / SECOND })
+	}
+
+	/** A way of the list after its own bus has left: by the next one. */
+	private fun nextOnes() {
+		val plan = Town.journey()
+		val bus = Departure(at(1080), Punctuality.LIVE, run = "LX1")
+		val next = plan.goingBy(bus)
+		check("by the next bus all of the way is later, and the Tube is another one", next?.legs?.map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(1000, 1500, 1700, 2300, 2660) && next.start.at == at(600),
+			next?.legs?.map { (it.to.at.time - START) / SECOND })
+		check("nobody holds it against the timetable of the one before", next?.firstRide?.from?.punctuality == Punctuality.LIVE && next.firstRide?.run == "LX1" && next.legs[1].to.planned == null,
+			next?.firstRide?.from?.punctuality)
+		check("it is the same way", next?.lines == plan.lines && next.legs.map { it.path } == plan.legs.map { it.path })
+		val soon = plan.goingBy(Departure(at(530), Punctuality.LIVE), FREQUENT_ANYWHERE)
+		check("a minute later the Tube of the plan is still there", soon?.legs?.get(3)?.from?.at == at(1200), soon?.legs?.map { (it.to.at.time - START) / SECOND })
+		val before = plan.goingBy(Departure(at(180), Punctuality.LIVE))
+		check("with a bus before the planned one all of the way is sooner", before?.legs?.map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(100, 600, 800, 1500, 1860) && before.start.at == at(-300),
+			before?.legs?.map { (it.to.at.time - START) / SECOND })
+		val byBus = Journey(listOf(plan.legs[0], plan.legs[1], plan.legs[2], ride(Leg.BUS, 1200, 1800, Town.tube)))
+		check("elsewhere than in London nobody knows when there is another bus", byBus.goingBy(bus, FREQUENT_ANYWHERE) == null && byBus.goingBy(bus) != null)
+		val byTrain = Journey(listOf(plan.legs[0], plan.legs[1], plan.legs[2], ride("national-rail", 1200, 1800, Town.tube)))
+		check("a train of the timetable does not wait", byTrain.goingBy(bus) == null && byTrain.goingBy(Departure(at(530), Punctuality.LIVE)) != null)
+		check("and none is known that leaves before it", byTrain.goingBy(Departure(at(180), Punctuality.LIVE))?.legs?.get(3)?.from?.at == at(1200))
+		check("the next train can be a slower one", Journey(listOf(byTrain.legs[3])).goingBy(bus) == null)
+	}
+
+	/** With somebody who tells where the buses and the trains are. */
+	private fun accompanied() {
+		val plan = Town.journey()
+		val service = Service(plan, mapOf(1 to listOf(485, 965, 1445), 3 to listOf(845, 1025, 1205, 1385, 1565)))
+		val walker = Town.walker(tubeLeaves = 1025)
+		val steps = accompany(plan, walker, service)
+		checkTurns("followed with news of each bus and train", steps.told(), Triple(Doing.WALK, 0, 0..0), Triple(Doing.WAIT, 1, 320..370), Triple(Doing.RIDE, 1, 495..560), Triple(Doing.GET_OFF, 1, 720..860),
+			Triple(Doing.WALK, 2, 820..880), Triple(Doing.WAIT, 3, 890..1010), Triple(Doing.RIDE, 3, 1045..1066), Triple(Doing.GET_OFF, 3, 1500..1560), Triple(Doing.WALK, 4, 1640..1655),
+			Triple(Doing.THERE, 4, (walker.seconds - 60)..walker.seconds))
+		check("nothing stands in the way", steps.none { it.hitch != null }, steps.firstOrNull { it.hitch != null })
+		check("it counts on the bus that one gets into", steps.filter { it.progress.index == 1 && it.at > 60 }.all { it.counted == "1-0" }, steps.changes())
+		check("and on the Tube train that one can catch, before the one of the plan", steps.filter { it.progress.index == 3 && it.at > 960 }.all { it.counted == "3-1" }, steps.changes())
+		val riding = steps.first { it.progress.index == 3 && it.progress.doing == Doing.RIDE }
+		check("then it knows when one is there", abs((riding.journey.end.at.time - START) / SECOND - walker.seconds) < 120, "${(riding.journey.end.at.time - START) / SECOND} s, and it is ${walker.seconds} s")
+		check("what is live is told as live", riding.journey.legs[3].let { it.from.punctuality == Punctuality.LIVE && it.to.isLive && it.stops.all { stop -> stop.isLive } })
+		check("the times of what lies behind stay", steps.last().journey.legs[1].from.at == at(485), steps.last().journey.legs.map { (it.from.at.time - START) / SECOND })
+
+		val blind = accompany(plan, walker, service, isBlind = true)
+		check("below the ground it gets into the train that has left", blind.filter { it.progress.index == 3 && it.progress.doing != Doing.WAIT }.map { it.counted }.distinct().size == 1 && blind.none { it.hitch != null }, blind.changes())
+		check("and is there about when that is", blind.told().first(Doing.WALK, 4).let { it != null && it in 1640..1850 }, blind.changes())
+
+		// Nobody tells anything, and the bus is seven minutes late
+		val late = accompany(plan, Town.walker(busLeaves = 900, tubeLeaves = 1470), Service(plan, emptyMap()))
+		check("whoever comes too late for the Tube of the plan is not in it at once", late.told().first(Doing.WAIT, 3) in 1300..1440 && late.told().first(Doing.RIDE, 3) in 1445..1510, late.changes())
+		check("and nothing stands in the way of who waits long", late.none { it.hitch != null }, late.changes())
+
+		val on = FollowedJourney(plan, FREQUENT, index = 1, isAboard = true)
+		var fix: Fix? = null
+		val onIt = (600..900 step 3).map { moment -> Town.walker().fixAt(moment)?.let { fix = it }; Told(moment, on.update(START + moment * SECOND, fix)) }
+		check("whoever sits in it already goes on from there", onIt.first().progress.doing == Doing.RIDE && onIt.first(Doing.WALK, 2) in 820..880, onIt.turns())
+	}
+
+	/** On with the next one. */
+	private fun missedOnes() {
+		val plan = Town.journey()
+		val service = Service(plan, mapOf(1 to listOf(485, 965, 1445), 3 to listOf(1205, 1385, 1565, 1745, 1925)))
+		fun after(walker: Walker) = walker.stayUntil(965).ride(Town.stops.drop(1), 5.0, 20).go(Town.station, 1.3).stayUntil(1565, isHidden = true).ride(Town.tube.drop(1), 9.0, 25, isHidden = true)
+			.stay(90, isHidden = true).go(Town.goal, 1.3)
+		val slow = accompany(plan, after(Walker(Town.home).go(Town.stops.first(), 0.7)), service)
+		check("who walks too slowly for one bus is told of the next one, still on the way to it", slow.first { it.counted == "1-1" }.let { it.at in 300..480 && it.progress.doing == Doing.WALK }, slow.changes())
+		check("without a word of a hitch", slow.none { it.hitch != null }, slow.firstOrNull { it.hitch != null })
+		check("and gets into that", slow.told().first(Doing.RIDE, 1) in 970..1040 && slow.told().first(Doing.THERE, 4) != null, slow.changes())
+		val full = accompany(plan, after(Walker(Town.home).go(Town.stops.first(), 1.3)), service)
+		check("a bus that leaves without one: on with the next", full.first { it.counted == "1-1" }.let { it.at in 540..560 && it.progress.doing == Doing.WAIT } && full.none { it.hitch != null }, full.changes())
+		check("and nobody is told that it had left before", full.filter { it.at in 560..960 }.none { it.progress.isLeft || it.progress.doing != Doing.WAIT }, full.changes())
+		val elsewhere = accompany(plan, after(Walker(Town.home).go(Town.stops.first(), 1.3)), service, until = 950, frequent = FREQUENT_ANYWHERE)
+		check("where a bus can be the only one of the hour, that is told", elsewhere.firstOrNull { it.hitch?.first == Hitch.LEFT }.let { it != null && it.at in 540..560 && it.hitch?.second == 1 } && elsewhere.none { it.counted == "1-1" },
+			elsewhere.changes())
+		check("and who gets into it after all is in it", accompany(plan, after(Walker(Town.home).go(Town.stops.first(), 1.3)), service, frequent = FREQUENT_ANYWHERE).let { all -> all.last { it.at < 1100 }.let { it.progress.doing == Doing.RIDE && it.hitch == null } })
+		// It is taken out of service, some minutes before it should come
+		var isGone = false
+		val told = accompany(plan, after(Walker(Town.home).go(Town.stops.first(), 1.3)), Service(plan, mapOf(1 to listOf(720, 965)))) { moment, followed ->
+			if (moment == 402) {
+				isGone = followed.countedOn(1).run == "1-0"
+				followed.hear(1, listOf(Departure(at(965), Punctuality.LIVE, run = "1-1", destination = "the end")), START + moment * SECOND)
+			}
+		}
+		check("one that is not there any more, long before it should leave, makes way for the next", isGone && told.first { it.at >= 402 }.counted == "1-1", told.changes())
+	}
+
+	private fun hitches() {
+		val first = listOf(p(0, 0), p(9000, 0), p(20000, 0))
+		val second = listOf(p(20000, 0), p(20000, 9000), p(20000, 20000))
+		val plan = Journey(listOf(walk(0, 240, p(-300, 0), p(0, 0)), ride("national-rail", 300, 1500, first), ride("national-rail", 1800, 3000, second), walk(3000, 3200, second.last(), p(20200, 20000))))
+		fun begun() = FollowedJourney(plan, FREQUENT).also { it.update(START, Fix(p(-300, 0).place, 10f, START)) }
+		fun train(index: Int, leaves: Int, isCancelled: Boolean = false, passes: Boolean = false) = plan.legs[index].let { leg ->
+			val by = leaves * SECOND + START - leg.from.at.time
+			RideNews(Departure(at(leaves), Punctuality.LATE, planned = leg.from.planned, isCancelled = isCancelled), leg.stops.mapIndexed { i, stop ->
+				Stop(stop.name, stop.place, null, Date((if (i == leg.stops.lastIndex) leg.to.at.time else leg.from.at.time + 600 * SECOND) + by), isLive = true, isCancelled = passes && i == leg.stops.lastIndex)
+			})
+		}
+		check("as long as all goes well nothing stands in the way", begun().hitch == null)
+		val late = begun()
+		late.hear(1, train(1, 720))
+		check("a late train makes one miss the next one", late.hitch == (Hitch.MISSED to 2), late.hitch)
+		check("the journey says so too", late.journey.isBroken && late.journey.legs[2].isMissed)
+		late.hear(2, train(2, 2100))
+		check("not if that is late as well", late.hitch == null && !late.journey.isBroken, late.hitch)
+		val cancelled = begun()
+		cancelled.hear(2, train(2, 1800, isCancelled = true))
+		check("one that does not come", cancelled.hitch == (Hitch.CANCELLED to 2), cancelled.hitch)
+		val passing = begun()
+		passing.hear(1, train(1, 300, passes = true))
+		check("one that does not stop there", passing.hitch == (Hitch.PASSES to 1), passing.hitch)
+	}
+
+	/** The phone knows where it is in the stations of the Tube, by their Wi-Fi, and nowhere between them. */
+	private fun stations() {
+		val walker = Walker(Town.home, noise = 25.0, accuracy = 45f).go(Town.stops.first(), 1.3).stayUntil(485).ride(Town.stops.drop(1), 5.0, 20).go(Town.station, 1.3)
+			.stayUntil(1500).ride(Town.tube.drop(1), 9.0, 30, isHidden = true, areStopsHidden = false).stay(60).go(Town.goal, 1.3)
+		val told = follow(Town.journey(), walker)
+		// Five minutes late, and nobody says so: it is there after about 2090 seconds
+		check("five minutes late, seen at the stations only, nobody is told to get off too soon", told.first(Doing.GET_OFF, 3).let { it != null && it in 1930..2060 }, told.turns())
+		check("and each stop comes after the other", told.filter { it.progress.index == 3 && it.progress.doing in setOf(Doing.RIDE, Doing.GET_OFF) && it.at > 1600 }.map { it.progress.next }.let { it == it.sorted() },
+			told.filter { it.progress.index == 3 }.map { it.progress.next }.distinct())
+		check("on the platform it is not gone yet", told.last { it.progress.index == 3 && it.progress.doing == Doing.WAIT }.at in 1495..1560, told.turns())
+	}
+
+	/** From one train into the next one, on the same platform or without a word of the way between them. */
+	private fun changes() {
+		val first = Town.tube.take(4)
+		val second = listOf(first.last(), p(3000, 2700), p(3000, 3600), p(3000, 4500))
+		val journey = Journey(listOf(ride("tube", 60, 460, first), ride("dlr", 580, 980, second)))
+		val walker = Walker(first.first()).stayUntil(65).ride(first.drop(1), 8.0, 20).stayUntil(585).ride(second.drop(1), 8.0, 20).stay(60)
+		checkTurns("from one train into the next", follow(journey, walker), Triple(Doing.WAIT, 0, 0..0), Triple(Doing.RIDE, 0, 75..110), Triple(Doing.GET_OFF, 0, 270..370), Triple(Doing.WAIT, 1, 330..400),
+			Triple(Doing.RIDE, 1, 600..640), Triple(Doing.GET_OFF, 1, 790..900), Triple(Doing.THERE, 1, 930..980))
+		// The first one is so quick that the clock is still in it when the second one is on its way
+		val quick = Walker(first.first()).stayUntil(10).ride(first.drop(1), 14.0, 10).stayUntil(300, isHidden = true).ride(second.drop(1), 10.0, 10)
+		val told = follow(Journey(listOf(ride("tube", 60, 460, first), ride("dlr", 290, 700, second))), quick)
+		check("whoever caught an earlier one is found in it", told.first(Doing.RIDE, 1).let { it != null && it in 300..380 }, told.turns())
+		// Off it one stop too soon, and on foot from there
+		val soon = Walker(Town.home).go(Town.stops.first(), 1.3).stayUntil(485).ride(Town.stops.subList(1, 4), 5.0, 20).go(Town.stops.last(), 1.3).go(Town.station, 1.3).stay(30)
+		val off = follow(Town.journey(), soon)
+		check("whoever gets off one stop too soon is at the next one all the same", off.first(Doing.WALK, 2) != null && off.none { it.progress.isAstray }, off.turns())
+	}
+}

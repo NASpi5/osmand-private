@@ -50,11 +50,14 @@ class Journey(
 	/** Nobody gets there this way today: one of its trains does not come, does not stop where it should, or leaves before one can be there. */
 	val isBroken: Boolean = legs.any { it.isCancelled || it.leavesOut || it.isMissed }
 
-	/** That journey, or the same at another hour. */
-	fun isAsAt(other: Journey): Boolean = abs(timetabled - other.timetabled) < SAME_RIDE_MS
-
-	/** When the first ride leaves by the timetable, whatever is known of it live. */
-	private val timetabled: Long get() = (firstRide?.from ?: start).let { it.planned ?: it.at }.time
+	/** That journey, or the same at another hour. By the timetable, whatever is known live: one of the two may know nothing of that. */
+	fun isAsAt(other: Journey): Boolean {
+		val one = firstRide?.from ?: start
+		val two = other.firstRide?.from ?: other.start
+		val planned = one.planned
+		val otherwise = two.planned
+		return abs(if (planned != null && otherwise != null) planned.time - otherwise.time else one.at.time - two.at.time) < SAME_RIDE_MS
+	}
 
 	private companion object {
 		const val SAME_RIDE_MS = 45_000L
@@ -140,6 +143,9 @@ class Leg(
 ) {
 	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE
 
+	/** A ride from station to station, and not on the road: a station is large, and where its way is can be known to some two hundred metres only. */
+	val isRail: Boolean get() = !isWalk && mode !in ON_THE_ROAD
+
 	/** A walk of a few steps, from the door of a station into it: nothing to tell of. */
 	val isStep: Boolean get() = isWalk && (minutes == 0 || metres in 1..STEP_M)
 
@@ -153,6 +159,7 @@ class Leg(
 		const val CYCLE = "cycle"
 		const val BUS = "bus"
 		private const val STEP_M = 50
+		private val ON_THE_ROAD = setOf(BUS, "coach", "replacement-bus", "tram")
 	}
 }
 

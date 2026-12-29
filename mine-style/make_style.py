@@ -107,6 +107,13 @@ COLOURS = {
     "pin_name": ("#a50e0e", "#f6aea9"),
     "other_route": ("#b4cbf5", "#5b74a8"),
     "other_route_edge": ("#6d8fd0", "#3a4f7d"),
+    # Where the cars are held up on them: the colours of the traffic, as pale as those ways are
+    "other_slow": ("#f8cf9a", "#a5834d"),
+    "other_slow_edge": ("#d3a263", "#6f5730"),
+    "other_heavy": ("#f0a39d", "#a35c57"),
+    "other_heavy_edge": ("#c96f68", "#6e3c38"),
+    "other_standing": ("#c48d8a", "#7d3f3b"),
+    "other_standing_edge": ("#94615e", "#522826"),
     "other_walk": ("#9ba0a6", "#7d858d"),
     "shield": ("#ffffff", "#3a454d"),
     "shield_edge": ("#9aa3ad", "#5b6771"),
@@ -535,10 +542,15 @@ def make(night, satellite=False):
     # ---- Our lines: the other routes of a trip in a light blue, a public transport journey in its lines' colours ----
     # Under every name on the map, as Google Maps has routes
     lines = {"source": "mapsand-lines", "layout": round_line}
-    add("mapsand-route-other-edge", "line", filter=["==", ["get", "kind"], "other"], **lines,
-        paint={"line-color": colour("other_route_edge"), "line-width": 7})
-    add("mapsand-route-other", "line", filter=["==", ["get", "kind"], "other"], **lines,
-        paint={"line-color": colour("other_route"), "line-width": 5})
+
+    def by_traffic(part=""):
+        """The colour of another way, or of a stretch of one where the cars are held up: those are told after the ways, and so lie over them."""
+        held = [value for flow in ("slow", "heavy", "standing") for value in ("other-" + flow, colour(f"other_{flow}{part}"))]
+        return ["match", ["get", "kind"], *held, colour("other_route" + part)]
+
+    others = one_of("kind", ["other", "other-slow", "other-heavy", "other-standing"])
+    add("mapsand-route-other-edge", "line", filter=others, **lines, paint={"line-color": by_traffic("_edge"), "line-width": 7})
+    add("mapsand-route-other", "line", filter=others, **lines, paint={"line-color": by_traffic(), "line-width": 5})
     footsteps("mapsand-route-other-foot", "mapsand-lines", "other-foot", colour("other_walk"))
     footsteps("mapsand-walk", "mapsand-lines", "walk", ["get", "colour"])
     add("mapsand-ride-edge", "line", filter=["==", ["get", "kind"], "ride"], **lines,
@@ -883,6 +895,9 @@ def make(night, satellite=False):
         layout={**layout, "text-field": ["get", "name"], "text-variable-anchor": ["left", "right", "top", "bottom"],
                 "text-radial-offset": 0.8, "text-justify": "auto", "text-max-width": 9},
         paint=paint)
+    # Where it goes to, while somebody is on it: the directions have a pin of their own there
+    add("mapsand-journey-goal", "symbol", filter=["==", ["get", "kind"], "goal"], **journey,
+        layout={"icon-image": "pin/", "icon-anchor": "bottom", "icon-allow-overlap": True})
 
     # ---- How long each way to go takes, while a trip is planned: a bubble that the app draws, its tip on the
     # way. The app writes that of the route last, so it lies over the others ----

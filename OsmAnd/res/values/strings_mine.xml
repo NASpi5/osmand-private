@@ -128,6 +128,12 @@
 	<string name="mine_unmute" translatable="false">Unmute voice</string>
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
+	<string name="mine_notice_trips" translatable="false">Trips: the next turn</string>
+	<string name="mine_notice_journeys" translatable="false">Public transport: what to do next</string>
+	<string name="mine_notice_arrival" translatable="false">Arrive %1$s · %2$s</string>
+	<string name="mine_notice_no_location" translatable="false">Waiting for your location</string>
+	<string name="mine_notice_there" translatable="false">You have arrived</string>
+	<string name="mine_notice_end" translatable="false">End</string>
 	<string name="mine_time_min" translatable="false">%1$d min</string>
 	<string name="mine_time_hr" translatable="false">%1$d hr</string>
 	<string name="mine_time_hr_min" translatable="false">%1$d hr %2$d min</string>
@@ -187,6 +193,7 @@
 	<string name="mine_step_roundabout" translatable="false">At the roundabout, take the %1$s exit</string>
 	<string name="mine_step_arrive" translatable="false">Arrive at your destination</string>
 	<string name="mine_step_arrive_at" translatable="false">Arrive at %1$s</string>
+	<string name="mine_step_destination" translatable="false">Destination</string>
 	<string name="mine_back" translatable="false">Back</string>
 	<string name="mine_home" translatable="false">Home</string>
 	<string name="mine_work" translatable="false">Work</string>
@@ -321,12 +328,36 @@
 	<string name="mine_map_type_satellite" translatable="false">Satellite</string>
 	<string name="mine_engine_attribution_satellite" translatable="false">Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
+	<string name="mine_way_light" translatable="false">Light traffic</string>
+	<string name="mine_way_some" translatable="false">Some traffic, +%1$s</string>
+	<string name="mine_way_heavy" translatable="false">Heavy traffic, +%1$s</string>
+	<string name="mine_way_closed" translatable="false">A road on it is closed</string>
+	<string name="mine_way_traffic_by" translatable="false">Traffic: TomTom</string>
+	<string name="mine_way_no_traffic" translatable="false">See times with the traffic</string>
+	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
+	<string name="mine_way_less" translatable="false">%1$s less</string>
+	<string name="mine_trip_faster" translatable="false">Faster way, %1$s less</string>
+	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
+	<string name="mine_trip_take" translatable="false">Take it</string>
+	<string name="mine_trip_stay" translatable="false">No, thanks</string>
+	<string name="mine_trip_taken" translatable="false">You are on the other way now</string>
+	<string name="mine_trip_back" translatable="false">Undo</string>
 	<string name="mine_traffic_title" translatable="false">Live traffic</string>
-	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a key to anyone who signs up. Make one on its site and paste it here. It stays on this phone.\n\nWhile traffic is on, this phone asks TomTom for the parts of the map on the screen.</string>
+	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a free key to anyone who signs up. Make one on its site and paste it here. It stays on this phone, and only TomTom gets to see it.\n\nTomTom then learns which parts of the map you look at while traffic is on it, and the start, the end and the way of each drive this phone works out: for directions, on the sheet of a place, and for home and work. These driving times can be turned off in the settings.</string>
 	<string name="mine_traffic_key" translatable="false">TomTom key</string>
-	<string name="mine_traffic_get_key" translatable="false">Get a key</string>
+	<string name="mine_key_get" translatable="false">Get a key</string>
+	<string name="mine_key_other" translatable="false">Another key</string>
+	<string name="mine_key_checking" translatable="false">Trying the key</string>
+	<string name="mine_key_remove" translatable="false">Remove the key from this phone</string>
+	<string name="mine_traffic_off" translatable="false">Off. TomTom gives a free key for it</string>
+	<string name="mine_traffic_on" translatable="false">On, from TomTom</string>
+	<string name="mine_traffic_map_only" translatable="false">On the map only. TomTom gives no driving times for this key</string>
+	<string name="mine_traffic_times_only" translatable="false">In driving times only. TomTom gives no map with the traffic for this key</string>
+	<string name="mine_traffic_offline" translatable="false">No connection to TomTom</string>
+	<string name="mine_traffic_silent" translatable="false">TomTom does not answer</string>
+	<string name="mine_traffic_times" translatable="false">Driving times with traffic</string>
+	<string name="mine_traffic_times_about" translatable="false">TomTom gets the start, the end and the way of each drive this phone works out</string>
 	<string name="mine_traffic_change_key" translatable="false">Change key</string>
-	<string name="mine_traffic_remove_key" translatable="false">Remove the key from this phone</string>
 	<string name="mine_traffic_loading" translatable="false">Traffic is on its way</string>
 	<string name="mine_traffic_shown" translatable="false">Live traffic from TomTom</string>
 	<string name="mine_traffic_no_connection" translatable="false">Traffic needs a connection</string>
@@ -470,13 +501,50 @@
 	</plurals>
 	<string name="mine_run_take" translatable="false">Take this one</string>
 	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
+	<string name="mine_follow_leave_in" translatable="false">Leave in %1$s</string>
+	<string name="mine_follow_walk_to" translatable="false">Walk to %1$s</string>
+	<string name="mine_follow_change" translatable="false">Change to %1$s</string>
+	<string name="mine_follow_take" translatable="false">Take %1$s</string>
+	<string name="mine_follow_take_to" translatable="false">Take %1$s to %2$s</string>
+	<string name="mine_follow_bus" translatable="false">bus %1$s</string>
+	<string name="mine_follow_bus_named" translatable="false">Bus %1$s</string>
+	<string name="mine_follow_line" translatable="false">%1$s line</string>
+	<string name="mine_follow_the" translatable="false">the %1$s</string>
+	<string name="mine_follow_the_train" translatable="false">the train</string>
+	<string name="mine_follow_at" translatable="false">%1$s at %2$s</string>
+	<string name="mine_follow_there_at" translatable="false">there at %1$s</string>
+	<string name="mine_follow_get_off_at" translatable="false">Get off at %1$s</string>
+	<string name="mine_follow_get_off_next" translatable="false">Get off at the next stop</string>
+	<string name="mine_follow_get_off" translatable="false">Get off</string>
+	<plurals name="mine_follow_stops" translatable="false">
+		<item quantity="one">%d stop</item>
+		<item quantity="other">%d stops</item>
+	</plurals>
+	<plurals name="mine_follow_stops_left" translatable="false">
+		<item quantity="one">%d stop left</item>
+		<item quantity="other">%d stops left</item>
+	</plurals>
+	<plurals name="mine_follow_about_stops_left" translatable="false">
+		<item quantity="one">About %d stop left</item>
+		<item quantity="other">About %d stops left</item>
+	</plurals>
+	<string name="mine_follow_passes" translatable="false">Does not stop at %1$s today</string>
+	<string name="mine_follow_left" translatable="false">%1$s at %2$s has left</string>
+	<string name="mine_follow_late" translatable="false">Too late for %1$s at %2$s</string>
+	<string name="mine_follow_too_late" translatable="false">It leaves before you can be there</string>
+	<string name="mine_follow_astray" translatable="false">You are off the way of this journey</string>
+	<string name="mine_follow_astray_about" translatable="false">Go back to it, or find another way from here.</string>
+	<string name="mine_follow_look" translatable="false">Find another way from here.</string>
+	<string name="mine_follow_anew" translatable="false">Find another way</string>
+	<string name="mine_follow_none" translatable="false">No other way found</string>
+	<string name="mine_follow_by_clock" translatable="false">Your location is not known here. This goes by the times of the journey.</string>
+	<string name="mine_follow_end" translatable="false">End the journey</string>
+	<string name="mine_follow_journey" translatable="false">Show the whole journey</string>
 	<string name="mine_rail_setting" translatable="false">Live trains in Great Britain</string>
 	<string name="mine_rail_about" translatable="false">National Rail knows which trains are late or cancelled, and from which platform they leave. It gives a free key to anyone who signs up: on its Rail Data Marketplace, subscribe to \"Live Departure Board\" and paste the key here. It stays on this phone, and only National Rail gets to see it.\n\nNational Rail then learns which stations you look at or travel by, and your IP address.</string>
 	<string name="mine_rail_key" translatable="false">National Rail key</string>
-	<string name="mine_rail_other_key" translatable="false">Another key</string>
 	<string name="mine_rail_address_about" translatable="false">Change it only if your subscription names another one</string>
 	<string name="mine_rail_off" translatable="false">Off. National Rail gives a free key for it</string>
-	<string name="mine_rail_checking" translatable="false">Trying the key</string>
 	<string name="mine_rail_on" translatable="false">On, from National Rail</string>
 	<string name="mine_rail_refused" translatable="false">National Rail does not accept the key</string>
 	<string name="mine_rail_refused_about" translatable="false">Check it in the settings, under Live trains in Great Britain.</string>

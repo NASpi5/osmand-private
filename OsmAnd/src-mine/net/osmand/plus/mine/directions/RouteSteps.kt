@@ -13,6 +13,9 @@ import kotlin.math.roundToInt
 /** A step of a route: what to do, where, and how far it goes on from there. [turn] is null at the end of the way. */
 class RouteStep(val text: String, val distance: String, val turn: TurnType?, val place: LatLon)
 
+/** What there is to do at the next turn, and into which road or towards what. [turn] is null at the end of the way. */
+class StepAhead(val what: String, val where: String?, val turn: TurnType?)
+
 /**
  * The steps of a route in words, as Google Maps has them: "Head north-east on Strand", "Turn left onto Bow
  * Street". OsmAnd's own words are made to be spoken a moment before each turn.
@@ -45,6 +48,15 @@ class RouteSteps(private val app: OsmandApplication) {
 		}
 	}
 
+	/** One of the turns of the [route] in a few words. [destination]: its name, or empty. */
+	fun ahead(direction: RouteDirectionInfo, route: RouteCalculationResult, destination: String): StepAhead {
+		if (direction === route.immutableAllDirections.lastOrNull() && direction.distance == 0) {
+			return StepAhead(app.getString(R.string.mine_step_destination), destination.ifEmpty { null }, null)
+		}
+		val turn = direction.turnType ?: TurnType.straight()
+		return StepAhead(whatOf(turn), roadOf(direction) ?: towards(direction), turn)
+	}
+
 	private class Draft(val text: String, val turn: TurnType?, val place: LatLon, var metres: Int)
 
 	private fun arrive(destination: String): String =
@@ -65,19 +77,20 @@ class RouteSteps(private val app: OsmandApplication) {
 	}
 
 	private fun words(turn: TurnType, direction: RouteDirectionInfo): String {
-		val what = if (turn.isRoundAbout) {
-			app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut))
-		} else {
-			app.getString(wordsOf(turn))
-		}
+		val what = whatOf(turn)
 		val road = roadOf(direction)
-		val towards = direction.destinationName
+		val towards = towards(direction)
 		return when {
 			road != null -> app.getString(R.string.mine_step_onto, what, road)
-			!towards.isNullOrEmpty() -> app.getString(R.string.mine_step_towards, what, towards.replace(";", ", "))
+			towards != null -> app.getString(R.string.mine_step_towards, what, towards)
 			else -> what
 		}
 	}
+
+	private fun whatOf(turn: TurnType): String =
+		if (turn.isRoundAbout) app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut)) else app.getString(wordsOf(turn))
+
+	private fun towards(direction: RouteDirectionInfo): String? = direction.destinationName?.replace(";", ", ")?.ifEmpty { null }
 
 	@StringRes
 	private fun wordsOf(turn: TurnType): Int = when (turn.value) {

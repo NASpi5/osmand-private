@@ -5,6 +5,9 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -40,9 +43,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -62,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
+import net.osmand.plus.mine.directions.timeColor
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.views.TurnPathHelper
 import net.osmand.router.TurnType
@@ -219,6 +227,7 @@ fun TripPanel(panels: NavigationPanels) {
 			val colors = MaterialTheme.colorScheme
 			Column {
 				SpeedBadges(state)
+				OtherWay(panels.ahead)
 				Surface(
 					onClick = { panels.openRoute() },
 					modifier = Modifier.fillMaxWidth(),
@@ -237,7 +246,7 @@ fun TripPanel(panels: NavigationPanels) {
 						Column(Modifier.weight(1f).padding(horizontal = 12.dp),
 							horizontalAlignment = Alignment.CenterHorizontally) {
 							Text(state.timeLeft, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-								color = colorResource(if (state.night) R.color.mine_eta_dark else R.color.mine_eta_light))
+								color = colorResource(timeColor(state.load, state.night)))
 							Text("${state.distanceLeft} · ${state.arrival}", style = MaterialTheme.typography.bodyLarge,
 								color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
 						}
@@ -248,6 +257,54 @@ fun TripPanel(panels: NavigationPanels) {
 					}
 				}
 			}
+		}
+	}
+}
+
+/** Another way than the one that is followed, as long as it is offered; for a moment after it was taken the way back to the one before. */
+@Composable
+private fun OtherWay(ahead: TripTraffic) {
+	val offer = ahead.offer
+	val isTaken = ahead.before != null
+	// What it said last, while it goes
+	var last by remember { mutableStateOf<TripTraffic.Offer?>(null) }
+	if (offer != null) {
+		last = offer
+	}
+	AnimatedVisibility(offer != null || isTaken, enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
+		val colors = MaterialTheme.colorScheme
+		Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 6.dp) {
+			Column(Modifier.padding(16.dp)) {
+				if (isTaken) {
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						Text(stringResource(R.string.mine_trip_taken), Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleMedium)
+						Choice(stringResource(R.string.mine_trip_back), false, ahead::goBack)
+					}
+				} else last?.let {
+					Text(it.title, style = MaterialTheme.typography.titleLarge)
+					Text(it.about, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+					Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+						// It fills while the offer stands, and is what holds when it is full
+						val gone = remember(it) { Animatable(0f) }
+						LaunchedEffect(it) { gone.animateTo(1f, tween(TripTraffic.OFFER_MS.toInt(), easing = LinearEasing)) }
+						Choice(stringResource(R.string.mine_trip_stay), false, ahead::refuse, Modifier.weight(1f)) { gone.value }
+						Choice(stringResource(R.string.mine_trip_take), true, ahead::take, Modifier.weight(1f))
+					}
+				}
+			}
+		}
+	}
+}
+
+/** One of two answers. [filled]: how much of it is filled by now, for the one that holds without a word. */
+@Composable
+private fun Choice(text: String, isFirst: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, filled: () -> Float = { 0f }) {
+	val colors = MaterialTheme.colorScheme
+	val more = colors.outlineVariant
+	Surface(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(24.dp), color = if (isFirst) colors.primary else colors.surfaceVariant,
+		contentColor = if (isFirst) colors.onPrimary else colors.onSurface) {
+		Box(Modifier.drawBehind { drawRect(more, size = size.copy(width = size.width * filled())) }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+			Text(text, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp, maxLines = 1)
 		}
 	}
 }

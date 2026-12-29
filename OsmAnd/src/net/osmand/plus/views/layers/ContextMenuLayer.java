@@ -820,15 +820,22 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		}
 		// Mapsand: a pin of the search results under the finger is the place that was meant. OsmAnd lists all
 		// that lies there, such as a sign of the map under the pin, and asks which
-		boolean onPin = false;
+		boolean isChosen = false;
 		if (selectedObjects.size() > 1) {
 			for (SelectedMapObject selectedObject : selectedObjects) {
 				if (net.osmand.plus.mine.search.SearchPins.isTouched(selectedObject.object())) {
 					selectedObjects = java.util.Collections.singletonList(selectedObject);
-					onPin = true;
+					isChosen = true;
 					break;
 				}
 			}
+		}
+		// Mapsand: beside the directions the one on top opens at once (mine.map.TidyMap)
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (selectedObjects.size() > 1 && mine != null && mine.isOpeningBeside()) {
+			selectedObjects = java.util.Collections.singletonList(selectedObjects.get(0));
+			isChosen = true;
 		}
 		if (selectedObjects.size() == 1) {
 			SelectedMapObject selectedObject = selectedObjects.get(0);
@@ -837,8 +844,8 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			PointDescription pointDescription = null;
 			IContextMenuProvider provider = selectedObject.provider();
 			if (provider != null) {
-				// Mapsand: the pin's own place, not that of the sign under it
-				if (latLon == null || objectSelectionThreshold < 0 || onPin) {
+				// Mapsand: its own place, not that of another one under the finger
+				if (latLon == null || objectSelectionThreshold < 0 || isChosen) {
 					latLon = provider.getObjectLocation(selectedObj);
 				}
 				pointDescription = provider.getObjectName(selectedObj);

@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,9 +60,9 @@ internal fun TransitSheetUi(sheet: TransitSheet) {
 	}
 }
 
-/** What the page is about, with the way back to the one before it and the way out of all of them. [about] stands under it. */
+/** What the page is about, with the way back to the one before it and the way out of all of them. [about] stands under it, after a [badge] that is too long for the title. */
 @Composable
-internal fun PageTitle(sheet: TransitSheet, about: String?, title: @Composable RowScope.() -> Unit) {
+internal fun PageTitle(sheet: TransitSheet, about: String?, badge: (@Composable () -> Unit)? = null, title: @Composable RowScope.() -> Unit) {
 	val start = if (sheet.isBehind) BESIDE_BACK else SIDE
 	Row(Modifier.fillMaxWidth().padding(start = if (sheet.isBehind) 6.dp else SIDE, end = SIDE - 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
 		if (sheet.isBehind) {
@@ -70,8 +72,13 @@ internal fun PageTitle(sheet: TransitSheet, about: String?, title: @Composable R
 		SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
 	}
 	if (!about.isNullOrEmpty()) {
-		Text(about, Modifier.padding(start = start, end = SIDE, bottom = 10.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-			color = MaterialTheme.colorScheme.onSurfaceVariant)
+		Row(Modifier.padding(start = start, end = SIDE, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+			if (badge != null) {
+				badge()
+				Spacer(Modifier.width(8.dp))
+			}
+			Text(about, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
 	}
 }
 
