@@ -1,6 +1,5 @@
 package net.osmand.plus.mine.transit
 
-import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -87,7 +86,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 				}
 				val opened = state.selected
 				if (state.isOpened && opened != null) {
-					JourneyPage(opened, planner)
+					JourneyPage(remember(opened) { PlannedJourney(opened, planner) })
 					Source(planner)
 					return@Column
 				}
@@ -361,7 +360,7 @@ internal fun lasting(minutes: Int): String = tripTime(LocalContext.current, minu
 internal fun clockAt(end: LegEnd): String = clockAt(end.at, end.zone)
 
 @Composable
-internal fun clockAt(at: Date, zone: TimeZone): String = DateFormat.getTimeFormat(LocalContext.current).apply { timeZone = zone }.format(at)
+internal fun clockAt(at: Date, zone: TimeZone): String = clock(LocalContext.current, at, zone)
 
 /** The walks and the lines in their order, in as many rows as they take. */
 @OptIn(ExperimentalLayoutApi::class)

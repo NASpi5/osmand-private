@@ -3,12 +3,17 @@ package net.osmand.plus.mine.transit
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.utils.OsmAndFormatter
+import java.util.Date
 import java.util.Formatter
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** A journey in plain words, as it is given to somebody else: when one sets off, what one gets on where, and when one is there. */
 internal class JourneyText(private val app: OsmandApplication) {
@@ -40,8 +45,24 @@ internal class JourneyText(private val app: OsmandApplication) {
 		return lines.joinToString("\n")
 	}
 
-	private fun clockAt(end: LegEnd): String = DateFormat.getTimeFormat(context).apply { timeZone = end.zone }.format(end.at)
+	private fun clockAt(end: LegEnd): String = clock(context, end.at, end.zone)
 
 	private fun dayAt(end: LegEnd): String = DateUtils.formatDateRange(context, Formatter(StringBuilder(), Locale.getDefault()), end.at.time,
 		end.at.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL, end.zone.id).toString()
+}
+
+/** The time of day by the clocks there. */
+internal fun clock(context: Context, at: Date, zone: TimeZone): String = DateFormat.getTimeFormat(context).apply { timeZone = zone }.format(at)
+
+/** "On time", "3 min late", "Live", "Scheduled". */
+internal fun standing(context: Context, at: Date, planned: Date?, punctuality: Punctuality): String {
+	val minutes = abs(((at.time - (planned ?: at).time) / 60_000.0).roundToInt())
+	fun by(@StringRes some: Int, @StringRes counted: Int) = if (minutes == 0) context.getString(some) else context.getString(counted, minutes)
+	return when (punctuality) {
+		Punctuality.ON_TIME -> context.getString(R.string.mine_transit_state_on_time)
+		Punctuality.EARLY -> by(R.string.mine_transit_state_early, R.string.mine_transit_state_early_by)
+		Punctuality.LATE -> by(R.string.mine_transit_state_late, R.string.mine_transit_state_late_by)
+		Punctuality.LIVE -> context.getString(R.string.mine_transit_state_live)
+		Punctuality.PLANNED -> context.getString(R.string.mine_transit_state_planned)
+	}
 }

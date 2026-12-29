@@ -29,6 +29,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.MapFit
+import net.osmand.plus.mine.directions.fitBetween
 import net.osmand.plus.mine.directions.withRoom
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
@@ -38,15 +39,19 @@ import java.io.IOException
 
 /**
  * Where one bus or train goes and when it is at each of its stops, and all that leaves a stop next: pages that lie over the sheet of
- * a stop, or over the directions, wherever a departure was tapped. As in Google Maps one leads to the next, from a bus to one of its stops
- * and from there to the next bus, and Back goes the same way back. The map above shows where that bus or train goes.
+ * a stop, over the directions, or over the journey that somebody is on, wherever a departure was tapped. As in Google Maps one leads to the next, from a
+ * bus to one of its stops and from there to the next bus, and Back goes the same way back. The map above shows where that bus or train goes.
  *
  * The page on top is asked for again and again as long as it is to be seen.
  *
- * [coveredByTrip]: how much of the top of the screen the next turn of a trip takes, in pixels; 0 without a trip.
+ * [coveredByTrip]: how much of the top of the screen the next turn of a trip takes, in pixels; 0 without a trip. [isOnJourney]: somebody is on a journey by
+ * public transport.
  */
 class TransitSheet(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val mapFit: MapFit,
-	private val planner: TransitPlanner, private val coveredByTrip: () -> Int) {
+	private val planner: TransitPlanner, private val coveredByTrip: () -> Int, private val isOnJourney: () -> Boolean) {
+
+	/** What it was opened from. */
+	private enum class Below { PLACE, DIRECTIONS, JOURNEY }
 
 	val sheet = RisingSheet(::onGone)
 
@@ -80,10 +85,12 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	/** The number of the last question: what comes for the page before is not for the one that is there now. */
 	private var request = 0
 
-	/** OsmAnd's sheet under this one: out of sight, and out of the way of fingers. */
+	private var below = Below.PLACE
+
+	/** OsmAnd's sheet under this one: out of sight, and out of the way of fingers. The sheet of a journey sees to that itself. */
 	private var under: View? = null
 
-	/** The place whose sheet that is; null for the directions. */
+	/** The place whose sheet that is. */
 	private var place: LatLon? = null
 
 	/** How many of OsmAnd's screens there were when this one came. */
@@ -114,8 +121,8 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			SheetHeight.FULL -> MenuState.FULL_SCREEN
 		}
 
-	/** It lies over the directions. */
-	val isOverDirections: Boolean get() = isOpen && place == null
+	/** It lies over the sheet of a place. */
+	val isOverPlace: Boolean get() = isOpen && below == Below.PLACE
 
 	/** Over all that OsmAnd puts on its map. */
 	fun attach() {
@@ -185,9 +192,8 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			return
 		}
 		val before = before
-		val isDirections = place == null
 		uncover()
-		if (isDirections) {
+		if (below == Below.DIRECTIONS) {
 			mapFit.release()
 			activity.mapRouteInfoMenu.findMenuFragment()?.get()?.fitRouteToMap()
 		} else if (before != null) {
@@ -224,21 +230,19 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 	}
 
-	/** Whether the journey can go by it: one is at the stop by then. */
-	fun canTake(page: RunPage): Boolean = page.isOther && !page.departure.isCancelled && planner.reaches(page.ride, page.departure, now)
+	/** Whether the journey of the directions can go by it: one is at the stop by then. */
+	fun canTake(page: RunPage): Boolean = below == Below.DIRECTIONS && page.isOther && !page.departure.isCancelled && planner.reaches(page.ride, page.departure, now)
 
-	/** OsmAnd's sheet makes way for it. False if none is there. */
+	/** What is there makes way for it. False if there is nothing that it could be opened from. */
 	private fun cover(): Boolean {
 		val menu = activity.contextMenu
 		val isPlace = menu.isVisible
-		if (!isPlace && !activity.mapRouteInfoMenu.isVisible) {
-			return false
-		}
+		below = if (isPlace) Below.PLACE else if (activity.mapRouteInfoMenu.isVisible) Below.DIRECTIONS else if (isOnJourney()) Below.JOURNEY else return false
 		place = if (isPlace) menu.latLon else null
 		screens = screens()
 		before = null
 		val routing = activity.app.routingHelper
-		hasSearchBar = isPlace && !routing.isRoutePlanningMode && !routing.isFollowingMode
+		hasSearchBar = below != Below.DIRECTIONS && !routing.isRoutePlanningMode && !routing.isFollowingMode
 		covered = coveredByTrip()
 		pages.clear()
 		// The last one that comes is asked first, and OsmAnd's sheet has one of its own
@@ -248,7 +252,12 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		view.visibility = View.VISIBLE
 		sheet.moveTo(if (isFull) SheetHeight.FULL else SheetHeight.HALF)
 		sheet.show()
-		under = activity.findViewById<View>(if (isPlace) R.id.fragmentContainer else R.id.routeMenuContainer).also { other ->
+		under = when (below) {
+			Below.PLACE -> R.id.fragmentContainer
+			Below.DIRECTIONS -> R.id.routeMenuContainer
+			Below.JOURNEY -> null
+		}?.let { id -> activity.findViewById(id) }
+		under?.let { other ->
 			other.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
 				if (under === other) {
 					other.visibility = View.INVISIBLE
@@ -286,8 +295,11 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	private fun isLeft(): Boolean {
 		val menu = activity.contextMenu
 		val place = place
-		val isThere = if (place == null) activity.mapRouteInfoMenu.isVisible && !menu.isVisible
-			else menu.isVisible && menu.latLon.let { it != null && MapUtils.getDistance(it, place) < SAME_PLACE_M }
+		val isThere = when (below) {
+			Below.PLACE -> menu.isVisible && menu.latLon.let { it != null && place != null && MapUtils.getDistance(it, place) < SAME_PLACE_M }
+			Below.DIRECTIONS -> activity.mapRouteInfoMenu.isVisible && !menu.isVisible
+			Below.JOURNEY -> isOnJourney() && !activity.mapRouteInfoMenu.isVisible && !menu.isVisible
+		}
 		return !isThere || screens() > screens
 	}
 
@@ -416,13 +428,10 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		if (before == null) {
 			before = map.rotatedTileBox
 		}
-		val height = box.pixHeight
-		val below = (height * RisingSheet.HALF_SHARE).toInt()
+		val below = (box.pixHeight * (1 - RisingSheet.HALF_SHARE)).toInt()
 		val above = maxOf(coveredByTrip(), AndroidUtils.getStatusBarHeight(activity) + if (hasSearchBar) AndroidUtils.dpToPx(activity, SEARCH_BAR_DP) else 0)
-			.takeIf { it < height - below - AndroidUtils.dpToPx(activity, LEAST_ROOM_DP) } ?: 0
-		// With the directions there, OsmAnd counts from the top of the map, and else from the spot that is its middle just now
-		val from = if (activity.mapRouteInfoMenu.isVisible) above else (above + height - below) / 2 - box.centerPixelY
-		map.fitRectToMap(shown.left, shown.right, shown.top, shown.bottom, 0, height - above - below, from)
+			.takeIf { it < below - AndroidUtils.dpToPx(activity, LEAST_ROOM_DP) } ?: 0
+		activity.fitBetween(shown, above, below)
 	}
 
 	private companion object {

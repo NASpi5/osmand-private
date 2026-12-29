@@ -192,7 +192,7 @@ class TransitState {
  * The journeys are asked for as soon as directions are planned, so that the tab has its time beside those of the other ways to
  * travel. The card has them once the tab is chosen, and only then one is on the map.
  */
-class TransitPlanner(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer,
+class TransitPlanner(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val journeyTrip: JourneyTrip,
 	private val lastFix: LastFix, private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
 
 	/** The trip that the journeys are for. */
@@ -243,6 +243,9 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** Told what is to be there when a ride of the journey is tapped: where that bus or train goes, and those after it. */
 	var onRun: (RunPage) -> Unit = {}
+
+	/** Told when somebody has set off: the directions are of no use any more. */
+	var onSetOff: () -> Unit = {}
 
 	/** The card for the sheet, once public transport is chosen. */
 	fun card(night: Boolean): BaseCard {
@@ -467,6 +470,20 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	fun lookAtEnd(isStart: Boolean) {
 		val trip = trip ?: return
 		mapFit.look(if (isStart) trip.from else trip.to, END_METRES, isLow = true)
+	}
+
+	/** Whether somebody can set off on it: from where the phone is, and today. */
+	fun canSetOff(journey: Journey): Boolean = state.isFromHere && journey.firstRide != null && !journey.isBroken
+		&& journey.end.at.time > state.now && journey.start.at.time < state.now + SET_OFF_MS
+
+	/** Somebody is on the way: from here on it is [JourneyTrip] that has the journey. */
+	fun setOff() {
+		val trip = trip ?: return
+		val choice = state.selected ?: return
+		// It tells what to do next also while the app is not on the screen
+		AndroidUtils.requestNotificationPermissionIfNeeded(activity)
+		journeyTrip.begin(choice.journey, choice.departures, state.from, state.to, trip.to, trip.source, options.wish)
+		onSetOff()
 	}
 
 	/** Whether anybody tells where that bus or train goes: see [openRun]. */
@@ -958,6 +975,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		const val FRESH_MS = 45_000L
 		/** Nobody knows more than the timetable of what leaves later than that. */
 		const val NEWS_MS = 40 * 60_000L
+		/** So long before it begins somebody can say that they go that way. */
+		const val SET_OFF_MS = 3 * 3600_000L
 		/** So much around the start or the end is shown at a tap on it. */
 		const val END_METRES = 180.0
 		const val CHANGE_MS = 120_000L

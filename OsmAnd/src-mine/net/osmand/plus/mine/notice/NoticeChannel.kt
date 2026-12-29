@@ -13,8 +13,8 @@ enum class NoticeChannel(val id: String, @StringRes private val title: Int, priv
 	/** The next turn of a trip. It makes no sound, for the voice says it. */
 	TRIP("mapsand_trip", R.string.mine_notice_trips, NotificationManager.IMPORTANCE_LOW),
 
-	/** What there is to do on a journey by public transport, with a sound when that is something new. */
-	JOURNEY("mapsand_journey", R.string.mine_notice_journeys, NotificationManager.IMPORTANCE_DEFAULT);
+	/** What there is to do on a journey by public transport. When that is something new it is heard, and for a moment lies over what is on the screen. */
+	JOURNEY("mapsand_journey", R.string.mine_notice_journeys, NotificationManager.IMPORTANCE_HIGH);
 
 	/** As often as one likes: the phone keeps the one that is there, and what was set for it. */
 	fun create(context: Context) {
