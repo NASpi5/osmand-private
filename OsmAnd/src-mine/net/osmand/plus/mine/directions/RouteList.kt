@@ -24,6 +24,7 @@ import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.TripTime
 import net.osmand.plus.routepreparationmenu.AddPointBottomSheetDialog
 import net.osmand.plus.routepreparationmenu.ChooseRouteFragment
+import net.osmand.plus.routepreparationmenu.RequiredMapsController
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
@@ -32,6 +33,7 @@ import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.track.helpers.GpxUiHelper
 import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.router.MissingMapsCalculationResult
 import java.util.Date
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -188,6 +190,9 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (routing.isRouteBeingCalculated) {
 			began = true
 			state.trouble = null
+		} else if (state.trouble == null && routing.route.hasMissingMaps()) {
+			// Not while OsmAnd puts its cards on the sheet: it does that anew then
+			main.post(giveUp)
 		} else if (began && routing.lastRouteCalcErrorShort != null) {
 			giveUp()
 		} else if (state.trouble == null) {
@@ -218,15 +223,29 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.steps = emptyList()
 		state.climb = null
 		told = null
-		state.trouble = if (routing.lastFixedLocation == null) {
-			RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+		val missing = routing.route.missingMapsCalculationResult
+		state.trouble = when {
+			routing.lastFixedLocation == null -> RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
 				app.getString(R.string.mine_choose_start), act = chooseStart)
-		} else {
-			RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
+			missing != null && missing.hasMissingMaps() -> mapsMissing(missing)
+			else -> RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
 				app.getString(R.string.mine_way_try_again)) { routing.onSettingsChanged(true) }
 		}
 		// The sheet makes room for it
 		activity.mapRouteInfoMenu.updateMenu()
+	}
+
+	/** The way leads over parts of the world that the phone has no map of, or an old one. OsmAnd's page has them to download. */
+	private fun mapsMissing(missing: MissingMapsCalculationResult): RouteTrouble {
+		val lacking = missing.getMissingMaps().orEmpty()
+		val names = (lacking + missing.getMapsToUpdate().orEmpty()).map { it.localeName }.distinct()
+		LOG.info("Directions: the phone has no map for the way, ${lacking.size} are missing")
+		return RouteTrouble(app.getString(if (lacking.isEmpty()) R.string.mine_way_old_maps else R.string.mine_way_no_maps),
+			if (names.isEmpty()) app.getString(R.string.route_calculation_missing_maps_desc) else app.getString(R.string.mine_way_no_maps_about, names.joinToString(", ")),
+			app.getString(R.string.mine_way_get_maps), R.drawable.ic_action_map_download) {
+			app.settings.setStopOnMissingMaps(true)
+			RequiredMapsController.showDialog(activity)
+		}
 	}
 
 	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
