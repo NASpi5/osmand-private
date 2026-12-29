@@ -401,6 +401,12 @@ object EngineOverlays {
 			end(latitude, longitude)
 		}
 
+		/** Where the journey goes to. The directions have a pin of their own there. */
+		fun goal(latitude: Double, longitude: Double) {
+			begin("goal")
+			end(latitude, longitude)
+		}
+
 		private fun begin(kind: String) {
 			if (out.isNotEmpty()) {
 				out.append(',')

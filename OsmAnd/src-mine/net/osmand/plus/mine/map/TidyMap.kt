@@ -188,6 +188,15 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		settle()
 	}
 
+	/** Somebody has set off on a journey of the directions. They are done with, and so is the place that they led to. */
+	fun setOff() {
+		origin = null
+		leaveDirections()
+		if (isPinLeft()) {
+			activity.contextMenu.close()
+		}
+	}
+
 	/** Called before each frame of the window. */
 	fun onFrame() {
 		leaveOnBack.isEnabled = isPlanning && isDirectionsSheetOnTop()

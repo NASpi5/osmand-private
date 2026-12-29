@@ -1165,6 +1165,16 @@
 			android:stopWithTask="false">
 		</service>
 
+		<!-- Mapsand: goes along on a journey by public transport -->
+		<service
+			android:process="${applicationId}"
+			android:label="@string/mine_notice_journeys"
+			android:name="net.osmand.plus.mine.transit.JourneyService"
+			android:exported="false"
+			android:foregroundServiceType="location"
+			android:stopWithTask="false">
+		</service>
+
 		<activity android:name="net.osmand.aidl.AidlPermissionRequestActivity" android:exported="true"
 			android:theme="@style/OsmandTranslucentTheme" android:excludeFromRecents="true">
 			<intent-filter>

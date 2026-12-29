@@ -477,6 +477,45 @@
 	</plurals>
 	<string name="mine_run_take" translatable="false">Take this one</string>
 	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
+	<string name="mine_follow_leave_in" translatable="false">Leave in %1$s</string>
+	<string name="mine_follow_walk_to" translatable="false">Walk to %1$s</string>
+	<string name="mine_follow_change" translatable="false">Change to %1$s</string>
+	<string name="mine_follow_take" translatable="false">Take %1$s</string>
+	<string name="mine_follow_take_to" translatable="false">Take %1$s to %2$s</string>
+	<string name="mine_follow_bus" translatable="false">bus %1$s</string>
+	<string name="mine_follow_bus_named" translatable="false">Bus %1$s</string>
+	<string name="mine_follow_line" translatable="false">%1$s line</string>
+	<string name="mine_follow_the" translatable="false">the %1$s</string>
+	<string name="mine_follow_the_train" translatable="false">the train</string>
+	<string name="mine_follow_at" translatable="false">%1$s at %2$s</string>
+	<string name="mine_follow_there_at" translatable="false">there at %1$s</string>
+	<string name="mine_follow_get_off_at" translatable="false">Get off at %1$s</string>
+	<string name="mine_follow_get_off_next" translatable="false">Get off at the next stop</string>
+	<string name="mine_follow_get_off" translatable="false">Get off</string>
+	<plurals name="mine_follow_stops" translatable="false">
+		<item quantity="one">%d stop</item>
+		<item quantity="other">%d stops</item>
+	</plurals>
+	<plurals name="mine_follow_stops_left" translatable="false">
+		<item quantity="one">%d stop left</item>
+		<item quantity="other">%d stops left</item>
+	</plurals>
+	<plurals name="mine_follow_about_stops_left" translatable="false">
+		<item quantity="one">About %d stop left</item>
+		<item quantity="other">About %d stops left</item>
+	</plurals>
+	<string name="mine_follow_passes" translatable="false">Does not stop at %1$s today</string>
+	<string name="mine_follow_left" translatable="false">%1$s at %2$s has left</string>
+	<string name="mine_follow_late" translatable="false">Too late for %1$s at %2$s</string>
+	<string name="mine_follow_too_late" translatable="false">It leaves before you can be there</string>
+	<string name="mine_follow_astray" translatable="false">You are off the way of this journey</string>
+	<string name="mine_follow_astray_about" translatable="false">Go back to it, or find another way from here.</string>
+	<string name="mine_follow_look" translatable="false">Find another way from here.</string>
+	<string name="mine_follow_anew" translatable="false">Find another way</string>
+	<string name="mine_follow_none" translatable="false">No other way found</string>
+	<string name="mine_follow_by_clock" translatable="false">Your location is not known here. This goes by the times of the journey.</string>
+	<string name="mine_follow_end" translatable="false">End the journey</string>
+	<string name="mine_follow_journey" translatable="false">Show the whole journey</string>
 	<string name="mine_rail_setting" translatable="false">Live trains in Great Britain</string>
 	<string name="mine_rail_about" translatable="false">National Rail knows which trains are late or cancelled, and from which platform they leave. It gives a free key to anyone who signs up: on its Rail Data Marketplace, subscribe to \"Live Departure Board\" and paste the key here. It stays on this phone, and only National Rail gets to see it.\n\nNational Rail then learns which stations you look at or travel by, and your IP address.</string>
 	<string name="mine_rail_key" translatable="false">National Rail key</string>

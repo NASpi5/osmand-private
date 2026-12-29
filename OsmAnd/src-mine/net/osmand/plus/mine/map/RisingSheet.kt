@@ -71,15 +71,17 @@ class RisingSheet(private val onGone: () -> Unit) {
 	private val stop: Float
 		get() = if (!isShown) room else stopOf(height)
 
-	private fun stopOf(height: SheetHeight): Float = when (height) {
+	/** Where its upper edge comes to rest at that [height], in pixels from the top of the screen. 0 before it was ever there. */
+	fun stopOf(height: SheetHeight): Float = when (height) {
 		SheetHeight.LOW -> low
 		SheetHeight.HALF -> half
 		SheetHeight.FULL -> full
 	}
 
-	/** Tells it the height of the screen, how much of it shows when it is low, and where the search bar ends. In pixels. */
+	/** Tells it the height of the screen, how much of the sheet shows when it is low, and where the search bar ends. In pixels. */
 	fun measure(room: Float, foot: Float, bar: Float) {
 		val first = this.room == 0f
+		val isTurned = this.room != room
 		this.room = room
 		low = room - foot
 		half = room * (1 - HALF_SHARE)
@@ -87,10 +89,10 @@ class RisingSheet(private val onGone: () -> Unit) {
 		if (first) {
 			top = room
 			glide()
-		} else if (glide?.isActive != true || top > room) {
-			// The phone was turned
+		} else if (isTurned && glide?.isActive != true || top > room) {
 			top = stop
 		} else {
+			// There is more or less to read on it when it is low
 			glide()
 		}
 	}

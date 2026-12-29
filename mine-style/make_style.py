@@ -883,6 +883,9 @@ def make(night, satellite=False):
         layout={**layout, "text-field": ["get", "name"], "text-variable-anchor": ["left", "right", "top", "bottom"],
                 "text-radial-offset": 0.8, "text-justify": "auto", "text-max-width": 9},
         paint=paint)
+    # Where it goes to, while somebody is on it: the directions have a pin of their own there
+    add("mapsand-journey-goal", "symbol", filter=["==", ["get", "kind"], "goal"], **journey,
+        layout={"icon-image": "pin/", "icon-anchor": "bottom", "icon-allow-overlap": True})
 
     # ---- How long each way to go takes, while a trip is planned: a bubble that the app draws, its tip on the
     # way. The app writes that of the route last, so it lies over the others ----
