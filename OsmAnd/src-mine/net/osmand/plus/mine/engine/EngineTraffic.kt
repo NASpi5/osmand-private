@@ -124,6 +124,13 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 		if (coming != null || now < holdUntil) {
 			return
 		}
+		if (Traffic.family == null) {
+			clear()
+			if (Traffic.state.value != Traffic.State.USED_UP) {
+				tell(Traffic.State.KEY_REFUSED)
+			}
+			return
+		}
 		if (shown == null) {
 			fetch(style, now)
 		} else {
@@ -144,7 +151,7 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 	}
 
 	private fun fetch(style: Style, now: Long) {
-		val turn = Traffic.begin()
+		val turn = Traffic.begin(Traffic.family ?: return)
 		val source = SOURCE + turn.number
 		val flow = "$source-flow"
 		val closed = "$source-closed"
@@ -154,7 +161,7 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 			tell(Traffic.State.LOADING)
 		}
 		try {
-			val tiles = TileSet(TILE_JSON, Traffic.address(app, turn))
+			val tiles = TileSet(TILE_JSON, Traffic.address(turn))
 			tiles.setMinZoom(LEAST_ZOOM)
 			tiles.setMaxZoom(MOST_ZOOM)
 			style.addSource(VectorSource(source, tiles).also { sparing(it) })
@@ -200,10 +207,18 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 		val turn = fresh.turn
 		val failure = turn.failure
 		val empty = turn.asked.get() > 0 && turn.good.get() == 0
+		Traffic.settled(turn)
+		if (empty && turn.isRefused && Traffic.family != null) {
+			// TomTom has two services with the same tiles, and the key can be one for the other
+			remove(fresh)
+			LOG.info("Map engine: no traffic from ${turn.family} for this key, ${Traffic.family} is asked")
+			handler.post(lookAgain)
+			return
+		}
 		// The next request gets the same answer. Not for ever: the service may have been wrong about a key
 		val refused = failure == Traffic.State.KEY_REFUSED || failure == Traffic.State.USED_UP
 		if (refused) {
-			holdUntil = now + REFUSED_MILLIS
+			holdUntil = now + if (failure == Traffic.State.USED_UP) USED_UP_MILLIS else REFUSED_MILLIS
 		}
 		if (!empty) {
 			shown = fresh
@@ -289,8 +304,13 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 		/** After an answer that says no. */
 		const val REFUSED_MILLIS = 900_000L
 
+		/** The same where it only was too much at once. If it was too much for the month, [Traffic.family] is none then. */
+		const val USED_UP_MILLIS = 60_000L
+
+		// TomTom's two services have the same tiles, with other names for what is in them
+
 		/** The speed as a share of what the road allows without traffic. The steps are those TomTom's own map has. */
-		private const val LEVEL = """["coalesce",["get","traffic_level"],1]"""
+		private const val LEVEL = """["coalesce",["get","traffic_level"],["get","relative_speed"],1]"""
 		const val COLOUR_LIGHT = """["step",$LEVEL,"#8f1d17",0.15,"#e23b30",0.35,"#f39c1f",0.75,"#3aae6f"]"""
 		const val COLOUR_DARK = """["step",$LEVEL,"#a3352f",0.15,"#e0574d",0.35,"#d9922e",0.75,"#3f9d6b"]"""
 		const val ORDER = """["-",1,$LEVEL]"""
@@ -301,11 +321,13 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 		const val OPEN_ROADS = """["!",["has","road_closure"]]"""
 
 		/** How wide the line of a road is against that of an ordinary one. */
-		private const val RANK = """["match",["get","road_type"],"Motorway",1.25,"International road",1.25,""" +
-				""""Major road",1.25,"Secondary road",1,"Connecting road",1,0.75]"""
+		private const val RANK = """["match",["coalesce",["get","road_type"],["get","road_category"],""],""" +
+				"""["Motorway","International road","Major road","motorway","trunk","primary"],1.25,""" +
+				"""["Secondary road","Connecting road","secondary","tertiary"],1,0.75]"""
 
 		/** A road that goes both ways has two lines, one for each. That of a one-way road is wider. */
-		private const val BOTH_WAYS = """["==",["get","traffic_road_coverage"],"one_side"]"""
+		private const val BOTH_WAYS =
+			"""["any",["has","part_of_two_way_road"],["==",["get","traffic_road_coverage"],"one_side"]]"""
 		private const val SHARE = """["*",$RANK,["case",$BOTH_WAYS,1,1.6]]"""
 
 		/** To the right of the way the line runs, which is the way its cars go; to the left where they drive there. */

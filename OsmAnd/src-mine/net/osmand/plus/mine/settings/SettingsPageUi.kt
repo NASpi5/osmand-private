@@ -34,7 +34,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +90,11 @@ fun SettingsPageUi(page: SettingsPage) {
 	if (page.state.editingRailKey && rail != null) {
 		MineTheme(page.state.night) { RailKeyDialog(page, rail) }
 	}
+	// And over the directions
+	val tomtom = page.tomtom
+	if (page.state.editingTrafficKey && tomtom != null) {
+		MineTheme(page.state.night) { TomTomKeyDialog(tomtom, page.state.night, page::removeTrafficKey, page::closeTrafficKey) }
+	}
 }
 
 /** The whole screen, one list. Back closes it. */
@@ -136,7 +140,16 @@ private fun Settings(page: SettingsPage) {
 						}
 						SwitchRow(R.drawable.ic_action_bus_dark, stringResource(R.string.mine_transitous_setting),
 							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous)
-						page.rail?.let { RailRow(page, it) }
+						page.rail?.let { rail ->
+							KeyRow(R.drawable.ic_action_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
+						}
+						page.tomtom?.let { tomtom ->
+							KeyRow(R.drawable.mine_traffic, R.string.mine_traffic_title, wordFor(tomtom.state)) { state.editingTrafficKey = true }
+							if (tomtom.hasKey) {
+								SwitchRow(R.drawable.ic_action_car_dark, stringResource(R.string.mine_traffic_times), stringResource(R.string.mine_traffic_times_about),
+									state.trafficTimes, page::setTrafficTimes)
+							}
+						}
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
 						LinkRow(R.drawable.ic_action_map_download, R.string.mine_settings_maps, page::openOfflineMaps)
 						for ((iconId, titleId, screen) in SCREENS) {
@@ -232,16 +245,16 @@ private fun ServerRow(page: SettingsPage) {
 	}
 }
 
-/** Whether there is a key for the live trains of Great Britain, and what came of the last question. A tap asks for the key. */
+/** Whether there is a key to a service, and what came of the last question. A tap asks for the key. */
 @Composable
-private fun RailRow(page: SettingsPage, rail: NationalRail) {
+private fun KeyRow(@DrawableRes iconId: Int, @StringRes titleId: Int, @StringRes wordId: Int, onAsk: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Row(Modifier.fillMaxWidth().clickable { page.state.editingRailKey = true }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+	Row(Modifier.fillMaxWidth().clickable(onClick = onAsk).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
 		verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(R.drawable.ic_action_train), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+		Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
 		Column(Modifier.weight(1f).padding(start = 24.dp)) {
-			Text(stringResource(R.string.mine_rail_setting), style = MaterialTheme.typography.bodyLarge)
-			Text(stringResource(wordFor(rail.state)), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+			Text(stringResource(titleId), style = MaterialTheme.typography.bodyLarge)
+			Text(stringResource(wordId), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		}
 	}
 }
@@ -249,72 +262,32 @@ private fun RailRow(page: SettingsPage, rail: NationalRail) {
 @StringRes
 private fun wordFor(state: NationalRail.State): Int = when (state) {
 	NationalRail.State.OFF -> R.string.mine_rail_off
-	NationalRail.State.CHECKING -> R.string.mine_rail_checking
+	NationalRail.State.CHECKING -> R.string.mine_key_checking
 	NationalRail.State.ON -> R.string.mine_rail_on
 	NationalRail.State.KEY_REFUSED -> R.string.mine_rail_refused
 	NationalRail.State.NO_CONNECTION -> R.string.mine_rail_no_connection
 	NationalRail.State.NO_ANSWER -> R.string.mine_rail_no_boards
 }
 
-/** Asks for the key, and says what the phone tells National Rail from then on. It stays until the key is known to be good, or says what is wrong with it. */
+/** Asks for the key to National Rail, and for its address, which a subscription can have of its own. */
 @Composable
 private fun RailKeyDialog(page: SettingsPage, rail: NationalRail) {
-	var key by remember { mutableStateOf("") }
 	val addressBefore = remember { rail.address }
 	var address by remember { mutableStateOf(addressBefore) }
-	val hadKey = remember { rail.isOn }
-	var isTried by remember { mutableStateOf(false) }
-	val isTrying = isTried && rail.state == NationalRail.State.CHECKING
-	val hasTrouble = isTried && !isTrying && rail.state != NationalRail.State.ON
-	// One that nobody could try yet stays on the phone
-	val isKept = hasTrouble && rail.state != NationalRail.State.KEY_REFUSED
-	val close = { page.closeRailKey(isTakenBack = isTried && !isKept) }
-	LaunchedEffect(isTried, rail.state) {
-		if (isTried && rail.state == NationalRail.State.ON) {
-			page.closeRailKey()
-		}
-	}
 	// The key would be there for all to read on the way
 	val isSafe = address.isBlank() || address.trim().startsWith("https://", ignoreCase = true) || address == addressBefore
-	AlertDialog(
-		onDismissRequest = close,
-		title = { Text(stringResource(R.string.mine_rail_setting)) },
-		text = {
-			Column(Modifier.verticalScroll(rememberScrollState())) {
-				Text(stringResource(R.string.mine_rail_about), style = MaterialTheme.typography.bodyMedium)
-				TextButton(onClick = page::openRailSite) {
-					Text(stringResource(R.string.mine_traffic_get_key))
-				}
-				OutlinedTextField(value = key, onValueChange = { key = it }, modifier = Modifier.fillMaxWidth(), readOnly = isTrying,
-					label = { Text(stringResource(if (hadKey) R.string.mine_rail_other_key else R.string.mine_rail_key)) }, singleLine = true,
-					supportingText = if (isTried) { { Text(stringResource(wordFor(rail.state))) } } else null, isError = hasTrouble,
-					// The keyboard is not to learn it
-					keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Next))
-				OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), readOnly = isTrying,
-					label = { Text(stringResource(R.string.mine_settings_online_server_address)) }, supportingText = { Text(stringResource(R.string.mine_rail_address_about)) }, singleLine = true,
-					isError = !isSafe, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done))
-				if (hadKey) {
-					TextButton(onClick = page::removeRailKey) {
-						Text(stringResource(R.string.mine_traffic_remove_key))
-					}
-				}
-			}
-		},
-		confirmButton = {
-			TextButton(onClick = {
-				isTried = true
-				page.setRailKey(key, address)
-			}, enabled = isSafe && !isTrying && (key.isNotBlank() || hadKey)) {
-				Text(stringResource(R.string.shared_string_save))
-			}
-		},
-		dismissButton = {
-			TextButton(onClick = close) {
-				Text(stringResource(if (isKept) R.string.shared_string_close else R.string.shared_string_cancel))
-			}
-		},
-		containerColor = MaterialTheme.colorScheme.surface
-	)
+	val stand = when (rail.state) {
+		NationalRail.State.CHECKING -> KeyStand.TRIED
+		NationalRail.State.ON -> KeyStand.GOOD
+		NationalRail.State.KEY_REFUSED -> KeyStand.REFUSED
+		NationalRail.State.OFF, NationalRail.State.NO_CONNECTION, NationalRail.State.NO_ANSWER -> KeyStand.UNKNOWN
+	}
+	KeyDialog(R.string.mine_rail_setting, R.string.mine_rail_about, R.string.mine_rail_key, rail.isOn, stand, wordFor(rail.state), onSite = page::openRailSite,
+		onSave = { page.setRailKey(it, address) }, onRemove = page::removeRailKey, onClose = page::closeRailKey, isSafe = isSafe) { isTrying ->
+		OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), readOnly = isTrying,
+			label = { Text(stringResource(R.string.mine_settings_online_server_address)) }, supportingText = { Text(stringResource(R.string.mine_rail_address_about)) },
+			singleLine = true, isError = !isSafe, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done))
+	}
 }
 
 @Composable
