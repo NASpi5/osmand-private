@@ -141,7 +141,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val world = WorldPlaces(answers, cover::has)
 	private val onlinePlaces = OnlinePlaces(app)
 	private val whole = WholePlace(activity)
-	private val details = OnlineDetails(activity, services, onlinePlaces, whole, ::language)
+	private val details = OnlineDetails(activity, services, onlinePlaces, whole, cover, ::language)
 	private val recentSearches = RecentSearches(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches, texts)
 	private val shared = SharedPlace(app)
@@ -793,7 +793,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		mapSearch.clear()
 		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, description,
 			SearchHistoryHelper.createHistoryObject(place, result))
-		known?.let(details::complete)
+		if (known != null) {
+			details.complete(known)
+		} else if (place is Amenity && isTown(place)) {
+			whole.zoomOf(place)?.let { details.round(place, placeKind(place), it) }
+		}
 	}
 
 	/** Of a well-known place no more is in memory than its row tells. The rest is on its map. */

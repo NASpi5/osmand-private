@@ -1,0 +1,226 @@
+package net.osmand.plus.mine.traffic
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import net.osmand.PlatformUtil
+import net.osmand.data.LatLon
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.routing.RouteCalculationResult
+import net.osmand.plus.routing.RouteService
+import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.router.GeneralRouter
+import java.io.IOException
+import java.util.WeakHashMap
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/**
+ * How long a route by car takes with the traffic as it is now. The phone works its routes out by itself and knows nothing of that: TomTom is told where such a route goes, and says
+ * how long it takes and where the cars are held up. From then on the route itself has those times, so all of the app tells them: the directions, the panels of a trip, the voice,
+ * OsmAnd's own screens. When nothing new has come for a while the route has its own times back.
+ *
+ * Only for the UI thread, but for the questions.
+ */
+class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTom) {
+
+	/** Hears of a route that has other times than before, or that no news came of after all. */
+	fun interface Listener {
+		fun trafficChanged(route: RouteCalculationResult)
+	}
+
+	/** A way that is faster than the route is wanted too. It may leave it only after so many seconds: what the driver is about to do stays. */
+	internal class Wish(val sharedSeconds: Int, val onAnswer: (ToldWay?) -> Unit)
+
+	/** What is known of a route. */
+	private class Known(route: RouteCalculationResult) {
+		private val places = route.immutableAllLocations
+		/** How long each of its directions takes on empty roads. */
+		val own = FloatArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].let { it.distance / it.averageSpeed } }
+		/** A long route has tens of thousands of points: first needed for a question, which is not put together on the UI thread. */
+		val way by lazy { MeasuredWay(places.map { LatLon(it.latitude, it.longitude) }) }
+		/** Where it comes to a road, and where it leaves the last one: before and after that one walks. */
+		val first = places.indexOfFirst { !isDoor(it.provider) }
+		val last = places.indexOfLast { !isDoor(it.provider) }
+		var traffic: RouteTraffic? = null
+		var isComing = false
+		var askedAt = 0L
+
+		private fun isDoor(provider: String?) = provider == RouteCalculationResult.FIRST_LAST_LOCATION_PROVIDER
+	}
+
+	private val main = Handler(Looper.getMainLooper())
+	private val background by lazy { Executors.newFixedThreadPool(AT_ONCE) { Thread(it, "Traffic times") } }
+	private val all = WeakHashMap<RouteCalculationResult, Known>()
+	private val listeners = ArrayList<Listener>()
+	private var watched = emptyList<RouteCalculationResult>()
+	private val again = Runnable { look() }
+
+	fun addListener(listener: Listener) {
+		listeners += listener
+	}
+
+	fun removeListener(listener: Listener) {
+		listeners -= listener
+	}
+
+	/** What the cars do on that route. Null: nobody knows. */
+	fun of(route: RouteCalculationResult): RouteTraffic? = all[route]?.traffic
+
+	/** It is asked about, and there is no answer yet. */
+	fun isComing(route: RouteCalculationResult): Boolean = all[route]?.let { it.isComing && it.traffic == null } == true
+
+	/** These are looked at from now on, instead of those before: each of them is asked about, and again as long as that goes on. */
+	fun watch(routes: List<RouteCalculationResult>) {
+		watched = routes
+		main.removeCallbacks(again)
+		if (routes.isNotEmpty()) {
+			look()
+		}
+	}
+
+	private fun look() {
+		// Nobody looks at anything while the app is not on the screen
+		if (app.settings.MAP_ACTIVITY_ENABLED) {
+			watched.forEach { ask(it) }
+		}
+		main.postDelayed(again, LOOK_MS)
+	}
+
+	/** Whether it is of any use to ask about this one. */
+	fun isAsked(route: RouteCalculationResult): Boolean {
+		val mode = route.appMode ?: return false
+		return route.isCalculated && !route.isInitialCalculation && route.routeService == RouteService.OSMAND && mode.isDerivedRoutingFrom(ApplicationMode.CAR)
+				&& !mode.isDerivedRoutingFrom(ApplicationMode.TRUCK) && route.wholeDistance in LEAST_METRES..MOST_METRES && tomtom.canTell
+	}
+
+	/**
+	 * Asks about a route, unless that was done a moment ago. [here]: how many metres of it lie behind, on a trip: only what is ahead counts then. [wish]: a faster way is wanted too, and gets
+	 * its answer in any case. False if nothing is asked.
+	 */
+	internal fun ask(route: RouteCalculationResult, here: Double = 0.0, wish: Wish? = null): Boolean {
+		if (!isAsked(route)) {
+			forget(route)
+			return false
+		}
+		val known = all.getOrPut(route) { Known(route) }
+		val now = SystemClock.elapsedRealtime()
+		if (known.isComing || wish == null && known.askedAt > 0 && now - known.askedAt < FRESH_MS) {
+			return false
+		}
+		if (known.first < 0 || known.last <= known.first) {
+			return false
+		}
+		known.isComing = true
+		known.askedAt = now
+		val avoided = if (wish != null) avoidedBy(route.appMode) else emptySet()
+		background.execute {
+			var told = emptyList<ToldWay>()
+			var traffic: RouteTraffic? = null
+			var failure = ""
+			try {
+				val way = known.way
+				val from = maxOf(way.metres[known.first], here)
+				val to = way.metres[known.last]
+				if (to - from >= LEAST_METRES) {
+					told = tomtom.ways(TrafficQuestion(way.outline(from, to), wish != null, wish?.sharedSeconds ?: 0, avoided))
+					traffic = told.firstOrNull()?.let { RouteTraffic.of(it, way, from, to, SystemClock.elapsedRealtime()) }
+					if (traffic == null) {
+						failure = "another way was told"
+					}
+				}
+			} catch (e: IOException) {
+				// Its message can have the address in it, and that the places
+				failure = (e as? TomTomException)?.message ?: e.javaClass.simpleName
+			} catch (e: RuntimeException) {
+				LOG.error("The traffic of a route", e)
+				failure = "not understood"
+			}
+			val took = SystemClock.elapsedRealtime() - now
+			app.runInUIThread {
+				known.isComing = false
+				if (traffic != null) {
+					LOG.info("Traffic: the way takes ${traffic.seconds} s, ${traffic.delay} s of them for the traffic, ${traffic.jams.size} jams, ${told.size - 1} faster, told in $took ms")
+				} else {
+					LOG.info("Traffic: not known, $failure, after $took ms")
+				}
+				if (traffic != null) {
+					put(route, known, traffic)
+				} else if (isOld(known)) {
+					put(route, known, null)
+				} else {
+					tell(route)
+				}
+				wish?.onAnswer?.invoke(told.getOrNull(1).takeIf { traffic != null })
+			}
+		}
+		return true
+	}
+
+	/** A route that was found along a way which has been [told]: no question is needed for this one. */
+	internal fun lay(route: RouteCalculationResult, told: ToldWay): RouteTraffic? {
+		val known = Known(route)
+		if (known.first < 0 || known.last <= known.first) {
+			return null
+		}
+		val traffic = RouteTraffic.of(told, known.way, known.way.metres[known.first], known.way.metres[known.last], SystemClock.elapsedRealtime()) ?: return null
+		known.askedAt = traffic.at
+		all[route] = known
+		put(route, known, traffic)
+		return traffic
+	}
+
+	/** There is a key now, or none any more, or it is not to be used for this. */
+	fun refresh() {
+		// Copied: who hears of a route may ask about another
+		all.entries.map { it.key to it.value }.forEach { (route, _) -> if (!isAsked(route)) forget(route) }
+		watch(watched)
+	}
+
+	/** Without the traffic, where that is turned off or too old. */
+	private fun forget(route: RouteCalculationResult) {
+		val known = all[route] ?: return
+		if (known.traffic != null && (isOld(known) || !tomtom.hasKey || !tomtom.givesTimes)) {
+			put(route, known, null)
+		}
+	}
+
+	private fun isOld(known: Known): Boolean = known.traffic?.let { SystemClock.elapsedRealtime() - it.at > OLD_MS } == true
+
+	private fun put(route: RouteCalculationResult, known: Known, traffic: RouteTraffic?) {
+		known.traffic = traffic
+		val directions = route.immutableAllDirections
+		val metres = known.way.metres
+		val begins = DoubleArray(directions.size) { metres[directions[it].routePointOffset.coerceIn(0, metres.size - 1)] }
+		val seconds = traffic?.times(begins, known.way.length, known.own) ?: known.own
+		var left = 0f
+		for (i in directions.indices.reversed()) {
+			val direction = directions[i]
+			left += seconds[i]
+			if (direction.distance > 0 && seconds[i] > 0) {
+				direction.averageSpeed = direction.distance / seconds[i]
+			}
+			direction.afterLeftTime = left.roundToInt()
+		}
+		tell(route)
+	}
+
+	private fun tell(route: RouteCalculationResult) = ArrayList(listeners).forEach { it.trafficChanged(route) }
+
+	/** What the phone's own routes keep away from, another one has to as well. */
+	private fun avoidedBy(mode: ApplicationMode): Set<Avoided> = mapOf(GeneralRouter.AVOID_MOTORWAY to Avoided.MOTORWAYS, GeneralRouter.AVOID_TOLL to Avoided.TOLLS,
+		GeneralRouter.AVOID_FERRIES to Avoided.FERRIES).filterKeys { app.settings.getCustomRoutingBooleanProperty(it, false).getModeValue(mode) }.values.toSet()
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(TrafficTimes::class.java)
+		const val AT_ONCE = 2
+		/** What was told a moment ago still holds. */
+		const val FRESH_MS = 100_000L
+		const val LOOK_MS = 120_000L
+		/** Until then the last news is better than none. */
+		const val OLD_MS = 12 * 60_000L
+		const val LEAST_METRES = 150
+		/** Nobody drives further in one go, and the traffic there is another by then. */
+		const val MOST_METRES = 900_000
+	}
+}
