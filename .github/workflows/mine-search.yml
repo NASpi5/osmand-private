@@ -4,6 +4,7 @@ name: Search lab (private fork)
 # which rows come up, what the search key does, how long it takes. The classes are the app's own, those of the search that
 # have nothing of Android in them. Minutes for hundreds of texts, where the emulator (mine-shots.yml) needs an hour for
 # fifty. It asks no service online: what those say is in mine-test/search/answers.json. Needs no secrets.
+# With "transit" it also asks TfL for its buses and trains, and looks whether the app reads the answers right.
 on:
   # A push to this branch tries out what is pushed there. No other workflow runs on it
   push:
@@ -18,6 +19,10 @@ on:
         description: "The most memory that the search may take, in MB (a phone gives the whole app 512 or 576)"
         type: string
         default: "512"
+      transit:
+        description: "Also ask TfL for what leaves some stations and stops, and where it goes (about 200 questions in 20 minutes)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,6 +126,14 @@ jobs:
           kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' jars/*.jar)" -d lines.jar android/mine-test/lines/*.kt \
             android/OsmAnd/src-mine/net/osmand/plus/mine/engine/{LineNet,LineLayout}.kt
           java -Xmx6g -cp "lines.jar:jars/*" net.osmand.plus.mine.engine.LinesLabKt maps out
+      # Asks TfL, as the app does and as nobody in particular: some hundred questions, at the pace that it allows
+      - name: Departures
+        if: matrix.part == 2 && inputs.transit
+        continue-on-error: true
+        run: |
+          bash android/mine-test/transit/build.sh jars transit.jar 2>&1 | tee out/transit.txt
+          timeout 1500 java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.TransitLabKt >> out/transit.txt 2>&1
+          tail -1 out/transit.txt
       - name: Results
         if: always()
         run: |

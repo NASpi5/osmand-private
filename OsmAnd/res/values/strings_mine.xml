@@ -419,6 +419,7 @@
 	<string name="mine_transit_state_late_by" translatable="false">%1$d min late</string>
 	<string name="mine_transit_state_live" translatable="false">Live</string>
 	<string name="mine_transit_state_planned" translatable="false">Scheduled</string>
+	<string name="mine_transit_state_cancelled" translatable="false">Cancelled</string>
 	<string name="mine_transit_fare" translatable="false">Fare %1$s</string>
 	<string name="mine_transit_run_by" translatable="false">Run by %1$s</string>
 	<string name="mine_transit_age_now" translatable="false">Updated just now</string>
@@ -426,18 +427,39 @@
 	<string name="mine_transit_age_min" translatable="false">Updated %1$d min ago</string>
 	<string name="mine_transit_text_title" translatable="false">%1$s to %2$s</string>
 	<string name="mine_transitous_offer" translatable="false">Look for journeys online?</string>
-	<string name="mine_transitous_offer_about" translatable="false">Outside London, journeys with their times come from Transitous, a free service run by volunteers. It gets the start and the end of the trip, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
+	<string name="mine_transitous_offer_stops" translatable="false">See departures online?</string>
+	<string name="mine_transitous_offer_about" translatable="false">Outside London, journeys and departures with their times come from Transitous, a free service run by volunteers. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
 	<string name="mine_transitous_turn_on" translatable="false">Turn on</string>
 	<string name="mine_transitous_who" translatable="false">Who runs it</string>
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
-	<string name="mine_transitous_setting_about" translatable="false">Journeys with their times from Transitous. It gets the start and the end of a trip, the time, your IP address and the public web address of this app\'s source code.</string>
+	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times from Transitous. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code.</string>
 	<string name="mine_departures" translatable="false">Departures</string>
 	<string name="mine_departures_loading" translatable="false">Loading departures</string>
 	<string name="mine_departures_failed" translatable="false">Departures unavailable</string>
 	<string name="mine_departures_none" translatable="false">No departures due</string>
 	<string name="mine_departures_later" translatable="false">%1$s min</string>
+	<string name="mine_departures_all" translatable="false">All departures</string>
+	<string name="mine_stop_all_lines" translatable="false">All lines</string>
+	<string name="mine_run_open" translatable="false">Show its stops</string>
+	<string name="mine_run_stop_open" translatable="false">Show what leaves there</string>
+	<string name="mine_run_gone" translatable="false">Left</string>
+	<string name="mine_run_left" translatable="false">Has left here</string>
+	<string name="mine_run_next" translatable="false">Comes here next</string>
+	<plurals name="mine_run_away" translatable="false">
+		<item quantity="one">%d stop away</item>
+		<item quantity="other">%d stops away</item>
+	</plurals>
+	<plurals name="mine_run_earlier" translatable="false">
+		<item quantity="one">%d earlier stop</item>
+		<item quantity="other">%d earlier stops</item>
+	</plurals>
+	<string name="mine_run_unknown" translatable="false">The service does not tell its stops</string>
+	<string name="mine_run_goes_on" translatable="false">Nobody says yet where it goes from here</string>
+	<string name="mine_run_planned" translatable="false">Grey times are those of the timetable</string>
+	<string name="mine_run_take" translatable="false">Take this one</string>
+	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
 	<string name="mine_more_lines" translatable="false">+%1$d more</string>
 	<string name="mine_due" translatable="false">Due</string>
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>

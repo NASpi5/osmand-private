@@ -373,7 +373,8 @@ object EngineOverlays {
 
 	/**
 	 * What stands on the lines of a journey as GeoJSON features: a ring where one gets on or off, mostly with
-	 * the name of the stop, and the names of the lines, each on its colour ([EngineImages] draws those).
+	 * the name of the stop, a smaller one where one only passes, and the names of the lines, each on its colour
+	 * ([EngineImages] draws those).
 	 */
 	class Signs {
 		private val out = StringBuilder()
@@ -386,6 +387,11 @@ object EngineOverlays {
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
+			end(latitude, longitude)
+		}
+
+		fun pass(latitude: Double, longitude: Double) {
+			begin("pass")
 			end(latitude, longitude)
 		}
 

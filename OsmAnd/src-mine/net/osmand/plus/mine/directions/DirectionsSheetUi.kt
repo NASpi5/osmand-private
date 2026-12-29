@@ -1,6 +1,5 @@
 package net.osmand.plus.mine.directions
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,13 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.map.SheetButton
 import net.osmand.plus.mine.transit.JourneyFoot
 import net.osmand.plus.mine.transit.Lines
 
@@ -73,7 +71,7 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 			Column(Modifier.fillMaxWidth()) {
 				Row(Modifier.fillMaxWidth().height(44.dp).padding(start = PAGE_START, end = SIDE - ROUND_ROOM), verticalAlignment = Alignment.CenterVertically) {
 					Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Lines(opened) }
-					RoundButton(R.drawable.ic_action_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
+					SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
 				}
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 			}
@@ -105,20 +103,8 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 
 @Composable
 private fun RoundButtons(sheet: DirectionsSheet) {
-	RoundButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
-	RoundButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
-}
-
-/** 32 dp across, with [ROUND_ROOM] more for the finger on each side. [isOn]: something is chosen behind it. */
-@Composable
-private fun RoundButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn: Boolean = false) {
-	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, modifier = Modifier.semantics { contentDescription = name }, shape = CircleShape,
-		color = if (isOn) colors.secondaryContainer else colors.surfaceVariant) {
-		Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-			Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (isOn) colors.onSecondaryContainer else colors.onSurfaceVariant)
-		}
-	}
+	SheetButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
+	SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
 }
 
 /** How large the times are written, and how far the tabs are apart. */

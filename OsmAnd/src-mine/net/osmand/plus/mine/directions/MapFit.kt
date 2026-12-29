@@ -64,12 +64,7 @@ class MapFit(private val activity: MapActivity) {
 	 * it is the ways again. [isLow]: the sheet makes room for it.
 	 */
 	fun look(part: QuadRect, isLow: Boolean = false, metres: Double = LEAST_METRES) {
-		val latitude = (part.top + part.bottom) / 2
-		val longitude = (part.left + part.right) / 2
-		val north = metres / METRES_A_DEGREE
-		val east = north / cos(Math.toRadians(latitude))
-		this.part = QuadRect(minOf(part.left, longitude - east), maxOf(part.top, latitude + north),
-			maxOf(part.right, longitude + east), minOf(part.bottom, latitude - north))
+		this.part = part.withRoom(metres)
 		val menu = activity.mapRouteInfoMenu
 		if (isLow) {
 			menu.openMenuHeaderOnly()
@@ -105,8 +100,18 @@ class MapFit(private val activity: MapActivity) {
 		const val LARGER = 1.2
 		/** Something smaller than this is worth going closer. */
 		const val SMALLER = 0.75
-		const val METRES_A_DEGREE = 111_320.0
 		/** A walk across the road does not need all of the screen. */
 		const val LEAST_METRES = 90.0
 	}
 }
+
+/** All of this part of the map, and at least so many [metres] to each side of its middle. */
+internal fun QuadRect.withRoom(metres: Double): QuadRect {
+	val latitude = (top + bottom) / 2
+	val longitude = (left + right) / 2
+	val north = metres / METRES_A_DEGREE
+	val east = north / cos(Math.toRadians(latitude))
+	return QuadRect(minOf(left, longitude - east), maxOf(top, latitude + north), maxOf(right, longitude + east), minOf(bottom, latitude - north))
+}
+
+private const val METRES_A_DEGREE = 111_320.0

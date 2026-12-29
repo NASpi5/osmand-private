@@ -542,9 +542,9 @@ def make(night, satellite=False):
     footsteps("mapsand-route-other-foot", "mapsand-lines", "other-foot", colour("other_walk"))
     footsteps("mapsand-walk", "mapsand-lines", "walk", ["get", "colour"])
     add("mapsand-ride-edge", "line", filter=["==", ["get", "kind"], "ride"], **lines,
-        paint={"line-color": ["to-color", ["get", "edge"]], "line-width": 8})
+        paint={"line-color": ["to-color", ["get", "edge"]], "line-width": widths(13, 7, 15, 10)})
     add("mapsand-ride", "line", filter=["==", ["get", "kind"], "ride"], **lines,
-        paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 6})
+        paint={"line-color": ["to-color", ["get", "colour"]], "line-width": widths(13, 5, 15, 8)})
 
     # The route itself, over the others. In two sources: what lies far ahead is told once, the stretch the phone
     # is on anew as it moves (EngineRoute). The edges lie under both, so no edge crosses where the two meet
@@ -867,11 +867,14 @@ def make(night, satellite=False):
                 "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 
-    # ---- A journey by public transport: a ring where one gets on or off, with the name of the stop, and on each
-    # ride the name of the line, which the app draws ----
+    # ---- A journey by public transport: a ring where one gets on or off, with the name of the stop, a smaller one
+    # where one only passes, and on each ride the name of the line, which the app draws ----
     journey = {"source": "mapsand-journey"}
+    add("mapsand-journey-pass", "circle", filter=["==", ["get", "kind"], "pass"], minzoom=11, **journey,
+        paint={"circle-radius": widths(11, 2.2, 13, 3, 15, 4.6), "circle-color": "#ffffff", "circle-stroke-color": "#1f1f1f",
+               "circle-stroke-width": widths(11, 0.7, 15, 1.2)})
     add("mapsand-journey-stop", "circle", filter=["==", ["get", "kind"], "stop"], **journey,
-        paint={"circle-radius": 4.5, "circle-color": "#ffffff", "circle-stroke-color": "#1f1f1f",
+        paint={"circle-radius": widths(13, 4.5, 15, 6.5), "circle-color": "#ffffff", "circle-stroke-color": "#1f1f1f",
                "circle-stroke-width": 2})
     add("mapsand-journey-line", "symbol", filter=["==", ["get", "kind"], "line"], **journey,
         layout={"icon-image": ["get", "image"], "icon-allow-overlap": True})

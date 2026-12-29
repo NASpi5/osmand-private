@@ -3,14 +3,12 @@ package net.osmand.plus.mine.transit
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +48,7 @@ class Choice(journeys: List<Journey>) {
 		private set
 
 	/** What leaves next for the first ride, soonest first: as the journeys have it, until more is known. */
-	var departures by mutableStateOf(journeys.mapNotNull { it.firstRide?.from }.map { Departure(it.at, it.punctuality, it.platform) })
+	var departures by mutableStateOf(journeys.mapNotNull { it.firstRide?.departure })
 		private set
 
 	/** What the service says that is [due] now. A bus that a journey counts on is held against the timetable. */
@@ -61,12 +59,11 @@ class Choice(journeys: List<Journey>) {
 		val counted = journeys.mapNotNull { it.firstRide }.filter { it.mode == Leg.BUS }.map { it.from }
 		val live = due.map { departure ->
 			val same = counted.minByOrNull { abs(it.at.time - departure.at.time) }?.takeIf { abs(it.at.time - departure.at.time) < SAME_BUS_MS }
-			if (same == null) departure else Departure(departure.at, Punctuality.of(departure.at, same.planned), departure.platform)
+			if (same == null) departure else departure.copy(punctuality = Punctuality.of(departure.at, same.planned), planned = same.planned)
 		}
 		// Nobody knows yet where a bus is that comes later than those
 		val last = live.maxOf { it.at.time }
-		departures = live + journeys.mapNotNull { it.firstRide?.from }.filter { it.at.time > last + SAME_BUS_MS }
-			.map { Departure(it.at, Punctuality.PLANNED, it.platform) }
+		departures = live + journeys.mapNotNull { it.firstRide?.departure }.filter { it.at.time > last + SAME_BUS_MS }.map { it.copy(punctuality = Punctuality.PLANNED) }
 	}
 
 	/** The journey as the service has it by now. */
@@ -75,12 +72,20 @@ class Choice(journeys: List<Journey>) {
 		journey = newer
 	}
 
+	/** Another journey than the next one, by a bus or a train that was chosen. */
+	fun turnTo(other: Journey) {
+		if (other !in journeys) {
+			journeys = journeys + other
+		}
+		journey = other
+	}
+
 	/** Those that one can still catch, setting off [now]. */
 	fun reachable(now: Long): List<Departure> = departures.filter { it.at.time >= atStop(journey, now) }
 
 	/** The departure of the journey's first ride, as it is known by now. */
 	fun first(ride: Leg): Departure = departures.filter { it.punctuality != Punctuality.PLANNED && isSame(it, ride) }
-		.minByOrNull { abs(it.at.time - ride.from.at.time) } ?: Departure(ride.from.at, ride.from.punctuality, ride.from.platform)
+		.minByOrNull { abs(it.at.time - ride.from.at.time) } ?: ride.departure
 
 	/** What leaves after that. */
 	fun after(ride: Leg): List<Departure> = first(ride).at.time.let { first -> departures.filter { it.at.time > first + 60_000L } }
@@ -136,8 +141,8 @@ class TransitState {
  * The journeys are asked for as soon as directions are planned, so that the tab has its time beside those of the other ways to
  * travel. The card has them once the tab is chosen, and only then one is on the map.
  */
-class TransitPlanner(private val activity: MapActivity, private val layer: TransitLayer, private val lastFix: LastFix,
-	private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
+class TransitPlanner(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer,
+	private val lastFix: LastFix, private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
 
 	/** The trip that the journeys are for. */
 	private class Trip(val from: LatLon, val to: LatLon, val source: JourneySource) {
@@ -149,8 +154,6 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	val state = TransitState()
 
 	private val app = activity.getApp()
-	private val tfl = Tfl.forApp(app)
-	private val transitous = Transitous(app)
 	val options = TransitOptions(activity, ::askAnew)
 
 	/** Two, so that a new trip does not wait for the further questions about the one before. */
@@ -174,6 +177,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 
 	/** Told when the page of a journey takes the place of the list, and when the list is there again. */
 	var onPage: (Boolean) -> Unit = {}
+
+	/** Told what is to be there when a ride of the journey is tapped: where that bus or train goes, and those after it. */
+	var onRun: (RunPage) -> Unit = {}
 
 	/** The card for the sheet, once public transport is chosen. */
 	fun card(night: Boolean): BaseCard {
@@ -204,9 +210,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		state.isFromHere = start == null
 		state.to = end.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
 		val from = start?.latLon ?: lastFix.get()
-		val source = if (from == null) null else sourceFor(from, end.latLon)
+		val source = if (from == null) null else sources.between(from, end.latLon)
 		state.isOffered = from != null && source == null
-		state.isTransitous = source === transitous
+		state.isTransitous = source?.stops?.service == TransitService.TRANSITOUS
 		if (from == null || source == null) {
 			val isSaid = trip == null && state.trouble != null
 			if (from != null || !isSaid) {
@@ -245,15 +251,12 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		load()
 	}
 
-	private fun sourceFor(from: LatLon, to: LatLon): JourneySource? =
-		if (tfl.covers(from) && tfl.covers(to)) tfl else if (transitous.isOn) transitous else null
-
 	/** Whether one of ours plans a trip between these places: OsmAnd's search would only cost time then. */
-	fun plans(from: LatLon, to: LatLon): Boolean = sourceFor(from, to) != null
+	fun plans(from: LatLon, to: LatLon): Boolean = sources.between(from, to) != null
 
 	/** What the user was told that Transitous gets, it may have. */
 	fun turnOnTransitous() {
-		transitous.isOn = true
+		sources.transitous.isOn = true
 		LOG.info("Public transport: Transitous is on")
 		// What OsmAnd found on the phone is on the map no longer
 		app.transportRoutingHelper.clearCurrentRoute(app.targetPointsHelper.pointToNavigate?.latLon)
@@ -394,6 +397,73 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		mapFit.look(if (isStart) trip.from else trip.to, END_METRES, isLow = true)
 	}
 
+	/** Whether anybody tells where that bus or train goes: see [openRun]. */
+	fun knows(ride: Leg, departure: Departure): Boolean = trip?.source?.stops?.knowsRun(ride.atStop(), departure) == true
+
+	/** Where that bus or train goes, and those of the same line that leave before and after it. */
+	fun openRun(choice: Choice, ride: Leg, departure: Departure) {
+		val source = trip?.source?.stops ?: return
+		onRun(RunPage(source, ride.atStop(), departure, if (ride === choice.journey.firstRide) choice.departures else emptyList(), ride))
+	}
+
+	/** Whether the journey can go by that [departure] instead: it has not left, and one is at the stop by then. */
+	fun reaches(ride: Leg?, departure: Departure, now: Long): Boolean {
+		val legs = state.selected?.journey?.legs.orEmpty()
+		val index = legs.indexOfFirst { ride != null && it.isAs(ride) }
+		val before = legs.take(maxOf(index, 0))
+		return index >= 0 && departure.at.time >= if (before.all { it.isWalk }) now else before.last().to.at.time
+	}
+
+	/** The journey goes by that [departure] instead, and from there on as the service has it then. [done] hears whether there is such a journey. */
+	fun take(ride: Leg, departure: Departure, done: (Boolean) -> Unit) {
+		val trip = trip ?: return done(false)
+		val choice = state.selected ?: return done(false)
+		val journey = choice.journey
+		val index = journey.legs.indexOfFirst { it.isAs(ride) }
+		val before = journey.legs.take(maxOf(index, 0))
+		val isFirst = before.all { it.isWalk }
+		val from = if (isFirst) trip.from else ride.from.place ?: before.last().to.place
+		if (index < 0 || from == null) {
+			return done(false)
+		}
+		if (isFirst) {
+			choice.journeys.firstOrNull { it.firstRide?.departure?.isSameAs(departure) == true }?.let { known ->
+				turnTo(choice, known)
+				return done(true)
+			}
+		}
+		val at = departure.planned ?: departure.at
+		val time = TripTime(Date(at.time - (if (isFirst) journey.walkBefore + 1L else 1L) * 60_000L), false)
+		val wish = options.wish
+		val id = request
+		listener.execute {
+			val found = runCatching { trip.source.journeys(from, trip.to, time, wish) }.getOrNull().orEmpty().firstOrNull { next ->
+				next.firstRide?.let { it.isAs(ride) && abs((it.from.planned ?: it.from.at).time - at.time) < SAME_MS } == true
+			}
+			main.post {
+				val isFound = found != null && id == request && state.selected === choice
+				if (found != null && isFound) {
+					turnTo(choice, if (isFirst) found else joined(journey, before, found))
+				}
+				done(isFound)
+			}
+		}
+	}
+
+	/** The journey up to one of its stops, and from there on as another one has it. */
+	private fun joined(journey: Journey, before: List<Leg>, rest: Journey): Journey {
+		val legs = before + rest.legs.dropWhile { it.isWalk }
+		val fare = journey.fare.takeIf { legs.filter { !it.isWalk }.map { it.lineId } == journey.legs.filter { !it.isWalk }.map { it.lineId } }
+		return Journey(legs, fare, journey.isUnsure || rest.isUnsure, journey.isChangeUnsure || rest.isChangeUnsure, isByHand = true)
+	}
+
+	private fun turnTo(choice: Choice, journey: Journey) {
+		choice.turnTo(journey)
+		state.now = System.currentTimeMillis()
+		LOG.info("Public transport: the journey goes by another one, ${journey.rides} rides, ${journey.minutes} min")
+		showSelected()
+	}
+
 	/** The journey in words, for whoever is to know when one comes. */
 	fun share() {
 		val journey = state.selected?.journey ?: return
@@ -474,7 +544,8 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 				return
 			}
 			main.postDelayed(this, TICK_MS)
-			if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !isOnScreen(false)) {
+			// Not while the page of a bus lies over it either
+			if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !isOnScreen(false) || !view.value.isShown) {
 				return
 			}
 			state.now = System.currentTimeMillis()
@@ -501,6 +572,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		val trip = trip ?: return
 		val choice = state.selected ?: return
 		val journey = choice.journey
+		if (journey.isByHand) {
+			return
+		}
 		val wish = options.wish
 		// For the minute before it begins: the first one that is found then
 		val time = TripTime(Date(journey.start.at.time - 60_000L), false)
@@ -567,7 +641,7 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 					known[key] = try {
 						source.departures(ride)
 					} catch (e: IOException) {
-						if (e is SourceException && e.code == TOO_MANY) {
+						if (e is SourceException && e.isBusy) {
 							main.post { heardAt = SystemClock.elapsedRealtime() + REST_MS }
 							return@execute
 						}
@@ -685,31 +759,17 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 	/** Called from the card once the parts of a journey are written, or folded up. */
 	fun resized() = fitSheet()
 
-	private fun troubleOf(error: Throwable?): RouteTrouble {
-		return when {
-			error == null || error is SourceException && error.code == NOT_FOUND ->
-				if (isWished) RouteTrouble(app.getString(R.string.mine_transit_none), app.getString(R.string.mine_transit_none_so),
-					app.getString(R.string.mine_way_options), R.drawable.ic_action_filter) { openOptions(state.night) }
-				else trouble(R.string.mine_transit_none, if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl)
-			error is SourceException && (error.code == TOO_MANY || error.code == TOO_MANY_TOO) -> trouble(R.string.mine_transit_busy, R.string.mine_transit_busy_about)
-			error is SourceException -> trouble(R.string.mine_transit_failed, R.string.mine_transit_busy_about)
-			else -> trouble(R.string.mine_transit_offline, R.string.mine_transit_offline_about)
-		}
+	private fun troubleOf(error: Throwable?): RouteTrouble = when {
+		error != null && (error !is SourceException || error.code != NOT_FOUND) -> sourceTrouble(app, error, R.string.mine_transit_failed, ::load)
+		isWished -> RouteTrouble(app.getString(R.string.mine_transit_none), app.getString(R.string.mine_transit_none_so),
+			app.getString(R.string.mine_way_options), R.drawable.ic_action_filter) { openOptions(state.night) }
+		else -> RouteTrouble(app.getString(R.string.mine_transit_none),
+			app.getString(if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl),
+			app.getString(R.string.mine_transit_retry), R.drawable.ic_action_refresh_dark, ::load)
 	}
-
-	private fun trouble(@StringRes title: Int, @StringRes about: Int) =
-		RouteTrouble(app.getString(title), app.getString(about), app.getString(R.string.mine_transit_retry), R.drawable.ic_action_refresh_dark, ::load)
 
 	/** How far a walk is, in the units of the settings. */
 	fun distance(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), app)
-
-	/** Who gives Transitous its timetables. It asks for that to be shown. */
-	fun openSources() = open(SOURCES)
-
-	/** What Transitous is, in its own words. */
-	fun openAbout() = open(ABOUT)
-
-	private fun open(page: String) = AndroidUtils.openUrl(activity, Uri.parse(page), state.night)
 
 	internal fun view(): View = view.value.also { (it.parent as? ViewGroup)?.removeView(it) }
 
@@ -741,11 +801,9 @@ class TransitPlanner(private val activity: MapActivity, private val layer: Trans
 		/** Nobody takes one that is so many times and minutes longer than the quickest. */
 		const val LONGER = 1.6
 		const val LONGER_BY = 10
+		/** One that leaves so soon before or after is the one that was chosen. */
+		const val SAME_MS = 150_000L
 		const val NOT_FOUND = 404
-		const val TOO_MANY = 429
-		const val TOO_MANY_TOO = 420
-		const val SOURCES = "https://transitous.org/sources/"
-		const val ABOUT = "https://transitous.org/"
 	}
 }
 

@@ -49,6 +49,9 @@ class RoutePoints(private val activity: MapActivity) {
 	/** The sheet has the page of a journey, with both its ends on it: the card is away. */
 	var isAway = false
 
+	/** Where in the window the top edge of a sheet is that lies over it; null without one. */
+	var edgeOver: (IntArray) -> Int? = { null }
+
 	/** The destination, if it is where the phone was when the two ends changed places. */
 	private var endHere: LatLon? = null
 	private val spot = IntArray(2)
@@ -118,6 +121,9 @@ class RoutePoints(private val activity: MapActivity) {
 			sheetTop = if (isUsed) spot[1] else null
 		}
 		val shown = isThere && isUsed && !isAway && spot[1] >= covered
+		if (sheetTop != null) {
+			edgeOver(spot)?.let { sheetTop = it }
+		}
 		if (shown != state.shown) {
 			state.shown = shown
 		}

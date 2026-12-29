@@ -90,6 +90,10 @@ class PlaceActions {
 	val restState: Int
 		get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.sheetRestState ?: MenuState.HEADER_ONLY
 
+	/** Another sheet lies over this one and has the map: that is not to go back to the place meanwhile. */
+	val isCovered: Boolean
+		get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.isPlaceCovered == true
+
 	/** Where the tip of the place's pin goes when the sheet reaches up to [edge]. OsmAnd puts it right at the edge of one that is up. */
 	fun pinOver(edge: Int, otherwise: Int): Int =
 		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.pinOver(edge, otherwise) ?: otherwise

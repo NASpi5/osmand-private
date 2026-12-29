@@ -53,6 +53,9 @@ class RisingSheet(private val onGone: () -> Unit) {
 	/** For the views that stand on its edge: they stay below when it goes higher than half of the screen. */
 	val edge: Float get() = top.coerceAtLeast(half)
 
+	/** How far it has gone below half of the screen: what lies at the foot of that goes down with it. */
+	val sunk: Float get() = (top - half).coerceIn(0f, room)
+
 	/** Moves the sheet by what the list in it does not take of a finger's way. */
 	val scrolling: NestedScrollConnection = Scrolling()
 

@@ -21,6 +21,8 @@ import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.transit.TransitLayer
+import net.osmand.plus.mine.transit.TransitPage
+import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -43,6 +45,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** The TfL journey chosen in the directions sheet. */
 	val transitLayer = TransitLayer(app)
+
+	/** Who plans journeys, and who tells what leaves a stop. */
+	val transitSources by lazy { TransitSources(app) }
 
 	/** The ways to go for the trip that is being planned. */
 	val otherRoutes = OtherRoutes(app)
@@ -255,6 +260,14 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0
+
+	/** Where a bus or a train goes, or all that leaves a stop next: over the sheet of the place that it was tapped on. */
+	fun openTransit(page: TransitPage, night: Boolean) {
+		screen?.takeIf { isActive }?.openTransit(page, night)
+	}
+
+	/** Such a page lies over the sheet of a place, and has the map. */
+	val isPlaceCovered: Boolean get() = screen?.isPlaceCovered == true
 
 	/** Journeys with their times for OsmAnd's directions sheet in public transport mode; null while the map screen is not up. */
 	fun transitCard(activity: MapActivity, night: Boolean): BaseCard? =

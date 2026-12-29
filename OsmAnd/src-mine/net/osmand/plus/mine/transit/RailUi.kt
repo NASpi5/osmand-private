@@ -1,0 +1,222 @@
+package net.osmand.plus.mine.transit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import net.osmand.plus.R
+import java.util.Date
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** What goes down the side of a page beside the words: the line that one rides on in its colour, or the dots of a walk. [isPale]: that part lies behind. */
+internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false)
+
+internal val Leg.rail: Rail get() = Rail(color, isWalk)
+
+/** A stop that one passes: small and in grey, a light dot on the line. */
+@Composable
+internal fun StopOnTheWay(rail: Rail, name: String, time: String?, punctuality: Punctuality, modifier: Modifier = Modifier, isCancelled: Boolean = false) {
+	val colors = MaterialTheme.colorScheme
+	Beside(rail, modifier, dot = true) {
+		Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+			Text(name, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
+				textDecoration = if (isCancelled) TextDecoration.LineThrough else null)
+			time?.let {
+				Text(it, Modifier.padding(start = 12.dp), fontSize = 14.sp, maxLines = 1,
+					color = if (punctuality == Punctuality.PLANNED) colors.onSurfaceVariant else colorOf(punctuality))
+			}
+		}
+	}
+}
+
+/** The end of a line on the rail: round, with a white dot in it. */
+@Composable
+internal fun EndDot(color: Int, knot: Dp) {
+	Box(Modifier.offset(RAIL_X - RIDE_WIDTH / 2, knot - RIDE_WIDTH / 2).size(RIDE_WIDTH).background(Color(color), CircleShape),
+		contentAlignment = Alignment.Center) {
+		Box(Modifier.size(12.dp).background(Color.White, CircleShape))
+	}
+}
+
+/** What the service has to say of a line or of a stop. A tap shows all of it. */
+@Composable
+internal fun NoticeCard(notice: Notice, rail: Rail?) {
+	val colors = MaterialTheme.colorScheme
+	val isDark = colors.surface.luminance() < 0.5f
+	val isWord = notice.weight == Notice.Weight.WORD
+	var isWhole by remember(notice.text, notice.title) { mutableStateOf(false) }
+	val shape = RoundedCornerShape(8.dp)
+	val shade = if (isWord) colors.onSurfaceVariant else colorOf(if (notice.weight == Notice.Weight.SEVERE) Punctuality.LATE else Punctuality.EARLY)
+	val card: @Composable () -> Unit = {
+		Row(Modifier.padding(vertical = 6.dp).fillMaxWidth().clip(shape)
+			.background(if (isWord) colors.surfaceVariant else if (isDark) Color(0xFF3A3222) else Color(0xFFFEF7E0))
+			.border(1.dp, if (isWord) colors.outlineVariant else if (isDark) Color(0xFF6B5A2B) else Color(0xFFFBD56B), shape)
+			.clickable { isWhole = !isWhole }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+			Icon(painterResource(if (isWord) R.drawable.ic_action_info_outlined else R.drawable.ic_action_alert), null, Modifier.size(18.dp), tint = shade)
+			Column(Modifier.padding(start = 10.dp)) {
+				notice.title?.let {
+					Text(it, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = shade, maxLines = if (isWhole) Int.MAX_VALUE else 2,
+						overflow = TextOverflow.Ellipsis)
+				}
+				if (notice.text.isNotEmpty() && notice.text != notice.title) {
+					Text(notice.text, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (isWhole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+						color = colors.onSurfaceVariant)
+				}
+			}
+		}
+	}
+	if (rail == null) Box(Modifier.padding(horizontal = SIDE)) { card() } else Beside(rail) { card() }
+}
+
+/** "On time", "3 min late", "Live", "By the timetable". */
+@Composable
+internal fun standing(at: Date, planned: Date?, punctuality: Punctuality): String {
+	val minutes = abs(((at.time - (planned ?: at).time) / 60_000.0).roundToInt())
+	return when (punctuality) {
+		Punctuality.ON_TIME -> stringResource(R.string.mine_transit_state_on_time)
+		Punctuality.EARLY -> if (minutes == 0) stringResource(R.string.mine_transit_state_early) else stringResource(R.string.mine_transit_state_early_by, minutes)
+		Punctuality.LATE -> if (minutes == 0) stringResource(R.string.mine_transit_state_late) else stringResource(R.string.mine_transit_state_late_by, minutes)
+		Punctuality.LIVE -> stringResource(R.string.mine_transit_state_live)
+		Punctuality.PLANNED -> stringResource(R.string.mine_transit_state_planned)
+	}
+}
+
+/** How a departure stands to the timetable, with the sign that it is known live. */
+@Composable
+internal fun Standing(departure: Departure, planned: Date?, modifier: Modifier = Modifier, more: String? = null) {
+	val colors = MaterialTheme.colorScheme
+	val isPlanned = departure.punctuality == Punctuality.PLANNED
+	val shade = if (departure.isCancelled) colorOf(Punctuality.LATE) else if (isPlanned) colors.onSurfaceVariant else colorOf(departure.punctuality)
+	Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+		if (!isPlanned && !departure.isCancelled) {
+			LiveSign(shade, Modifier.padding(end = 5.dp))
+		}
+		Text(if (departure.isCancelled) stringResource(R.string.mine_transit_state_cancelled) else standing(departure.at, planned, departure.punctuality), fontSize = 14.sp,
+			lineHeight = 20.sp, maxLines = 1, color = shade)
+		more?.let {
+			Text(" · $it", Modifier.weight(1f, fill = false), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+				color = colors.onSurfaceVariant)
+		}
+	}
+}
+
+/** When it leaves, in large, and under that when it should have, and in how many minutes that is. */
+@Composable
+internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Column(modifier, horizontalAlignment = Alignment.End) {
+		Text(clockAt(departure.at, zone), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+			color = if (departure.isCancelled) colors.onSurfaceVariant else colorOf(departure.punctuality),
+			textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
+		if (planned != null && !departure.isCancelled && (departure.punctuality == Punctuality.LATE || departure.punctuality == Punctuality.EARLY)) {
+			Text(clockAt(planned, zone), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
+		}
+		val left = ((departure.at.time - now) / 60_000).toInt()
+		if (departure.at.time >= now && left < COUNTED && !departure.isCancelled) {
+			Text(if (left == 0) stringResource(R.string.mine_transit_leaves_now) else stringResource(R.string.mine_transit_in_min, left), fontSize = 14.sp,
+				lineHeight = 20.sp, maxLines = 1, color = colors.onSurfaceVariant)
+		}
+	}
+}
+
+/** How old what the page tells is. */
+@Composable
+internal fun Age(askedAt: Long, now: Long, modifier: Modifier = Modifier) {
+	val age = ((now - askedAt) / 1000).toInt()
+	Text(when {
+		age < 20 -> stringResource(R.string.mine_transit_age_now)
+		age < 60 -> stringResource(R.string.mine_transit_age_s, age)
+		else -> stringResource(R.string.mine_transit_age_min, age / 60)
+	}, modifier, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** There is more behind it. */
+@Composable
+internal fun Forward() = Icon(painterResource(R.drawable.ic_arrow_right_16), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** Something to read beside the line of a ride. */
+@Composable
+internal fun Beside(rail: Rail, modifier: Modifier = Modifier, dot: Boolean = false, content: @Composable () -> Unit) {
+	Box(modifier.fillMaxWidth().rail(rail, rail, 0.dp).drawBehind {
+		if (dot) {
+			drawCircle(Color.White.copy(alpha = 0.75f), 4.dp.toPx(), Offset(RAIL_X.toPx(), size.height / 2))
+		}
+	}.padding(start = WORDS_X, end = SIDE)) { content() }
+}
+
+/** The line beside a row: that of [above] down to the [knot], and from there on that of [below]. [gap]: around the knot is a sign, and no dots. */
+@Composable
+internal fun Modifier.rail(above: Rail?, below: Rail?, knot: Dp, gap: Dp = 0.dp): Modifier {
+	val colors = MaterialTheme.colorScheme
+	val surface = colors.surface
+	val edge = colors.outline
+	return drawBehind {
+		val at = knot.toPx()
+		above?.let { line(it, 0f, if (it.isWalk) at - gap.toPx() else at, surface, edge) }
+		below?.let { line(it, if (it.isWalk) at + gap.toPx() else at, size.height, surface, edge) }
+	}
+}
+
+private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, grey: Color) {
+	val x = RAIL_X.toPx()
+	if (!rail.isWalk) {
+		val color = Color(rail.color)
+		// A black line would not be seen on the dark sheet
+		if (surface.luminance() < 0.5f && color.luminance() < DARK) {
+			drawLine(if (rail.isPale) lerp(grey, surface, PALE) else grey, Offset(x, from), Offset(x, to), (RIDE_WIDTH + 2.dp).toPx())
+		}
+		drawLine(if (rail.isPale) lerp(color, surface, PALE) else color, Offset(x, from), Offset(x, to), RIDE_WIDTH.toPx())
+		return
+	}
+	val count = ((to - from) / 14.dp.toPx()).roundToInt()
+	for (dot in 0 until count) {
+		val y = from + (dot + 0.5f) * (to - from) / count
+		drawCircle(grey, 3.5.dp.toPx(), Offset(x, y))
+	}
+}
+
+/** The middle of the line, and where the words beside it begin. */
+internal val RAIL_X = 32.dp
+internal val WORDS_X = 64.dp
+internal val RIDE_WIDTH = 18.dp
+private const val DARK = 0.02f
+/** So much of its colour the line loses where it lies behind. */
+private const val PALE = 0.6f
+/** What leaves later than in so many minutes has only the time of day. */
+internal const val COUNTED = 60

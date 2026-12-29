@@ -65,7 +65,6 @@ import net.osmand.plus.mine.directions.Trouble
 import net.osmand.plus.mine.directions.bigTime
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.MineTheme
-import net.osmand.plus.mine.map.Pill
 import java.util.Date
 import java.util.TimeZone
 
@@ -81,7 +80,9 @@ fun TransitCardUi(planner: TransitPlanner) {
 		Surface(Modifier.onSizeChanged { planner.resized() }, color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth()) {
 				if (state.isOffered) {
-					Offer(planner)
+					// Nobody plans trips there yet
+					TransitousOffer(stringResource(R.string.mine_transitous_offer), SIDE, planner::turnOnTransitous)
+					Text(stringResource(R.string.mine_transitous_without), Modifier.padding(start = SIDE, end = SIDE, bottom = 16.dp), style = MaterialTheme.typography.titleSmall)
 					return@Column
 				}
 				val opened = state.selected
@@ -115,29 +116,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 
 /** Who found the journeys. */
 @Composable
-private fun Source(planner: TransitPlanner) {
-	val isTransitous = planner.state.isTransitous
-	val modifier = if (isTransitous) Modifier.clickable(onClick = planner::openSources) else Modifier
-	Text(stringResource(if (isTransitous) R.string.mine_transitous_attribution else R.string.mine_transit_attribution),
-		modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 12.dp), style = MaterialTheme.typography.labelSmall,
-		color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** Where nobody plans trips yet: who could, what they would get to know, and the button. */
-@Composable
-private fun Offer(planner: TransitPlanner) {
-	val colors = MaterialTheme.colorScheme
-	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp)) {
-		Text(stringResource(R.string.mine_transitous_offer), style = MaterialTheme.typography.titleMedium)
-		Text(stringResource(R.string.mine_transitous_offer_about), Modifier.padding(top = 4.dp, bottom = 12.dp),
-			style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			Pill(R.drawable.ic_action_bus_dark, stringResource(R.string.mine_transitous_turn_on), filled = true, onClick = planner::turnOnTransitous)
-			Pill(R.drawable.ic_action_info_outlined, stringResource(R.string.mine_transitous_who), onClick = planner::openAbout)
-		}
-		Text(stringResource(R.string.mine_transitous_without), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
-	}
-}
+private fun Source(planner: TransitPlanner) = Credit(listOf(if (planner.state.isTransitous) TransitService.TRANSITOUS else TransitService.TFL))
 
 /** Asks again, and "Leave now" with what else there is to choose: a time to leave or to arrive at. */
 @Composable

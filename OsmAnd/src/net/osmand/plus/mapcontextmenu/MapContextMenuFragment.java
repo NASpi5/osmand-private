@@ -2198,7 +2198,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			mainView.setY(y);
 		}
 		zoomButtonsView.setY(getZoomButtonsY(y));
-		if (!customMapCenter) {
+		// Mapsand: not while another sheet lies over this one, which has the map
+		if (!customMapCenter && !placeActions.isCovered()) {
 			if (adjustMapPos) {
 				adjustMapPosition(mapY, animated, centered, 0);
 			}

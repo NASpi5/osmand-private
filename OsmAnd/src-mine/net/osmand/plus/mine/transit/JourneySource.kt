@@ -6,6 +6,9 @@ import java.io.IOException
 /** A service that plans trips by public transport. It is asked over the network, so never on the main thread. */
 interface JourneySource {
 
+	/** The same service, asked about its stops. */
+	val stops: StopSource
+
 	/** Whether it knows what runs around that place. */
 	fun covers(place: LatLon): Boolean
 
@@ -26,4 +29,8 @@ interface JourneySource {
 }
 
 /** The service answered, but not with what it was asked for. */
-class SourceException(val code: Int) : IOException("The service answered $code")
+class SourceException(val code: Int) : IOException("The service answered $code") {
+
+	/** It has been asked too often. */
+	val isBusy: Boolean get() = code == 429 || code == 420
+}
