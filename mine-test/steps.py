@@ -288,12 +288,12 @@ def tab_times(found):
 
 def ways(found):
     """The other ways to go, as the directions list them once their sheet is pulled up: where each row is, and what it says,
-    from the left and the top. The way that is chosen stands on the sheet itself."""
+    from the left and the top: the time, by which roads, and in a third line what holds one up. The way that is chosen stands on the sheet itself."""
     listed = []
     for n in shown(found, r"\([\d.,]+ (mi|yd|ft)\)", text_only=True):
         y = middle(n)[1]
         row_ = sorted((bounds(t)[0] // 400, bounds(t)[1], bounds(t)[0], t.get("text")) for t in found
-                      if t.get("text") and -70 <= middle(t)[1] - y <= 90)
+                      if t.get("text") and -70 <= middle(t)[1] - y <= 125)
         listed.append(((540, y), [text for *_, text in row_]))
     return listed
 
@@ -1400,8 +1400,9 @@ def _():
     check("back to the pins", closed() and red() >= PINS)
     tap_for("Clear", SEARCH_BAR)
     time.sleep(2)
+    cleared = until(lambda: red() < 1000, 10)
     shot("search-cleared")
-    check("pins cleared", red() < 1000, red())
+    check("pins cleared", cleared, red())
 
 @step("address", 135, "address-results address-place address-recent")
 def _():
@@ -3787,6 +3788,53 @@ AT_ONCE = "Leave now"
 # The cross on the page of a journey
 PAGE = "All journeys"
 
+def wheel(found, name):
+    """A wheel of the window for the time: what it says, and where it is."""
+    for n in found:
+        if n.get("content-desc") == name:
+            return n.get("text"), bounds(n)
+    return None, None
+
+# How far apart the numbers of a wheel are, and how far a finger goes before that counts as a drag
+WHEEL_ROW, SLOP = 131, 21
+
+def turn(name, wanted, size):
+    """Turns a wheel to a number by a finger: it has so many, 1 to 12 or 00 to 59, round and round."""
+    for _ in range(8):
+        said, box = wheel(nodes(), name)
+        if box is None or said == wanted:
+            return said == wanted
+        away = (int(wanted) - int(said)) % size
+        away = max(-4, min(4, away - size if away > size / 2 else away))
+        x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        reach = away * WHEEL_ROW + (SLOP if away > 0 else -SLOP)
+        start = y + (100 if away > 0 else -100)
+        finger.move((x, start, x, start - reach), ms=300 + abs(reach) // 2, hold=250)
+        time.sleep(1)
+    return False
+
+def set_time(chip, page, hours):
+    """Opens the window for the time by a tap on that chip, and sets a time so many whole hours on from the one that it says there. What the window said, and the time that was set."""
+    tap_for(chip, "Set", 15, text_only=True)
+    tap(page, 0.7, text_only=True)
+    found = nodes()
+    hour, half = wheel(found, "Hour")[0], wheel(found, "AM or PM")[0]
+    if hour is None:
+        return found, None
+    whole = int(hour) % 12 + (12 if half == "PM" else 0) if half else int(hour)
+    then = (whole + hours) % 24
+    turned = turn("Hour", str(then % 12 or 12) if half else f"{then:02d}", 12 if half else 24)
+    if half and (then >= 12) != (whole >= 12):
+        box = wheel(nodes(), "AM or PM")[1]
+        away = 1 if then >= 12 else -1
+        x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+        finger.move((x, y + 60 * away, x, y - 90 * away), ms=300, hold=250)
+        time.sleep(1)
+    found = nodes()
+    says = [wheel(found, name)[0] for name in ("Hour", "Minute", "AM or PM")]
+    is_right = turned and (not half or says[2] == ("PM" if then >= 12 else "AM"))
+    return found, then * 60 + int(says[1]) if is_right else None
+
 def journeys(car_route_first):
     # Trafalgar Square to King's Cross: TfL should offer the Tube and buses
     since = now()
@@ -3834,22 +3882,43 @@ def journeys(car_route_first):
     above = (0, CARD_FOOT, 1080, (top_of(found, "Public transport", text_only=True) or 1160) - 110)
     line = until(lambda: coloured(TFL, above, 3) >= 1500 and coloured(TFL, above, 3), 30)
     check("the first is on the map above them", line, (line or coloured(TFL, above, 3), above))
-    tap_for(AT_ONCE, "Arrive by")
+    found, then = set_time(AT_ONCE, "Arrive by", 2)
     shot("transit-time")
-    check("leave now, depart at or arrive by", all(find(p) for p in ("Depart at", "Arrive by")))
-    # The clock stands at the time it is now: the journeys then have to end by now
-    tap_for("Arrive by", "OK")
-    tap("OK", 3)
-    wait_for(JOURNEY, 60)
+    dump("transit-time")
+    check("a window asks when: to leave, to arrive or the last connection, by wheels and for any day",
+          all(shown(found, p, text_only=True) for p in ("Depart at", "Arrive by", "Last", "Today|Tomorrow", AT_ONCE, "Cancel", "Set")) and then is not None,
+          (then, [wheel(found, name)[0] for name in ("Hour", "Minute", "AM or PM")]))
+    since_then = now()
+    tap("Set", 2, text_only=True)
+    until(lambda: logged(r"Public transport: [1-9]\d* journeys", since_then), 60)
+    wait_for(JOURNEY, 30)
     shot("transit-arrive")
     found = dump("transit-arrive")
-    by = [minutes(m[1]) for m in (re.fullmatch(r"Arrive by (\d.*)", n.get("text", "")) for n in found) if m]
+    by = [minutes(m[1]) for m in (re.fullmatch(r"Arrive by (?:\w+, )?(\d.*)", n.get("text", "")) for n in found) if m]
     ends = [minutes(n.get("text").split(" – ")[1]) for n in shown(found, JOURNEY, text_only=True)]
     # Minutes of the day: just after midnight a journey that ends at 23:54 is in time for 00:06
     check("journeys that arrive by the chosen time",
-          by and ends and all((by[0] - end) % 1440 < 720 for end in ends), f"{ends} by {by}")
-    tap_for("Arrive by .*", AT_ONCE)
-    tap_for(AT_ONCE, JOURNEY, 60)
+          by == [then] and ends and all((by[0] - end) % 1440 < 720 for end in ends), f"{ends} by {by}")
+    tap_for("Arrive by .*", "Set", 15, text_only=True)
+    tap("Last", 1, text_only=True)
+    shot("transit-last-window")
+    asks = find("Tonight", text_only=True) and find("The last trains of that day.*", text_only=True)
+    since_then = now()
+    tap("Set", 2, text_only=True)
+    until(lambda: logged(r"Public transport: [1-9]\d* journeys", since_then), 60)
+    wait_for(JOURNEY, 30)
+    # The buses of the night come after the trains
+    time.sleep(4)
+    shot("transit-last")
+    found = dump("transit-last")
+    spans = [[minutes(t) for t in n.get("text").split(" – ")] for n in shown(found, JOURNEY, text_only=True)]
+    check("the last connection of the day: each of them leaves in the night, and is there by four",
+          asks and shown(found, "Last connection", text_only=True) and spans and all((start - 21 * 60) % 1440 < 7 * 60 and (240 - end) % 1440 < 7 * 60 for start, end in spans),
+          f"{spans}")
+    tap_for("Last connection", "Set", 15, text_only=True)
+    tap(AT_ONCE, 2, text_only=True)
+    wait_for(JOURNEY, 60)
+    check("and back to now", find(AT_ONCE, text_only=True))
     tap_for(JOURNEY, LEG, 20)
     time.sleep(1)
     shot("transit-legs")
@@ -3903,11 +3972,11 @@ def journeys(car_route_first):
     tap("Close", 3)
     at_map()
 
-@step("transit", 360, "transit-before transit transit-time transit-arrive transit-legs transit-full transit-walk transit-on-map transit-list")
+@step("transit", 420, "transit-before transit transit-time transit-arrive transit-last-window transit-last transit-legs transit-full transit-walk transit-on-map transit-list")
 def _():
     journeys(car_route_first=True)
 
-@step("transit early", 360, "", extra=True)
+@step("transit early", 420, "", extra=True)
 def _():
     """Public transport chosen while the car's route is still being worked out."""
     journeys(car_route_first=False)
@@ -5300,6 +5369,171 @@ def _():
         server.close()
         launch(8)
 
+@step("later drive", 640, "later-offer later-window later-way later-hours later-other later-arrive later-now later-after", extra=True)
+def _():
+    """A drive that begins later, or has to end by a time, as Google Maps has it with the window for the time of public transport: with a key each way takes as long as it does at that hour,
+    in words that say so, and bars tell how long it takes at the hours around it. From a server of the test's own, which has another delay for each hour. Now is one tap away, a trip that
+    sets off does so now, and the next one is for now again."""
+    key = "A1b2C3d4E5"
+    server = TrafficServer(key)
+    server.late = 900
+    settings = None
+    begins = datetime.now(timezone.utc).hour
+    # The minutes of delay by how many hours it is from now: in two hours it is worst
+    server.late_then = lambda hour: 60 * {0: 2, 1: 4, 2: 18, 3: 9, 4: 6, 5: 5, 6: 3, 7: 1}.get((hour - begins) % 24, 1)
+    then_ = r"Traffic then: the way takes (\d+) s"
+    def by(moment):
+        """How many minutes the way takes that is chosen for who leaves then."""
+        return (metres_ / 8 + server.late_then(moment.hour)) / 60
+    try:
+        stop()
+        settings = preset("mapsand_traffic", {"server": server.address, "key": key})
+        fresh()
+        since = now()
+        others = drive_to_kings_cross()
+        until(lambda: len(logged(r"Traffic: the way takes", since)) > others, 60)
+        time.sleep(3)
+        shot("later-offer")
+        found, seen = dump("later-offer"), screen()
+        at_once, _ = big_time(found)
+        above = (0, CARD_FOOT, 860, (top_of(found, "Drive", text_only=True) or 1760) - 110)
+        held = sum(seen.count(c, above, 5) for c in (SLOWER, SLOW, STANDING))
+        metres_ = min((lengths(line)[-1] for line in server.lines), key=lambda long: abs(long / 8 / 60 + 15 - (at_once or 0)), default=0)
+        check("with a key a later start is offered beside the other things to do", at_once and shown(found, "Leave later", text_only=True) and shown(found, ROUTE, text_only=True), at_once)
+        asked = len(server.ways)
+        since = now()
+        found, then = set_time("Leave later", "Depart at", 2)
+        shot("later-window")
+        dump("later-window")
+        check("the same window asks when, but for no last connection", then is not None and shown(found, "Arrive by", text_only=True) and not shown(found, "Last", text_only=True), then)
+        tap("Set", 1, text_only=True)
+        until(lambda: len(logged(then_, since)) > others, 40)
+        time.sleep(3)
+        shot("later-way")
+        found, seen = dump("later-way"), screen()
+        number, box = big_time(found)
+        sent = [a for a in server.ways[asked:] if a.then]
+        check("each of the ways is asked about for that time, once", len(sent) == others + 1 and then is not None and all(a.leaves and a.leaves.minute == then % 60 for a in sent), [str(a.then) for a in sent])
+        moment = sent[0].then if sent else datetime.now(timezone.utc).replace(tzinfo=None)
+        check("the way takes as long as it does then", number and abs(number - by(moment)) <= 1.5, f"{number} min, {by(moment):.1f} told, {at_once} now")
+        spans = [n.get("text") for n in shown(found, r"\d.* – \d.*", text_only=True)]
+        ends = [[minutes(t) for t in re.findall(r"\d+:\d\d(?:\s?[AP]M)?", text)] for text in spans]
+        check("from when to when", number and ends and len(ends[0]) == 2 and ends[0][0] == then and abs((ends[0][1] - then) % 1440 - number) <= 1, spans)
+        check("the traffic is told as what is usual, in its colour", shown(found, rf".*Usually (some|heavy) traffic, \+{server.late_then(moment.hour) // 60} min.*", text_only=True) and box and seen.count(LATE, box, 40) >= 60,
+              [n.get("text") for n in shown(found, r".*[tT]raffic.*", text_only=True)])
+        check("a button beside Start says the hour", shown(found, r"Depart at .*\d.*", text_only=True))
+        check("the tab of the car has that time too", number and abs(lasts(tab_times(found).get("Driving")) - number) <= 1, tab_times(found))
+        if on_engine():
+            now_held = sum(seen.count(c, above, 5) for c in (SLOWER, SLOW, STANDING))
+            check("where the cars stand now is not on the way any more", held >= 300 and now_held < held / 5, (held, now_held))
+        since = now()
+        pull_up((540, 1830, 540, 830), "Driving")
+        bar = r"\d+(:\d\d)?\s?[AP]M, .*\d+ min|\d+:\d\d, .*\d+ min"
+        def bars(found):
+            return sorted(((bounds(n)[0], n.get("content-desc")) for n in found if re.fullmatch(bar, n.get("content-desc", ""))))
+        until(lambda: len(bars(nodes())) >= 7, 40)
+        shot("later-hours")
+        found = dump("later-hours")
+        told = [(text.split(", ")[0], lasts(text)) for _, text in bars(found)]
+        first = next((i for i, (hour, _) in enumerate(told) if minutes(hour if ":" in hour else re.sub(r"(\d+)", r"\1:00", hour, count=1)) == then), None)
+        check("bars tell how long it takes at the hours around it", len(told) == 7 and first is not None and all(abs(time_ - by(moment + timedelta(hours=i - first))) <= 1.5 for i, (_, time_) in enumerate(told)),
+              (told, first))
+        listed = ways(found)
+        check("each of the other ways says how it is then", len(listed) == others and all(any("Usually" in t for t in says) for _, says in listed), [says for _, says in listed])
+        if told and first is not None and first < 6:
+            left = bars(found)[-1]
+            node = next(n for n in found if n.get("content-desc") == left[1])
+            sh("input tap {} {}".format(*middle(node)))
+            time.sleep(3)
+            shot("later-other")
+            found = dump("later-other")
+            other_ = (then or 0) + 60 * (6 - first)
+            chip = [n.get("text") for n in shown(found, r"Depart at .*\d.*", text_only=True)]
+            said = [minutes(m) for text in chip for m in re.findall(r"\d+:\d\d(?:\s?[AP]M)?", text)]
+            check("a tap on one of them is another time to leave", said == [other_ % 1440], (chip, other_ % 1440))
+        lower_ways()
+        asked = len(server.ways)
+        since = now()
+        found, then = set_time(r"Depart at .*\d.*", "Arrive by", 0)
+        tap("Set", 1, text_only=True)
+        until(lambda: len(logged(then_, since)) > others, 40)
+        time.sleep(3)
+        shot("later-arrive")
+        found = dump("later-arrive")
+        number, _ = big_time(found)
+        spans = [n.get("text") for n in shown(found, r".*\d.* – \d.*", text_only=True)]
+        ends = [[minutes(t) for t in re.findall(r"\d+:\d\d(?:\s?[AP]M)?", text)] for text in spans]
+        check("to be there by a time is asked for as such, and one leaves so much earlier", all(a.arrives for a in server.ways[asked:] if a.then) and len(server.ways) > asked and then is not None
+              and number and ends and len(ends[0]) == 2 and ends[0][1] == then and abs((then - ends[0][0]) % 1440 - number) <= 1, (spans, then, number))
+        tap_for(r"Arrive by .*\d.*", "Set", 15, text_only=True)
+        tap(AT_ONCE, 3, text_only=True)
+        shot("later-now")
+        found = dump("later-now")
+        number, _ = big_time(found)
+        check("Leave now brings back what is now", number and at_once and abs(number - at_once) <= 1 and shown(found, ".*Heavy traffic.*", text_only=True) and shown(found, "Leave later", text_only=True), (number, at_once))
+        # A trip begins now, whatever was asked for, and the next one is for now
+        found, then = set_time("Leave later", "Depart at", 3)
+        tap("Set", 2, text_only=True)
+        going = tap_for("Start|Go", "Stop navigation", 30)
+        time.sleep(4)
+        left = [n for n in shown(nodes(), TIME, text_only=True) if bounds(n)[1] > 1900]
+        check("who starts does so now", going and left and at_once and abs(lasts(left[0].get("text")) - at_once) <= 2, [n.get("text") for n in left])
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+        time.sleep(2)
+        drive_to_kings_cross()
+        time.sleep(3)
+        shot("later-after")
+        found = dump("later-after")
+        check("and the next trip is for now again", shown(found, ROUTE, text_only=True) and not shown(found, r"Depart at .*", text_only=True))
+        given = {name for a in server.ways for name in a.given}
+        check("TomTom gets the way, the key, the hour and what is asked, and nothing else", given <= {"apiVersion", "traffic", "travelMode", "sectionType", "extendedRouteRepresentation",
+              "maxAlternatives", "alternativeType", "minDeviationTime", "avoid", "reconstructionMode", "departAt", "arriveAt"}, sorted(given))
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
+    finally:
+        stop()
+        if settings:
+            sh(f"rm -f {settings}")
+        server.close()
+        launch(8)
+
+@step("home traffic", 260, "home-traffic home-traffic-way", extra=True)
+def _():
+    """The card of home on the search page tells how long the drive there takes with the traffic, in the colour of it, and the directions that a tap leads to say the same. From a server
+    of the test's own."""
+    key = "A1b2C3d4E5"
+    server = TrafficServer(key)
+    server.late = 900
+    settings = None
+    try:
+        stop()
+        settings = preset("mapsand_traffic", {"server": server.address, "key": key})
+        fresh()
+        since = now()
+        home_card()
+        at_map()
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
+        until(lambda: logged(r"Traffic: the way takes (\d+) s", since), 60)
+        time.sleep(2)
+        shot("home-traffic")
+        found, seen = dump("home-traffic"), screen()
+        told, box = under(found, "Home")
+        best = server.ways[-1].seconds / 60 if server.ways else 0
+        check("the card of home has the time with the traffic", told and re.fullmatch(TIME, told) and abs(lasts(told) - best) <= 1.5 and best > 15, f"{told}, {best:.1f} told")
+        check("in the colour of it", box and seen.count(LATE, box, 40) >= 25, box and seen.count(LATE, box, 40))
+        led = tap_for("Home", ROUTE, 60, text_only=True)
+        time.sleep(4)
+        shot("home-traffic-way")
+        found = dump("home-traffic-way")
+        number, _ = big_time(found)
+        check("and so have the directions", led and told and number and abs(number - lasts(told)) <= 1 and shown(found, ".*Heavy traffic.*", text_only=True), number)
+    finally:
+        stop()
+        if settings:
+            sh(f"rm -f {settings}")
+        server.close()
+        launch(8)
+
 @step("faster way", 760, "faster-ahead faster-offer faster-stay faster-again faster-taken faster-back", extra=True)
 def _():
     """The traffic ahead on a trip by car, from a server of the test's own: from Trafalgar Square to King's Cross by a way that is not the best one. The trip tells
@@ -5372,11 +5606,11 @@ def _():
         check("it is offered again once it saves much more", again_ and shown(found, offer, text_only=True), [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
         tap("Take it", 0.5, text_only=True)
         taken = until(lambda: logged("Trip: the route is another now", since), 20, every=0.5)
-        time.sleep(1.5)
-        shot("faster-taken")
+        time.sleep(1)
+        # The way back is there for ten seconds, and a look at the screen takes some of them here
         after = screen()
         back_ = tap("Undo", 1, text_only=True)
-        dump("faster-taken")
+        shot("faster-taken", after)
         check("a tap takes it, and for a moment there is a way back", taken and back_, [m[0] for m in logged("Trip: .*", since)])
         if on_engine():
             blue = set(spots(after, ROUTE_LINE, (0, 480, 1080, 1600)))
