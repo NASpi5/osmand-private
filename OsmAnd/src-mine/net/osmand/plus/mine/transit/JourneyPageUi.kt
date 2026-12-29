@@ -127,6 +127,7 @@ private fun GetOn(choice: Choice, ride: Leg, before: Leg?, planner: TransitPlann
 	val state = planner.state
 	val isFirst = ride === choice.journey.firstRide
 	val due = if (isFirst) choice.first(ride) else ride.departure
+	val hasLeft = !due.isHeld && !due.isCancelled && due.at.time < state.now - LEFT_MS
 	val knot = 25.dp
 	val opens = planner.knows(ride, due)
 	val open = Modifier.clickable(enabled = opens, onClickLabel = stringResource(R.string.mine_run_open)) { planner.openRun(choice, ride, due) }
@@ -148,7 +149,11 @@ private fun GetOn(choice: Choice, ride: Leg, before: Leg?, planner: TransitPlann
 						Forward()
 					}
 				}
-				Standing(due, ride.from.planned, Modifier.padding(top = 6.dp))
+				if (hasLeft) {
+					Text(stringResource(R.string.mine_run_gone), Modifier.padding(top = 6.dp), fontSize = 14.sp, lineHeight = 20.sp, color = colors.onSurfaceVariant)
+				} else {
+					Standing(due, ride.from.planned, Modifier.padding(top = 6.dp))
+				}
 			}
 			Leaving(due, ride.from.planned, ride.from.zone, if (isFirst) state.now else Long.MAX_VALUE, Modifier.padding(start = 12.dp))
 		}
@@ -240,5 +245,7 @@ internal fun JourneyFoot(planner: TransitPlanner) {
 }
 
 private val DISC = 26.dp
+/** The doors may still be open. */
+private const val LEFT_MS = 30_000L
 /** From the middle of a sign to the first dot of a walk. */
 private val SIGN_ROOM = 14.dp
