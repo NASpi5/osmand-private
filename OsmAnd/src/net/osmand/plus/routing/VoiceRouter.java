@@ -362,7 +362,7 @@ public class VoiceRouter {
 				if (p != null) {
 					p.attention(String.valueOf(type));
 				}
-				play(p);
+				play(p, true);
 				// See Issue 2377: Announce destination again - after some motorway tolls roads split shortly after the toll
 				if (type == AlarmInfoType.TOLL_BOOTH) {
 					suppressDest = false;
@@ -391,7 +391,7 @@ public class VoiceRouter {
 						waitAnnouncedSpeedLimit = 0;
 						p.speedAlarm(maxSpeed, speed);
 					}
-					play(p);
+					play(p, true);
 				}
 			}
 		}
@@ -960,7 +960,14 @@ public class VoiceRouter {
 	}
 
 	protected void play(CommandBuilder p) {
-		if (p != null) {
+		play(p, false);
+	}
+
+	/** Mapsand: a voice that is to do no more than warn leaves the rest out (mine.navigation.TripVoice). */
+	private void play(CommandBuilder p, boolean isWarning) {
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getPlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (p != null && (isWarning || mine == null || mine.getSaysTurns())) {
 			List<String> played = p.play();
 			notifyOnVoiceMessage(p.getCommandsList(), played);
 		} else {

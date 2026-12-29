@@ -23,6 +23,7 @@ import net.osmand.plus.dashboard.DashboardType
 import net.osmand.plus.dialogs.DirectionsDialogs
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mapcontextmenu.other.DestinationReachedFragment
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.DirectionsSheet
 import net.osmand.plus.mine.directions.MapFit
@@ -37,6 +38,7 @@ import net.osmand.plus.mine.directions.RouteTaps
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
+import net.osmand.plus.mine.navigation.Arrival
 import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
@@ -101,7 +103,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
 		ShortcutDrives(app, plugin.trafficTimes), ::findWay)
-	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic)
+	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
+	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
@@ -193,6 +196,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		foundList.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		followSheet.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		followOnBack.isEnabled = followSheet.isRaised
+		tripOnBack.isEnabled = navigation.hasBack || arrival.isShown
 		rideOnSheet()
 		namePlace()
 		transitSheet.follow()
@@ -245,6 +249,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		override fun handleOnBackPressed() = followSheet.makeRoom()
 	}
 
+	// On a trip there is something over the map, or on it, that goes before the trip does; at its end it is the page about it
+	private val tripOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() = if (arrival.isShown) arrival.close() else navigation.back()
+	}
+
 	/** Somebody is on a journey of the directions from now on. */
 	private fun onSetOff() {
 		leaveWholeRoute()
@@ -266,6 +275,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		parent.addView(topBar, index + 2, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 		navigation.attach(parent, index + 3)
+		arrival.attach(parent, index + 5)
 		routeButtons.attach()
 		routePoints.attach()
 		layersSheet.attach(parent)
@@ -281,7 +291,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		// The last one is asked first: the page of a journey closes before the directions are left
 		tidyMap.attach()
+		if (app.routingHelper.isRouteWasFinished && DestinationReachedFragment.wasShown()) {
+			// The phone was turned while the page about the trip was there
+			arrival.show(state.night)
+		}
 		activity.onBackPressedDispatcher.addCallback(activity, followOnBack)
+		activity.onBackPressedDispatcher.addCallback(activity, tripOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, pageOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
@@ -329,7 +344,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(scaleOver)
 		followSheet.detach()
+		navigation.detach()
 		followOnBack.remove()
+		tripOnBack.remove()
 		clearOnBack.remove()
 		pageOnBack.remove()
 		sheetOnBack.remove()
@@ -461,7 +478,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			journey.end()
 		}
 
-		showNavigation(active && following && !routeDialog, button.isNight)
+		val alongRoute = following && mapSearch.isOnTrip
+		showNavigation(active && following && !routeDialog, alongRoute, button.isNight)
+		arrival.follow(button.isNight)
 		transit.followMenu(wholeRoute || tidyMap.isBeside)
 		pageOnBack.isEnabled = transit.state.isOpened && routeDialog
 		// A place opened on a bare map (a tap on an empty spot had cleared the bars away, MapScreenPlugin)
@@ -471,7 +490,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 
 		state.night = button.isNight
-		state.barVisible = active && !following && !routeDialog
+		state.barVisible = active && !following && !routeDialog && !arrival.isShown
 				&& visibility.shouldShowTopButtons(isSheetHalf() || isPlaceCovered)
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
@@ -480,8 +499,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.chipsVisible = state.layersVisible && state.searchTitle == null && !journey.isOn
 		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
-		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn
+		// On a trip the map is there as a rule, and brought back by a button of its own
+		state.locationVisible = active && !routeDialog && !arrival.isShown && (!following || alongRoute)
+				&& visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
+		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown
 		state.locationCurrent = app.locationProvider.lastKnownLocation != null
 		state.locationKnown = app.locationProvider.lastStaleKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -497,10 +518,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (state.searchTitle != null && (if (mapSearch.isOnTrip) !routing.isFollowingMode else following)) {
 			mapSearch.clear()
 		}
-		val alongRoute = following && mapSearch.isOnTrip
-		navigation.state.searching = alongRoute
 		state.routeSearchVisible = active && following && !routeDialog && !alongRoute && routing.isRouteCalculated
 				&& !activity.contextMenu.isVisible
+		state.wholeRouteVisible = state.routeSearchVisible
 		val hasRoom = state.searchTitle != null
 				&& (state.layersVisible || alongRoute && !routeDialog && !activity.contextMenu.isVisible)
 		clearOnBack.isEnabled = hasRoom
@@ -602,7 +622,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			sheet.getLocationInWindow(spot)
 			spot[1]
 		} else {
-			higher(foundList.edge(spot), followSheet.edge(spot))
+			higher(higher(foundList.edge(spot), followSheet.edge(spot)), navigation.edge(spot))
 		}
 		// One that comes up over the other takes them along once it is the higher one
 		val top = higher(under, transitSheet.edge(spot))
@@ -656,13 +676,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
-	private fun showNavigation(shown: Boolean, night: Boolean) {
+	private fun showNavigation(shown: Boolean, isSearching: Boolean, night: Boolean) {
 		if (isNavigating != shown) {
 			// Out of the screen rather than hidden: OsmAnd shows and hides these itself
 			val shift = if (shown) WIDGETS_AWAY_PX else 0f
 			WIDGET_PANELS.forEach { activity.findViewById<View>(it)?.translationY = shift }
 		}
-		navigation.show(shown, night)
+		navigation.show(shown, isSearching, activity.contextMenu.isVisible, night)
 	}
 
 	/** Keeps OsmAnd's own widgets and buttons clear of our bars. */
@@ -673,7 +693,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			state.barVisible -> BAR_HEIGHT_DP
 			else -> 0
 		}
-		val top = AndroidUtils.dpToPx(activity, topDp.toFloat())
+		// The card with the next turn may have the one after it hanging under it, just over the compass
+		val top = maxOf(AndroidUtils.dpToPx(activity, topDp.toFloat()), if (isNavigating) navigation.covered - AndroidUtils.getStatusBarHeight(activity) else 0)
 		val bottom = if (isNavigating) AndroidUtils.dpToPx(activity, TRIP_PANEL_DP.toFloat()) else 0
 		if (hudTopPadding != top || hudBottomPadding != bottom) {
 			hudTopPadding = top
@@ -686,7 +707,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private fun roundButtonsPosition(): ButtonPositionSize {
-		val both = state.locationVisible && (state.directionsVisible || state.routeSearchVisible)
+		val both = (state.locationVisible || state.wholeRouteVisible) && (state.directionsVisible || state.routeSearchVisible)
 		return ButtonPositionSize("mine_round_buttons", 10, ButtonPositionSize.POS_RIGHT, ButtonPositionSize.POS_BOTTOM)
 			.setSize(10, if (both) 19 else 10)
 			.setMoveVertical()
@@ -915,6 +936,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openRouteSearch() = kindsSheet.openForTrip(state.night, app.routingHelper.appMode,
 		{ searchPage.open("", state.night) }, if (voice.isThere) voice::listen else null)
 
+	/** The map of a trip shows all of the way that is left, or goes back to where that is. */
+	val isWholeTrip: Boolean get() = navigation.isWhole
+
+	fun showWholeTrip() = navigation.toggleWhole()
+
+	/** The trip has come to its end: our page about it. False if OsmAnd's is to open. */
+	fun showArrival(): Boolean = plugin.isActive && arrival.show(state.night)
+
+	private fun findCarParks(at: LatLon) {
+		placeKinds.of(CAR_PARK)?.let { mapSearch.show(KindSearch(it, it.title, around = at)) }
+	}
+
 	/**
 	 * Whether a place is a stop on the way before it is another end of it: on a trip, and where a route is planned that does not
 	 * go there yet. [name]: what it is called, as the sign of a large one can be some way from where the route goes.
@@ -1014,6 +1047,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(MapScreen::class.java)
+		/** OsmAnd's word for it. */
+		const val CAR_PARK = "parking"
 		const val BAR_HEIGHT_DP = 72
 		const val CHIPS_HEIGHT_DP = 44
 		const val TURN_PANEL_DP = 112

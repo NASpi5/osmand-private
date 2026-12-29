@@ -16,8 +16,9 @@ class MapScreenState {
 	var locationVisible by mutableStateOf(false)
 	var directionsVisible by mutableStateOf(false)
 
-	/** On a trip the search along its route has the place of the directions button. */
+	/** On a trip the search along its route has the place of the directions button, and all of the way that is left that of the location. */
 	var routeSearchVisible by mutableStateOf(false)
+	var wholeRouteVisible by mutableStateOf(false)
 	/** Where the phone was, at least: the dot is on the map then, blue or grey. */
 	var locationKnown by mutableStateOf(false)
 	/** Where it is. */

@@ -301,6 +301,12 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 						onClick = { screen.goToMyLocation() })
 				}
 			}
+			Popping(state.wholeRouteVisible) {
+				val tint by animateColorAsState(if (screen.isWholeTrip) colors.primary else colors.onSurfaceVariant, label = "whole route")
+				Box(Modifier.padding(bottom = if (state.routeSearchVisible) 12.dp else 0.dp)) {
+					RoundButton(R.drawable.ic_action_route_distance, stringResource(R.string.mine_trip_whole), 56.dp, colors.surface, tint, onClick = { screen.showWholeTrip() })
+				}
+			}
 			Popping(state.directionsVisible) {
 				RoundButton(R.drawable.ic_action_gdirections_dark, stringResource(R.string.mine_directions),
 					56.dp, colors.primary, colors.onPrimary, onClick = { screen.openDirections() })

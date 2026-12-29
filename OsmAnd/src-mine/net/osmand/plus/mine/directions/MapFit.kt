@@ -165,4 +165,14 @@ internal fun MapActivity.fitBetween(part: QuadRect, above: Int, below: Int) {
 	map.fitRectToMap(part.left, part.right, part.top, part.bottom, 0, below - above, from)
 }
 
+/** The same, and the map comes to lie level with north up, whichever way it is turned. */
+internal fun MapActivity.fitNorthUp(part: QuadRect, above: Int, below: Int) {
+	val map = mapView
+	val box = map.currentRotatedTileBox.copy()
+	box.rotate = 0f
+	map.fitRectToMap(box, part.left, part.right, part.top, part.bottom, 0, below - above, (above + below) / 2 - box.centerPixelY, 0, false, FITTED_SHARE, true)
+}
+
 private const val METRES_A_DEGREE = 111_320.0
+/** Of the free part of the map: as OsmAnd fits in a route. */
+private const val FITTED_SHARE = 0.8f

@@ -18,7 +18,9 @@ import net.osmand.plus.mine.directions.PlannedTimes
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
+import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
@@ -78,6 +80,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** The traffic ahead on a trip by car, and a faster way. */
 	val tripTraffic = TripTraffic(app, trafficTimes, otherRoutes)
+
+	/** How much is said on a trip, and what it was like. */
+	val tripVoice = TripVoice(app, registerBooleanPreference("mine_voice_only_warnings", false).makeProfile())
+	val tripLog = TripLog(app)
 
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
@@ -174,6 +180,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		showLayer(otherRoutesLayer, OTHER_ROUTES_Z_ORDER)
 		if (isActive) otherRoutes.attach() else otherRoutes.detach()
 		if (isActive) tripTraffic.attach() else tripTraffic.detach()
+		if (isActive) tripLog.attach() else tripLog.detach()
 		showLayer(enginePlaces, ENGINE_PLACES_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
@@ -269,6 +276,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
 	val isNavigating: Boolean get() = screen?.isNavigating == true
+
+	/** OsmAnd is about to say when to turn: not if the voice is to do no more than warn. */
+	val saysTurns: Boolean get() = !isActive || tripVoice.saysTurns
+
+	/** A trip has come to its end. False if OsmAnd's page about it is to open. */
+	fun showArrival(activity: MapActivity): Boolean = screen?.takeIf { it.activity === activity }?.showArrival() == true
 
 	/** The ways to go for OsmAnd's directions sheet, in place of its card; null on a trip along a track. */
 	fun routeCard(activity: MapActivity, night: Boolean): BaseCard? =
