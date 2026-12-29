@@ -364,8 +364,8 @@ def metric(found):
     return [n.get("text") for n in shown(found, METRIC, text_only=True)]
 
 def minutes(clock):
-    """"6:20 AM", or "18:20", as minutes of the day."""
-    hour, minute, half = re.fullmatch(r"(\d+):(\d\d)(?:\s?([AP]M))?", clock).groups()
+    """"6:20 AM", or "18:20", as minutes of the day. "1:55 AM (Wed)" says of which day it is."""
+    hour, minute, half = re.fullmatch(r"(\d+):(\d\d)(?:\s?([AP]M))?(?: \(\w+\))?", clock).groups()
     return (int(hour) % 12 + (12 if half == "PM" else 0) if half else int(hour)) * 60 + int(minute)
 
 def bars():
@@ -1469,6 +1469,8 @@ def _():
     found = home_card()
     check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
     check("the place chosen is home", rows(found, "Set location") == 1)
+    # The drive is from where the phone is, which the app knows for two minutes after the last fix
+    locate(True)
     told = until(lambda: [t for t in [under(nodes(), "Home")[0]] if re.fullmatch(TIME, t or "")], 60)
     shot("home-card")
     dump("home-card")
@@ -2154,6 +2156,246 @@ def _():
     else:
         back()
 
+CARD = (30, 150, 1050, 400)
+NEXT_TURN, LATER_TURN = (0x0F, 0x7A, 0x4A), (0x56, 0x5D, 0x63)
+FOLLOW = "Follow again"
+FAR = r"[\d.,]+ (mi|yd|ft)"
+
+def yards(text):
+    """A distance of the app's in yards."""
+    number, unit = re.fullmatch(r"([\d.,]+) (mi|yd|ft)", text).groups()
+    return float(number.replace(",", "")) * {"mi": 1760, "yd": 1, "ft": 1 / 3}[unit]
+
+def card_says(found):
+    """The card at the top of a trip: how far ahead its turn is in yards, None without that, and what else it says."""
+    texts = [n.get("text") for n in shown(found, ".+", text_only=True) if bounds(n)[1] < CARD_FOOT]
+    far = [text for text in texts if re.fullmatch(FAR, text)]
+    return yards(far[0]) if far else None, [text for text in texts if text not in far]
+
+def turns_listed(found):
+    """The turns in the list of a trip from the top: where each row is, what it says, and how far ahead it is in yards."""
+    listed = []
+    for n in shown(found, FAR, text_only=True):
+        x, y = middle(n)
+        words = [m.get("text") for m in shown(found, ".+", text_only=True) if 120 <= bounds(m)[0] <= 220 and abs(middle(m)[1] - y) <= 45]
+        if x > 800 and y > 1000 and words:
+            listed.append((y, words[0], yards(n.get("text"))))
+    return sorted(listed)
+
+def end_trip():
+    """The cross of a trip. With a stop ahead it asks whether only that is meant."""
+    tap("Stop navigation", 1)
+    if find("End the trip"):
+        tap("End the trip", 1)
+    return wait_for(SEARCH_BAR, 30)
+
+@step("trip screen", 660, "trip-card trip-turn trip-moved trip-whole trip-raised trip-voice trip-lost trip-ask trip-left-out", extra=True)
+def _():
+    """What there is to see and to do on a trip, as in Google Maps: the card with the next turn has those after it beside it, and the map goes to each. A map that
+    was moved has a button that brings it back, another shows all of the way. The sheet at the foot has the rest when it is pulled up, with all turns in a list.
+    The voice has three ways, a phone without a location says so, and the cross asks what is meant when a stop is ahead."""
+    moved_to = r"Trip: the map shows a turn, (\d+) m before the end"
+    def card(colour):
+        return screen().count(colour, CARD, 8) >= 60000
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    ready = wait_for(r".*King.s Cross.*", 60) and wait_for("Start", 20, text_only=True)
+    locate(True)
+    going = tap("Start", 1, text_only=True) and wait_for("Stop navigation", 90)
+    green = until(lambda: card(NEXT_TURN), 20)
+    # The map comes to rest behind the location
+    time.sleep(6)
+    shot("trip-card")
+    found = dump("trip-card")
+    far, words = card_says(found)
+    check("the next turn is on a green card at the top, with how far it is and where", ready and going and green and far is not None and words, (far, words))
+    check("the map is with the phone, and no button is there for that", not shown(found, "My location") and not shown(found, FOLLOW) and shown(found, "Whole route")
+          and shown(found, "Search along the route"))
+    hangs = shown(found, "And then", text_only=True)
+
+    # A finger on the card takes it to the turn after that
+    before, since = screen(), now()
+    finger.move((900, 270, 200, 270), ms=250)
+    told = until(lambda: logged(moved_to, since), 15)
+    grey = until(lambda: card(LATER_TURN), 15)
+    # The emulator takes its time over the map
+    changed = until(lambda: screen().change(before) >= 0.2, 45, every=3)
+    shot("trip-turn")
+    found = dump("trip-turn")
+    second, says = card_says(found)
+    check("a swipe over the card brings the turn after it, in grey", told and grey and second is not None and says and (far is None or second > far - 60), (second, says))
+    check("and the map goes there, with a button for the way back", changed and shown(found, FOLLOW), changed)
+    if far is not None and second is not None and not 450 < second - far < 800:
+        check("a turn that follows soon after the next one hangs under it, and no other does", bool(hangs) == (second - far <= 450), (far, second, len(hangs)))
+    tap(FOLLOW, 1)
+    check("which brings back the next turn", until(lambda: card(NEXT_TURN), 20) and wait_gone(FOLLOW, 20))
+
+    # The map moved by a finger. OsmAnd takes it back by itself after fifteen seconds
+    finger.move((540, 1350, 540, 950), ms=400, hold=150)
+    away = wait_for(FOLLOW, 12)
+    shot("trip-moved")
+    tap(FOLLOW, 1)
+    check("a map that a finger moved has that button too", away and wait_gone(FOLLOW, 20), away)
+
+    since = now()
+    tap("Whole route", 1)
+    whole = until(lambda: logged("Trip: the map shows all of the way that is left", since), 10)
+    line = until(lambda: (lambda on: len(on) >= 25 and max(y for _, y in on) - min(y for _, y in on) >= 500 and on)(spots(screen(), ROUTE_LINE, (0, 480, 1080, 1900))), 60, every=3)
+    shot("trip-whole")
+    found = dump("trip-whole")
+    pins = red()
+    check("another button shows all of the way that is left, with its end", whole and line and pins and shown(found, FOLLOW), (line and len(line), pins))
+    tap("Whole route", 1)
+    check("and takes the map back", wait_gone(FOLLOW, 20))
+
+    def head(found):
+        """The time that is left, in the head of the sheet."""
+        return next((n for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900), None)
+    def pull():
+        at = head(nodes())
+        if at:
+            sh("input tap {} {}".format(*middle(at)))
+        return at and wait_for("Share trip", 15, text_only=True)
+    raised = pull()
+    time.sleep(2)
+    shot("trip-raised")
+    found = dump("trip-raised")
+    turns = turns_listed(found)
+    check("the sheet at the foot goes up at a tap, and has what else there is to do", raised and shown(found, "Search along the route", text_only=True)
+          and not shown(found, "Leave out the next stop"), [n.get("text") for n in found if n.get("text")][:16])
+    # What is rounded to a tenth of a mile can come out of order by half of that
+    check("with all turns in a list, each with how far ahead it is", len(turns) >= 4 and all(b[2] >= a[2] - 100 for a, b in zip(turns, turns[1:])), turns)
+    since = now()
+    if len(turns) >= 3:
+        sh(f"input tap 540 {turns[2][0]}")
+    there = until(lambda: logged(moved_to, since), 15) and until(lambda: card(LATER_TURN), 20)
+    time.sleep(2)
+    third, says = card_says(nodes())
+    check("a tap on one of them shows it", there and third is not None and abs(third - turns[2][2]) <= 150, (third, says, turns[2:3]))
+    back(2)
+    check("and Back goes back to the trip", until(lambda: card(NEXT_TURN), 20) and find("Stop navigation") and not find(FOLLOW))
+
+    # The three signs are there for eight seconds, and a look at the screen takes some of them
+    voice = find("Voice")
+    def choices():
+        if voice:
+            sh("input tap {} {}".format(*voice))
+        time.sleep(1)
+        return nodes()
+    def chosen(found):
+        return [n.get("content-desc") for n in shown(found, "Say every turn|Only warn|Say nothing") if n.get("checked") == "true" or n.get("selected") == "true"]
+    found = choices()
+    first, signs = chosen(found), {n.get("content-desc"): middle(n) for n in shown(found, "Say every turn|Only warn|Say nothing")}
+    shot("trip-voice")
+    wait_gone("Only warn", 12)
+    if len(signs) == 3:
+        choices()
+        sh("input tap {} {}".format(*signs["Only warn"]))
+    gone = wait_gone("Only warn", 6)
+    then = chosen(choices())
+    wait_gone("Only warn", 12)
+    if len(signs) == 3:
+        choices()
+        sh("input tap {} {}".format(*signs["Say every turn"]))
+    check("the voice says every turn, warns only, or says nothing", len(signs) == 3 and first == ["Say every turn"] and gone and then == ["Only warn"], (first, then, sorted(signs)))
+    wait_gone("Only warn", 12)
+
+    locate(False)
+    lost = wait_for("Waiting for your location", 45, text_only=True)
+    shot("trip-lost")
+    dump("trip-lost")
+    locate(True)
+    check("without a location the card says that it waits for one", lost and wait_gone("Waiting for your location", 40), lost)
+
+    tap_for("Search along the route", "On the way")
+    tap("Coffee", 1, text_only=True)
+    listed = wait_for(AHEAD, 60)
+    since = now()
+    tap("Add a stop at .*", 1)
+    added = until(lambda: logged(r"a stop is added to the trip, number (\d+)", since), 30)
+    wait_for("Stop navigation", 30)
+    time.sleep(4)
+    tap("Stop navigation", 1)
+    asks = wait_for("End the trip", 10, text_only=True)
+    time.sleep(1)
+    shot("trip-ask")
+    found = dump("trip-ask")
+    check("with a stop ahead the cross asks whether only that is meant", listed and added and asks and shown(found, "Leave out .+", text_only=True) and shown(found, "Stop navigation"),
+          [n.get("text") for n in shown(found, "Leave out .+", text_only=True)])
+    since = now()
+    tap("Leave out .+", 1, text_only=True)
+    left_out = until(lambda: logged("Trip: the next stop is left out", since), 10)
+    time.sleep(6)
+    shot("trip-left-out")
+    found = dump("trip-left-out")
+    check("the stop is left out, and the trip goes on", left_out and shown(found, "Stop navigation") and not shown(found, "End the trip"))
+    tap("Stop navigation", 1)
+    check("then the cross ends the trip at once", wait_for(SEARCH_BAR, 30) and not find("Stop navigation"))
+    at_map()
+
+@step("arrival", 660, "arrival-way arrival-there arrival-parked arrival-car-parks", extra=True)
+def _():
+    """The end of a trip by car, on a page of our own: where one is, how long it took, how far and how fast it was. The parking spot is kept at a tap, and car parks
+    around there are a tap away. On the way the badge with the speed and the limit goes by whether one keeps to that. A trial drive moves the location."""
+    at_map()
+    opened = tap_for("Map layers", ENGINE)
+    armed = opened and tap_for("Trial drive at the next Start", "Trial drive at the next Start: on")
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR), 15)
+    open_gallery()
+    locate(True)
+    tap_for(SHEET, "Driving.*", text_only=True)
+    wait_for(ROUTE, 90)
+    since = now()
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    def badge(found):
+        """The speed, the limit beside it, and where both are."""
+        speed, unit = speed_shown(found), shown(found, "mph")
+        if speed is None or not unit:
+            return None
+        left, top, right, bottom = bounds(unit[0])
+        limit = [int(n.get("text")) for n in shown(found, r"\d+", text_only=True) if bounds(n)[0] >= right and abs(middle(n)[1] - top) <= 60 and bounds(n)[0] < right + 200]
+        return speed, limit[0] if limit else None, (left - 12, top - 70, right + 6, bottom + 4)
+    def state(told):
+        speed, limit, _ = told
+        return None if limit is None else 0 if speed <= limit else 1 if speed < limit + 5 else 2
+    fills = [[(0x2B, 0x2F, 0x33), (0x3A, 0x3F, 0x44)], [(0xF2, 0xAC, 0x20)], [(0xC5, 0x28, 0x1C)]]
+    seen_as = []
+    end = time.time() + 45
+    while time.time() < end and len(seen_as) < 5:
+        told = badge(nodes())
+        seen = screen()
+        later = badge(nodes())
+        # It may have changed while the screen was read
+        if told and later and state(told) is not None and state(told) == state(later):
+            shares = [sum(seen.count(colour, told[2], 12) for colour in colours) for colours in fills]
+            seen_as.append((told[:2], state(told), shares.index(max(shares)) if max(shares) else None))
+    shot("arrival-way")
+    dump("arrival-way")
+    check("the badge has the speed and the limit, in the colour that goes with them", going and armed and seen_as and all(meant == is_ for _, meant, is_ in seen_as), seen_as)
+    there = until(lambda: logged("Trip: the page at its end is there", since), 300, every=3)
+    time.sleep(3)
+    shot("arrival-there")
+    found = dump("arrival-there")
+    check("where the trip ends a page says so, with the name of the place", there and shown(found, "You have arrived", text_only=True) and shown(found, "National Gallery.*", text_only=True)
+          and shown(found, "Done", text_only=True), [n.get("text") for n in found if n.get("text")][:12])
+    check("with the time, the distance and the speed of the trip", all(shown(found, name, text_only=True) for name in ("on the way", "in all", "on average"))
+          and shown(found, TIME, text_only=True) and shown(found, FAR, text_only=True) and shown(found, r"[\d.,]+ mph", text_only=True))
+    check("nothing else of the trip is left, and nothing of the map without one is there yet", not shown(found, "Stop navigation") and not shown(found, SEARCH_BAR))
+    tap("I parked here", 1, text_only=True)
+    kept = wait_for("Kept as your parking spot", 10, text_only=True)
+    shot("arrival-parked")
+    check("the place of the car is kept at a tap", kept and logged("Trip: the place of the car is kept", since))
+    since = now()
+    tap("Car parks nearby", 1, text_only=True)
+    listed = wait_for(PLACES, 60)
+    pinned = pins_drawn(since)
+    wait_map(ABOVE_LIST, 40)
+    shot("arrival-car-parks")
+    found = dump("arrival-car-parks")
+    check("and the car parks around there are listed, with the trip over", listed and pinned and pinned[0] + pinned[1] >= 2 and shown(found, "Car parks") and not find("Stop navigation"),
+          (pinned, [n.get("text") for n in shown(found, PLACES)]))
+    at_map()
+
 def notices(channel):
     """The app's notifications of that channel as the phone has them now: what it says of each, up to the next one."""
     parts = re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact").split("mArchive=")[0])
@@ -2334,7 +2576,7 @@ def _():
     if not find("Stop navigation"):
         # One Back too many leaves the app, and a trip that goes on is in the way of all that follows
         launch(4)
-    tap_for("Stop navigation", SEARCH_BAR, 30)
+    end_trip()
 
 @step("planned stop", 380, "stop-kinds stop-list stop-added stop-second", extra=True)
 def _():
@@ -4040,7 +4282,7 @@ def _():
     at_map()
 
 @step("other city", 720, "other-offer other-journeys other-options other-by-tram other-by-train other-opened other-stops other-late other-on-map other-none "
-      "other-settings other-off", extra=True)
+      "other-settings other-off other-no-map other-maps", extra=True)
 def _():
     """Public transport outside London, which TfL knows nothing of. Transitous could plan the trip: the card says so and
     what it would get to know, and nothing is asked before the button is tapped. Then the journeys are there as in London.
@@ -4186,6 +4428,21 @@ def _():
         shot("other-off")
         check("the settings switch it off again, and nothing more is asked", off and offered and len(server.asked) == asked,
               (shown_on, off, offered, len(server.asked) - asked))
+        # A drive is worked out on the phone, which has the map of London only. OsmAnd went on saying that it was working on it
+        lacks = "The phone has no map for this trip"
+        lacking = tap_for("Driving.*", lacks, 40, tries=2)
+        time.sleep(2)
+        shot("other-no-map")
+        found = dump("other-no-map")
+        check("by car the sheet says which map the phone lacks for the way", lacking and shown(found, ".*North West England.*", text_only=True)
+              and not shown(found, "Calculating.*|Start", text_only=True), [n.get("text") for n in found if n.get("text")][:12])
+        page = tap_for("Download maps", "Missing maps", 20, text_only=True)
+        time.sleep(6)
+        shot("other-maps")
+        dump("other-maps")
+        check("and leads to where it can be had", page)
+        back(2)
+        wait_for(lacks, 20)
         tap("Close", 3)
     finally:
         stop()
@@ -4734,9 +4991,12 @@ def _():
         ended = tap("End", 3, text_only=True) and until(lambda: not told_to_do(), 20)
         sh("cmd statusbar collapse")
         time.sleep(3)
+        # The bus is drawn in the app's own blue. The dot of the location has a little of that
+        away = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], MAP) < 400, 40)
         shot("way-ended")
         check("the notification has a button that ends the journey", ended and wait_for(SEARCH_BAR, 20) and not find("End the journey"),
               [n.get("text") for n in shown(found, ".+", text_only=True)][:12])
+        check("and the journey leaves the map", away)
     finally:
         stop()
         server.close()
@@ -5432,6 +5692,12 @@ def _():
         def bars(found):
             return sorted(((bounds(n)[0], n.get("content-desc")) for n in found if re.fullmatch(bar, n.get("content-desc", ""))))
         until(lambda: len(bars(nodes())) >= 7, 40)
+        # The buttons at the foot of the sheet lie over them until it is all the way up
+        for _ in range(3):
+            if all(bounds(n)[3] <= 2150 for n in nodes() if re.fullmatch(bar, n.get("content-desc", ""))):
+                break
+            finger.move((540, 1700, 540, 700), ms=400, hold=150)
+            time.sleep(2)
         shot("later-hours")
         found = dump("later-hours")
         told = [(text.split(", ")[0], lasts(text)) for _, text in bars(found)]
@@ -5523,10 +5789,12 @@ def _():
         check("in the colour of it", box and seen.count(LATE, box, 40) >= 25, box and seen.count(LATE, box, 40))
         led = tap_for("Home", ROUTE, 60, text_only=True)
         time.sleep(4)
-        shot("home-traffic-way")
         found = dump("home-traffic-way")
         number, _ = big_time(found)
         check("and so have the directions", led and told and number and abs(number - lasts(told)) <= 1 and shown(found, ".*Heavy traffic.*", text_only=True), number)
+        way = until(lambda: [n for n in [coloured(ROUTE_LINE, ABOVE_SHEET)] if n >= 100], 40, every=3)
+        shot("home-traffic-way")
+        check("with all of the way on the map", way or not on_engine(), way)
     finally:
         stop()
         if settings:
@@ -5578,7 +5846,8 @@ def _():
         shot("faster-ahead")
         dump("faster-ahead")
         offered = until(lambda: logged("Trip: another way takes", begun), 90, every=0.5)
-        time.sleep(4)
+        # Where the ways part can be further ahead than the map of the trip shows
+        tap("Whole route", 4)
         shot("faster-offer")
         found, seen = dump("faster-offer"), screen()
         # On the first trip after an installation the route was worked out anew once more, and was the best one again
@@ -5621,6 +5890,9 @@ def _():
         shot("faster-back")
         found = dump("faster-back")
         check("which brings the one before", returned and logged("Trip: back to the way before", since) and not find("Undo", text_only=True), [m[0] for m in logged("Trip: .*", since)])
+        away = find("Follow again")
+        tap("Follow again", 3)
+        check("the map shows all of the way until it is told to follow the trip again", away and not find("Follow again"))
         tap_for("Stop navigation", SEARCH_BAR, 30)
         logs = sh(f"logcat -d --pid=$(pidof {PKG})")
         check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
