@@ -53,8 +53,10 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
 	fun show(shown: Journey?) {
 		if (journey !== shown) {
+			// At other times it is still the same on the map
+			val isSame = shown != null && journey?.lines == shown.lines && journey?.legs?.map { it.path } == shown.legs.map { it.path }
 			journey = shown
-			if (run == null) {
+			if (run == null && !isSame) {
 				redraw()
 			}
 		}

@@ -13,7 +13,9 @@ internal class RideNews(
 	/** The words on its front, where the plan has none. */
 	val towards: String? = null,
 	/** Who says so, if that is not who planned the journey. */
-	val teller: TransitService? = null
+	val teller: TransitService? = null,
+	/** It is another bus or train than the one that the journey was planned with. */
+	val isAnother: Boolean = false
 ) {
 	/** When it leaves is known. */
 	val isTimed: Boolean get() = !departure.isCancelled && !departure.isHeld
@@ -24,13 +26,16 @@ internal class RideNews(
  * does and so does the Tube, but not the next train.
  *
  * [news]: what is known of each part, null for a walk and where nothing is. [from]: the part that is under way; those before it are as they were.
- * [ready]: when one is at the end of that, if it is a walk and somebody knows.
+ * [ready]: when one is at the end of that, if it is a walk and somebody knows. [frequent]: what goes so often that the next one is as good.
  */
-internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? = null): List<Leg> {
+internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? = null, frequent: Set<String> = FREQUENT): List<Leg> {
 	val written = ArrayList<Leg>(size)
 	// How much later than by the plan one is at the end of what is written so far. If the first train is late, one can leave later too
 	val first = indexOfFirst { !it.isWalk }
-	var later = if (from > first) 0L else news.getOrNull(first)?.takeIf { it.isTimed }?.let { max(0L, it.departure.at.time - this[first].from.at.time) } ?: 0L
+	val begins = news.getOrNull(first)?.takeIf { it.isTimed && from <= first }
+	val isAnother = begins?.isAnother == true
+	val by = if (begins == null) 0L else begins.departure.at.time - this[first].from.at.time
+	var later = if (isAnother) by else max(0L, by)
 	for ((index, leg) in withIndex()) {
 		val known = news.getOrNull(index)
 		val there = written.lastOrNull()?.to?.at?.time ?: 0L
@@ -39,14 +44,29 @@ internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? =
 			index < from -> leg
 			known != null -> ride(leg, known, isMissed = index > from && known.isTimed && there > known.departure.at.time + SPARE_MS)
 			leg.isWalk -> if (index == from && ready != null) leg.until(Date(ready)) else leg.moved(later)
-			index == from || waits <= SPARE_MS -> leg
-			leg.mode in FREQUENT -> leg.moved(waits)
+			index == from -> leg
+			// With one that leaves before the planned one there is one before the planned one here too
+			waits <= SPARE_MS -> if (isAnother && later < 0 && leg.mode in frequent) leg.moved(later) else leg
+			leg.mode in frequent -> leg.moved(waits)
 			else -> leg.missed()
 		}
 		later = next.to.at.time - leg.to.at.time
 		written += next
 	}
 	return written
+}
+
+/**
+ * The same way by another bus or train than the one it was planned with: [departure] is one of its first ride. It takes as long as that one would have. Null if
+ * that is not known, as of the trains of a timetable, or if one after it would be missed that is not [frequent].
+ */
+internal fun Journey.goingBy(departure: Departure, frequent: Set<String> = FREQUENT): Journey? {
+	val first = legs.indexOfFirst { !it.isWalk }
+	if (first < 0 || legs[first].mode !in FREQUENT) {
+		return null
+	}
+	val news = List(legs.size) { index -> if (index == first) RideNews(departure, null, isAnother = true) else null }
+	return Journey(legs.asOf(news, frequent = frequent), fare, isUnsure, isChangeUnsure).takeUnless { it.isBroken }
 }
 
 private fun ride(leg: Leg, news: RideNews, isMissed: Boolean): Leg {
@@ -56,11 +76,11 @@ private fun ride(leg: Leg, news: RideNews, isMissed: Boolean): Leg {
 	val end = news.stops?.lastOrNull()
 	val isPassed = end?.isCancelled == true && !departure.isCancelled
 	// Everybody has numbers of their own for the same train
-	val run = departure.run ?: leg.run.takeIf { news.teller == null }
-	val from = leg.from.let { LegEnd(it.name, it.stopId, departure.platform ?: it.platform, departure.at, departure.planned ?: it.planned, departure.punctuality != Punctuality.PLANNED, it.zone, it.place,
-		it.address, departure.isHeld) }
-	val to = leg.to.let { LegEnd(it.name, it.stopId, it.platform, if (end?.isCancelled == true) it.at else end?.at ?: Date(it.at.time + by), end?.planned ?: it.planned,
-		end?.isLive == true, it.zone, it.place, it.address, end?.isHeld == true) }
+	val run = departure.run ?: leg.run.takeIf { news.teller == null && !news.isAnother }
+	val from = leg.from.let { LegEnd(it.name, it.stopId, departure.platform ?: it.platform, departure.at, departure.planned ?: it.planned.takeUnless { news.isAnother },
+		departure.punctuality != Punctuality.PLANNED, it.zone, it.place, it.address, departure.isHeld) }
+	val to = leg.to.let { LegEnd(it.name, it.stopId, it.platform, if (end?.isCancelled == true) it.at else end?.at ?: Date(it.at.time + by),
+		end?.planned ?: it.planned.takeUnless { news.isAnother }, end?.isLive == true, it.zone, it.place, it.address, end?.isHeld == true) }
 	return Leg(leg.mode, leg.lineId, leg.lineName, leg.color, leg.towards ?: news.towards, leg.direction, from, to, stops, leg.metres, leg.path,
 		(if (isPassed) listOf(Notice.passes(leg.to.name, news.notices.firstOrNull()?.text)) else news.notices) + leg.notices, news.company ?: leg.company, run,
 		departure.isCancelled, isMissed, isPassed, news.teller ?: leg.teller)
@@ -81,5 +101,8 @@ private fun Leg.missed(): Leg = Leg(mode, lineId, lineName, color, towards, dire
 /** So late one is still there in time: the times are in whole minutes. */
 private const val SPARE_MS = 60_000L
 
-/** Whoever misses one of these takes the next, a few minutes later. */
+/** Whoever misses one of these in London takes the next, a few minutes later. */
 internal val FREQUENT = setOf(Leg.BUS, "tube", "dlr", "overground", "elizabeth-line", "tram", "cable-car")
+
+/** Elsewhere a bus can be the only one of the hour. */
+internal val FREQUENT_ANYWHERE = setOf("tube", "cable-car")

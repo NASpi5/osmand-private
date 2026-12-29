@@ -409,6 +409,9 @@ internal fun LineBadge(name: String, color: Int, size: TextUnit = 14.sp) {
 		overflow = TextOverflow.Ellipsis)
 }
 
+/** The company of a train, mostly: nothing has room beside it. */
+internal fun isLongName(name: String): Boolean = name.length > 14
+
 @DrawableRes
 internal fun modeIcon(mode: String): Int = when (mode) {
 	Leg.WALKING -> R.drawable.ic_action_pedestrian_dark

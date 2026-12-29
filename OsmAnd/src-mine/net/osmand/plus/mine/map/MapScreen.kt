@@ -246,13 +246,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.options.attach(parent)
 		transitSheet.attach()
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
+		// The last one is asked first: the page of a journey closes before the directions are left
+		tidyMap.attach()
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, pageOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, sheetOnBack)
 		transit.onPage = ::onJourneyPage
 		transit.onRun = { openTransit(it, transit.state.night) }
 		routePoints.edgeOver = transitSheet::edge
-		tidyMap.attach()
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
 			if (isNavigating) navigation.covered else if (state.barVisible) state.barFoot else 0

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,9 +50,13 @@ internal fun RunHead(sheet: TransitSheet, page: RunPage) {
 	val line = page.line
 	val due = page.departure
 	val from = listOfNotNull(line.stop.name, due.platform ?: line.stop.platform).joinToString(", ")
-	PageTitle(sheet, stringResource(R.string.mine_transit_from_stop, from)) {
-		Box(Modifier.widthIn(max = 150.dp)) { LineBadge(line.name, line.color, 16.sp) }
-		Text(due.towards ?: line.towards.orEmpty(), Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 20.sp, lineHeight = 24.sp, maxLines = 1,
+	val isBeside = !isLongName(line.name)
+	PageTitle(sheet, stringResource(R.string.mine_transit_from_stop, from), if (isBeside) null else { { LineBadge(line.name, line.color, 12.sp) } }) {
+		if (isBeside) {
+			LineBadge(line.name, line.color, 16.sp)
+			Spacer(Modifier.width(10.dp))
+		}
+		Text(due.towards ?: line.towards.orEmpty(), Modifier.weight(1f).padding(end = 10.dp), fontSize = 20.sp, lineHeight = 24.sp, maxLines = 1,
 			overflow = TextOverflow.Ellipsis)
 	}
 	val tabs = page.departures.filter { it.isSameAs(due) || it.isHeld || it.at.time > sheet.now }
