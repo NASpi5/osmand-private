@@ -983,8 +983,8 @@ waterloo stat | (London )?Waterloo.* | place | 51.5033,-0.1125
 covent gar | Covent Garden.* | place | 51.5120,-0.1230
 hyde par | Hyde Park | place | 51.5080,-0.1650 2000
 kew gar | Kew Gardens.*|Royal Botanic Gardens.* | place | 51.4780,-0.2950 1500
-camden mar | Camden Market.* | place | 51.5410,-0.1460 800
-camden loc | Camden Lock.* | place,list | 51.5410,-0.1460 800
+camden mar | Camden Market | place | 51.5410,-0.1460 800
+camden loc | Camden Lock | place | 51.5410,-0.1460 800
 south ban | South Bank.* | place,list
 tower bri | Tower Bridge | place | 51.5055,-0.0754
 london zo | London Zoo | place | 51.5353,-0.1534
@@ -1629,7 +1629,11 @@ greenwich observatory | .*Observatory.* | place | 51.4778,-0.0015 1100
 columbia road flower market | Columbia Road.* | place,list | 51.5293,-0.0697 700
 portobello road market | Portobello.* | place,list | 51.5155,-0.2050 1500
 whitechapel road market | Whitechapel.* | place,list | 51.5195,-0.0600 1500
-chapel street market | Chapel.* | place,list | 51.5335,-0.1100 1500
+chapel market | Chapel.* | place,list | 51.5335,-0.1100 1500
+berwick street market | Berwick Street.* | place,list | 51.5137,-0.1345 1000
+leather lane market | Leather Lane.* | place,list | 51.5200,-0.1095 1000
+whitecross street market | Whitecross.* | place,list | 51.5234,-0.0935 1000
+strutton ground market | Strutton Ground.* | place,list | 51.4977,-0.1340 1000
 ridley road market | Ridley Road.* | place,list | 51.5485,-0.0750 1500
 little venice | Little Venice.* | place | 51.5216,-0.1832 900
 abbey road studios | Abbey Road Studios.* | place | 51.5320,-0.1783 500

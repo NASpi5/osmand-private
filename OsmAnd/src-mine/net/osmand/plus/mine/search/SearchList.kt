@@ -660,8 +660,8 @@ internal class SearchList(private val question: Question, private val around: La
 	 * London Museum with "london museums". But with "camden markets" that is Camden Market.
 	 */
 	private fun isWhole(place: SearchResult): Boolean {
-		// All know Soho, and few the shop there that is called Soho Food & Wine: with "soho food" that is not meant
-		if (calledSpot != null && !isNotable(place) && !ranking.isNamed(place)) {
+		// All know Soho, and few the shop there that is called Soho Food & Wine: with "soho food" that is not meant. What has an article is
+		if (calledSpot != null && place.`object` !is OnlinePlace && !isNotable(place) && !ranking.isNamed(place)) {
 			return false
 		}
 		// The phone looks for a "Soho theatre" where it knows of no "Soho theatres"
