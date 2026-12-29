@@ -78,7 +78,11 @@ class Stop(
 	val at: Date? = null,
 	/** The same as the timetable has it. */
 	val planned: Date? = null,
-	val isLive: Boolean = false
+	val isLive: Boolean = false,
+	/** Which of the stops or platforms of that name. */
+	val platform: String? = null,
+	/** It was to stop there, and does not today. */
+	val isCancelled: Boolean = false
 ) {
 	val punctuality: Punctuality get() = if (isLive && at != null) Punctuality.of(at, planned) else Punctuality.PLANNED
 }
@@ -163,7 +167,30 @@ enum class Punctuality {
 }
 
 /** A bus or a train as it leaves a stop. */
-class Departure(val at: Date, val punctuality: Punctuality, val platform: String? = null)
+data class Departure(
+	val at: Date,
+	val punctuality: Punctuality,
+	val platform: String? = null,
+	/** When it is to leave by the timetable; null where nobody says. */
+	val planned: Date? = null,
+	/** The number that the service knows this one bus or train by on its way; null if it has none. */
+	val run: String? = null,
+	/** Where it ends, as the service calls that: numbers can be in use more than once. */
+	val destination: String? = null,
+	val destinationId: String? = null,
+	val isCancelled: Boolean = false,
+	/** All its stops, where the service tells them with the departure. */
+	val known: Run? = null
+) {
+	/** That one, or the same as it is known by now. */
+	fun isSameAs(other: Departure): Boolean =
+		if (run != null && other.run != null) run == other.run && destination == other.destination
+		else abs((planned ?: at).time - (other.planned ?: other.at).time) < SAME_MS
+
+	private companion object {
+		const val SAME_MS = 90_000L
+	}
+}
 
 /** When to travel: now, or so as to leave or to arrive at a time. */
 class TripTime(val at: Date?, val arriving: Boolean) {

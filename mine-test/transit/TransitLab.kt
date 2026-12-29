@@ -1,0 +1,161 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import net.osmand.util.MapUtils
+import java.io.IOException
+import java.util.Date
+import kotlin.math.abs
+
+/** Stations and stops at landmarks, some of each kind of line that TfL runs. */
+private val PLACES = listOf(
+	BoardPlace(LatLon(51.5304, -0.1239), "King's Cross St. Pancras", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5073, -0.1223), "Embankment", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5226, -0.1571), "Baker Street", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5393, -0.1427), "Camden Town", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5165, -0.1310), "Tottenham Court Road", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5178, -0.0823), "Liverpool Street", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5281, -0.1337), "Euston", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5461, -0.1040), "Highbury & Islington", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5133, -0.0886), "Bank", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5046, -0.0187), "Canary Wharf", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5416, -0.0042), "Stratford", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5203, -0.1050), "Farringdon", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.4925, -0.2233), "Hammersmith", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.4950, -0.1833), "Gloucester Road", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.3757, -0.0924), "East Croydon", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.4965, -0.1408), "Victoria", isRail = true, isBus = false),
+	BoardPlace(LatLon(51.5080, -0.1262), "Trafalgar Square / Charing Cross Station", isRail = false, isBus = true),
+	BoardPlace(LatLon(51.5160, -0.1410), "Oxford Circus Station", isRail = false, isBus = true),
+	BoardPlace(LatLon(51.5194, -0.1265), "Great Russell Street", isRail = false, isBus = true),
+	BoardPlace(LatLon(51.5014, -0.1246), "Westminster Pier", isRail = false, isBus = true),
+)
+
+private var asked = 0
+private var right = 0
+private var wrong = 0
+
+/**
+ * The transit lab: the app's own classes ask TfL what leaves some stations and stops, and where each of these buses and trains goes.
+ * Whether that holds together is told by the answers themselves: the stop one looks from is on the way, that ends where the
+ * departure says, and no stop comes before the one ahead of it.
+ */
+fun main() {
+	val stops = Tfl(null).stops
+	for (place in PLACES) {
+		println("\n== ${place.name}, ${if (place.isBus) "bus" else "trains"}")
+		var board = Board.NONE
+		val took = millis { patiently { stops.board(place) { board = it } } }
+		println("   ${board.stopName}${board.indicator?.let { ", $it" }.orEmpty()}: ${board.rows.size} rows in $took ms, lines ${board.lines.joinToString(" ") { it.shortName }}")
+		board.notices.forEach { println("   ! ${it.weight} ${it.title}: ${it.text.take(120)}") }
+		for (row in board.rows) {
+			println("   ${row.line.name} > ${row.line.towards} (${row.line.direction}) ${row.departures.take(4).joinToString { "${inMinutes(it.at)} ${it.punctuality} ${it.platform.orEmpty()} ${it.run ?: "-"}" }}")
+		}
+		// One of each line in each direction, the next to leave and one later on
+		for ((_, rows) in board.rows.groupBy { it.line.lineId to it.line.direction }) {
+			val row = rows.first()
+			for (departure in listOfNotNull(row.departures.first(), row.departures.getOrNull(2))) {
+				if (stops.knowsRun(row.line, departure)) {
+					open(stops, row.line, departure)
+				}
+			}
+		}
+	}
+	println("\n$right ways as wanted, $wrong not, $asked questions")
+}
+
+private fun open(stops: StopSource, line: LineAtStop, departure: Departure) {
+	var run: Run? = null
+	var count = 0
+	var first = 0L
+	val began = System.nanoTime()
+	val took = millis {
+		patiently {
+			stops.run(line, departure) {
+				if (count++ == 0) {
+					first = (System.nanoTime() - began) / 1_000_000
+				}
+				run = it
+			}
+		}
+	}
+	val name = "${line.name} from ${line.stop.name} to ${line.towards} ${inMinutes(departure.at)} (${departure.run ?: "no number"})"
+	val found = run
+	if (found == null) {
+		wrong++
+		println("WRONG $name: no stops, $took ms")
+		return
+	}
+	val faults = ArrayList<String>()
+	val own = found.stops[found.own]
+	if (own.id != line.stop.id && stationKey(own.name) != stationKey(line.stop.name)) {
+		faults += "it is not on it, but ${own.name}"
+	}
+	val goal = (departure.destination ?: line.towards).orEmpty()
+	if (goal.isNotEmpty() && stationKey(goal) != stationKey(found.stops.last().name)) {
+		faults += "it ends at ${found.stops.last().name}, not at $goal"
+	}
+	if (found.stops.mapNotNull { it.at }.zipWithNext().any { (a, b) -> b.before(a) }) {
+		faults += "the times go back"
+	}
+	val without = found.stops.drop(found.own).filter { it.at == null }
+	if (without.isNotEmpty()) {
+		faults += "no time for ${without.size} stops from ${without.first().name} on"
+	}
+	if (found.next != null && found.next !in 1..found.stops.lastIndex) {
+		faults += "it is at stop ${found.next}"
+	}
+	if (found.stops.any { it.name.isEmpty() }) {
+		faults += "a stop without a name"
+	}
+	val far = listOfNotNull(found.path.firstOrNull()?.let { a -> found.stops.first().place?.let { MapUtils.getDistance(a, it) } },
+		found.path.lastOrNull()?.let { a -> found.stops.last().place?.let { MapUtils.getDistance(a, it) } })
+	if (far.size < 2 || far.any { it > 300 }) {
+		faults += "the line begins or ends ${far.map { it.toInt() }} m off"
+	}
+	val places = found.stops.mapNotNull { it.place }
+	if (found.path.size > 1) {
+		val off = LinePlaces(found.path).find(places).maxByOrNull { it.metres }
+		if (off != null && off.metres > 250) {
+			faults += "a stop is ${off.metres.toInt()} m off the line"
+		}
+	}
+	if (faults.isEmpty()) right++ else wrong++
+	println("${if (faults.isEmpty()) "right" else "WRONG"} $name: ${found.stops.size} stops, own ${found.own}, next ${found.next} ${found.whereabouts.orEmpty()}, " +
+		"${found.stops.count { it.isLive }} live, ${found.stops.count { it.at != null && !it.isLive }} by the timetable, ${found.path.size} points, " +
+		"$count parts, $first and $took ms ${faults.joinToString("; ")}")
+	if (faults.isNotEmpty()) {
+		println("      " + found.stops.joinToString(" | ") { "${it.name}${it.at?.let { at -> " " + inMinutes(at) }.orEmpty()}${if (it.isLive) "" else "?"}" })
+	}
+}
+
+/** TfL answers some fifty questions a minute to those without a key. */
+private fun patiently(act: () -> Unit) {
+	for (go in 1..3) {
+		try {
+			asked++
+			act()
+			break
+		} catch (e: SourceException) {
+			println("   ${e.message}")
+			if (e.code != 429) {
+				break
+			}
+			Thread.sleep(60_000)
+		} catch (e: IOException) {
+			println("   $e")
+			break
+		}
+	}
+	Thread.sleep(3_000)
+}
+
+private fun millis(act: () -> Unit): Long {
+	val began = System.nanoTime()
+	act()
+	return (System.nanoTime() - began) / 1_000_000 - 3_000
+}
+
+private fun inMinutes(at: Date): String {
+	val seconds = (at.time - System.currentTimeMillis()) / 1000
+	return "${if (seconds < 0) "-" else ""}${abs(seconds) / 60}:${(abs(seconds) % 60).toString().padStart(2, '0')}"
+}

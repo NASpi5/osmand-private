@@ -121,6 +121,14 @@ jobs:
           kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' jars/*.jar)" -d lines.jar android/mine-test/lines/*.kt \
             android/OsmAnd/src-mine/net/osmand/plus/mine/engine/{LineNet,LineLayout}.kt
           java -Xmx6g -cp "lines.jar:jars/*" net.osmand.plus.mine.engine.LinesLabKt maps out
+      # Asks TfL, as the app does and as nobody in particular: some hundred questions, at the pace that it allows
+      - name: Departures
+        if: matrix.part == 2
+        continue-on-error: true
+        run: |
+          bash android/mine-test/transit/build.sh jars transit.jar 2>&1 | tee out/transit.txt
+          timeout 1500 java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.TransitLabKt >> out/transit.txt 2>&1
+          tail -1 out/transit.txt
       - name: Results
         if: always()
         run: |

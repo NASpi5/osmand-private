@@ -6,6 +6,9 @@ import java.io.IOException
 /** A service that plans trips by public transport. It is asked over the network, so never on the main thread. */
 interface JourneySource {
 
+	/** The same service, asked about its stops. */
+	val stops: StopSource
+
 	/** Whether it knows what runs around that place. */
 	fun covers(place: LatLon): Boolean
 
