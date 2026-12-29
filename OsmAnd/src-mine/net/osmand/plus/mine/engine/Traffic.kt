@@ -1,8 +1,9 @@
 package net.osmand.plus.mine.engine
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.mutableStateOf
+import net.osmand.plus.mine.traffic.TomTom
+import net.osmand.plus.mine.traffic.TomTomFamily
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -12,9 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Where live traffic comes from: TomTom's traffic tiles, which tell for each road how fast its cars go against
- * how fast they could. TomTom gives a key to whoever asks for one. The owner of the phone types it in (the
- * layers sheet), and it stays on the phone. Without a key there is no traffic, and TomTom hears nothing.
+ * Where live traffic on the map comes from: TomTom's traffic tiles, which tell for each road how fast its cars go
+ * against how fast they could, for whoever has a key ([TomTom]). Without one there is no traffic, and TomTom hears
+ * nothing.
  *
  * The engine never sees the key: its requests carry none, and it is added here, on their way out. So it is in
  * none of the engine's logs, some of which write addresses, and in no file of its cache.
@@ -28,7 +29,7 @@ internal object Traffic {
 	 * The requests for one set of lines ([EngineTraffic]): how many were made, how many have no answer yet, how
 	 * many brought a tile, and why others did not.
 	 */
-	class Turn internal constructor(val number: Int) {
+	class Turn internal constructor(val number: Int, val family: TomTomFamily) {
 		val asked = AtomicInteger()
 		val open = AtomicInteger()
 		val good = AtomicInteger()
@@ -37,15 +38,14 @@ internal object Traffic {
 		@Volatile
 		var failure: State? = null
 			internal set
+
+		/** There are no tiles for this key where they were asked for: TomTom's other service may have them. */
+		@Volatile
+		var isRefused = false
+			internal set
 	}
 
-	private const val PREFERENCES = "mapsand_traffic"
 	private const val ON = "on"
-	private const val KEY = "key"
-
-	/** Another address in place of TomTom's: only the test writes one, which has a server of its own. */
-	private const val ADDRESS = "address"
-	private const val TOMTOM = "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"
 
 	/** In the engine's addresses, to know its requests for traffic and their turn. It goes no further than here. */
 	private const val TURN = "mapsand-turn"
@@ -53,35 +53,26 @@ internal object Traffic {
 	private val turns = ConcurrentHashMap<Int, Turn>()
 	private val made = AtomicInteger()
 
+	/** Who has the key. Set once, when the app begins. */
 	@Volatile
-	private var key: String? = null
+	var tomtom: TomTom? = null
 
 	/** Read by the layers sheet, set by the map ([EngineTraffic]) on the main thread. */
 	val state = mutableStateOf(State.OFF)
 
-	fun isOn(context: Context): Boolean = hasKey(context) && preferences(context).getBoolean(ON, false)
+	fun isOn(context: Context): Boolean = tomtom?.hasKey == true && preferences(context).getBoolean(ON, false)
 
 	fun setOn(context: Context, on: Boolean) = preferences(context).edit().putBoolean(ON, on).apply()
 
-	fun hasKey(context: Context): Boolean = keyOf(context).isNotEmpty()
+	private fun preferences(context: Context) =
+		(context.applicationContext ?: context).getSharedPreferences(TomTom.PREFERENCES, Context.MODE_PRIVATE)
 
-	/** An empty one takes the key off the phone. */
-	fun setKey(context: Context, typed: String) {
-		// A key is letters and digits: what else came along with a paste is not part of it
-		val clean = typed.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
-		key = clean
-		preferences(context).edit().apply { if (clean.isEmpty()) remove(KEY) else putString(KEY, clean) }.apply()
-	}
-
-	private fun keyOf(context: Context): String =
-		key ?: preferences(context).getString(KEY, null).orEmpty().also { key = it }
-
-	private fun preferences(context: Context): SharedPreferences =
-		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+	/** Which of TomTom's services has the tiles, as far as is known. Null: neither has, for this key. */
+	val family: TomTomFamily? get() = tomtom?.families(TomTom.Service.MAP)?.firstOrNull()
 
 	/** A new set of lines is about to be asked for. */
-	fun begin(): Turn {
-		val turn = Turn(made.incrementAndGet())
+	fun begin(family: TomTomFamily): Turn {
+		val turn = Turn(made.incrementAndGet(), family)
 		turns[turn.number] = turn
 		return turn
 	}
@@ -91,9 +82,19 @@ internal object Traffic {
 		turns.remove(turn.number)
 	}
 
+	/** What became of the lines: the next ones come from where the tiles are. */
+	fun settled(turn: Turn) {
+		val tomtom = tomtom ?: return
+		if (turn.good.get() > 0) {
+			tomtom.accepted(TomTom.Service.MAP, turn.family)
+		} else if (turn.isRefused) {
+			tomtom.refused(TomTom.Service.MAP, turn.family)
+		}
+	}
+
 	/** The address of the tiles as the engine gets it: without the key, and with the turn. */
-	fun address(context: Context, turn: Turn): String =
-		(preferences(context).getString(ADDRESS, null) ?: TOMTOM) + "?" + TURN + "=" + turn.number
+	fun address(turn: Turn): String =
+		tomtom?.server.orEmpty() + turn.family.tiles + "?" + turn.family.withTiles.joinToString("") { "${it.first}=${it.second}&" } + TURN + "=" + turn.number
 
 	/** The engine's request with this address is one for traffic. */
 	fun isAsked(url: HttpUrl): Boolean = url.queryParameter(TURN) != null
@@ -108,7 +109,7 @@ internal object Traffic {
 		turn?.asked?.incrementAndGet()
 		turn?.open?.incrementAndGet()
 		try {
-			val address = asked.url.newBuilder().query(null).addQueryParameter("key", key.orEmpty()).build()
+			val address = asked.url.newBuilder().removeAllQueryParameters(TURN).addQueryParameter("key", tomtom?.key.orEmpty()).build()
 			val response = chain.proceed(asked.newBuilder().url(address).build())
 			// All of it is read here: an answer that breaks off is none. And it is given on as the answer to
 			// the request the engine made, which has no key
@@ -119,6 +120,9 @@ internal object Traffic {
 				response.code == FORBIDDEN || response.code == UNAUTHORISED -> turn?.failure = State.KEY_REFUSED
 				response.code == TOO_MANY -> turn?.failure = State.USED_UP
 				else -> turn?.failure = State.NO_ANSWER
+			}
+			if (response.code in NOT_HERE) {
+				turn?.isRefused = true
 			}
 			return answer.build()
 		} catch (e: IOException) {
@@ -136,4 +140,7 @@ internal object Traffic {
 	private const val UNAUTHORISED = 401
 	private const val FORBIDDEN = 403
 	private const val TOO_MANY = 429
+
+	/** The key is none for this service, or the service is not there. The last one is TomTom's own word for that. */
+	private val NOT_HERE = setOf(400, UNAUTHORISED, FORBIDDEN, 404, 410, TOO_MANY, 596)
 }

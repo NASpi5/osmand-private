@@ -15,7 +15,7 @@ import kotlin.math.pow
  * it. OpenStreetMap knows them, and is asked once the sheet of the place is open: this then tells them as well.
  */
 class OnlineDetails(private val activity: MapActivity, private val services: OnlineSearch, private val places: OnlinePlaces,
-	private val whole: WholePlace, private val language: () -> String) {
+	private val whole: WholePlace, private val cover: MapCover, private val language: () -> String) {
 
 	/** For a place that the tiles of the map have named. One without a name cannot be asked for. */
 	fun ask(place: TileAmenity) {
@@ -45,6 +45,22 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 			val known = OnlinePlace(place.name, emptyList(), place.subType.orEmpty(), "", place.location, zoom,
 				tags = place.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty(), articleLength = 1)
 			thread(name = "Online details") { find(known) }
+		}
+	}
+
+	/**
+	 * For a town that only the map of the whole world has: it knows no line around it, and no more of it than its name. [kind]: what it is in plain words.
+	 * One that is on another map of the phone as well has all that from there.
+	 */
+	fun round(town: Amenity, kind: String, zoom: Int) {
+		if (services.isOn && town.x.isEmpty) {
+			val known = OnlinePlace(town.name, emptyList(), kind, "", town.location, zoom,
+				tags = town.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty(), articleLength = 1)
+			thread(name = "Online details") {
+				if (!cover.has(town.location)) {
+					find(known)
+				}
+			}
 		}
 	}
 
