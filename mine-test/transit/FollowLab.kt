@@ -157,6 +157,7 @@ object FollowLab {
 		stations()
 		changes()
 		times()
+		nextOnes()
 		println("\n$right things as wanted, $wrong not")
 		if (wrong > 0) {
 			exitProcess(1)
@@ -291,6 +292,29 @@ object FollowLab {
 		check("and what comes goes by what is known", begun.drop(2).map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(1300, 2100, 2460) && !begun[3].isMissed, begun.map { (it.to.at.time - START) / SECOND })
 		val gone = legs.asOf(listOf(null, null, null, news(legs[3], 1230), null), 2, START + 1300 * SECOND)
 		check("a train that leaves before one is there is missed", gone[3].isMissed)
+	}
+
+	/** A way of the list after its own bus has left: by the next one. */
+	private fun nextOnes() {
+		val plan = Town.journey()
+		val bus = Departure(at(1080), Punctuality.LIVE, run = "LX1")
+		val next = plan.goingBy(bus)
+		check("by the next bus all of the way is later, and the Tube is another one", next?.legs?.map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(1000, 1500, 1700, 2300, 2660) && next.start.at == at(600),
+			next?.legs?.map { (it.to.at.time - START) / SECOND })
+		check("nobody holds it against the timetable of the one before", next?.firstRide?.from?.punctuality == Punctuality.LIVE && next.firstRide?.run == "LX1" && next.legs[1].to.planned == null,
+			next?.firstRide?.from?.punctuality)
+		check("it is the same way", next?.lines == plan.lines && next.legs.map { it.path } == plan.legs.map { it.path })
+		val soon = plan.goingBy(Departure(at(530), Punctuality.LIVE), FREQUENT_ANYWHERE)
+		check("a minute later the Tube of the plan is still there", soon?.legs?.get(3)?.from?.at == at(1200), soon?.legs?.map { (it.to.at.time - START) / SECOND })
+		val before = plan.goingBy(Departure(at(180), Punctuality.LIVE))
+		check("with a bus before the planned one all of the way is sooner", before?.legs?.map { ((it.to.at.time - START) / SECOND).toInt() } == listOf(100, 600, 800, 1500, 1860) && before.start.at == at(-300),
+			before?.legs?.map { (it.to.at.time - START) / SECOND })
+		val byBus = Journey(listOf(plan.legs[0], plan.legs[1], plan.legs[2], ride(Leg.BUS, 1200, 1800, Town.tube)))
+		check("elsewhere than in London nobody knows when there is another bus", byBus.goingBy(bus, FREQUENT_ANYWHERE) == null && byBus.goingBy(bus) != null)
+		val byTrain = Journey(listOf(plan.legs[0], plan.legs[1], plan.legs[2], ride("national-rail", 1200, 1800, Town.tube)))
+		check("a train of the timetable does not wait", byTrain.goingBy(bus) == null && byTrain.goingBy(Departure(at(530), Punctuality.LIVE)) != null)
+		check("and none is known that leaves before it", byTrain.goingBy(Departure(at(180), Punctuality.LIVE))?.legs?.get(3)?.from?.at == at(1200))
+		check("the next train can be a slower one", Journey(listOf(byTrain.legs[3])).goingBy(bus) == null)
 	}
 
 	/** The phone knows where it is in the stations of the Tube, by their Wi-Fi, and nowhere between them. */

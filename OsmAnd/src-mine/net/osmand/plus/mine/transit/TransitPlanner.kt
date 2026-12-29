@@ -37,8 +37,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
-/** A way to go: the journeys that take the same lines from the same stops, at several times. One row, as in Google Maps. */
-class Choice(journeys: List<Journey>) {
+/**
+ * A way to go: the journeys that take the same lines from the same stops, at several times. One row, as in Google Maps. [frequent]: what goes so often there that
+ * nobody minds which one it is.
+ */
+class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 
 	@Volatile
 	var journeys = journeys
@@ -54,6 +57,12 @@ class Choice(journeys: List<Journey>) {
 
 	/** Who told of those, if it was not the service that planned the journeys. */
 	private var teller by mutableStateOf<TransitService?>(null)
+
+	/** The way by a later bus or train than any that was planned, and which one that is. */
+	private var later: Pair<Departure, Journey>? = null
+
+	/** What leaves next is known, as far as anybody knows it. */
+	var isHeard = false
 
 	/** Who else than that service has told something of this way. */
 	val tellers: List<TransitService> get() = listOfNotNull(teller) + journey.legs.mapNotNull { it.teller }
@@ -73,11 +82,16 @@ class Choice(journeys: List<Journey>) {
 		val last = live.maxOf { it.at.time }
 		departures = live + journeys.mapNotNull { it.firstRide }.filter { it.from.at.time > last + SAME_BUS_MS }
 			.map { if (it.teller == null) it.departure.copy(punctuality = Punctuality.PLANNED) else it.departure }
+		// The way by a later one is as late as that is by now
+		later?.takeIf { it.second === journey }?.let { (one, _) -> departures.firstOrNull { it.isSameAs(one) }?.let(::goBy) }?.let { journey = it }
 	}
+
+	/** The same way as it was known [before] the service was asked anew: what is live of it still is, until there is more. */
+	fun takeOver(before: Choice) = hear(before.departures.filter { it.punctuality != Punctuality.PLANNED }, before.teller)
 
 	/** One of its journeys as it is by now. */
 	fun renew(before: Journey, newer: Journey) {
-		journeys = journeys.map { if (it === before) newer else it }
+		journeys = if (journeys.any { it === before }) journeys.map { if (it === before) newer else it } else journeys + newer
 		if (journey === before) {
 			journey = newer
 		}
@@ -113,12 +127,17 @@ class Choice(journeys: List<Journey>) {
 	 */
 	fun keepUp(now: Long): Boolean {
 		val left = journeys.filter { next -> next.firstRide.let { it == null || it.from.isHeld || it.from.at.time >= atStop(next, now) } }
-		val next = left.firstOrNull { !it.isBroken } ?: left.firstOrNull()
-		if (next != null) {
-			journey = next
-		}
-		return next != null || reachable(now).isNotEmpty()
+		val planned = left.firstOrNull { !it.isBroken }
+		// A service plans only a few of them. Others can leave before the next of those, and buses and the Tube go on after the last
+		val ride = planned?.firstRide
+		val sooner = reachable(now).firstOrNull()?.takeIf { planned == null || ride != null && it.at.time < first(ride).at.time - SAME_BUS_MS }
+		journey = sooner?.let(::goBy) ?: planned ?: left.firstOrNull() ?: return false
+		return true
 	}
+
+	/** The way by that [departure]; null if nobody knows how it goes on from there. */
+	private fun goBy(departure: Departure): Journey? = later?.takeIf { it.first == departure }?.second
+		?: journeys.filter { !it.isBroken }.minByOrNull { abs(it.start.at.time - departure.at.time) }?.goingBy(departure, frequent)?.also { later = departure to it }
 
 	private fun atStop(journey: Journey, now: Long): Long = now + journey.walkBefore * 60_000L - HURRY_MS
 
@@ -199,6 +218,9 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private var loadedAt = 0L
 	private var heardAt = 0L
 
+	/** One of the ways could not be caught any more: there are fewer than there were. */
+	private var isThin = false
+
 	/** The tab is chosen, so one of the journeys belongs on the map. */
 	private var isShown = false
 	private var isTicking = false
@@ -219,6 +241,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		showSelected()
 		if (!isTicking) {
 			isTicking = true
+			if (state.choices.isNotEmpty() && !state.loading && isOlderThan(FRESH_MS)) {
+				// They are for when the directions were opened, and most of them were to set off just then
+				load()
+			}
 			main.post(tick)
 		}
 		return card
@@ -391,6 +417,9 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		mapFit.release()
 		state.selected = choice
 		state.now = System.currentTimeMillis()
+		if (state.time.at == null) {
+			choice.keepUp(state.now)
+		}
 		turnPage(true)
 		showSelected()
 	}
@@ -586,12 +615,12 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				renew()
 			}
 			if (!state.loading && state.choices.isNotEmpty()) {
+				leaveOutLeft()
 				if (isOld()) {
 					load()
 				} else if (SystemClock.elapsedRealtime() - heardAt > HEAR_MS) {
 					hear()
 				}
-				leaveOutLeft()
 			}
 		}
 	}
@@ -630,31 +659,38 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		}
 	}
 
-	/** The journeys for now are to be asked for again. Not under the eyes of somebody who reads how one of them goes on. */
-	private fun isOld(): Boolean {
-		val age = SystemClock.elapsedRealtime() - loadedAt
-		val first = state.choices.first()
-		val hasLeft = first.journey.firstRide != null && first.reachable(System.currentTimeMillis()).isEmpty()
-		return state.time.at == null && !state.isOpened && (age > OLD_MS || hasLeft && age > SOON_MS)
-	}
+	/** The journeys for now are to be asked for again. */
+	private fun isOld(): Boolean = isOlderThan(if (isThin) SOON_MS else OLD_MS)
 
-	/** What nobody can catch any more is no way to go now. If that is all there is, it stays until newer ones have come. */
+	/** Not under the eyes of somebody who reads how one of them goes on. */
+	private fun isOlderThan(millis: Long): Boolean = state.time.at == null && !state.isOpened && SystemClock.elapsedRealtime() - loadedAt > millis
+
+	/**
+	 * What nobody can catch any more is no way to go now, once it is known what else leaves there: most of the journeys were to set off when they were asked
+	 * for. If that is all there is, it stays until newer ones have come.
+	 */
 	private fun leaveOutLeft() {
 		if (state.time.at != null || state.isOpened) {
 			return
 		}
 		val before = state.selected?.journey
-		val left = state.choices.filter { it.keepUp(state.now) }
-		if (left.size < state.choices.size && left.any { it.journey.firstRide != null }) {
-			state.choices = left
-			if (state.selected !in left) {
-				state.selected = left.first()
+		val left = state.choices.filter { it.keepUp(state.now) || !it.isHeard }
+		if (left.size < state.choices.size) {
+			isThin = true
+			if (left.any { it.journey.firstRide != null }) {
+				state.choices = left
+				if (state.selected !in left) {
+					state.selected = left.first()
+				}
+				fitSheet()
 			}
-			fitSheet()
 		}
-		if (state.selected?.journey !== before && isOnScreen(false)) {
+		val next = state.selected?.journey
+		if (next !== before && isOnScreen(false)) {
 			showSelected()
-			fitMap()
+			if (next?.lines != before?.lines) {
+				fitMap()
+			}
 		}
 	}
 
@@ -750,16 +786,20 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 					if (ofTrains) of.source.departures(of.line) else source.departures(ride)
 				} catch (e: IOException) {
 					if (!ofTrains && e is SourceException && e.isBusy) {
-						main.post { heardAt = SystemClock.elapsedRealtime() + REST_MS }
+						main.post {
+							heardAt = SystemClock.elapsedRealtime() + REST_MS
+							choices.forEach { it.isHeard = true }
+						}
 						return
 					}
 					null
 				}
 			}
-			val due = known[key] ?: continue
+			val due = known[key].orEmpty()
 			main.post {
 				if (id == request) {
 					choice.hear(due, of.source.service.takeIf { ofTrains })
+					choice.isHeard = true
 				}
 			}
 		}
@@ -771,6 +811,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				val live = choices.flatMap { it.departures }.filter { it.punctuality != Punctuality.PLANNED }
 				LOG.info("Public transport: $count ways asked after, ${live.size} departures live, " +
 					"${live.count { it.punctuality != Punctuality.LIVE }} of them held against the timetable")
+				state.now = System.currentTimeMillis()
+				leaveOutLeft()
 			}
 		}
 	}
@@ -795,7 +837,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 		} else {
 			state.trouble = null
-			state.choices = choicesOf(journeys)
+			val known = state.choices
+			state.choices = choicesOf(journeys).onEach { next -> known.firstOrNull { it.journey.lines == next.journey.lines }?.let(next::takeOver) }
 			val same = state.choices.firstOrNull { it.journey.lines == before }
 			state.selected = same ?: state.choices.first()
 			if (same == null) {
@@ -803,6 +846,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 			state.now = System.currentTimeMillis()
 			heardAt = 0
+			isThin = false
 		}
 		if (isShown && isOnScreen(false)) {
 			showSelected()
@@ -836,10 +880,11 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private fun choicesOf(journeys: List<Journey>): List<Choice> {
 		val arriving = state.time.arriving
 		val route = options.wish.route
+		val frequent = if (state.isTransitous) FREQUENT_ANYWHERE else FREQUENT
 		val change = if (route == RouteWish.FEWER_CHANGES) MUCH_CHANGE_MS else CHANGE_MS
 		val walk = if (route == RouteWish.LESS_WALKING) WALK_MS else 0L
 		return journeys.groupBy { it.lines }.values
-			.map { same -> Choice(if (arriving) same.sortedByDescending { it.start.at } else same.sortedBy { it.start.at }) }
+			.map { same -> Choice(if (arriving) same.sortedByDescending { it.start.at } else same.sortedBy { it.start.at }, frequent) }
 			.sortedWith(compareBy({ it.journey.isBroken }, { it.journey.firstRide == null }, {
 				val worth = it.journey.rides * change + it.journey.walk * walk
 				if (arriving) worth - it.journey.start.at.time else worth + it.journey.end.at.time
@@ -896,6 +941,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		/** Journeys are asked for again after that, and sooner once the first of them has left. */
 		const val OLD_MS = 180_000L
 		const val SOON_MS = 60_000L
+		/** So old they still do when somebody comes to look at them. */
+		const val FRESH_MS = 45_000L
 		/** Nobody knows more than the timetable of what leaves later than that. */
 		const val NEWS_MS = 40 * 60_000L
 		/** So much around the start or the end is shown at a tap on it. */
