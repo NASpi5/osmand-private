@@ -493,7 +493,11 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 @Composable
 private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? = null, @DrawableRes iconId: Int = 0,
 	typed: List<String> = emptyList(), onLongClick: (() -> Unit)? = null, onClick: () -> Unit = { page.open(result) }) {
-	val says = remember(result, text) { text ?: page.describe(result) }
+	val cost = page.costOf(result)
+	val says = remember(result, text, cost) { text ?: page.describe(result) }
+	if (page.isAlongRoute) {
+		LaunchedEffect(result) { page.askCost(result) }
+	}
 	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.ic_action_search_dark else iconId
 	ResultRow(says, typed, onLongClick, if (page.takesMore(result)) {{ page.fill(says.title) }} else null,
 		icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)

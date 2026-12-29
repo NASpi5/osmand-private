@@ -2491,12 +2491,32 @@ def _():
     launch(4)
     check("End ends the trip", begun and there and ended and wait_for(SEARCH_BAR, 30) and not find("Stop navigation"), (bool(there), bool(ended)))
 
-AHEAD = r"([\d.,]+) (yd|mi) ahead · (on your route|[\d.,]+ (yd|mi) off your route)"
+# "0.6 mi ahead · 200 yd off your route", and once it is known what a stop there costs "+4 min · 0.6 mi ahead"
+AHEAD = (r"(?:(?P<cost>\+(?:\d+ hr ?)?(?:\d+ min)?|On your way) · )?(?P<far>[\d.,]+) (?P<unit>yd|mi) ahead"
+         r"(?: · (?:on your route|[\d.,]+ (?:yd|mi) off your route))?")
 
 def ahead(found):
     """How far ahead the rows tell that their places are, in yards, from the top."""
     lines = [re.fullmatch(AHEAD, n.get("text") or "") for n in found]
-    return [float(m[1].replace(",", "")) * (1760 if m[2] == "mi" else 1) for m in lines if m]
+    return [float(m["far"].replace(",", "")) * (1760 if m["unit"] == "mi" else 1) for m in lines if m]
+
+def costs(found):
+    """How many minutes more the rows tell that the trip takes with a stop there, None for a row that does not tell it yet, and where each of them is."""
+    lines = [(re.fullmatch(AHEAD, n.get("text") or ""), middle(n)) for n in found]
+    return [(lasts(m["cost"]) if m["cost"] else None, at) for m, at in lines if m]
+
+def costs_told(seconds=60):
+    """All rows on the screen tell it. The emulator works out one after the other."""
+    def told():
+        rows_ = costs(nodes())
+        return rows_ and all(cost is not None for cost, _ in rows_)
+    return until(told, seconds, every=2)
+
+def left(found):
+    """How long the trip still takes, in minutes, and how far it is, in yards: by the head of the sheet at its foot."""
+    time_ = next((n.get("text") for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900), None)
+    far = next((m for m in (re.match(r"([\d.,]+) (yd|mi) · ", n.get("text") or "") for n in found) if m), None)
+    return lasts(time_) if time_ else None, far and float(far[1].replace(",", "")) * (1760 if far[2] == "mi" else 1)
 
 def in_order(far):
     """What is rounded to a tenth of a mile can come out of order by half of that."""
@@ -2514,7 +2534,7 @@ def _():
     there = wait_for("Search along the route", 30)
     time.sleep(2)
     shot("along-button")
-    dump("along-button")
+    before, _ = left(dump("along-button"))
     check("Start on the sheet of a place begins the trip there", ready and going, (ready, going))
     check("a trip has a button for the search along its route", there)
     opened = tap_for("Search along the route", "On the way")
@@ -2527,6 +2547,7 @@ def _():
     listed = wait_for(AHEAD, 60)
     pinned = pins_drawn(since)
     wait_map(ABOVE_LIST, 40)
+    told = costs_told()
     shot("along-list")
     found = dump("along-list")
     far = ahead(found)
@@ -2534,16 +2555,22 @@ def _():
           listed and in_order(far) and pinned and pinned[3] >= 3, (far, pinned))
     check("over the map with the route, below the next turn", coloured(ROUTE_LINE, ABOVE_LIST) >= 300
           and not shown(found, "Stop navigation") and shown(found, "Coffee", text_only=True), coloured(ROUTE_LINE, ABOVE_LIST))
-    # The first of them becomes a stop, and the map is that of the trip again
+    longer = costs(found)
+    check("each says how much longer the trip takes with a stop there", told and len(longer) >= 3 and all(cost <= 20 for cost, _ in longer), [cost for cost, _ in longer])
+    # The one that costs the most becomes a stop, and the map is that of the trip again
+    cost, at = max(longer, key=lambda row: row[0] or 0) if longer else (None, (540, 1500))
     since = now()
-    tap("Add a stop at .*", 1)
+    button = min(shown(found, "Add a stop at .*"), key=lambda n: abs(middle(n)[1] - at[1]), default=None)
+    if button is not None:
+        sh("input tap {} {}".format(*middle(button)))
     added = until(lambda: logged(r"a stop is added to the trip, number (\d+)", since), 30)
     again = wait_for("Stop navigation", 30)
     time.sleep(8)
     shot("along-stop")
-    dump("along-stop")
+    after, _ = left(dump("along-stop"))
     check("a place of the list becomes a stop, and the trip goes on", added and added[-1][1] == "1" and again
           and not find(AHEAD), (added and added[-1][0], again))
+    check("which takes as much longer as the list said", None not in (cost, before, after) and abs(after - before - cost) <= 1, (before, cost, after))
     # By a name that several have
     tap_for("Search along the route", "On the way")
     page = tap_for("Search along the route", "More search options", text_only=True)
@@ -2578,7 +2605,54 @@ def _():
         launch(4)
     end_trip()
 
-@step("planned stop", 380, "stop-kinds stop-list stop-added stop-second", extra=True)
+@step("along parts", 400, "parts-list parts-end parts-soon", extra=True)
+def _():
+    """On a longer trip the list of the places along the route has chips for its beginning, its middle and its end. One of them at a time is on, and the map goes
+    to that part of the way."""
+    follow("geo:51.4713,-0.4524?q=51.4713,-0.4524(Heathrow)")
+    ready = wait_for("Heathrow", 60) and wait_for("Start", 30, text_only=True)
+    locate(True)
+    going = tap("Start", 1, text_only=True) and wait_for("Stop navigation", 120)
+    time.sleep(4)
+    lasts_, whole = left(nodes())
+    tap_for("Search along the route", "On the way")
+    since = now()
+    tap("Petrol stations", 1, text_only=True)
+    listed = wait_for(AHEAD, 60)
+    offered = wait_for("Near the end", 10, text_only=True)
+    pins_drawn(since)
+    wait_map(ABOVE_LIST, 40)
+    shot("parts-list")
+    found = dump("parts-list")
+    chips = [n.get("text") for n in shown(found, "Soon|Halfway|Near the end", text_only=True)]
+    check("a longer trip has chips for its parts", ready and going and whole and lasts_ >= 30 and listed and offered and chips == ["Soon", "Halfway", "Near the end"],
+          (lasts_, whole, chips))
+    whole = whole or 1
+    before = screen()
+    tap("Near the end", 1, text_only=True)
+    far = until(lambda: (lambda all_: all_ and min(all_) >= whole * 0.62 and all_)(ahead(nodes())), 15)
+    moved = until(lambda: screen().change(before, ABOVE_LIST) >= 0.2, 45, every=3)
+    shot("parts-end")
+    dump("parts-end")
+    check("one of them leaves the places in that part, and the map goes there", far and moved, (far, moved))
+    before = screen()
+    tap("Soon", 1, text_only=True)
+    near = until(lambda: (lambda all_: all_ and max(all_) <= whole * 0.38 and all_)(ahead(nodes())), 15)
+    moved = until(lambda: screen().change(before, ABOVE_LIST) >= 0.2, 45, every=3)
+    told = costs_told()
+    shot("parts-soon")
+    dump("parts-soon")
+    check("another takes its place", near and moved and told, (near, moved, told))
+    tap("Soon", 1, text_only=True)
+    again = until(lambda: len(ahead(nodes())) >= 3, 15)
+    check("a second tap brings all of them back", again)
+    back(2)
+    wait_for("Stop navigation", 30)
+    if not find("Stop navigation"):
+        launch(4)
+    end_trip()
+
+@step("planned stop", 400, "stop-kinds stop-list stop-added stop-second", extra=True)
 def _():
     """A stop of a trip that is only planned: what one stops for is offered, its places are those along the route in the order
     in which the trip comes by them, and each stop takes its place among those that are there."""
@@ -2589,6 +2663,7 @@ def _():
     def add(kind, shots):
         """Adds a stop from the list for the kind: the last of those in view, or the first."""
         since = now()
+        before, _ = big_time(nodes())
         page = tap_for("Add stops", "Choose on map", 20)
         time.sleep(1)
         if shots:
@@ -2611,16 +2686,22 @@ def _():
             # There was no keyboard to put away
             tap_for("Add stops", "Choose on map", 20)
             take()
+        costs_told()
         found = dump("stop-list")
         if shots:
             shot("stop-list")
-        rows_ = [n for n in found if re.fullmatch(AHEAD, n.get("text") or "")]
-        if rows_:
-            sh("input tap {} {}".format(*middle(rows_[-1 if shots else 0])))
+        rows_ = costs(found)
+        cost, at = rows_[-1 if shots else 0] if rows_ else (None, None)
+        if at:
+            sh("input tap {} {}".format(*at))
         chosen = until(lambda: logged(r"a place is chosen as a point of the route, INTERMEDIATE, number (\d+)", since), 20)
         until(closed, 20)
         wait_for(ROUTE, 90)
+        time.sleep(3)
+        after, _ = big_time(nodes())
+        said.append((before, cost, after))
         return page, offered, ahead(found) if listed else [], chosen[-1][1] if chosen else None
+    said = []
     page, offered, far, number = add("Coffee", True)
     wait_map(ABOVE_SHEET, 40)
     shot("stop-added")
@@ -2635,6 +2716,7 @@ def _():
     shot("stop-second")
     dump("stop-second")
     check("a stop that the trip comes by earlier goes before the first", far and number == "1", (far, number))
+    check("each makes the trip as much longer as its row said", len(said) == 2 and all(None not in told and abs(told[2] - told[0] - told[1]) <= 1 for told in said), said)
     # Directions to another place are directions to that alone: OsmAnd asks whether these stops are to stay
     follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
     wait_for("British Museum.*", 60)

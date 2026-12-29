@@ -14,6 +14,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -159,7 +160,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
-	internal var onWay = emptyMap<Amenity, String>()
+	internal var onWay = emptyMap<Amenity, PlaceOnWay>()
+		set(places) {
+			field = places
+			wayCosts.clear()
+		}
+
+	/** What a stop at them costs the trip, for those whose rows were on the screen: "+4 min". */
+	private val wayCosts = mutableStateMapOf<Amenity, String>()
+	private val stopCosts = StopCosts(app)
 
 	/** Where the place is that was opened from here last. */
 	private var openedAt: LatLon? = null
@@ -949,8 +958,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun describe(result: SearchResult): ResultText {
 		val text = texts.describe(result)
-		val where = (result.`object` as? Amenity)?.takeIf { isAlongRoute }?.let(onWay::get) ?: return text
-		return ResultText(text.title, where, text.distance)
+		val found = foundOnWay(result) ?: return text
+		val ahead = aheadOnWay(app, found)
+		return ResultText(text.title, wayCosts[found.place]?.let { "$it · $ahead" } ?: "$ahead · ${offWay(app, found)}", text.distance)
+	}
+
+	private fun foundOnWay(result: SearchResult): PlaceOnWay? = (result.`object` as? Amenity)?.takeIf { isAlongRoute }?.let(onWay::get)
+
+	/** What a stop there costs the trip. Null while that is not known, and for all that is not along it. */
+	fun costOf(result: SearchResult): String? = foundOnWay(result)?.let { wayCosts[it.place] }
+
+	/** The row of the place is on the screen. */
+	suspend fun askCost(result: SearchResult) {
+		val place = foundOnWay(result)?.place ?: return
+		if (place !in wayCosts) {
+			stopCosts.of(place.location)?.let { wayCosts[place] = costOnWay(app, it) }
+		}
 	}
 
 	fun icon(result: SearchResult): Drawable? = when (val thing = result.`object`) {
