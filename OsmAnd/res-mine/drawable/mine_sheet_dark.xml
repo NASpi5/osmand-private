@@ -3,13 +3,13 @@
 	<item>
 		<shape>
 			<solid android:color="#33FFFFFF" />
-			<corners android:topLeftRadius="24dp" android:topRightRadius="24dp" />
+			<corners android:topLeftRadius="28dp" android:topRightRadius="28dp" />
 		</shape>
 	</item>
 	<item android:top="1dp">
 		<shape>
 			<solid android:color="@color/card_and_list_background_dark" />
-			<corners android:topLeftRadius="24dp" android:topRightRadius="24dp" />
+			<corners android:topLeftRadius="28dp" android:topRightRadius="28dp" />
 		</shape>
 	</item>
 </layer-list>

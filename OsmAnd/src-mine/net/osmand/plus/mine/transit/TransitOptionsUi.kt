@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.ModalSheetHandle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -51,7 +52,8 @@ fun TransitOptionsUi(options: TransitOptions) {
 			onDismissRequest = { options.close() },
 			sheetState = sheetState,
 			containerColor = colors.surface,
-			contentColor = colors.onSurface
+			contentColor = colors.onSurface,
+			dragHandle = { ModalSheetHandle() }
 		) {
 			Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
 				Heading(R.string.mine_transit_only_by)

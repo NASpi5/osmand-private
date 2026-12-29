@@ -899,6 +899,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** The list of the places found leaves no more of the map than the search bar. */
 	val isListFull: Boolean get() = foundList.isFull
 
+	/** Between the search bar and the list there is room for some pins, and for the button of the layers. */
+	val isListUp: Boolean get() = foundList.isInTheWay
+
 	/** A place of the list: the map goes there, and comes back with the list. */
 	private fun openFound(place: Amenity) {
 		mapSearch.leave(place)

@@ -61,7 +61,8 @@ fun LayersSheetUi(sheet: LayersSheet) {
 			onDismissRequest = { sheet.close() },
 			sheetState = sheetState,
 			containerColor = colors.surface,
-			contentColor = colors.onSurface
+			contentColor = colors.onSurface,
+			dragHandle = { ModalSheetHandle() }
 		) {
 			Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
 				// The kind of map, which only the new engine has two of

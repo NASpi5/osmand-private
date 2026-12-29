@@ -18,7 +18,6 @@ import kotlinx.coroutines.withContext
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
-import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
@@ -28,12 +27,17 @@ import net.osmand.plus.mine.place.Wikipedia
 class FoundListState {
 	var night by mutableStateOf(false)
 
-	/** The places that pass all that is [chosen]. */
+	/** The places that surely have all that is [chosen], and those of which the map does not tell whether they have. */
 	var places by mutableStateOf(emptyList<FoundPlace>())
+	var doubtful by mutableStateOf(emptyList<FoundPlace>())
 
-	/** What the places can be narrowed down to: "Open now", and what some of them have and others do not. */
-	var filters by mutableStateOf(emptyList<String>())
-	var chosen by mutableStateOf(emptySet<String>())
+	/** What the places can be narrowed down to: "Open now", and what some of them have and others do not. The page of filters has [all]. */
+	var filters by mutableStateOf(emptyList<FoundFilter>())
+	var all by mutableStateOf(emptyList<FoundFilter>())
+	var chosen by mutableStateOf(emptySet<FoundFilter>())
+
+	/** What is chosen on the page of filters, and counts once that is left by its button. Null while it is closed. */
+	var draft by mutableStateOf<Set<FoundFilter>?>(null)
 
 	/** Goes up with each new list: that one begins at its top. */
 	var version by mutableIntStateOf(0)
@@ -65,7 +69,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private val onClose: () -> Unit) {
 
 	val state = FoundListState()
-	val sheet = RisingSheet { view.visibility = View.GONE }
+	val sheet = RisingSheet(HALF_SHARE) { view.visibility = View.GONE }
 
 	/** Called when the list has come to be about one part of the trip, or about all of it again. */
 	var onPart: () -> Unit = {}
@@ -74,13 +78,16 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private val reader = FoundPlaces(app)
 	private val costs = StopCosts(app)
 	val photos = FoundPhotos(wikipedia)
-	private val openNow = reader.filterOf(Wish.OPEN_NOW)
+	private val openNow get() = reader.openNow
 	private var scope: CoroutineScope? = null
 	private var reading: Job? = null
 
 	/** All that were found: in the order in which they get their pins, and in that of the list. */
 	private var found = emptyList<FoundPlace>()
 	private var listed = emptyList<FoundPlace>()
+
+	/** Not all of them have their pins. */
+	private var isNarrowed = false
 
 	/** What the search has asked for besides the kind of places. */
 	private var wishes = emptySet<Wish>()
@@ -100,15 +107,18 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	val isFull: Boolean get() = sheet.isShown && sheet.height == SheetHeight.FULL
 
 	/** Whether only the places in one part of the trip are in it. */
-	val isOfPart: Boolean get() = reader.parts.any { it in state.chosen }
+	val isOfPart: Boolean get() = partOf(state.chosen) != null
 
 	/** Whether it covers more of the map than its foot. */
 	val isInTheWay: Boolean get() = sheet.isShown && sheet.height != SheetHeight.LOW
 
+	/** What it shows, best first: of the doubtful ones only if there are no others. */
+	val shown: List<Amenity> get() = state.places.ifEmpty { state.doubtful }.map { it.place }
+
 	/** How much of the foot of the map it covers, or will once it is there. In pixels. */
 	val covered: Int
 		get() = if (sheet.height == SheetHeight.LOW) 0
-			else (((view.parent as? View)?.height ?: 0) * RisingSheet.HALF_SHARE).toInt()
+			else (((view.parent as? View)?.height ?: 0) * HALF_SHARE).toInt()
 
 	/** Where in the window its upper edge is, for the buttons that stand on it. Null while it is away. */
 	fun edge(spot: IntArray): Int? {
@@ -136,14 +146,17 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	fun begin(wishes: Set<Wish> = emptySet(), tripTitle: String? = null) {
 		reading?.cancel()
 		state.tripTitle = tripTitle
+		state.draft = null
 		if (tripTitle != null) {
 			state.places = emptyList()
+			state.doubtful = emptyList()
 			state.filters = emptyList()
 		}
 		pins.clear()
 		found = emptyList()
 		listed = emptyList()
 		this.wishes = wishes
+		isNarrowed = false
 		state.chosen = wishes.mapTo(LinkedHashSet(), reader::filterOf)
 		isWaiting = true
 		sheet.moveTo(SheetHeight.HALF)
@@ -174,26 +187,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 			isWaiting = false
 			found = read
 			listed = if (byDistance) read.sortedBy { it.metres } else read
-			if (openNow in state.chosen && read.isNotEmpty() && read.none { it.isOpen != null }) {
-				// The tiles of the map have no hours: all of the places are better than none
-				state.chosen -= openNow
-				app.showShortToastMessage(R.string.mine_found_no_hours)
-			}
-			val untold = state.chosen.filterTo(HashSet()) { filter -> filter != openNow && read.isNotEmpty() && read.none { filter in it.offers } }
-			if (untold.isNotEmpty()) {
-				// The map says so of none, which need not mean that none has it
-				state.chosen -= untold
-				app.showShortToastMessage(R.string.mine_found_not_told)
-			}
-			state.filters = filters(read)
+			tellFilters(read)
 			LOG.info("Found list: ${read.size} places read in ${(System.nanoTime() - began) / 1_000_000} ms, " +
 				"${read.count { it.isOpen == true }} open and ${read.count { it.isOpen == false }} closed now, " +
-				"${state.filters.size} filters")
+				"${state.filters.size} filters of ${state.all.size}")
 			narrow()
 			if (!atOnce) {
-				if (state.chosen.isEmpty()) {
-					pins.show(places)
-				}
 				onPins()
 			}
 			follow(hasRoom, state.night)
@@ -208,6 +207,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		listed = emptyList()
 		wishes = emptySet()
 		state.chosen = emptySet()
+		state.draft = null
+		isNarrowed = false
 		sheet.hide()
 	}
 
@@ -264,25 +265,79 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 
 	fun addStop(place: FoundPlace) = onAddStop(place.place)
 
-	fun toggle(filter: String) {
-		val isPart = filter in reader.parts
-		// Of the parts of the trip one at a time is meant
-		val others = if (isPart) state.chosen - reader.parts.toSet() else state.chosen - filter
-		state.chosen = if (filter in state.chosen) others else others + filter
-		narrow()
-		LOG.info("Found list: ${state.places.size} of ${found.size} places pass ${state.chosen.size} filters")
-		if (state.chosen.isEmpty()) {
-			pins.show(found.map { it.place })
-			activity.refreshMap()
+	/** A tap on a chip counts at once. */
+	fun toggle(filter: FoundFilter) = choose(toggled(state.chosen, filter))
+
+	private fun toggled(chosen: Set<FoundFilter>, filter: FoundFilter): Set<FoundFilter> {
+		val others = if (filter.isAlone) chosen.filterTo(LinkedHashSet()) { it.group != filter.group } else chosen - filter
+		return if (filter in chosen) others else others + filter
+	}
+
+	private fun choose(chosen: Set<FoundFilter>) {
+		val part = partOf(state.chosen)
+		state.chosen = chosen
+		if (chosen.any { it !in state.filters }) {
+			// From the page of filters: the row over the list has it as well now
+			tellFilters(found)
 		}
-		if (isPart) {
+		narrow()
+		activity.refreshMap()
+		LOG.info("Found list: ${state.places.size} of ${found.size} places pass ${chosen.size} filters, ${state.doubtful.size} may")
+		if (part != partOf(chosen)) {
 			onPart()
 		}
 	}
 
+	private fun partOf(chosen: Set<FoundFilter>): FoundFilter? = chosen.firstOrNull { it.group == FilterGroup.WAY }
+
+	/** The page with all of the filters. */
+	fun openFilters() {
+		state.draft = state.chosen
+	}
+
+	fun closeFilters() {
+		state.draft = null
+	}
+
+	/** What is tapped on that page counts for nothing yet. */
+	fun draft(filter: FoundFilter) {
+		state.draft = state.draft?.let { toggled(it, filter) }
+	}
+
+	/** Of hours one is to count, or none. */
+	fun draftHours(filter: FoundFilter?) {
+		state.draft = state.draft?.let { draft -> draft.filterTo(LinkedHashSet<FoundFilter>()) { it.group != FilterGroup.HOURS } + listOfNotNull(filter) }
+	}
+
+	fun draftAnyCuisine() {
+		state.draft = state.draft?.filterTo(LinkedHashSet()) { it.group != FilterGroup.CUISINE }
+	}
+
+	/** The parts of a trip are not on that page, and so are not cleared by it. */
+	fun clearDraft() {
+		state.draft = state.draft?.filterTo(LinkedHashSet()) { it.group == FilterGroup.WAY }
+	}
+
+	fun openAt(at: Long): FoundFilter = reader.openAt(at)
+
+	/** How many places surely have all that is chosen on that page, and how many may have it. */
+	fun countOf(draft: Set<FoundFilter>): Pair<Int, Int> {
+		val demand = FoundDemand(draft)
+		val answers = found.map { demand.isMet(it::has) }
+		return answers.count { it == true } to answers.count { it == null }
+	}
+
+	/** Its button: what is chosen counts now, while the page is on its way out. */
+	fun applyDraft() {
+		state.draft?.let(::choose)
+	}
+
+	/** From the line that says that no place has all of that. */
+	fun clearFilters() = choose(emptySet())
+
 	/** The row of a place is on the screen: works out when that closes or opens next, asks for its picture, and on a trip for what a stop there costs. */
 	suspend fun readNext(place: FoundPlace) {
-		scope?.let { photos.ask(it, place, state.places) }
+		scope?.let { photos.ask(it, place, state.places + state.doubtful) }
 		if (place.isOpen != null && place.next == null) {
 			place.next = withContext(Dispatchers.Default) { reader.next(place.place) }
 		}
@@ -291,34 +346,42 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
+	/** The list and the pins have those places that surely have what is chosen, and then, set apart, those that may have it. */
 	private fun narrow() {
-		state.places = listed.filter(::fits)
+		val demand = FoundDemand(state.chosen)
+		val answers = found.associateWith { demand.isMet(it::has) }
+		state.places = listed.filter { answers[it] == true }
+		state.doubtful = listed.filter { answers[it] == null }
 		state.version++
-		if (state.chosen.isNotEmpty()) {
-			pins.show(found.filter(::fits).map { it.place })
-			activity.refreshMap()
+		if (state.chosen.isNotEmpty() || isNarrowed) {
+			isNarrowed = state.chosen.isNotEmpty()
+			val (sure, others) = found.filter { answers[it] != false }.partition { answers[it] == true }
+			pins.show(sure.map { it.place }, others.map { it.place })
 		}
 	}
 
-	private fun fits(place: FoundPlace): Boolean =
-		state.chosen.all { if (it == openNow) place.isOpen == true else it in place.offers }
-
-	/** Those that part the places, by how many of them have it. What all of them have, or one alone, parts nothing. */
-	private fun filters(places: List<FoundPlace>): List<String> {
-		val count = HashMap<String, Int>()
-		places.forEach { place -> place.offers.forEach { count[it] = (count[it] ?: 0) + 1 } }
+	/** Those that part the places, by how many of them have it. What all of them have parts nothing. Those over the list are to be of use to more than one. */
+	private fun tellFilters(places: List<FoundPlace>) {
+		val count = HashMap<FoundFilter, Int>()
+		places.forEach { place -> place.filters.forEach { count[it] = (count[it] ?: 0) + 1 } }
 		// Near, in the middle, near the end: in that order, whatever the numbers
 		val parts = reader.parts.filter { (count.remove(it) ?: 0) in 1 until places.size }
-		val offers = count.entries.filter { it.value > 1 && it.value < places.size }
-			.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-			.take(MOST_FILTERS).map { it.key }
+		count.remove(openNow)
 		val hours = if (places.any { it.isOpen != null }) listOf(openNow) else emptyList()
+		val offers = count.entries.filter { it.value < places.size }
+			.sortedWith(compareByDescending<Map.Entry<FoundFilter, Int>> { it.value }.thenBy { it.key.name })
+		val often = offers.filter { it.value > 1 }.take(MOST_FILTERS).map { it.key }
+		// Many look for this one, and will not guess that it is there
+		val stepFree = listOf(reader.stepFree).filter { filter -> places.any { it.has(filter) != null } }
 		// One that is on stays, so that it can be turned off, and is to be seen: the search may have asked for it
-		return (parts + hours + state.chosen + offers).distinct()
+		state.filters = (parts + hours + state.chosen + often + stepFree).distinct()
+		state.all = (hours + state.chosen + offers.map { it.key } + stepFree).distinct()
 	}
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(FoundList::class.java)
 		const val MOST_FILTERS = 12
+		/** More than half: four places with all their lines, and enough of the map to see where they are. */
+		const val HALF_SHARE = 0.65f
 	}
 }

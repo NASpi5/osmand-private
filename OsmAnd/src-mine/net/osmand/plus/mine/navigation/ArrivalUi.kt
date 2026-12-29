@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.map.SHEET_CORNER
 
 /** Where a trip has ended, at the foot of the map: its name in large, what the trip was like, and what there may be to do now. */
 @Composable
@@ -65,7 +66,7 @@ internal fun ArrivalPage(arrival: Arrival) {
 private fun Page(arrival: Arrival, told: Arrival.Told) {
 	val colors = MaterialTheme.colorScheme
 	Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-		Surface(Modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.surface, shadowElevation = 12.dp) {
+		Surface(Modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER), color = colors.surface, shadowElevation = 12.dp) {
 			Column(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(vertical = 20.dp)) {
 				Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
 					Box(Modifier.size(48.dp).background(colorResource(R.color.mine_nav_banner), CircleShape), contentAlignment = Alignment.Center) {

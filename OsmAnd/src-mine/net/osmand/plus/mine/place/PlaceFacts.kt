@@ -6,6 +6,7 @@ import net.osmand.data.Amenity
 import net.osmand.osm.MapPoiTypes
 import net.osmand.osm.PoiType
 import net.osmand.plus.R
+import net.osmand.plus.mine.search.FilterGroup
 
 /** Something worth knowing of a place: that it has it, that it lacks it, or just that it is so. */
 class PlaceFact(val text: String, val mark: Mark) {
@@ -23,7 +24,7 @@ fun placeFacts(context: Context, place: Amenity): List<PlaceFact> {
 	fun fact(words: Words) = PlaceFact(context.getString(words.textId), words.mark)
 
 	val facts = ArrayList<PlaceFact>()
-	val isParking = place.subType.orEmpty().contains("parking")
+	val isParking = isParking(place)
 	val spaces = value("capacity")?.toIntOrNull() ?: 0
 	if (isParking && spaces > 0) {
 		facts.add(PlaceFact(context.resources.getQuantityString(R.plurals.mine_fact_spaces, spaces, spaces), PlaceFact.Mark.SAYS))
@@ -40,6 +41,64 @@ fun placeFacts(context: Context, place: Amenity): List<PlaceFact> {
 		facts.add(fact(has(if (value("internet_access_fee") == "no") R.string.mine_fact_wifi_free else R.string.mine_fact_wifi)))
 	}
 	return facts
+}
+
+private fun isParking(place: Amenity) = place.subType.orEmpty().contains("parking")
+
+/** How a wheelchair gets into a place. */
+enum class WheelchairAccess(@StringRes val textId: Int) {
+	FULL(R.string.mine_fact_wheelchair), PARTLY(R.string.mine_fact_wheelchair_partly), NONE(R.string.mine_fact_wheelchair_no)
+}
+
+/** Something that people choose a place by, and whether it has that or is known not to. */
+class PlaceOffer(val text: String, val group: FilterGroup, val isThere: Boolean)
+
+/** Of a place what [placeOffers] tells. [wheelchair]: null where the map does not say. */
+class PlaceOffers(val all: List<PlaceOffer>, val wheelchair: WheelchairAccess?)
+
+/**
+ * What the map says about all that a place can be chosen by, the filters of a list: "Outdoor seating", yes or no. What it does not
+ * tell of the place is not among them, nor is what stays open: whether a wheelchair gets in that has it hard there.
+ */
+fun placeOffers(context: Context, place: Amenity): PlaceOffers {
+	val told = told(place)
+	val offers = ArrayList<PlaceOffer>()
+	fun tell(@StringRes text: Int, group: FilterGroup, isThere: Boolean) = offers.add(PlaceOffer(context.getString(text), group, isThere))
+
+	when (told["fee"]) {
+		"no" -> tell(R.string.mine_fact_free, FilterGroup.SERVICE, true)
+		"yes" -> tell(R.string.mine_fact_free, FilterGroup.SERVICE, false)
+	}
+	for ((key, words) in FACTS) {
+		val all = OFFERS[key]?.ifEmpty { null } ?: continue
+		val value = told[key] ?: continue
+		val there = if (value in NAY) emptyList() else (words[value] ?: words[ANY])?.offers ?: continue
+		all.forEach { tell(it, groupOf(key), it in there) }
+	}
+	if (told["diet_vegan"] == "only" && told["diet_vegetarian"] == null) {
+		tell(R.string.mine_fact_vegetarian, FilterGroup.DIET, true)
+	}
+	val internet = told["internet_access"] ?: told["internet_access_type"]
+	if (internet in WIRELESS || internet in NAY) {
+		tell(R.string.mine_fact_wifi, FilterGroup.SERVICE, internet in WIRELESS)
+		val fee = told["internet_access_fee"]
+		if (fee != null || internet in NAY) {
+			tell(R.string.mine_fact_wifi_free, FilterGroup.SERVICE, internet in WIRELESS && fee == "no")
+		}
+	}
+	return PlaceOffers(offers, when (told["wheelchair"]) {
+		null -> null
+		"no" -> WheelchairAccess.NONE
+		"limited" -> WheelchairAccess.PARTLY
+		else -> WheelchairAccess.FULL
+	})
+}
+
+private fun groupOf(key: String): FilterGroup = when {
+	key.startsWith("diet_") -> FilterGroup.DIET
+	key.startsWith("payment_") -> FilterGroup.PAYMENT
+	key.endsWith("wheelchair") -> FilterGroup.ACCESS
+	else -> FilterGroup.SERVICE
 }
 
 /**
@@ -61,11 +120,14 @@ private fun told(place: Amenity): Map<String, String> {
 /** Asked for besides those of [FACTS]. */
 private val OTHERS = setOf("fee", "capacity", "internet_access", "internet_access_type", "internet_access_fee")
 
-private class Words(@StringRes val textId: Int, val mark: PlaceFact.Mark)
+/** [offers]: what of the things that people choose a place by it has then. Null: that stays open. */
+private class Words(@StringRes val textId: Int, val mark: PlaceFact.Mark, val offers: List<Int>?)
 
-private fun has(@StringRes textId: Int) = Words(textId, PlaceFact.Mark.HAS)
-private fun lacks(@StringRes textId: Int) = Words(textId, PlaceFact.Mark.LACKS)
-private fun says(@StringRes textId: Int) = Words(textId, PlaceFact.Mark.SAYS)
+/** [by]: what the place is chosen by, if not by those words. */
+private fun has(@StringRes textId: Int, @StringRes vararg by: Int) =
+	Words(textId, PlaceFact.Mark.HAS, if (by.isEmpty()) listOf(textId) else by.toList())
+private fun lacks(@StringRes textId: Int) = Words(textId, PlaceFact.Mark.LACKS, emptyList())
+private fun says(@StringRes textId: Int, @StringRes vararg by: Int) = Words(textId, PlaceFact.Mark.SAYS, by.toList().ifEmpty { null })
 
 /** Any value but no. */
 private const val ANY = ""
@@ -82,13 +144,15 @@ private val FACTS: Map<String, Map<String, Words>> = linkedMapOf(
 		"two_tier" to says(R.string.mine_fact_two_tier), "lockers" to says(R.string.mine_fact_lockers),
 		"shed" to says(R.string.mine_fact_shed), "building" to says(R.string.mine_fact_building),
 		"anchors" to says(R.string.mine_fact_anchors)),
-	"takeaway" to mapOf("only" to says(R.string.mine_fact_takeaway_only), "no" to lacks(R.string.mine_fact_takeaway_no),
+	"takeaway" to mapOf("only" to says(R.string.mine_fact_takeaway_only, R.string.mine_fact_takeaway), "no" to lacks(R.string.mine_fact_takeaway_no),
 		ANY to has(R.string.mine_fact_takeaway)),
 	"delivery" to mapOf("no" to lacks(R.string.mine_fact_delivery_no), ANY to has(R.string.mine_fact_delivery)),
 	"outdoor_seating" to mapOf(ANY to has(R.string.mine_fact_outdoor)),
-	"reservation" to mapOf("required" to says(R.string.mine_fact_booking_needed), ANY to has(R.string.mine_fact_booking)),
-	"diet_vegetarian" to mapOf("only" to has(R.string.mine_fact_vegetarian_only), ANY to has(R.string.mine_fact_vegetarian)),
-	"diet_vegan" to mapOf("only" to has(R.string.mine_fact_vegan_only), ANY to has(R.string.mine_fact_vegan)),
+	"reservation" to mapOf("required" to says(R.string.mine_fact_booking_needed, R.string.mine_fact_booking), ANY to has(R.string.mine_fact_booking)),
+	"diet_vegetarian" to mapOf("only" to has(R.string.mine_fact_vegetarian_only, R.string.mine_fact_vegetarian_only, R.string.mine_fact_vegetarian),
+		ANY to has(R.string.mine_fact_vegetarian)),
+	"diet_vegan" to mapOf("only" to has(R.string.mine_fact_vegan_only, R.string.mine_fact_vegan_only, R.string.mine_fact_vegan),
+		ANY to has(R.string.mine_fact_vegan)),
 	"diet_halal" to mapOf(ANY to has(R.string.mine_fact_halal)),
 	"diet_kosher" to mapOf(ANY to has(R.string.mine_fact_kosher)),
 	"diet_gluten_free" to mapOf(ANY to has(R.string.mine_fact_gluten_free)),
@@ -96,7 +160,7 @@ private val FACTS: Map<String, Map<String, Words>> = linkedMapOf(
 	"payment_cash" to mapOf("no" to lacks(R.string.mine_fact_cash_no)),
 	"payment_contactless" to mapOf(ANY to has(R.string.mine_fact_contactless)),
 	"payment_credit_cards" to mapOf("no" to lacks(R.string.mine_fact_cards_no)),
-	"dog" to mapOf("no" to lacks(R.string.mine_fact_dogs_no), "leashed" to has(R.string.mine_fact_dogs_lead),
+	"dog" to mapOf("no" to lacks(R.string.mine_fact_dogs_no), "leashed" to has(R.string.mine_fact_dogs_lead, R.string.mine_fact_dogs),
 		ANY to has(R.string.mine_fact_dogs)),
 	"toilets" to mapOf(ANY to has(R.string.mine_fact_toilets)),
 	"changing_table" to mapOf(ANY to has(R.string.mine_fact_changing_table)),
@@ -104,3 +168,6 @@ private val FACTS: Map<String, Map<String, Words>> = linkedMapOf(
 		"limited" to says(R.string.mine_fact_wheelchair_partly), ANY to has(R.string.mine_fact_wheelchair)),
 	"toilets_wheelchair" to mapOf(ANY to has(R.string.mine_fact_wheelchair_toilets)),
 	"air_conditioning" to mapOf(ANY to has(R.string.mine_fact_air_conditioning)))
+
+/** By key, all that people choose a place by, whichever its value is. */
+private val OFFERS: Map<String, List<Int>> = FACTS.mapValues { (_, words) -> words.values.flatMap { it.offers.orEmpty() }.distinct() }
