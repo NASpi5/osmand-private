@@ -182,20 +182,28 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** There is no route now: one is being worked out, is about to be, or was not found. */
 	private fun find() {
+		main.removeCallbacks(giveUp)
+		val isUnderWay = routing.isRouteBeingCalculated
+		if (isUnderWay) {
+			began = true
+			state.trouble = null
+		} else if (state.trouble != null) {
+			// It is said already why there is none, and nothing more is on its way
+			return
+		}
 		if (!state.finding) {
 			state.finding = true
 			main.postDelayed(late, LATE_MILLIS)
 		}
-		main.removeCallbacks(giveUp)
-		if (routing.isRouteBeingCalculated) {
-			began = true
-			state.trouble = null
-		} else if (state.trouble == null && routing.route.hasMissingMaps()) {
+		if (isUnderWay) {
+			return
+		}
+		if (routing.route.hasMissingMaps()) {
 			// Not while OsmAnd puts its cards on the sheet: it does that anew then
 			main.post(giveUp)
 		} else if (began && routing.lastRouteCalcErrorShort != null) {
 			giveUp()
-		} else if (state.trouble == null) {
+		} else {
 			// Between two attempts, or nothing is being done at all
 			main.postDelayed(giveUp, IDLE_MILLIS)
 		}
