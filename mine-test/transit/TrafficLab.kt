@@ -84,6 +84,10 @@ private fun outlines() {
 	check("no point of it is far from that line", way.points.all { line.along(it, 0.0, 1e6).let { at -> at != null && MapUtils.getDistance(line.at(at), it) < 3.5 } })
 	check("no two points are too far apart", told.zipWithNext().all { (a, b) -> MapUtils.getDistance(a, b) <= 263 }, told.zipWithNext().maxOf { (a, b) -> MapUtils.getDistance(a, b) })
 
+	check("between two points one is as far as one has got", abs(way.before(way.next(1490.0), way.at(1490.0)) - 1490) < 1, way.before(way.next(1490.0), way.at(1490.0)))
+	check("beside it as well, and never before the last point", way.before(5, s(-3000, 0).place) == way.metres[4])
+	check("at its start nowhere yet", way.before(0, way.points[0]) == 0.0)
+
 	val bends = (0..30_000).map { i -> s(i * 10, 300 * sin(i / 40.0)).place }
 	val long = MeasuredWay(bends)
 	val began = System.nanoTime()

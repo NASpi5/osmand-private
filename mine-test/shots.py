@@ -11,7 +11,7 @@ from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
 from journeys import BY, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
-from traffic import TrafficServer
+from traffic import TrafficServer, lengths, together
 
 START = time.time()
 # The job may take 70 minutes: about 5 go to the emulator's start and 1 to the logs and the upload

@@ -1895,7 +1895,12 @@ def _():
     check("buttons for directions, the start of a trip, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Start", "Save"))
           and all(shown(more, p, text_only=True) for p in ("Website", "Share")))
-    sh(f"input swipe 200 {pills} 900 {pills} 300")
+    for _ in range(4):
+        sh(f"input swipe 200 {pills} 900 {pills} 300")
+        time.sleep(1)
+        # A slow emulator can take a swipe for a tap that goes nowhere, and the row stays at its end
+        if find(SHEET, text_only=True):
+            break
     check("distance in yards or miles", shown(found, r"[\d.,]+ (yd|mi)") and not metric(found), metric(found))
     takes = until(lambda: shown(nodes(), r"\d+ min, (Driving|Cycling|Walking)"), 40)
     check("how long it takes to get there", takes, takes and takes[0].get("content-desc"))
@@ -4529,9 +4534,10 @@ def _():
         tap(TO_BUS, 3, text_only=True)
         shot("follow-whole")
         found = dump("follow-whole")
-        whole = shown(found, "Palace Theatre", text_only=True) and shown(found, "Matt Busby Way", text_only=True)
+        rides = r"\d+ stops? · .*"
+        whole = shown(found, "Palace Theatre", text_only=True) and shown(found, rides, text_only=True)
         back(3)
-        check("pulled up it has the page of the journey, and Back leads down from it", whole and find(TO_BUS) and not find("Matt Busby Way", text_only=True),
+        check("pulled up it has the page of the journey, and Back leads down from it", whole and find(TO_BUS) and not find(rides, text_only=True),
               [n.get("text") for n in shown(found, ".+", text_only=True)][:14])
         # Without the app on the screen
         sh("input keyevent 3")
@@ -5003,20 +5009,19 @@ def two_way_road(seen, upper, lower, near=12, apart=24):
                 return x, last
     return None
 
-@step("traffic", 400, "traffic-key traffic traffic-later", extra=True)
+@step("traffic", 400, "traffic-key traffic-refused traffic traffic-later", extra=True)
 def _():
-    """Live traffic, from a server of the test's own in the place of TomTom's. The layers sheet asks for the key
-    first and says when it is refused. The key goes out with each request and is in no log. The lines have the
-    colours of their speeds, each way of a road on its own side, and are fetched anew after two minutes with no
-    moment without. They go with the switch, and so do the requests."""
+    """Live traffic, from a server of the test's own in the place of TomTom's. The layers sheet asks for the key first, and says there whether
+    it is good: it is tried with a piece of the map and with a way between two streets in the middle of London. The key goes out with each
+    request and is in no log. The lines have the colours of their speeds, each way of a road on its own side, and are fetched anew after two
+    minutes with no moment without; by then the key is none any more for the newer of TomTom's services, and the older one has them. They go
+    with the switch, and so do the requests."""
     key = "A1b2C3d4E5"
     server = TrafficServer(key)
-    settings = f"/data/data/{PKG}/shared_prefs/mapsand_traffic.xml"
+    settings = None
     try:
         stop()
-        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
-        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
-           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        settings = preset("mapsand_traffic", {"server": server.address})
         fresh()
         wait_map()
         check("the new engine draws the map", on_engine())
@@ -5026,18 +5031,22 @@ def _():
         shot("traffic-key")
         dump("traffic-key")
         check("the layers sheet asks for a key first, and nothing goes out without one",
-              opened and wanted and not server.asked, len(server.asked))
+              opened and wanted and not server.asked and not server.ways, (len(server.asked), len(server.ways)))
         tap("TomTom key", 1)
         type_text("Wrong1")
-        tap("Save", 2)
+        tap("Save", 2, text_only=True)
         refused = wait_for("TomTom does not accept this key", 40)
-        check("a key that is refused is told", refused and server.asked, len(server.asked))
-        tap("Change key", 2)
-        tap("TomTom key", 1)
+        shot("traffic-refused")
+        tried = {(ask[4], ask[2]) for ask in server.asked}, {(ask.family, ask.key) for ask in server.ways}
+        check("a key that is refused by both of its services is told where it was typed", refused and find("Save", text_only=True)
+              and tried == ({("orbis", "Wrong1"), ("classic", "Wrong1")},) * 2, tried)
+        sh("input keyevent " + " ".join(["67"] * 8))
         type_text(key)
         since, began = now(), time.time()
-        tap("Save", 2)
+        tap("Save", 2, text_only=True)
+        tried = until(lambda: logged("TomTom: the key was tried, (.*?)(?: {|$)", since), 40)
         told = wait_for("Live traffic from TomTom", 40)
+        check("one that is good needs no more words: the traffic is on the map", tried and told and not find("TomTom key"), tried and tried[-1][1])
         back(3)
         wait_map()
         time.sleep(3)
@@ -5050,10 +5059,11 @@ def _():
         check("each way of a road on its own side, the left where they drive there", pair, pair)
         check("the map says whose the traffic is", shown(found, ".*TomTom.*"))
         given = [ask for ask in server.asked if ask[0] >= began]
-        check("the key goes out with each request, and nothing else", given and all(
-            k == key and not more for _, _, k, more in given), f"{len(given)} tiles, zooms {sorted({z for _, z, _, _ in given})}")
+        check("the key goes out with each request, and nothing of the phone's", given and all(
+            k == key and set(more) <= {"apiVersion", "attributes"} for _, _, k, more, _ in given),
+            f"{len(given)} tiles, zooms {sorted({ask[1] for ask in given})}, {given[-1][3:]}")
         # Two minutes on the lines are fetched anew: by then the cars stand on every road
-        server.jam = True
+        server.jam, server.refusing = True, {"orbis"}
         least, jammed = sum(counts), None
         end = time.time() + 170
         while time.time() < end and not jammed:
@@ -5063,7 +5073,8 @@ def _():
             jammed = free + slower < 40 and standing >= 300 and int(time.time() - began)
             time.sleep(3)
         shot("traffic-later")
-        check("the lines are fetched anew after two minutes", jammed, f"after {jammed} s")
+        check("the lines are fetched anew after two minutes, from the other service where the first has no use for the key any more",
+              jammed and server.asked[-1][4] == "classic", f"after {jammed} s, from {server.asked[-1][4]}")
         check("with no moment without", least >= sum(counts) / 3, f"{sum(counts)} at first, {least} at least")
         logs = sh(f"logcat -d --pid=$(pidof {PKG})")
         check("the key is in no log", logs and key not in logs, f"{len(logs.splitlines())} lines")
@@ -5084,10 +5095,264 @@ def _():
         tap("Remove the key from this phone", 3)
         kept = sh(f"cat {settings}")
         back()
-        check("the key can be taken off the phone", "address" in kept and key not in kept)
+        check("the key can be taken off the phone", "server" in kept and key not in kept)
     finally:
         stop()
-        sh(f"rm -f {settings}")
+        if settings:
+            sh(f"rm -f {settings}")
+        server.close()
+        launch(8)
+
+# The colours of a time that the traffic makes much longer, and of stretches of the other ways where the cars are held up
+LATE = (0xD9, 0x30, 0x25)
+PALE_JAMS = [(0xf8, 0xcf, 0x9a), (0xf0, 0xa3, 0x9d), (0xc4, 0x8d, 0x8a)]
+
+def lasts(text):
+    """"1 hr 5 min" in minutes."""
+    hours, minutes_ = re.search(r"(\d+) hr", text or ""), re.search(r"(\d+) min", text or "")
+    return (int(hours[1]) * 60 if hours else 0) + (int(minutes_[1]) if minutes_ else 0)
+
+def drive_to_kings_cross():
+    """The directions from Trafalgar Square to King's Cross by car, with the ways there are: how many the app has found besides the best one."""
+    since = now()
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    count = until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
+    return int(count[-1][1]) if count else 0
+
+def lower_ways():
+    """The sheet of the directions down again, by its handle."""
+    for _ in range(4):
+        if (top_of(nodes(), "Drive", text_only=True) or 0) >= 1650:
+            return True
+        at = find("Drive", text_only=True)
+        if at:
+            finger.move((at[0] + 250, at[1], at[0] + 250, at[1] + 900), ms=400, hold=150)
+        time.sleep(2)
+    return False
+
+def big_time(found):
+    """The first number on the sheet of the directions, which is how long the way takes: what it says, and where it is."""
+    unit = [n for n in shown(found, "min|hr.*", text_only=True) if bounds(n)[0] < 200]
+    for n in found:
+        if unit and re.fullmatch(r"\d+", n.get("text", "")) and bounds(n)[0] < 200 and abs(bounds(n)[3] - bounds(unit[0])[1]) <= 40:
+            return int(n.get("text")), bounds(n)
+    return None, None
+
+@step("driving times", 760, "times-offer times-key times-way times-list times-tabs times-place times-faster times-off", extra=True)
+def _():
+    """How long a drive takes with the traffic of the moment, from a server of the test's own in the place of TomTom's. The list of the ways to go leads to the
+    key. With it each way has its time, in the colour of its traffic, with what holds one up in words and on its line; so have the tabs and the sheet of a place.
+    One that is faster by far is the one to take. The older of TomTom's services does as well as the newer. Without the switch for it nothing is asked."""
+    key = "A1b2C3d4E5"
+    server = TrafficServer(key)
+    server.late = 900
+    heavy = r".*Heavy traffic, \+1[45] min.*"
+    settings = None
+    try:
+        stop()
+        settings = preset("mapsand_traffic", {"server": server.address})
+        fresh()
+        others = drive_to_kings_cross()
+        before = until(lambda: tab_times(nodes()).get("Driving"), 60)
+        pull_up((540, 1830, 540, 830), "Driving")
+        for _ in range(12):
+            at = find("See times with the traffic", text_only=True)
+            if at and at[1] < 2050:
+                break
+            finger.move((540, 1900, 540, 800), ms=300, hold=100)
+            time.sleep(1)
+        shot("times-offer")
+        dump("times-offer")
+        wanted = tap("See times with the traffic", 2, text_only=True) and wait_for("TomTom key", 15)
+        shot("times-key")
+        found = dump("times-key")
+        check("without a key the list of the ways leads to it, and nothing is asked", others and before and wanted and not server.ways,
+              f"{others} others, {before} by car, {len(server.ways)} asked")
+        check("it is told what TomTom gets to know", shown(found, "(?s).*TomTom then learns.*", text_only=True))
+        tap("TomTom key", 1)
+        type_text(key)
+        since, began = now(), time.time()
+        tap("Save", 1, text_only=True)
+        gone = wait_gone("TomTom key", 40)
+        told = until(lambda: [m for m in [logged(r"Traffic: the way takes (\d+) s, (\d+) s of them for the traffic, (\d+) jams", since)] if len(m) > others], 60)
+        check("with a good key the question goes, and each of the ways has its traffic", gone and told, [m[0].split("Traffic: ")[1][:80] for m in told[-1]] if told else None)
+        lowered = lower_ways()
+        time.sleep(3)
+        wait_map(ABOVE_WAYS, 40)
+        shot("times-way")
+        found, seen = dump("times-way"), screen()
+        asked = [a for a in server.ways if a.is_way and a.key == key]
+        best = asked[0].seconds / 60 if asked else 0
+        number, box = big_time(found)
+        tab = lasts(tab_times(found).get("Driving"))
+        check("the way that is chosen takes as long as with the traffic", lowered and number and abs(number - best) <= 1.5 and abs(tab - number) <= 1 and number - lasts(before) >= 4,
+              f"{before} before, {number} min now, {tab} on the tab, {best:.1f} told")
+        check("in words, and in the colour of it", shown(found, heavy, text_only=True) and box and seen.count(LATE, box, 40) >= 60,
+              ([n.get("text") for n in shown(found, r".*[tT]raffic.*", text_only=True)], box and seen.count(LATE, box, 40)))
+        if on_engine():
+            above = (0, CARD_FOOT, 860, (top_of(found, "Drive", text_only=True) or 1760) - 110)
+            jams, pale = [seen.count(c, above, 5) for c in (SLOWER, SLOW, STANDING)], sum(seen.count(c, above, 5) for c in PALE_JAMS)
+            check("its line has the colours of the traffic where the cars are held up, and so have the others, paler", min(jams) >= 100 and pale >= 300, (jams, pale))
+        pull_up((540, 1830, 540, 830), "Driving")
+        # It may still stand at its end
+        for _ in range(4):
+            if ways(nodes()):
+                break
+            finger.move((540, 1200, 540, 2200), ms=300, hold=100)
+            time.sleep(1)
+        shot("times-list")
+        found = dump("times-list")
+        listed = ways(found)
+        check("each of the other ways says how it is there", len(listed) == others and all(any(re.fullmatch(heavy, t) for t in says) for _, says in listed), [says for _, says in listed])
+        tap_for("Cycling", "Ride|Cycle|Bicycle|Cycling", 20)
+        time.sleep(4)
+        shot("times-tabs")
+        found = dump("times-tabs")
+        tab = lasts(tab_times(found).get("Driving"))
+        check("the tab of the car keeps it while another one is open", number and abs(tab - number) <= 1, tab_times(found))
+        tap("Driving", 3)
+        wait_for(ROUTE, 60)
+        lower_ways()
+        tap("Close", 2)
+        near_ = until(lambda: [n for n in shown(nodes(), r"(\d+ hr )?\d+ min(, .*)?") if "Driving" in n.get("content-desc", "")], 40)
+        shot("times-place")
+        dump("times-place")
+        says = near_[0].get("content-desc") if near_ else None
+        check("so does the sheet of the place", number and says and abs(lasts(says) - number) <= 1, says)
+        given = {name for a in server.ways if a.at >= began for name in a.given}
+        check("TomTom gets the way, the key and what is asked, and nothing else", asked and all(a.key == key for a in server.ways if a.at >= began)
+              and given <= {"apiVersion", "traffic", "travelMode", "sectionType", "extendedRouteRepresentation", "maxAlternatives", "alternativeType", "minDeviationTime",
+                            "avoid", "reconstructionMode"}, sorted(given))
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
+        # One of the others is free now, and the newer service has no use for the key any more
+        lines = server.lines
+        server.better = lines[1] if len(lines) > 1 else None
+        server.refusing = {"orbis"}
+        since = now()
+        fresh()
+        drive_to_kings_cross()
+        faster = until(lambda: logged(r"Faster way: (-?\d+) s less", since), 60)
+        time.sleep(6)
+        itself = logged("The fastest way with the traffic is taken", since)
+        # By then somebody has read what is there, and it stays: the emulator is slow
+        begun = logged(r"Map engine: draws the route", since)
+        shot("times-faster")
+        found = dump("times-faster")
+        number, box = big_time(found)
+        free = lengths(server.better)[-1] / 8 / 60 if server.better else 0
+        check("a way that is faster with the traffic is found, by the older service as well", faster and int(faster[-1][1]) > 600 and server.ways[-1].family == "classic",
+              (faster and faster[-1][0], server.ways[-1].family))
+        if itself:
+            check("it is the one to take, by itself", number and abs(number - free) <= 1.5 and shown(found, ".*Fastest.*", text_only=True), f"{number} min, {free:.1f} told")
+        else:
+            pull_up((540, 1830, 540, 830), "Driving")
+            listed = ways(nodes())
+            check("it is among the ways as the fastest", any("Fastest" in " ".join(says) and abs(lasts(says[0]) - free) <= 1.5 for _, says in listed), [says for _, says in listed])
+        # The switch in the settings, as it is kept
+        stop()
+        preset("mapsand_traffic", {"server": server.address, "key": key}, times=False)
+        asked = len(server.ways)
+        fresh()
+        drive_to_kings_cross()
+        time.sleep(8)
+        shot("times-off")
+        found = dump("times-off")
+        number, box = big_time(found)
+        check("without the switch for driving times nothing is asked, and the times are the phone's own", len(server.ways) == asked and number and abs(number - lasts(before)) <= 1
+              and not shown(found, r".*[tT]raffic.*", text_only=True), (len(server.ways) - asked, number, before))
+    finally:
+        stop()
+        if settings:
+            sh(f"rm -f {settings}")
+        server.close()
+        launch(8)
+
+@step("faster way", 760, "faster-ahead faster-offer faster-stay faster-again faster-taken faster-back", extra=True)
+def _():
+    """The traffic ahead on a trip by car, from a server of the test's own: from Trafalgar Square to King's Cross by a way that is not the best one. The trip tells
+    how full it is. A way that is a good deal faster is offered on a card and on the map, and nothing changes without a tap: it is refused, comes again once it
+    saves much more, is taken, and is given back for the one before."""
+    key = "A1b2C3d4E5"
+    server = TrafficServer(key)
+    server.late = 900
+    settings = None
+    offer = r"Faster way, .* less"
+    try:
+        stop()
+        settings = preset("mapsand_traffic", {"server": server.address, "key": key})
+        fresh()
+        since = now()
+        others = drive_to_kings_cross()
+        until(lambda: len(server.lines) > others, 40)
+        lines = server.lines
+        first = lines[0] if lines else None
+        # The way that goes along with the best one for a while: what is offered has to begin ahead of the phone
+        other = max(lines[1:], key=lambda line: together(line, first), default=None)
+        along = together(other, first) if other else 0
+        pull_up((540, 1830, 540, 830), "Driving")
+        time.sleep(1)
+        listed = ways(nodes())
+        def miles(says):
+            told = [re.fullmatch(r"\(([\d.,]+) mi\)", text) for text in says]
+            return next((float(m[1]) for m in told if m), 99)
+        row_ = min(listed, key=lambda way: abs(miles(way[1]) - lengths(other)[-1] / 1609.344), default=None) if other else None
+        asked = now()
+        if row_:
+            sh("input tap {} {}".format(*row_[0]))
+        chosen = until(lambda: logged("Other route chosen", asked), 20)
+        check("the trip goes by the second best way", chosen and along >= 200, f"{others} others, {row_ and row_[1]}, together for {along:.0f} m")
+        time.sleep(2)
+        server.better = first
+        begun = now()
+        going = tap_for("Start|Go", "Stop navigation", 30)
+        time.sleep(1)
+        shot("faster-ahead")
+        found = dump("faster-ahead")
+        offered = wait_for(offer, 90, text_only=True)
+        time.sleep(2)
+        shot("faster-offer")
+        found, seen = dump("faster-offer"), screen()
+        check("a way that is a good deal faster is offered on the trip", going and offered and shown(found, r"via .* · Arrive \d.*", text_only=True) and find("Take it", text_only=True),
+              [n.get("text") for n in shown(found, "Faster way.*|via .*", text_only=True)] or [m[0] for m in logged("Trip: .*|Traffic: .*", begun)])
+        left = [n for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900]
+        check("the trip tells how long it takes with the traffic, in the colour of it", left and lasts(left[0].get("text")) >= 20 and seen.count(LATE, bounds(left[0]), 40) >= 60,
+              [n.get("text") for n in left])
+        if on_engine():
+            pale = sum(seen.count(c, (0, 480, 860, 1500), 6) for c in OTHER_ROUTE)
+            check("the other way is on the map, paler", pale >= 300, pale)
+        tap("No, thanks", 1, text_only=True)
+        refused = wait_gone(offer, 15)
+        shot("faster-stay")
+        check("it goes when it is refused, and the way stays", refused and logged("Trip: the other way is not taken", begun) and not logged("Trip: the other way is taken", begun))
+        # The traffic is looked at again after two minutes: by then it saves ten minutes more
+        server.late = 1500
+        since = now()
+        again_ = wait_for(offer, 170, text_only=True)
+        shot("faster-again")
+        dump("faster-again")
+        check("it is offered again once it saves much more", again_, [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
+        tap("Take it", 0.5, text_only=True)
+        taken = until(lambda: logged("Trip: the route is another now", since), 20, every=0.5)
+        shot("faster-taken")
+        back_ = tap("Undo", 1, text_only=True)
+        found = dump("faster-taken")
+        check("a tap takes it, and for a moment there is a way back", taken and back_, [m[0] for m in logged("Trip: .*", since)])
+        returned = until(lambda: len(logged("Trip: the route is another now", since)) >= 2, 20)
+        time.sleep(3)
+        shot("faster-back")
+        found = dump("faster-back")
+        check("which brings the one before", returned and logged("Trip: back to the way before", since) and not find("Undo", text_only=True), [m[0] for m in logged("Trip: .*", since)])
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
+    finally:
+        stop()
+        if settings:
+            sh(f"rm -f {settings}")
         server.close()
         launch(8)
 
