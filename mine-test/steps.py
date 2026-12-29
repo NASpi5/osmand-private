@@ -5257,8 +5257,8 @@ def _():
                             "avoid", "reconstructionMode"}, sorted(given))
         logs = sh(f"logcat -d --pid=$(pidof {PKG})")
         check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
-        # One of the others is free now, and the newer service has no use for the key any more
-        lines = server.lines
+        # The next best one is free now, and the newer service has no use for the key any more. They are asked about in any order
+        lines = sorted(server.lines, key=lambda line: lengths(line)[-1])
         server.better = lines[1] if len(lines) > 1 else None
         server.refusing = {"orbis"}
         since = now()
@@ -5304,7 +5304,8 @@ def _():
 def _():
     """The traffic ahead on a trip by car, from a server of the test's own: from Trafalgar Square to King's Cross by a way that is not the best one. The trip tells
     how full it is. A way that is a good deal faster is offered on a card and on the map, and nothing changes without a tap: it is refused, comes again once it
-    saves much more, is taken, and is given back for the one before."""
+    saves much more, is taken, and is given back for the one before. Without animations: the answer that fills by itself keeps the emulator's graphics so busy
+    that its map stands still, and a dump waits for a screen at rest."""
     key = "A1b2C3d4E5"
     server = TrafficServer(key)
     server.late = 900
@@ -5317,7 +5318,7 @@ def _():
         since = now()
         others = drive_to_kings_cross()
         until(lambda: len(server.lines) > others, 40)
-        lines = server.lines
+        lines = sorted(server.lines, key=lambda line: lengths(line)[-1])
         first = lines[0] if lines else None
         # The way that goes along with the best one for a while: what is offered has to begin ahead of the phone
         other = max(lines[1:], key=lambda line: together(line, first), default=None)
@@ -5336,23 +5337,26 @@ def _():
         check("the trip goes by the second best way", chosen and along >= 200, f"{others} others, {row_ and row_[1]}, together for {along:.0f} m")
         time.sleep(2)
         server.better = first
+        sh("settings put global animator_duration_scale 0")
         begun = now()
         going = tap_for("Start|Go", "Stop navigation", 30)
         time.sleep(1)
         shot("faster-ahead")
-        found = dump("faster-ahead")
-        offered = wait_for(offer, 90, text_only=True)
-        time.sleep(2)
+        dump("faster-ahead")
+        offered = until(lambda: logged("Trip: another way takes", begun), 90, every=0.5)
+        time.sleep(4)
         shot("faster-offer")
         found, seen = dump("faster-offer"), screen()
-        check("a way that is a good deal faster is offered on the trip", going and offered and shown(found, r"via .* · Arrive \d.*", text_only=True) and find("Take it", text_only=True),
+        # On the first trip after an installation the route was worked out anew once more, and was the best one again
+        check("the trip keeps to the way that was chosen", going and not logged("Start finding route", begun), [m[0] for m in logged("Traffic: .*", begun)])
+        check("a way that is a good deal faster is offered on the trip", going and offered and all(shown(found, p, text_only=True) for p in (offer, r"via .* · Arrive \d.*", "Take it", "No, thanks")),
               [n.get("text") for n in shown(found, "Faster way.*|via .*", text_only=True)] or [m[0] for m in logged("Trip: .*|Traffic: .*", begun)])
         left = [n for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900]
         check("the trip tells how long it takes with the traffic, in the colour of it", left and lasts(left[0].get("text")) >= 20 and seen.count(LATE, bounds(left[0]), 40) >= 60,
               [n.get("text") for n in left])
+        pale = spots(seen, OTHER_ROUTE, (0, 480, 1080, 1600))
         if on_engine():
-            pale = sum(seen.count(c, (0, 480, 860, 1500), 6) for c in OTHER_ROUTE)
-            check("the other way is on the map, paler", pale >= 300, pale)
+            check("the other way is on the map, paler", len(pale) >= 15, len(pale))
         tap("No, thanks", 1, text_only=True)
         refused = wait_gone(offer, 15)
         shot("faster-stay")
@@ -5360,16 +5364,24 @@ def _():
         # The traffic is looked at again after two minutes: by then it saves ten minutes more
         server.late = 1500
         since = now()
-        again_ = wait_for(offer, 170, text_only=True)
+        again_ = until(lambda: logged("Trip: another way takes", since), 170)
+        time.sleep(3)
         shot("faster-again")
-        dump("faster-again")
-        check("it is offered again once it saves much more", again_, [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
+        found, seen = dump("faster-again"), screen()
+        pale = spots(seen, OTHER_ROUTE, (0, 480, 1080, 1600))
+        check("it is offered again once it saves much more", again_ and shown(found, offer, text_only=True), [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
         tap("Take it", 0.5, text_only=True)
         taken = until(lambda: logged("Trip: the route is another now", since), 20, every=0.5)
+        time.sleep(1.5)
         shot("faster-taken")
+        after = screen()
         back_ = tap("Undo", 1, text_only=True)
-        found = dump("faster-taken")
+        dump("faster-taken")
         check("a tap takes it, and for a moment there is a way back", taken and back_, [m[0] for m in logged("Trip: .*", since)])
+        if on_engine():
+            blue = set(spots(after, ROUTE_LINE, (0, 480, 1080, 1600)))
+            turned = sum(spot in blue for spot in pale)
+            check("the way that was pale is the route on the map now", len(pale) >= 15 and turned >= len(pale) * 0.6, f"{turned} of {len(pale)}")
         returned = until(lambda: len(logged("Trip: the route is another now", since)) >= 2, 20)
         time.sleep(3)
         shot("faster-back")
@@ -5379,6 +5391,7 @@ def _():
         logs = sh(f"logcat -d --pid=$(pidof {PKG})")
         check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
     finally:
+        sh("settings put global animator_duration_scale 1")
         stop()
         if settings:
             sh(f"rm -f {settings}")

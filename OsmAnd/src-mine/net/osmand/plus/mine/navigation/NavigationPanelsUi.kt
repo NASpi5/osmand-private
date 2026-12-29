@@ -4,10 +4,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -44,11 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.timeColor
@@ -75,6 +76,9 @@ import net.osmand.plus.views.TurnPathHelper
 import net.osmand.router.TurnType
 
 private const val REFRESH_MILLIS = 500L
+// How often an answer that fills by itself is drawn anew: about one pixel at a time, and hardly ever where things are not to move
+private const val STEP_MS = 60L
+private const val CALM_STEP_MS = 1000L
 
 /** Size of OsmAnd's turn arrows before scaling. */
 private const val ARROW_UNITS = 72f
@@ -284,16 +288,26 @@ private fun OtherWay(ahead: TripTraffic) {
 					Text(it.title, style = MaterialTheme.typography.titleLarge)
 					Text(it.about, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
 					Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-						// It fills while the offer stands, and is what holds when it is full
-						val gone = remember(it) { Animatable(0f) }
-						LaunchedEffect(it) { gone.animateTo(1f, tween(TripTraffic.OFFER_MS.toInt(), easing = LinearEasing)) }
-						Choice(stringResource(R.string.mine_trip_stay), false, ahead::refuse, Modifier.weight(1f)) { gone.value }
+						val gone = remember(it) { mutableFloatStateOf(0f) }
+						LaunchedEffect(it) { fill(TripTraffic.OFFER_MS) { share -> gone.floatValue = share } }
+						Choice(stringResource(R.string.mine_trip_stay), false, ahead::refuse, Modifier.weight(1f)) { gone.floatValue }
 						Choice(stringResource(R.string.mine_trip_take), true, ahead::take, Modifier.weight(1f))
 					}
 				}
 			}
 		}
 	}
+}
+
+/** Tells how much of the time is over, in steps that are too small to be seen: with each frame of the screen it would keep the phone drawing all that time. */
+private suspend fun fill(millis: Long, tell: (Float) -> Unit) {
+	val step = if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) CALM_STEP_MS else STEP_MS
+	val began = SystemClock.elapsedRealtime()
+	do {
+		val share = (SystemClock.elapsedRealtime() - began).toFloat() / millis
+		tell(share.coerceAtMost(1f))
+		delay(step)
+	} while (share < 1f)
 }
 
 /** One of two answers. [filled]: how much of it is filled by now, for the one that holds without a word. */
