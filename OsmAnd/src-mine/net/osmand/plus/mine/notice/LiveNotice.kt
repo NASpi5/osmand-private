@@ -12,7 +12,7 @@ import net.osmand.PlatformUtil
 
 /**
  * A notification that stays as long as somebody is on the way, and always has the newest. Android 16 gives such a one a place in the status bar, on the lock
- * screen and above all the others, and a bar with the parts of the way, if it goes on, has a title and no views of its own, belongs to no group and asks for it.
+ * screen and above all the others, and a bar with the parts of the way, if it goes on, has a title and no views of its own, stands for no group and asks for it.
  */
 class LiveNotice(
 	val title: String,
@@ -39,7 +39,7 @@ class LiveNotice(
 
 	class Part(val length: Int, @ColorInt val color: Int)
 
-	/** [opens]: what a tap on it does. [isHeard]: with the sound of its channel, else it only changes. [gone]: it was swiped away. */
+	/** [opens]: what a tap on it does. [isHeard]: as loud as its channel is, else nobody notices when it comes or changes. [gone]: it was swiped away. */
 	fun build(context: Context, channel: NoticeChannel, opens: PendingIntent, actions: List<Notification.Action>, gone: PendingIntent?, isHeard: Boolean = false): Notification {
 		channel.create(context)
 		@Suppress("DEPRECATION")
@@ -50,6 +50,10 @@ class LiveNotice(
 			.setCategory(NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC)
 			.setContentIntent(opens).setDeleteIntent(gone)
 		actions.forEach { builder.addAction(it) }
+		if (!isHeard && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			// The only way to say that: another one of its group, which there is not, would have to make the sound
+			builder.setGroup(QUIET).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+		}
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 			builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
 		}
@@ -102,6 +106,7 @@ class LiveNotice(
 
 		const val ANDROID_16 = 36
 		private const val PROGRESS = "android.app.Notification\$ProgressStyle"
+		private const val QUIET = "mapsand_quiet"
 		/** Notification.EXTRA_REQUEST_PROMOTED_ONGOING. */
 		private const val PROMOTED = "android.requestPromotedOngoing"
 		/** Notification.CATEGORY_NAVIGATION, which the phone knows since Android 9. */

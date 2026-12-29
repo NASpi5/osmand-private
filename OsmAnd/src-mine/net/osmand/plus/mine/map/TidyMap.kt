@@ -40,7 +40,10 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	/** The sheet of a place is there in place of that of the directions. */
 	var isBeside = false
 		private set
-	private var isOpening = false
+
+	/** One is being looked for under the finger. */
+	var isOpening = false
+		private set
 	private val backToDirections = Runnable { showRoute() }
 
 	private var bare = false
@@ -183,6 +186,15 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		origin = null
 		show(place)
 		settle()
+	}
+
+	/** Somebody has set off on a journey of the directions. They are done with, and so is the place that they led to. */
+	fun setOff() {
+		origin = null
+		leaveDirections()
+		if (isPinLeft()) {
+			activity.contextMenu.close()
+		}
 	}
 
 	/** Called before each frame of the window. */

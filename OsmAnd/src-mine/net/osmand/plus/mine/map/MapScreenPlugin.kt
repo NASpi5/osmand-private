@@ -19,6 +19,7 @@ import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
+import net.osmand.plus.mine.transit.JourneyTrip
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitSources
@@ -47,6 +48,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Who plans journeys, and who tells what leaves a stop. */
 	val transitSources by lazy { TransitSources(app) }
+
+	/** The journey by public transport that somebody is on, with the app on the screen or not. */
+	val journeyTrip by lazy { JourneyTrip(app, transitSources) }
 
 	/** The next turn in the status bar and on the lock screen. */
 	val tripNotice by lazy { TripNotice(app) }
@@ -175,6 +179,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** A place is about to be shown. True if it has to wait until the directions that are open have made room for it. */
 	fun makeRoomForPlace(activity: MapActivity): Boolean = screen?.takeIf { it.activity === activity }?.makeRoomForPlace() == true
+
+	/** A finger looks for a place on the map of the directions. Of several under it the one on top is meant: a list of them would be there in place of the directions. */
+	val isOpeningBeside: Boolean get() = screen?.takeIf { isActive }?.isOpeningBeside == true
 
 	/** Called before OsmAnd's layer opens the place under a finger: directions that are open make way for its sheet. */
 	fun makeWayForPlace() {

@@ -81,6 +81,19 @@ data class Run(
 	}
 }
 
+/** Which of its stops that is, of those after the one that one looks from: by the number of it, or by its name. Null if it does not go there. */
+internal fun Run.indexOf(stop: Stop): Int? {
+	val name = stationKey(stop.name)
+	return (own + 1..stops.lastIndex).firstOrNull { stops[it].id != null && stops[it].id == stop.id || stationKey(stops[it].name) == name }
+}
+
+/** That departure as its [run] has it, which knows better than the board of the stop when it is there. */
+internal fun Departure.asIn(run: Run): Departure {
+	val own = run.stops[run.own]
+	val at = own.at ?: return this
+	return copy(at = at, planned = own.planned ?: planned, punctuality = own.punctuality, platform = own.platform ?: platform, isCancelled = isCancelled || own.isCancelled, isHeld = own.isHeld)
+}
+
 /** A station or a stop whose departures are looked for. */
 data class BoardPlace(
 	val latLon: LatLon,

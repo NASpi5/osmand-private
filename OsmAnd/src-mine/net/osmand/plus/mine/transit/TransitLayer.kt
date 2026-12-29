@@ -24,7 +24,7 @@ import net.osmand.util.MapUtils
  * engine also has a ring with the name of the stop where one gets on or off, and the name of the line on each ride.
  *
  * While the page of one bus or train is open, that is on the map in its place, from end to end: what lies behind the stop that one
- * looks from is pale.
+ * looks from is pale. With neither of them there it is the journey that somebody is on, with what is still ahead of it.
  */
 class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
@@ -37,10 +37,17 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	/** The name of a line, somewhere on it. */
 	private class Badge(val place: LatLon, val color: Int, val name: String)
 
-	/** All that is to be drawn: what comes first lies at the bottom. */
-	private class Drawing(val what: String, val parts: List<Part>, val spots: List<Spot>, val badges: List<Badge>)
+	/** All that is to be drawn: what comes first lies at the bottom. [goal]: where it goes to, if nothing else on the map tells. */
+	private class Drawing(val what: String, val parts: List<Part>, val spots: List<Spot>, val badges: List<Badge>, val goal: LatLon? = null)
+
+	/** A journey that somebody is on, as far as its part [index]. */
+	private class Followed(val journey: Journey, val index: Int, val goal: LatLon?, val night: Boolean) {
+		/** At other times it is still the same on the map. */
+		fun isAs(other: Followed?): Boolean = other != null && index == other.index && night == other.night && goal === other.goal && isSame(journey, other.journey)
+	}
 
 	private var journey: Journey? = null
+	private var followed: Followed? = null
 
 	/** What tells the bus or the train that is shown from any other, and from itself with more of its way known. */
 	private var run: String? = null
@@ -51,12 +58,24 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	/** The new map engine draws the map, and the journey with it: see [showOnEngine]. */
 	private var onEngine = false
 
+	/** A journey of the directions; null while there is none. */
 	fun show(shown: Journey?) {
-		if (journey !== shown) {
-			// At other times it is still the same on the map
-			val isSame = shown != null && journey?.lines == shown.lines && journey?.legs?.map { it.path } == shown.legs.map { it.path }
+		val before = journey
+		if (before !== shown) {
 			journey = shown
-			if (run == null && !isSame) {
+			if (run == null && !(before != null && shown != null && isSame(before, shown))) {
+				redraw()
+			}
+		}
+	}
+
+	/** The journey that somebody is on, and which part of it they have come to; null while nobody is, or while they look for another way to go. */
+	fun follow(shown: Journey?, index: Int, goal: LatLon?, night: Boolean) {
+		val next = shown?.let { Followed(it, index, goal, night) }
+		val isOther = if (next == null) followed != null else !next.isAs(followed)
+		if (isOther) {
+			followed = next
+			if (run == null && journey == null) {
 				redraw()
 			}
 		}
@@ -77,7 +96,20 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		application.osmandMap.refreshMap()
 	}
 
-	private fun drawing(): Drawing? = runDrawn ?: journey?.let(::drawingOf)
+	private fun drawing(): Drawing? = runDrawn ?: journey?.let { drawingOf(it) } ?: followed?.let { drawingOf(it) }
+
+	/** What lies behind is of no use any more: walks go, and rides are pale. The stops of the ride that is under way are there. */
+	private fun drawingOf(followed: Followed): Drawing {
+		val legs = followed.journey.legs
+		val ahead = legs.drop(followed.index).filter { it.path.size > 1 }
+		val rides = ahead.filter { !it.isWalk }
+		val named = HashSet<String>()
+		val passed = legs[followed.index].takeIf { !it.isWalk }?.stops.orEmpty().dropLast(1).mapNotNull { it.place }
+		return Drawing("${ahead.size} legs ahead",
+			legs.take(followed.index).filter { !it.isWalk && it.path.size > 1 }.map { Part(it.path, pale(it.color, followed.night), false) }
+				+ (ahead.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) },
+			passed.map { Spot(it, null, true) } + spotsOf(rides, named), badgesOf(rides), followed.goal)
+	}
 
 	private fun drawingOf(journey: Journey): Drawing {
 		val legs = journey.legs.filter { it.path.size > 1 }
@@ -86,10 +118,16 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val named = HashSet<String>()
 		return Drawing("${journey.legs.size} legs",
 			// Walks first, so rides cover them where they meet
-			(legs.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) },
-			rides.flatMap { listOf(it.from to it.path.first(), it.to to it.path.last()) }.map { (end, place) -> Spot(place, end.name.takeIf(named::add), false) },
-			rides.mapNotNull { ride -> ride.lineName?.let { Badge(middleOf(ride.path), ride.color, shortLineName(it, ride.mode)) } })
+			(legs.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) }, spotsOf(rides, named), badgesOf(rides))
 	}
+
+	/** Where one gets on and off. */
+	private fun spotsOf(rides: List<Leg>, named: MutableSet<String>): List<Spot> =
+		rides.flatMap { listOf(it.from to it.path.first(), it.to to it.path.last()) }.map { (end, place) -> Spot(place, end.name.takeIf(named::add), false) }
+
+	private fun badgesOf(rides: List<Leg>): List<Badge> = rides.mapNotNull { ride -> ride.lineName?.let { Badge(middleOf(ride.path), ride.color, shortLineName(it, ride.mode)) } }
+
+	private fun pale(color: Int, night: Boolean): Int = ColorUtils.blendARGB(color, if (night) DARK_GROUND else Color.WHITE, PALE)
 
 	private fun drawingOf(run: Run, line: LineAtStop, night: Boolean): Drawing {
 		val own = run.stops[run.own]
@@ -103,7 +141,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val here = own.place?.let { at[run.stops.take(run.own).count { stop -> stop.place != null }] } ?: at.first()
 		val behind = along.part(at.first(), here)
 		val ahead = along.part(here, at.last())
-		return Drawing("${run.stops.size} stops", listOf(Part(behind, ColorUtils.blendARGB(line.color, if (night) DARK_GROUND else Color.WHITE, PALE), false), Part(ahead, line.color, false))
+		return Drawing("${run.stops.size} stops", listOf(Part(behind, pale(line.color, night), false), Part(ahead, line.color, false))
 			.filter { MapUtils.getDistance(it.path.first(), it.path.last()) > 0 || it.path.size > 2 },
 			spots, listOf(Badge(middleOf(ahead), line.color, shortLineName(line.name, line.mode))))
 	}
@@ -195,6 +233,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		for (badge in shown?.badges.orEmpty()) {
 			signs.line(badge.place.latitude, badge.place.longitude, badge.color, badge.name)
 		}
+		shown?.goal?.let { signs.goal(it.latitude, it.longitude) }
 		EngineOverlays.setLines(EngineOverlays.JOURNEY, made.toString())
 		EngineOverlays.setJourney(signs)
 		if (shown != null) {
@@ -227,6 +266,10 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(TransitLayer::class.java)
+
+		/** They look the same on the map, whatever their times are. */
+		fun isSame(one: Journey, other: Journey): Boolean = one.lines == other.lines && one.legs.map { it.path } == other.legs.map { it.path }
+
 		const val RIDE_WIDTH_DP = 6.0
 		const val EDGE_DP = 1.0
 		const val EDGE_DARKEN = 0.25f
