@@ -370,7 +370,10 @@ internal class EngineRoute(
 		}
 		val next = way.points[begin]
 		val ahead = if (headLatitude.isNaN() || headLongitude.isNaN()) 0.0 else MapUtils.getDistance(headLatitude, headLongitude, next.latitude, next.longitude)
-		made.jams(ON_ROAD, traffic, way.metres[begin] - ahead, way.metres[end]) { colourOf(it) }
+		made.jams(traffic, way.metres[begin] - ahead, way.metres[end]) {
+			val colour = colourOf(it)
+			made.begin(ON_ROAD, colour, ColorUtils.blendARGB(colour, Color.BLACK, EDGE_DARKEN) or OPAQUE)
+		}
 	}
 
 	private fun isEnd(location: Location) = RouteCalculationResult.FIRST_LAST_LOCATION_PROVIDER == location.provider

@@ -18,21 +18,26 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.RouteSteps
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.traffic.Flow
+import net.osmand.plus.mine.traffic.Jam
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.notifications.NavigationNotification
 import net.osmand.plus.routing.IRouteInformationListener
 import net.osmand.plus.routing.NextDirectionInfo
+import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.TurnType
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The next turn of a trip by car, by bicycle or on foot without the app on the screen: in the status bar, on the lock screen and above the other notifications.
  * Android 16 keeps that place for notifications of one kind, which OsmAnd's own is not; there this one stands in for it, with the arrow, how far it is
- * until the turn, and all of the way as a bar.
+ * until the turn, and all of the way as a bar, with the colours of the [traffic] where the cars are held up.
  */
-class TripNotice(private val app: OsmandApplication) : IRouteInformationListener {
+class TripNotice(private val app: OsmandApplication, private val traffic: TrafficTimes) : IRouteInformationListener {
 
 	/** What one can read and see in the last one. */
 	private var told: List<Any?>? = null
@@ -81,19 +86,53 @@ class TripNotice(private val app: OsmandApplication) : IRouteInformationListener
 	}
 
 	/** The next turn, and how much of the way lies behind. */
-	private inner class Turn(val title: String, val text: String, val about: String, val short: String?, val turn: TurnType?, val length: Int, val done: Int, val stops: List<Int>) {
+	private inner class Turn(val title: String, val text: String, val about: String, val short: String?, val turn: TurnType?, val length: Int, val done: Int, val stops: List<Int>,
+		val jams: List<Jam>) {
 
 		/** The bar moves in steps that one can see. */
-		val seen: List<Any?> get() = listOf(title, text, about, short, turn?.toXmlString(), length, done.toLong() * STEPS / max(1, length), stops.size)
+		val seen: List<Any?> get() = listOf(title, text, about, short, turn?.toXmlString(), length, step(done), stops.size) + jams.flatMap { listOf(step(it.from.toInt()), step(it.to.toInt()), it.flow) }
+
+		private fun step(metres: Int) = metres.toLong() * STEPS / max(1, length)
 
 		fun write(): LiveNotice {
 			val color = app.getColor(R.color.mine_nav_banner)
 			val blue = app.getColor(R.color.mine_accent_light)
-			val parts = listOf(LiveNotice.Part(done, app.getColor(R.color.mine_behind)), LiveNotice.Part(length - done, blue)).filter { it.length > 0 }
+			val parts = ArrayList<LiveNotice.Part>()
+			parts += LiveNotice.Part(done, app.getColor(R.color.mine_behind))
+			var at = done
+			for (jam in jams) {
+				val begins = jam.from.toInt()
+				val ends = jam.to.toInt()
+				parts += LiveNotice.Part(begins - at, blue)
+				parts += LiveNotice.Part(ends - begins, app.getColor(if (jam.flow == Flow.SLOW) R.color.mine_slow else R.color.mine_held_up))
+				at = ends
+			}
+			parts += LiveNotice.Part(length - at, blue)
 			return LiveNotice(title, text, about, short, if (turn == null) art.sign(R.drawable.ic_action_flag) else art.sign(turn),
 				if (turn == null) art.picture(R.drawable.ic_action_flag, color) else art.picture(turn, color), color,
-				LiveNotice.Bar(parts, done, stops, art.mover(blue)).takeIf { length > 0 })
+				LiveNotice.Bar(parts.filter { it.length > 0 }, done, stops, art.mover(blue)).takeIf { length > 0 })
 		}
+	}
+
+	/** Where the cars are held up on the way ahead, as far as a small bar can show that: short stretches close to each other as one, and the longest of them only. */
+	private fun jamsAhead(route: RouteCalculationResult, done: Int, length: Int): List<Jam> {
+		val least = length * LEAST_PART
+		val joined = ArrayList<Jam>()
+		for (jam in traffic.of(route)?.jams.orEmpty()) {
+			val begins = max(jam.from, done.toDouble())
+			val ends = min(jam.to, length.toDouble())
+			val last = joined.lastOrNull()
+			if (ends <= begins) {
+				continue
+			}
+			if (last != null && begins - last.to < least) {
+				joined[joined.lastIndex] = Jam(last.from, max(last.to, ends), maxOf(last.flow, jam.flow))
+			} else {
+				joined += Jam(begins, ends, jam.flow)
+			}
+		}
+		val longest = joined.filter { it.to - it.from >= least }.sortedByDescending { it.to - it.from }.take(MOST_JAMS)
+		return longest.sortedBy { it.from }
 	}
 
 	private fun read(): Turn {
@@ -106,21 +145,22 @@ class TripNotice(private val app: OsmandApplication) : IRouteInformationListener
 		val seconds = routing.leftTime
 		val arrival = DateFormat.getTimeFormat(app).format(Date(System.currentTimeMillis() + seconds * 1000L))
 		val about = if (isFound) app.getString(R.string.mine_notice_arrival, arrival, tripTime(app, seconds)) else ""
+		val jams = if (isFound) jamsAhead(route, done, length) else emptyList()
 		// More than four of them the phone does not show
 		val stops = if (isFound) route.intermediatePointInfos.map { done + it.distance }.filter { it in 1 until length }.take(MOST_STOPS) else emptyList()
 		val next = if (isFound) routing.getNextRouteDirectionInfo(NextDirectionInfo(), true) else null
 		val direction = next?.directionInfo
 		if (next == null || direction == null || next.distanceTo < 0) {
 			val error = routing.lastRouteCalcErrorShort.orEmpty()
-			return Turn(app.getString(if (isFound) R.string.mine_follow_route else R.string.mine_rerouting), error, about, null, TurnType.straight(), length, done, stops)
+			return Turn(app.getString(if (isFound) R.string.mine_follow_route else R.string.mine_rerouting), error, about, null, TurnType.straight(), length, done, stops, jams)
 		}
 		val ahead = steps.ahead(direction, route, app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty())
 		if (app.locationProvider.lastKnownLocation == null) {
 			// Nobody knows how far it still is
-			return Turn(app.getString(R.string.mine_notice_no_location), listOfNotNull(ahead.what, ahead.where).joinToString(" · "), about, null, ahead.turn, length, done, stops)
+			return Turn(app.getString(R.string.mine_notice_no_location), listOfNotNull(ahead.what, ahead.where).joinToString(" · "), about, null, ahead.turn, length, done, stops, jams)
 		}
 		val distance = OsmAndFormatter.getFormattedDistance(next.distanceTo.toFloat(), app)
-		return Turn("$distance · ${ahead.what}", ahead.where.orEmpty(), about, distance.takeIf { next.distanceTo >= AT_HAND_M }, ahead.turn, length, done, stops)
+		return Turn("$distance · ${ahead.what}", ahead.where.orEmpty(), about, distance.takeIf { next.distanceTo >= AT_HAND_M }, ahead.turn, length, done, stops, jams)
 	}
 
 	private fun opens(): PendingIntent = PendingIntent.getActivity(app, 0, Intent(app, MapActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -157,6 +197,10 @@ class TripNotice(private val app: OsmandApplication) : IRouteInformationListener
 		/** So near to it the arrow says enough. */
 		const val AT_HAND_M = 50
 		const val MOST_STOPS = 4
+		/** The phone shows ten parts at most: what lies behind, and two for each of them. */
+		const val MOST_JAMS = 4
+		/** A smaller share of the way is no more than a dot. */
+		const val LEAST_PART = 0.03
 		const val STEPS = 200
 	}
 }

@@ -58,6 +58,7 @@ import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.settings.SettingsPage
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.FollowSheet
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitPlanner
@@ -97,7 +98,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
-	private val navigation = NavigationPanels(activity)
+	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
@@ -116,8 +117,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
-	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
-	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, transit, ::leaveDirections)
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.trafficTimes, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app, plugin.trafficTimes), transit), routeList, mapFit, transit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
@@ -129,7 +130,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	private val phoneTurn = PhoneTurn(activity)
 	private val tidyMap = TidyMap(activity, sheetRise)
-	private val placeTime = PlaceTime(activity)
+	private val placeTime = PlaceTime(activity, plugin.trafficTimes)
+	private val onTraffic = TrafficTimes.Listener { route ->
+		directions.tabs.trafficChanged(route)
+		placeTime.trafficChanged(route)
+	}
 	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
@@ -282,6 +287,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		lastFix.attach()
 		mapSearch.attach()
 		searchPage.attach()
+		plugin.trafficTimes.addListener(onTraffic)
 		// The file has them at once, the maps after some seconds, which may as well begin when the first picture is there
 		plugin.knownMaps.prepare(lastFix.origin(), isJustKept = true)
 		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
@@ -300,6 +306,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		phoneTurn.detach()
 		mapFit.detach()
+		plugin.trafficTimes.removeListener(onTraffic)
 		placeTime.stop()
 		quickStart.giveUp()
 		transitSheet.detach()

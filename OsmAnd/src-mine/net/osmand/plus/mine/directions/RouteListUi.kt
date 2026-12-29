@@ -29,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,12 @@ fun RouteListUi(list: RouteList) {
 							Steps(list)
 						}
 						More(R.drawable.ic_action_info_outlined, stringResource(R.string.mine_way_all_details)) { list.openDetails() }
+						if (state.lacksTraffic) {
+							More(R.drawable.mine_traffic, stringResource(R.string.mine_way_no_traffic), stringResource(R.string.mine_way_no_traffic_about)) { list.askForTraffic() }
+						} else if (state.lines.any { it.traffic?.load != null }) {
+							Text(stringResource(R.string.mine_way_traffic_by), Modifier.padding(start = SIDE, end = SIDE, top = 4.dp), style = MaterialTheme.typography.bodySmall,
+								color = colors.onSurfaceVariant)
+						}
 					}
 				}
 			}
@@ -82,16 +90,18 @@ internal fun Trouble(trouble: RouteTrouble) {
 @Composable
 private fun WayRow(line: RouteLine, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
+	val load = line.traffic?.load
+	val isDark = colors.surface.luminance() < 0.5f
 	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = SIDE, vertical = 10.dp),
 		verticalAlignment = Alignment.CenterVertically) {
 		Column(Modifier.weight(1f)) {
 			Row {
 				Text(tripTime(LocalContext.current, line.seconds), Modifier.alignByBaseline(), fontSize = 18.sp, lineHeight = 24.sp,
-					fontWeight = FontWeight.Medium, maxLines = 1)
+					fontWeight = FontWeight.Medium, maxLines = 1, color = if (load == null) colors.onSurface else colorResource(timeColor(load, isDark)))
 				Text("(${line.distance})", Modifier.alignByBaseline().padding(start = 6.dp), fontSize = 16.sp,
 					lineHeight = 24.sp, maxLines = 1, color = colors.onSurfaceVariant)
 			}
-			Text(listOfNotNull(line.rank, line.via).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
+			Text(listOfNotNull(line.rank, line.via, line.traffic?.about).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
 				maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
 		}
 		Text(line.arrival, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
@@ -126,13 +136,16 @@ private fun Climb(climb: RouteClimb) {
 
 /** A line under all the others that leads to a page of its own. */
 @Composable
-private fun More(@DrawableRes icon: Int, text: String, onClick: () -> Unit) {
+private fun More(@DrawableRes icon: Int, text: String, about: String? = null, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	HorizontalDivider(Modifier.padding(top = 8.dp), color = colors.outlineVariant)
 	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = SIDE, vertical = 14.dp),
 		verticalAlignment = Alignment.CenterVertically) {
 		Icon(painterResource(icon), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-		Text(text, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+		Column(Modifier.padding(start = 16.dp)) {
+			Text(text, style = MaterialTheme.typography.bodyLarge)
+			about?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+		}
 	}
 }
 

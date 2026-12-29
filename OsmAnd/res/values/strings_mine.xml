@@ -328,6 +328,20 @@
 	<string name="mine_map_type_satellite" translatable="false">Satellite</string>
 	<string name="mine_engine_attribution_satellite" translatable="false">Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
+	<string name="mine_way_light" translatable="false">Light traffic</string>
+	<string name="mine_way_some" translatable="false">Some traffic, +%1$s</string>
+	<string name="mine_way_heavy" translatable="false">Heavy traffic, +%1$s</string>
+	<string name="mine_way_closed" translatable="false">A road on it is closed</string>
+	<string name="mine_way_traffic_by" translatable="false">Traffic: TomTom</string>
+	<string name="mine_way_no_traffic" translatable="false">See times with the traffic</string>
+	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
+	<string name="mine_way_less" translatable="false">%1$s less</string>
+	<string name="mine_trip_faster" translatable="false">Faster way, %1$s less</string>
+	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
+	<string name="mine_trip_take" translatable="false">Take it</string>
+	<string name="mine_trip_stay" translatable="false">No, thanks</string>
+	<string name="mine_trip_taken" translatable="false">You are on the other way now</string>
+	<string name="mine_trip_back" translatable="false">Undo</string>
 	<string name="mine_traffic_title" translatable="false">Live traffic</string>
 	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a free key to anyone who signs up. Make one on its site and paste it here. It stays on this phone, and only TomTom gets to see it.\n\nTomTom then learns which parts of the map you look at while traffic is on it, and the start, the end and the way of each drive this phone works out: for directions, on the sheet of a place, and for home and work. These driving times can be turned off in the settings.</string>
 	<string name="mine_traffic_key" translatable="false">TomTom key</string>

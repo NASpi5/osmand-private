@@ -19,6 +19,8 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.map.keptComposeView
+import net.osmand.plus.mine.traffic.TomTom
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routepreparationmenu.AddPointBottomSheetDialog
 import net.osmand.plus.routepreparationmenu.ChooseRouteFragment
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -37,10 +39,14 @@ import kotlin.math.roundToInt
 
 /**
  * A way to go, in words. [rank]: how it does among the others, null without any; [via]: the road that tells it from them.
- * [isRoute]: it is the one that is chosen.
+ * [isRoute]: it is the one that is chosen. [traffic]: null where nobody tells of it.
  */
 class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val distance: String, val arrival: String,
-	val rank: String?, val via: String?)
+	val rank: String?, val via: String?, val traffic: WayTraffic?) {
+
+	/** The same way, once it is the chosen one or no longer. */
+	fun asRoute(isRoute: Boolean) = RouteLine(way, isRoute, seconds, distance, arrival, rank, via, traffic)
+}
 
 /** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. */
 class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
@@ -63,6 +69,8 @@ class RouteListState {
 	var allSteps by mutableStateOf(false)
 	/** The sheet is down: nothing of the list is to be seen. */
 	var isLow by mutableStateOf(false)
+	/** The times are without the traffic, and would not be with a key for it. */
+	var lacksTraffic by mutableStateOf(false)
 	var night by mutableStateOf(false)
 }
 
@@ -71,10 +79,10 @@ class RouteListState {
  * ([DirectionsSheet]), the others under it, where a tap takes one of them; then what the hills are like, for a bicycle and on
  * foot, and the steps. OsmAnd's card shows one route, its distance first, with a chart of its heights for cars as well.
  *
- * [chooseStart]: where the trip begins is asked for.
+ * [chooseStart]: where the trip begins is asked for. [askTrafficKey]: and the key that TomTom tells of the traffic for.
  */
-class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val mapFit: MapFit,
-	private val chooseStart: () -> Unit) {
+class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val tomtom: TomTom, private val traffic: TrafficTimes, private val mapFit: MapFit,
+	private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
 
 	val state = RouteListState()
 
@@ -135,6 +143,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val fastest = ways.minOf { it.seconds }
 		val before = state.lines.size
 		state.lines = ways.map { line(it, it.route === route, ways.size > 1, fastest) }
+		val lacksTraffic = !tomtom.hasKey && TrafficTimes.isByCar(route)
+		if (state.lacksTraffic != lacksTraffic) {
+			state.lacksTraffic = lacksTraffic
+			fitSheet()
+		}
 		if (told !== route) {
 			// Also one of the ways that the map shows already: it stays as it is then, see MapFit
 			wantsFit = true
@@ -228,7 +241,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		}
 		val arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
 		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), arrival, rank,
-			way.via?.let { app.getString(R.string.mine_way_via, it) })
+			way.via?.let { app.getString(R.string.mine_way_via, it) }, traffic.wordsFor(way.route, app))
 	}
 
 	/**
@@ -292,9 +305,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	fun take(line: RouteLine) {
 		if (!line.isRoute && !state.finding) {
 			// The mark goes over at once, the route a moment later
-			state.lines = state.lines.map {
-				RouteLine(it.way, it === line, it.seconds, it.distance, it.arrival, it.rank, it.via)
-			}
+			state.lines = state.lines.map { it.asRoute(it === line) }
 			mapFit.release()
 			routes.choose(line.way.route)
 		}
@@ -308,6 +319,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** Called by the list once all the steps it is to show are written: they come a few at a time. */
 	fun stepsWritten() = fitSheet()
+
+	fun askForTraffic() = askTrafficKey()
 
 	fun addStop() {
 		AddPointBottomSheetDialog.showInstance(activity, PointType.INTERMEDIATE)

@@ -14,6 +14,8 @@ import net.osmand.binary.RouteDataObject
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.traffic.Load
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.CurrentStreetName
 import net.osmand.plus.routing.NextDirectionInfo
 import net.osmand.plus.routing.data.AnnounceTimeDistances
@@ -32,6 +34,8 @@ class NavigationState {
 	var distance by mutableStateOf("")
 	var street by mutableStateOf("")
 	var timeLeft by mutableStateOf("")
+	/** How full the way ahead is; null where nobody knows. */
+	var load by mutableStateOf<Load?>(null)
 	var distanceLeft by mutableStateOf("")
 	var arrival by mutableStateOf("")
 	var muted by mutableStateOf(false)
@@ -47,8 +51,8 @@ class NavigationState {
 	var searching by mutableStateOf(false)
 }
 
-/** While a route is followed: the next turn at the top of the map, the rest of the trip at the bottom. */
-class NavigationPanels(private val activity: MapActivity) {
+/** While a route is followed: the next turn at the top of the map, the rest of the trip at the bottom, and over that another way if [ahead] has one to offer. */
+class NavigationPanels(private val activity: MapActivity, private val traffic: TrafficTimes, val ahead: TripTraffic) {
 
 	val state = NavigationState()
 
@@ -101,6 +105,7 @@ class NavigationPanels(private val activity: MapActivity) {
 				if (routing.isRouteCalculated) R.string.mine_follow_route else R.string.mine_rerouting)
 		}
 		val seconds = routing.leftTime
+		state.load = traffic.of(routing.route)?.load
 		state.timeLeft = OsmAndFormatter.getFormattedDuration(seconds.toLong(), app)
 		state.distanceLeft = format(routing.leftDistance)
 		state.arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
