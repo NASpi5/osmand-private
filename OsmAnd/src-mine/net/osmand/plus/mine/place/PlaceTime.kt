@@ -132,8 +132,14 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		val to = asked ?: return
 		val from = app.locationProvider.lastKnownLocation
 		val mode = activity.mapActions.routeMode
-		if (from == null || underWay || routing.isRouteBeingCalculated) {
+		if (from == null) {
+			// It has just become too old to count
 			asked = null
+			app.locationProvider.addLocationListener(firstFix)
+			return
+		}
+		if (underWay || routing.isRouteBeingCalculated) {
+			handler.postDelayed(later, WAIT_MILLIS)
 			return
 		}
 		val params = RouteCalculationParams()
