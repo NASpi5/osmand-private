@@ -51,8 +51,11 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 	var journey by mutableStateOf(journeys.firstOrNull { !it.isBroken } ?: journeys.first())
 		private set
 
+	/** What somebody has told of those that leave next, besides what the journeys have. Not every service does. */
+	private var heard = emptyList<Departure>()
+
 	/** What leaves next for the first ride, soonest first: as the journeys have it, until more is known. */
-	var departures by mutableStateOf(journeys.mapNotNull { it.firstRide?.departure })
+	var departures by mutableStateOf(known())
 		private set
 
 	/** Who told of those, if it was not the service that planned the journeys. */
@@ -73,25 +76,34 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 			return
 		}
 		this.teller = teller
+		heard = due
+		departures = known()
+		// The way by a later one is as late as that is by now
+		later?.takeIf { it.second === journey }?.let { (one, _) -> departures.firstOrNull { it.isSameAs(one) }?.let(::goBy) }?.let { journey = it }
+	}
+
+	private fun known(): List<Departure> {
+		if (heard.isEmpty()) {
+			return journeys.mapNotNull { it.firstRide?.departure }
+		}
 		val counted = journeys.mapNotNull { it.firstRide }.filter { it.mode == Leg.BUS }.map { it.from }
-		val live = due.map { departure ->
+		val live = heard.map { departure ->
 			val same = counted.minByOrNull { abs(it.at.time - departure.at.time) }?.takeIf { abs(it.at.time - departure.at.time) < SAME_BUS_MS }
 			if (same == null) departure else departure.copy(punctuality = Punctuality.of(departure.at, same.planned), planned = same.planned)
 		}
 		// Nobody knows yet where a bus is that comes later than those
 		val last = live.maxOf { it.at.time }
-		departures = live + journeys.mapNotNull { it.firstRide }.filter { it.from.at.time > last + SAME_BUS_MS }
+		return live + journeys.mapNotNull { it.firstRide }.filter { it.from.at.time > last + SAME_BUS_MS }
 			.map { if (it.teller == null) it.departure.copy(punctuality = Punctuality.PLANNED) else it.departure }
-		// The way by a later one is as late as that is by now
-		later?.takeIf { it.second === journey }?.let { (one, _) -> departures.firstOrNull { it.isSameAs(one) }?.let(::goBy) }?.let { journey = it }
 	}
 
-	/** The same way as it was known [before] the service was asked anew: what is live of it still is, until there is more. */
-	fun takeOver(before: Choice) = hear(before.departures.filter { it.punctuality != Punctuality.PLANNED }, before.teller)
+	/** The same way as it was known [before] the service was asked anew: what was told of it holds until there is more. */
+	fun takeOver(before: Choice) = hear(before.heard, before.teller)
 
 	/** One of its journeys as it is by now. */
 	fun renew(before: Journey, newer: Journey) {
 		journeys = if (journeys.any { it === before }) journeys.map { if (it === before) newer else it } else journeys + newer
+		departures = known()
 		if (journey === before) {
 			journey = newer
 		}
@@ -101,6 +113,7 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 	fun turnTo(other: Journey) {
 		if (other !in journeys) {
 			journeys = journeys + other
+			departures = known()
 		}
 		journey = other
 	}
