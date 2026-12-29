@@ -135,6 +135,12 @@ jobs:
           java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.RailLab \
             android/OsmAnd/res-mine/raw/mine_rail_stations.txt > out/trains.txt 2>&1 || { echo "::error::the trains are not as wanted"; tail -80 out/trains.txt; exit 1; }
           tail -1 out/trains.txt
+      # Somebody who walks and rides along a journey, and what the app tells on the way
+      - name: Trips
+        if: matrix.part == 2
+        run: |
+          java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.FollowLab > out/trips.txt 2>&1 || { echo "::error::a trip is not followed as wanted"; tail -80 out/trips.txt; exit 1; }
+          tail -1 out/trips.txt
       # Asks TfL, as the app does and as nobody in particular: some hundred questions, at the pace that it allows
       - name: Departures
         if: matrix.part == 2 && inputs.transit
