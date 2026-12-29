@@ -39,7 +39,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
@@ -140,8 +145,8 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 		Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
 			Column(Modifier.weight(1f)) {
 				Text(found.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-				if (found.onWay.isNotEmpty()) {
-					Text(found.onWay, Modifier.padding(top = 2.dp), style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				if (found.ahead.isNotEmpty()) {
+					Text(whereOnWay(found), Modifier.padding(top = 2.dp), style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 				if (found.detail.isNotEmpty()) {
 					Text(found.detail, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium,
@@ -158,6 +163,20 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 			if (list.state.tripTitle != null) StopButton(found, list) else WayButton(found, list)
 		}
 		HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.outlineVariant)
+	}
+}
+
+/** How far ahead it is: after what a stop there costs, and before how far off the route it is until that is known. */
+private fun whereOnWay(found: FoundPlace): AnnotatedString = buildAnnotatedString {
+	val cost = found.cost
+	if (cost != null) {
+		withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(cost) }
+		append(" · ")
+	}
+	append(found.ahead)
+	if (cost == null) {
+		append(" · ")
+		append(found.off)
 	}
 }
 

@@ -67,8 +67,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	val state = FoundListState()
 	val sheet = RisingSheet { view.visibility = View.GONE }
 
+	/** Called when the list has come to be about one part of the trip, or about all of it again. */
+	var onPart: () -> Unit = {}
+
 	private val app = activity.getApp()
 	private val reader = FoundPlaces(app)
+	private val costs = StopCosts(app)
 	val photos = FoundPhotos(wikipedia)
 	private val openNow = reader.filterOf(Wish.OPEN_NOW)
 	private var scope: CoroutineScope? = null
@@ -94,6 +98,9 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 
 	/** Whether it is all the way up, and only the search bar is left of the map. */
 	val isFull: Boolean get() = sheet.isShown && sheet.height == SheetHeight.FULL
+
+	/** Whether only the places in one part of the trip are in it. */
+	val isOfPart: Boolean get() = reader.parts.any { it in state.chosen }
 
 	/** Whether it covers more of the map than its foot. */
 	val isInTheWay: Boolean get() = sheet.isShown && sheet.height != SheetHeight.LOW
@@ -258,20 +265,29 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	fun addStop(place: FoundPlace) = onAddStop(place.place)
 
 	fun toggle(filter: String) {
-		state.chosen = if (filter in state.chosen) state.chosen - filter else state.chosen + filter
+		val isPart = filter in reader.parts
+		// Of the parts of the trip one at a time is meant
+		val others = if (isPart) state.chosen - reader.parts.toSet() else state.chosen - filter
+		state.chosen = if (filter in state.chosen) others else others + filter
 		narrow()
 		LOG.info("Found list: ${state.places.size} of ${found.size} places pass ${state.chosen.size} filters")
 		if (state.chosen.isEmpty()) {
 			pins.show(found.map { it.place })
 			activity.refreshMap()
 		}
+		if (isPart) {
+			onPart()
+		}
 	}
 
-	/** The row of a place is on the screen: works out when that closes or opens next, and asks for its picture. */
+	/** The row of a place is on the screen: works out when that closes or opens next, asks for its picture, and on a trip for what a stop there costs. */
 	suspend fun readNext(place: FoundPlace) {
 		scope?.let { photos.ask(it, place, state.places) }
 		if (place.isOpen != null && place.next == null) {
 			place.next = withContext(Dispatchers.Default) { reader.next(place.place) }
+		}
+		if (place.ahead.isNotEmpty() && place.cost == null) {
+			place.cost = costs.of(place.place.location)?.let { costOnWay(app, it) }
 		}
 	}
 
@@ -291,12 +307,14 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private fun filters(places: List<FoundPlace>): List<String> {
 		val count = HashMap<String, Int>()
 		places.forEach { place -> place.offers.forEach { count[it] = (count[it] ?: 0) + 1 } }
+		// Near, in the middle, near the end: in that order, whatever the numbers
+		val parts = reader.parts.filter { (count.remove(it) ?: 0) in 1 until places.size }
 		val offers = count.entries.filter { it.value > 1 && it.value < places.size }
 			.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
 			.take(MOST_FILTERS).map { it.key }
 		val hours = if (places.any { it.isOpen != null }) listOf(openNow) else emptyList()
 		// One that is on stays, so that it can be turned off, and is to be seen: the search may have asked for it
-		return (hours + state.chosen + offers).distinct()
+		return (parts + hours + state.chosen + offers).distinct()
 	}
 
 	private companion object {
