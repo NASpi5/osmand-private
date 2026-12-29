@@ -34,15 +34,23 @@ class FoundPlace(
 	val isOpen: Boolean?,
 	/** What it can be chosen by: "Outdoor seating", "Italian". */
 	val offers: Set<String>,
-	/** Of a place along the route of a trip: "3 mi ahead · 200 yd off your route". */
-	val onWay: String = ""
+	/** Of a place along the route of a trip: "3 mi ahead". Empty for all others. */
+	val ahead: String = "",
+	/** Of the same: "200 yd off your route". */
+	val off: String = ""
 ) {
 	/** "Closes 6 pm": worked out once the row is on the screen. */
 	var next by mutableStateOf<String?>(null)
+
+	/** "+4 min": what a stop there costs the trip, worked out then as well. */
+	var cost by mutableStateOf<String?>(null)
 }
 
 /** Reads what the rows of the list and its filters tell of places. */
 class FoundPlaces(private val app: OsmandApplication) {
+
+	/** What the filters are called for the parts of a trip that the places are in. */
+	val parts: List<String> by lazy { TripPart.entries.map(::nameOf) }
 
 	private val types = app.poiTypes
 	private val coffeeShop by lazy { types.getAnyPoiAdditionalTypeByKey(COFFEE_SHOP)?.translation }
@@ -66,10 +74,17 @@ class FoundPlaces(private val app: OsmandApplication) {
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), isOpen(place, now),
-				offers(place) + all + wishes.filter { it != Wish.OPEN_NOW && has(place, setOf(it), now) }.map(::filterOf),
-				onWay[place]?.let { whereOnWay(app, it) }.orEmpty())
+				offers(place) + all + wishes.filter { it != Wish.OPEN_NOW && has(place, setOf(it), now) }.map(::filterOf)
+					+ listOfNotNull(onWay[place]?.part?.let(::nameOf)),
+				onWay[place]?.let { aheadOnWay(app, it) }.orEmpty(), onWay[place]?.let { offWay(app, it) }.orEmpty())
 		}
 	}
+
+	private fun nameOf(part: TripPart): String = app.getString(when (part) {
+		TripPart.SOON -> R.string.mine_way_soon
+		TripPart.HALFWAY -> R.string.mine_way_halfway
+		TripPart.LATE -> R.string.mine_way_late
+	})
 
 	private fun offers(place: Amenity): Set<String> =
 		placeFacts(app, place).filter { it.mark == PlaceFact.Mark.HAS }.mapTo(LinkedHashSet()) { it.text }

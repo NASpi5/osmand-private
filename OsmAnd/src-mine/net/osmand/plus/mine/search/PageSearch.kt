@@ -57,7 +57,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		fun has(place: Amenity) = wishes.isEmpty() || page.foundPlaces.has(place, wishes, now)
 		if (spot == null && page.isAlongRoute && !isNearMe) {
 			page.routeSearch.ofKind(kind) { places ->
-				page.onWay = places.associate { it.place to whereOnWay(app, it) }
+				page.onWay = places.associateBy { it.place }
 				onFound(places.map { it.place }.filter(::has), true)
 			}
 		} else {

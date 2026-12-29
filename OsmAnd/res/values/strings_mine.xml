@@ -239,6 +239,11 @@
 	<string name="mine_way_ahead" translatable="false">%1$s ahead</string>
 	<string name="mine_way_on" translatable="false">on your route</string>
 	<string name="mine_way_off" translatable="false">%1$s off your route</string>
+	<string name="mine_way_longer" translatable="false">+%1$s</string>
+	<string name="mine_way_no_longer" translatable="false">On your way</string>
+	<string name="mine_way_soon" translatable="false">Soon</string>
+	<string name="mine_way_halfway" translatable="false">Halfway</string>
+	<string name="mine_way_late" translatable="false">Near the end</string>
 	<string name="mine_way_none" translatable="false">Nothing found along the route</string>
 	<string name="mine_your_location" translatable="false">Your location</string>
 	<string name="mine_route_change_start" translatable="false">Change the start</string>
