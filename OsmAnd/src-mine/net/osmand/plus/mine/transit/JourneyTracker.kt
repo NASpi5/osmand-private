@@ -10,11 +10,18 @@ import kotlin.math.roundToInt
  * Follows somebody along a journey: by where the phone is, and where nobody knows that, as below the ground, by the times of the journey. It goes on to
  * the next part by itself, also to one that was begun unseen, and back to a ride if the clock was ahead of the train.
  */
-internal class JourneyTracker(journey: Journey, private var index: Int = 0) {
+internal class JourneyTracker(journey: Journey, private var index: Int = 0,
+	/** One sits in it. */
+	private var isAboard: Boolean = false
+) {
 
 	/** The same parts one after the other, at the times that are known by now. */
 	var journey = journey
 		set(value) {
+			if (field.legs.getOrNull(index)?.stops?.size != value.legs.getOrNull(index)?.stops?.size) {
+				// They are counted anew
+				following = 0
+			}
 			field = value
 			tracks.clear()
 		}
@@ -27,9 +34,6 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0) {
 	/** The last part that there is something to do in. */
 	private val last: Int get() = legs.indexOfLast { !it.isStep }
 	private val tracks = HashMap<Int, Track>()
-
-	/** One sits in it. */
-	private var isAboard = false
 
 	/** How far along its part one was last, in metres, and when that was; 0 if nobody has seen it. */
 	private var along = 0.0
