@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,10 +143,13 @@ private fun Hours(list: RouteList) {
 	val most = hours.maxOfOrNull { it.seconds ?: 0 } ?: 0
 	Text(stringResource(if (list.asked.time.arriving) R.string.mine_way_hours_arriving else R.string.mine_way_hours), Modifier.padding(start = SIDE, end = SIDE, top = 12.dp),
 		style = MaterialTheme.typography.titleMedium)
-	val words = with(LocalDensity.current) { (BAR_LINE * 2).toDp() }
+	val clocks = hours.map { clockHour(context, it.at) }
+	// "10:45 PM" is wider than a bar has room for
+	val isStacked = clocks.any { it.length > SHORT_CLOCK }
+	val words = with(LocalDensity.current) { (BAR_LINE * if (isStacked) 3 else 2).toDp() }
 	Row(Modifier.fillMaxWidth().height(BARS_DP.dp + words + 8.dp).padding(horizontal = SIDE - 2.dp)) {
-		for (hour in hours) {
-			val at = clockHour(context, hour.at)
+		hours.forEachIndexed { index, hour ->
+			val at = clocks[index]
 			val time = hour.seconds?.let { tripTime(context, it) }
 			Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = !hour.isChosen) { list.take(hour) }
 				.clearAndSetSemantics { contentDescription = listOfNotNull(at, time).joinToString(", ") },
@@ -158,7 +162,8 @@ private fun Hours(list: RouteList) {
 				Box(Modifier.padding(horizontal = 2.dp).width(24.dp).height(high)
 					.background(if (hour.seconds == null) colors.outlineVariant else if (hour.isChosen) colors.primary else colors.primary.copy(alpha = BAR_ALPHA),
 						RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
-				Text(at, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = BAR_LINE, maxLines = 1, softWrap = false, fontWeight = weight, color = ink)
+				Text(if (isStacked) stacked(at) else at, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = BAR_LINE, maxLines = 2, softWrap = false,
+					textAlign = TextAlign.Center, fontWeight = weight, color = ink)
 			}
 		}
 	}
@@ -169,6 +174,9 @@ private fun barTime(seconds: Int): String {
 	val minutes = maxOf(1, seconds / 60)
 	return if (minutes < 60) minutes.toString() else "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
 }
+
+/** "10:45 PM" in two lines. */
+private fun stacked(clock: String): String = clock.indexOfFirst { it.isWhitespace() }.let { if (it < 0) clock else clock.replaceRange(it, it + 1, "\n") }
 
 /** The heights along the way as a small hill, with what goes up and down in all. */
 @Composable
@@ -272,6 +280,8 @@ private const val FAINT = 0.4f
 private const val BARS_DP = 56
 private val BAR_LINE = 18.sp
 private const val BAR_ALPHA = 0.35f
+/** Letters of a clock that fit under a bar. */
+private const val SHORT_CLOCK = 5
 private const val CHART_DP = 40
 private const val CHART_ALPHA = 0.15f
 /** What is left free under the lowest place and over the highest, of the height of the chart. */

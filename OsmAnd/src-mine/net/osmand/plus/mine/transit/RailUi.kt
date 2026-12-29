@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,7 +96,7 @@ internal fun NoticeCard(notice: Notice, rail: Rail?) {
 			Column(Modifier.padding(start = 10.dp)) {
 				notice.title?.let {
 					Text(it, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = shade, maxLines = if (isWhole) Int.MAX_VALUE else 2,
-						overflow = TextOverflow.Ellipsis)
+						overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
 				}
 				if (notice.text.isNotEmpty() && notice.text != notice.title) {
 					Text(notice.text, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (isWhole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
