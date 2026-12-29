@@ -93,15 +93,22 @@ class SettingsPage(private val activity: MapActivity) {
 		state.open = true
 	}
 
-	/** With the question for the key of National Rail over it. */
+	/** Only the question for the key of National Rail, over the sheet of a station: that is there again once the key is good. */
 	fun openRailKey(night: Boolean) {
-		open(night)
+		state.night = night
 		state.editingRailKey = true
+	}
+
+	/** That question goes. [isTakenBack]: what was typed last is not to stay, as when it was refused. */
+	fun closeRailKey(isTakenBack: Boolean = false) {
+		if (isTakenBack) {
+			rail?.takeBack()
+		}
+		state.editingRailKey = false
 	}
 
 	fun close() {
 		state.open = false
-		state.editingRailKey = false
 	}
 
 	/**
@@ -173,7 +180,6 @@ class SettingsPage(private val activity: MapActivity) {
 	/** Live trains of Great Britain: see [NationalRail] for what is sent, and to whom. Nothing [typed]: the key that is there stays. */
 	fun setRailKey(typed: String, address: String) {
 		rail?.set(typed, address)
-		state.editingRailKey = false
 		LOG.info("Settings: National Rail ${if (rail?.isOn == true) "on" else "off"}")
 	}
 

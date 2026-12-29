@@ -339,7 +339,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
 
-	/** Our settings page, with the question for the key of National Rail over it. */
+	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
 
 	/** That lies over the sheet of a place, and has the map. */
@@ -433,7 +433,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
 		state.locationVisible = active && !routeDialog && visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following
+		state.directionsVisible = active && bottomShown && !following && !routeDialog
 		state.locationCurrent = app.locationProvider.lastKnownLocation != null
 		state.locationKnown = app.locationProvider.lastStaleKnownLocation != null
 		state.followingLocation = app.mapViewTrackingUtilities.isMapLinkedToLocation
