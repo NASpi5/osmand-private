@@ -1,6 +1,5 @@
 package net.osmand.plus.mine.map
 
-import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -15,11 +14,11 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.transport.TransportType
-import net.osmand.plus.utils.AndroidUtils
 
 /** What the layers sheet shows. */
 class LayersState {
@@ -47,7 +46,7 @@ class LayersState {
 }
 
 /** A few map details as tiles, like Google Maps, with OsmAnd's full Configure map one row away. */
-class LayersSheet(private val activity: MapActivity, private val openAll: () -> Unit) {
+class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom, private val openAll: () -> Unit) {
 
 	val state = LayersState()
 
@@ -104,7 +103,7 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 
 	/** Live traffic. It needs a key of the owner's own, which is asked for the first time. */
 	fun setTraffic(on: Boolean) {
-		if (on && !Traffic.hasKey(activity)) {
+		if (on && !tomtom.hasKey) {
 			state.trafficKey = true
 			return
 		}
@@ -113,22 +112,26 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 		MapEngine.trafficChanged()
 	}
 
-	val hasTrafficKey: Boolean get() = Traffic.hasKey(activity)
-
-	fun askTrafficKey(ask: Boolean) {
-		state.trafficKey = ask
+	/** Asks for another key. */
+	fun askTrafficKey() {
+		state.trafficKey = true
 	}
 
-	/** The key as it was typed. Nothing typed takes the key off the phone, and the traffic off the map. */
-	fun setTrafficKey(typed: String) {
-		Traffic.setKey(activity, typed)
+	/** The question for the key goes. [isTakenBack]: what was typed last is not to stay, as when it was refused. With a key the traffic is on the map from then on. */
+	fun closeTrafficKey(isTakenBack: Boolean) {
+		if (isTakenBack) {
+			tomtom.takeBack()
+		}
 		state.trafficKey = false
-		setTraffic(Traffic.hasKey(activity))
+		if (tomtom.hasKey) {
+			setTraffic(true)
+		}
 	}
 
-	/** Where TomTom gives out keys, in the browser. */
-	fun openTrafficSite() {
-		AndroidUtils.openUrl(activity, Uri.parse(TRAFFIC_SITE), state.night)
+	fun removeTrafficKey() {
+		tomtom.removeKey()
+		state.trafficKey = false
+		setTraffic(false)
 	}
 
 	/** The map of streets, or the same over pictures from above. */
@@ -211,9 +214,6 @@ class LayersSheet(private val activity: MapActivity, private val openAll: () -> 
 	private companion object {
 		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
 			TransportType.LIGHT_RAIL, TransportType.TRAM)
-
-		/** Where TomTom gives out its keys. */
-		const val TRAFFIC_SITE = "https://my.tomtom.com/"
 
 		/** OsmAnd's name of the kind of place, and of the choice to show that kind. */
 		const val BIKE_PARKING_KIND = "bicycle_parking"

@@ -1,9 +1,15 @@
 package net.osmand.plus.mine.engine
 
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import gnu.trove.list.array.TIntArrayList
+import net.osmand.plus.mine.traffic.Flow
+import net.osmand.plus.mine.traffic.RouteTraffic
 import net.osmand.util.MapUtils
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * What our own layers, and OsmAnd's of favourites, markers, stops and chosen places, have on the new engine's
@@ -368,7 +374,29 @@ object EngineOverlays {
 			}
 		}
 
+		/**
+		 * Where the cars are held up on a route, from so many metres along it to so many, as lines of their own colours: told after the route's line, they lie over it. [kind]: that of the
+		 * route's own line.
+		 */
+		internal fun jams(kind: String, traffic: RouteTraffic, from: Double, to: Double, colourOf: (Flow) -> Int) {
+			for (jam in traffic.jams) {
+				val begins = max(jam.from, from)
+				val ends = min(jam.to, to)
+				if (ends - begins >= LEAST_JAM) {
+					val colour = colourOf(jam.flow)
+					begin(kind, colour, ColorUtils.blendARGB(colour, Color.BLACK, EDGE_DARKEN))
+					traffic.way.part(begins, ends).forEach { point(it.latitude, it.longitude) }
+					end()
+				}
+			}
+		}
+
 		override fun toString(): String = out.toString()
+
+		private companion object {
+			const val LEAST_JAM = 2.0
+			const val EDGE_DARKEN = 0.25f
+		}
 	}
 
 	/**

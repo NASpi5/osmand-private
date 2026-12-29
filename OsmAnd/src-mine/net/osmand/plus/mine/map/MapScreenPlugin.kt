@@ -15,10 +15,13 @@ import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
+import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
+import net.osmand.plus.mine.traffic.TomTom
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.JourneyTrip
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
@@ -52,6 +55,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The journey by public transport that somebody is on, with the app on the screen or not. */
 	val journeyTrip by lazy { JourneyTrip(app, transitSources) }
 
+	/** Who knows how fast the cars go, for whoever has a key of their own. */
+	val tomtom = TomTom(app)
+
+	/** How long the ways by car take with the traffic as it is. */
+	val trafficTimes = TrafficTimes(app, tomtom)
+
 	/** The next turn in the status bar and on the lock screen. */
 	val tripNotice by lazy { TripNotice(app) }
 
@@ -81,6 +90,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		app.settings.RENDERER.setDefaultValue(RendererRegistry.MINE_RENDER)
 		darkenWithPhone()
 		clearBarsOnTap()
+		Traffic.tomtom = tomtom
+		Traffic.times = trafficTimes
+		tomtom.onChange = trafficTimes::refresh
 		otherRoutes.onChange = { screen?.routesChanged() }
 		otherRoutesLayer.taps = { screen?.routeTaps }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
@@ -293,6 +305,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** Asks for the key that National Rail tells of its trains for. */
 	fun askRailKey() {
 		screen?.takeIf { isActive }?.askRailKey()
+	}
+
+	/** Asks for the key that TomTom tells of the traffic for. */
+	fun askTrafficKey() {
+		screen?.takeIf { isActive }?.askTrafficKey()
 	}
 
 	/** Such a page lies over the sheet of a place, and has the map. */

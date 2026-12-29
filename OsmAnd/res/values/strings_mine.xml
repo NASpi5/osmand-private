@@ -329,11 +329,21 @@
 	<string name="mine_engine_attribution_satellite" translatable="false">Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap</string>
 	<string name="mine_layer_buildings" translatable="false">3D buildings</string>
 	<string name="mine_traffic_title" translatable="false">Live traffic</string>
-	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a key to anyone who signs up. Make one on its site and paste it here. It stays on this phone.\n\nWhile traffic is on, this phone asks TomTom for the parts of the map on the screen.</string>
+	<string name="mine_traffic_about" translatable="false">TomTom knows how fast the cars go on each road, and gives a free key to anyone who signs up. Make one on its site and paste it here. It stays on this phone, and only TomTom gets to see it.\n\nTomTom then learns which parts of the map you look at while traffic is on it, and the start, the end and the way of each drive this phone works out: for directions, on the sheet of a place, and for home and work. These driving times can be turned off in the settings.</string>
 	<string name="mine_traffic_key" translatable="false">TomTom key</string>
-	<string name="mine_traffic_get_key" translatable="false">Get a key</string>
+	<string name="mine_key_get" translatable="false">Get a key</string>
+	<string name="mine_key_other" translatable="false">Another key</string>
+	<string name="mine_key_checking" translatable="false">Trying the key</string>
+	<string name="mine_key_remove" translatable="false">Remove the key from this phone</string>
+	<string name="mine_traffic_off" translatable="false">Off. TomTom gives a free key for it</string>
+	<string name="mine_traffic_on" translatable="false">On, from TomTom</string>
+	<string name="mine_traffic_map_only" translatable="false">On the map only. TomTom gives no driving times for this key</string>
+	<string name="mine_traffic_times_only" translatable="false">In driving times only. TomTom gives no map with the traffic for this key</string>
+	<string name="mine_traffic_offline" translatable="false">No connection to TomTom</string>
+	<string name="mine_traffic_silent" translatable="false">TomTom does not answer</string>
+	<string name="mine_traffic_times" translatable="false">Driving times with traffic</string>
+	<string name="mine_traffic_times_about" translatable="false">TomTom gets the start, the end and the way of each drive this phone works out</string>
 	<string name="mine_traffic_change_key" translatable="false">Change key</string>
-	<string name="mine_traffic_remove_key" translatable="false">Remove the key from this phone</string>
 	<string name="mine_traffic_loading" translatable="false">Traffic is on its way</string>
 	<string name="mine_traffic_shown" translatable="false">Live traffic from TomTom</string>
 	<string name="mine_traffic_no_connection" translatable="false">Traffic needs a connection</string>
@@ -519,10 +529,8 @@
 	<string name="mine_rail_setting" translatable="false">Live trains in Great Britain</string>
 	<string name="mine_rail_about" translatable="false">National Rail knows which trains are late or cancelled, and from which platform they leave. It gives a free key to anyone who signs up: on its Rail Data Marketplace, subscribe to \"Live Departure Board\" and paste the key here. It stays on this phone, and only National Rail gets to see it.\n\nNational Rail then learns which stations you look at or travel by, and your IP address.</string>
 	<string name="mine_rail_key" translatable="false">National Rail key</string>
-	<string name="mine_rail_other_key" translatable="false">Another key</string>
 	<string name="mine_rail_address_about" translatable="false">Change it only if your subscription names another one</string>
 	<string name="mine_rail_off" translatable="false">Off. National Rail gives a free key for it</string>
-	<string name="mine_rail_checking" translatable="false">Trying the key</string>
 	<string name="mine_rail_on" translatable="false">On, from National Rail</string>
 	<string name="mine_rail_refused" translatable="false">National Rail does not accept the key</string>
 	<string name="mine_rail_refused_about" translatable="false">Check it in the settings, under Live trains in Great Britain.</string>
