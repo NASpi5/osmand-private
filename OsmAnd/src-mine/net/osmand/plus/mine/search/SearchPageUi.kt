@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,7 +79,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
-import net.osmand.plus.mine.directions.StartSign
 import net.osmand.plus.mine.directions.timeColor
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.MineTheme
@@ -101,7 +99,7 @@ fun SearchPageUi(page: SearchPage) {
 			Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
 				Column(Modifier.windowInsetsPadding(insets)) {
 					val way = state.newWay
-					if (way != null) WayFields(page, way) else SearchField(page)
+					if (way != null && !page.isTyping) NewWayHead(page, way) else SearchField(page)
 					Box(Modifier.fillMaxWidth().height(2.dp)) {
 						if (state.searching) {
 							LinearProgressIndicator(Modifier.fillMaxSize())
@@ -155,52 +153,10 @@ private fun SearchField(page: SearchPage) {
 }
 
 @Composable
-private fun BackArrow(page: SearchPage) {
+internal fun BackArrow(page: SearchPage) {
 	IconButton(onClick = { page.back() }) {
 		Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant)
-	}
-}
-
-/** The two ends of a way that is asked for, as Google Maps has them: what is typed goes into the one that is being chosen. */
-@Composable
-private fun WayFields(page: SearchPage, way: NewWay) {
-	val isStart = page.state.routePoint == PointType.START
-	val start = way.fromName ?: stringResource(if (way.from == null) R.string.mine_your_location else R.string.mine_dropped_pin)
-	Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)) {
-		BackArrow(page)
-		Column(Modifier.weight(1f)) {
-			WayField(isStart, start, stringResource(R.string.mine_route_change_start), page,
-				onClick = { page.chooseEnd(PointType.START) }) { StartSign(way.from == null) }
-			Spacer(Modifier.height(8.dp))
-			WayField(!isStart, stringResource(R.string.mine_choose_destination), stringResource(R.string.mine_route_change_end), page,
-				onClick = { page.chooseEnd(PointType.TARGET) }) {
-				Icon(painterResource(R.drawable.ic_action_marker_dark), null, Modifier.size(24.dp), tint = colorResource(R.color.mine_pin))
-			}
-		}
-	}
-}
-
-@Composable
-private fun WayField(isChosen: Boolean, name: String, change: String, page: SearchPage, onClick: () -> Unit, sign: @Composable () -> Unit) {
-	val colors = MaterialTheme.colorScheme
-	Surface(
-		modifier = Modifier.fillMaxWidth().height(WAY_FIELD_HEIGHT),
-		shape = RoundedCornerShape(12.dp),
-		color = colors.surface,
-		border = BorderStroke(if (isChosen) 2.dp else 1.dp, if (isChosen) colors.primary else colors.outlineVariant)
-	) {
-		val whole = if (isChosen) Modifier else Modifier.clickable(onClickLabel = change, onClick = onClick)
-		Row(whole.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-			sign()
-			Spacer(Modifier.width(6.dp))
-			if (isChosen) {
-				Input(page)
-			} else {
-				Text(name, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1,
-					overflow = TextOverflow.Ellipsis)
-			}
-		}
 	}
 }
 
@@ -263,26 +219,22 @@ private fun RowScope.Input(page: SearchPage) {
 
 /**
  * Before anything is typed: home, work and what was searched before. For a point of a route, as in Google Maps:
- * the phone's location, a spot chosen on the map, home and work if they have a place, and the places looked at
- * or gone to before.
+ * the phone's location, a spot chosen on the map, home and work, and the places looked at or gone to before.
  */
 @Composable
 private fun Suggestions(page: SearchPage) {
 	val state = page.state
 	val routePoint = state.routePoint
-	// Home and work without a place are set from here, but not on the way to a route. Neither can be the other
-	val shortcuts = when (routePoint) {
-		null -> state.shortcuts
-		PointType.HOME, PointType.WORK -> emptyList<Shortcut>()
-		else -> state.shortcuts.filter { it.point != null }
-	}
+	// Without a place they are set from here. Neither can be the other
+	val shortcuts = if (routePoint == PointType.HOME || routePoint == PointType.WORK) emptyList() else state.shortcuts
+	val isPoint = routePoint != null && state.choosing == null
 	val myLocation = remember(state.open, routePoint) { page.offersMyLocation() }
 	// What is chosen is a place: a type of places looked at before is none
 	val recents = remember(state.recents, page.isChoosing) {
 		if (page.isChoosing) state.recents.filter { page.isPlace(it.result) } else state.recents
 	}
 	LazyColumn(Modifier.fillMaxSize()) {
-		if (routePoint != null) {
+		if (isPoint) {
 			if (myLocation) {
 				item {
 					ActionRow(R.drawable.ic_my_location, stringResource(R.string.mine_your_location)) {
@@ -321,7 +273,7 @@ private fun Suggestions(page: SearchPage) {
 					onLongClick = { page.askToRemove(recent) })
 			}
 		}
-		if (routePoint == null) {
+		if (routePoint == null && state.newWay == null) {
 			item {
 				ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
 					page.openFullSearch()
@@ -575,5 +527,4 @@ private val OUTCOMES = mapOf(
 private const val APOSTROPHES = "'’ʼ"
 private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
 private const val FOCUS_TRIES = 5
-private val WAY_FIELD_HEIGHT = 48.dp
 private const val FOCUS_CHECK_MS = 120L

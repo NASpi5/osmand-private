@@ -2934,56 +2934,116 @@ def _():
     tap("Close", 3)
     at_map()
 
-@step("where to", 330, "where-to where-to-typed where-to-way where-from where-from-way", extra=True)
+@step("where to", 660, "where-to where-to-typed where-to-way where-turned where-home where-home-way where-from where-from-way", extra=True)
 def _():
-    """The round button of the directions, with no trip planned: a page with both ends of the way, as in Google Maps, which
-    asks for the destination at once. OsmAnd opens its sheet of directions with nothing in it."""
+    """The round button of the directions, with no trip planned: a page with both ends of the way, the ways to travel and the places
+    that may be meant, as in Google Maps. OsmAnd opens its sheet of directions with nothing in it."""
     at_map()
+    travels = ("Driving", "Public transport", "Walking", "Cycling")
+    def keys():
+        return "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")
+    def ends(found):
+        """What stands in the two fields: the texts beside the button that turns them round."""
+        turn = shown(found, "Swap start and destination")
+        if not turn:
+            return None
+        left, top, _, foot = bounds(turn[0])
+        beside = [n for n in found if n.get("text") and top - 90 < middle(n)[1] < foot + 90 and middle(n)[0] < left]
+        return [n.get("text") for n in sorted(beside, key=lambda n: bounds(n)[1])]
+    def marked(found):
+        return [name for name in travels if switch(found, name)]
+    def asks(first, second):
+        """Both fields, with nothing being typed."""
+        return until(lambda: ends(nodes()) == [first, second] and not keys(), 20)
     since = now()
-    opened = tap_for("Directions", "Choose destination.*")
+    tap_for("Directions", "Choose destination")
+    opened = asks("Your location", "Choose destination")
     time.sleep(1)
     shot("where-to")
     found = dump("where-to")
-    start, end = (top_of(found, name) for name in ("Your location", "Choose destination.*"))
-    check("the round button asks for the destination, with the location as the start over it",
-          opened and start and end and start < end < 420 and shown(found, "Choose on map"), (start, end))
+    check("the round button asks where the way is to lead, with the location as its start and no keyboard yet", opened, ends(found))
+    spots_ = [bounds(n) for name in travels for n in shown(found, name)[:1]]
+    check("the ways to travel stand under the ends, side by side, with one of them marked", len(spots_) == 4 and len(marked(found)) == 1
+          and spots_ == sorted(spots_) and len({top for _, top, _, _ in spots_}) == 1 and spots_[0][1] > (top_of(found, "Choose destination") or 9999),
+          (marked(found), spots_))
+    tap("Walking", 1)
+    check("another one is marked by a tap", until(lambda: marked(nodes()) == ["Walking"], 15))
+    tap_for("Choose destination", "Choose on map")
+    found = nodes()
+    typing = until(keys, 15)
+    check("a tap on the destination asks for it with the keyboard, and does not offer where the way begins",
+          typing and shown(found, "Choose on map") and not shown(found, "Your location"))
+    back(2)
+    # The first Back can put the keyboard away only
+    if not ends(nodes()):
+        back(2)
+    check("Back leads to the page with both ends", asks("Your location", "Choose destination"))
+    tap_for("Choose destination", "Choose on map")
     type_text("british museum")
     there = row("(The )?British Museum", 40)
     shot("where-to-typed")
     dump("where-to-typed")
     tapped = there and tap_row("(The )?British Museum")
-    said = until(lambda: logged("Search page: directions to a place that was asked for(?!, from another)", since), 20)
+    said = until(lambda: logged(r"Search page: directions to a place that was asked for, by pedestrian", since), 20)
     route = wait_for(ROUTE, 90)
     wait_map(ABOVE_WAYS, 40)
     shot("where-to-way")
     found = dump("where-to-way")
-    check("the place that is tapped is where the way goes", tapped and said and route
+    check("the place that is tapped is where the way goes, on foot as it was marked", tapped and said and route and shown(found, "Walk", text_only=True)
           and top_of(found, "Your location", text_only=True) and shown(found, "(The )?British Museum.*", text_only=True))
     # Not gone with the destination: Back leaves the bare map
     back(3)
     bare = until(lambda: shown(nodes(), SEARCH_BAR), 20)
     check("Back leaves the map as it was", bare)
-    # From somewhere else: the start first, and the page goes on to ask for the destination
+    # The other way round: the location is where it leads, and its start is asked for
+    tap_for("Directions", "Choose destination")
+    asks("Your location", "Choose destination")
+    tap("Swap start and destination", 1)
+    turned = asks("Choose start point", "Your location")
+    shot("where-turned")
+    dump("where-turned")
+    tap("Swap start and destination", 1)
+    check("the button beside the ends turns them round, and back again", turned and asks("Your location", "Choose destination"))
+    # Home has no place yet: a tap on it asks for that, and then the page is there again
+    found = nodes()
+    if rows(found, "Set location") == 2:
+        tap("Home", 1, text_only=True)
+        asked = until(lambda: keys() and not ends(nodes()), 20)
+        type_text("10 downing street")
+        houses = until(lambda: [hits[1] for hits in [shown(nodes(), "10 downing street")] if len(hits) > 1], 60)
+        if houses:
+            sh("input tap {} {}".format(*middle(houses[0])))
+        again_ = asks("Your location", "Choose destination")
+        shot("where-home")
+        found = dump("where-home")
+        check("home gets its place from there", asked and houses and again_ and rows(found, "Set location") == 1)
+    led = tap_for("Home", ROUTE, 60, text_only=True)
+    shot("where-home-way")
+    found = dump("where-home-way")
+    check("a tap on home leads there, on foot as it was the last time", led and shown(found, "Walk", text_only=True)
+          and shown(found, "Home.*", text_only=True))
+    back(3)
+    until(lambda: shown(nodes(), SEARCH_BAR), 20)
+    # From somewhere else: the start first, then a place that was looked for before
     since = now()
-    tap_for("Directions", "Choose destination.*")
-    other = tap_for("Your location", "Choose start point.*", 20, text_only=True)
+    tap_for("Directions", "Choose destination")
+    other = tap_for("Your location", "Choose on map", 20, text_only=True)
     type_text("kings cross")
     first = row(".*King.s Cross.*", 40)
     if first:
         tap_row(re.escape(first[0]))
-    asked = wait_for("Choose destination.*", 20)
+    named = until(lambda: [e for e in [ends(nodes())] if e and re.fullmatch(".*King.s Cross.*", e[0]) and e[1] == "Choose destination"], 20)
     shot("where-from")
-    named = shown(dump("where-from"), ".*King.s Cross.*", text_only=True)
-    type_text("tate modern")
-    there = row("Tate Modern", 40) and tap_row("Tate Modern")
+    dump("where-from")
+    there = tap_row("(The )?British Museum")
     said = until(lambda: logged("Search page: directions to a place that was asked for, from another", since), 20)
     route = wait_for(ROUTE, 90)
     wait_map(ABOVE_WAYS, 40)
     shot("where-from-way")
     found = dump("where-from-way")
-    first, last = (top_of(found, name, text_only=True) for name in (".*King.s Cross.*", "Tate Modern.*"))
-    check("a start is chosen first, then the destination, and the way leads from the one to the other",
-          other and asked and named and there and said and route and first and last and first < last < CARD_FOOT, (first, last))
+    first, last = (top_of(found, name, text_only=True) for name in (".*King.s Cross.*", "(The )?British Museum.*"))
+    check("a start is chosen first, then a place that was looked for before, and the way leads from the one to the other",
+          other and named and there and said and route and first and last and first < last < CARD_FOOT, (first, last))
     check("there is nothing to set off on from there: the steps come first",
           shown(found, "Steps", text_only=True) and not shown(found, "Start", text_only=True))
     tap("Close", 3)
