@@ -746,6 +746,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
 
+	/** See [TidyMap.openBeside]. */
+	val isOpeningBeside: Boolean get() = tidyMap.isOpening
+
 	/** A place is about to open: see [TidyMap.openBeside]. */
 	fun makeWayForPlace() = tidyMap.makeWay()
 

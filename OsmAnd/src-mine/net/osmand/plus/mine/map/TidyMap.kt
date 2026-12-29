@@ -40,7 +40,10 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	/** The sheet of a place is there in place of that of the directions. */
 	var isBeside = false
 		private set
-	private var isOpening = false
+
+	/** One is being looked for under the finger. */
+	var isOpening = false
+		private set
 	private val backToDirections = Runnable { showRoute() }
 
 	private var bare = false

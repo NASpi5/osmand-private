@@ -176,6 +176,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** A place is about to be shown. True if it has to wait until the directions that are open have made room for it. */
 	fun makeRoomForPlace(activity: MapActivity): Boolean = screen?.takeIf { it.activity === activity }?.makeRoomForPlace() == true
 
+	/** A finger looks for a place on the map of the directions. Of several under it the one on top is meant: a list of them would be there in place of the directions. */
+	val isOpeningBeside: Boolean get() = screen?.takeIf { isActive }?.isOpeningBeside == true
+
 	/** Called before OsmAnd's layer opens the place under a finger: directions that are open make way for its sheet. */
 	fun makeWayForPlace() {
 		screen?.takeIf { isActive }?.makeWayForPlace()
