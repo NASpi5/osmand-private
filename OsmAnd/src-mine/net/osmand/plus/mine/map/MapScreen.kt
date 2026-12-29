@@ -49,6 +49,7 @@ import net.osmand.plus.mine.search.MapCover
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
+import net.osmand.plus.mine.search.ShortcutDrives
 import net.osmand.plus.mine.search.TilePlaces
 import net.osmand.plus.mine.search.VoiceSearch
 import net.osmand.plus.mine.search.shownName
@@ -97,7 +98,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
+		ShortcutDrives(app, plugin.trafficTimes), ::findWay)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
@@ -134,6 +136,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val onTraffic = TrafficTimes.Listener { route ->
 		directions.tabs.trafficChanged(route)
 		placeTime.trafficChanged(route)
+		searchPage.drives.trafficChanged(route)
 	}
 	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0

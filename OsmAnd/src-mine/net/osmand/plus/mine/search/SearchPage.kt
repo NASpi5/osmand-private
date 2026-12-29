@@ -121,7 +121,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
-	private val onDirections: (AskedWay) -> Unit) {
+	internal val drives: ShortcutDrives, private val onDirections: (AskedWay) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -226,6 +226,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		app.searchHistoryHelper.removeListener(historyChanged)
 		releaseKeys()
 		stopSearch()
+		drives.stop()
 		askerThread.shutdownNow()
 		handler.removeCallbacksAndMessages(null)
 		closeOnBack.remove()
@@ -275,6 +276,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun openForWay(night: Boolean, way: NewWay = NewWay(), point: PointType = PointType.TARGET) {
 		open("", night, point)
 		state.newWay = way
+		tellDrives()
 	}
 
 	/** The other end of the new way is to be chosen. */
@@ -369,6 +371,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun close() {
 		releaseKeys()
 		stopSearch()
+		drives.stop()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
 		state.open = false
@@ -405,6 +408,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun onQueryChanged() {
 		handler.removeCallbacks(searchTyped)
+		tellDrives()
 		// What is still on its way from online is for a text that is no more
 		val before = searching
 		searching = null
@@ -874,6 +878,32 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The language that places are to be named in. */
 	internal fun language(): String = app.language?.takeIf { it.isNotEmpty() } ?: Locale.getDefault().language
 
+	/** Whether the cards of home and work say how long the drive there takes: where a way from here is what a tap on one leads to. */
+	val tellsDrives: Boolean get() = if (state.routePoint == null) !state.isOnTrip
+		else state.routePoint == PointType.TARGET && state.newWay.let { it != null && it.from == null }
+
+	private fun tellDrives() = if (state.choosing == null && tellsDrives && query.isBlank()) drives.show(state.shortcuts) else drives.stop()
+
+	/**
+	 * The card of home or work: the way there comes up, as in Google Maps, by car if it has said how long the drive takes. For a point of a
+	 * route the place is taken as that. On a trip its sheet opens: it may be a stop on the way.
+	 */
+	fun go(shortcut: Shortcut) {
+		val point = shortcut.point
+		if (point == null || isChoosing || state.isOnTrip) {
+			open(shortcut)
+			return
+		}
+		val isDrive = shortcut.type in drives.all
+		drives.leave()
+		close()
+		mapSearch.clear()
+		LOG.info("Search page: the way to a place of one's own is asked for" + if (isDrive) ", by car" else "")
+		onDirections(AskedWay(LatLon(point.latitude, point.longitude), PointDescription(PointDescription.POINT_TYPE_POI, shortcut.title),
+			travel = if (isDrive) Travel.DRIVE else null))
+	}
+
+	/** Home or work by its name: its sheet opens. */
 	fun open(shortcut: Shortcut) {
 		val point = shortcut.point
 		val routePoint = state.routePoint
@@ -960,6 +990,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				R.drawable.ic_action_home_dark, favorites.getSpecialPoint(SpecialPointType.HOME)),
 			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
 				R.drawable.ic_action_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
+		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well
 		val forRoute = state.routePoint != null
 		Thread {

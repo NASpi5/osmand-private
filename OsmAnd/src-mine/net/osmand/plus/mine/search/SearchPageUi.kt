@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -79,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.StartSign
+import net.osmand.plus.mine.directions.timeColor
+import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
@@ -305,15 +309,7 @@ private fun Suggestions(page: SearchPage) {
 			}
 		}
 		if (state.choosing == null && shortcuts.isNotEmpty()) {
-			item {
-				Row(
-					modifier = Modifier.horizontalScroll(rememberScrollState())
-						.padding(horizontal = 16.dp, vertical = 8.dp),
-					horizontalArrangement = Arrangement.spacedBy(8.dp)
-				) {
-					shortcuts.forEach { ShortcutPill(it, page) }
-				}
-			}
+			item { Shortcuts(shortcuts, page) }
 		}
 		if (recents.isNotEmpty()) {
 			item {
@@ -335,20 +331,52 @@ private fun Suggestions(page: SearchPage) {
 	}
 }
 
+/** Home and work side by side, set off from what was searched before. */
 @Composable
-private fun ShortcutPill(shortcut: Shortcut, page: SearchPage) {
+private fun Shortcuts(shortcuts: List<Shortcut>, page: SearchPage) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = { page.open(shortcut) }, shape = CircleShape, color = colors.secondaryContainer) {
-		Row(Modifier.height(44.dp).padding(start = 14.dp, end = 18.dp),
-			verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(shortcut.iconId), null, Modifier.size(20.dp), tint = colors.primary)
-			Spacer(Modifier.width(8.dp))
-			Column {
-				Text(shortcut.title, color = colors.primary, style = MaterialTheme.typography.labelLarge)
-				if (shortcut.point == null) {
-					Text(stringResource(R.string.mine_set_location), color = colors.onSurfaceVariant,
-						style = MaterialTheme.typography.labelSmall)
+	Column {
+		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			shortcuts.forEachIndexed { index, shortcut ->
+				if (index > 0) {
+					VerticalDivider(Modifier.height(40.dp), color = colors.outlineVariant)
 				}
+				ShortcutCard(shortcut, page, Modifier.weight(1f))
+			}
+		}
+		Box(Modifier.fillMaxWidth().height(8.dp).background(colors.surfaceVariant))
+	}
+}
+
+/** Its second line: how long the drive there takes, in the colour of the traffic if that is known, else the address. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortcutCard(shortcut: Shortcut, page: SearchPage, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	val drive = if (page.tellsDrives && shortcut.point != null) page.drives.all[shortcut.type] else null
+	val time = drive?.let { tripTime(LocalContext.current, it.seconds) }
+	val address = if (shortcut.point == null) stringResource(R.string.mine_set_location) else shortcut.point.address.orEmpty()
+	val said = time?.let { stringResource(R.string.mine_shortcut_drive, it) }
+	val hasSheet = shortcut.point != null && !page.isChoosing
+	Row(
+		modifier.heightIn(min = 64.dp)
+			.combinedClickable(
+				onLongClickLabel = if (hasSheet) stringResource(R.string.mine_shortcut_place) else null,
+				onLongClick = if (hasSheet) ({ page.open(shortcut) }) else null,
+				onClick = { page.go(shortcut) })
+			.padding(start = 14.dp, end = 10.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+			Icon(painterResource(shortcut.iconId), null, Modifier.size(20.dp), tint = colors.primary)
+		}
+		Column(Modifier.padding(start = 12.dp)) {
+			Text(shortcut.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			val line = time ?: address
+			if (line.isNotEmpty()) {
+				Text(line, Modifier.semantics { if (said != null) contentDescription = said }, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+					color = if (drive?.load == null) colors.onSurfaceVariant else colorResource(timeColor(drive.load, page.state.night)))
 			}
 		}
 	}

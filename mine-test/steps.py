@@ -1433,12 +1433,19 @@ def _():
     check("and it opens from there", before and wait_for(SHEET, 60, text_only=True))
     tap_for("Clear", SEARCH_BAR)
 
-@step("home", 60, "home")
-def _():
-    at_map()
+def under(found, name):
+    """The second line of a card with that name: what it says, and where it is."""
+    for n in shown(found, name, text_only=True):
+        left, _, _, foot = bounds(n)
+        for m in found:
+            if m is not n and m.get("text") and abs(bounds(m)[0] - left) <= 6 and -6 <= bounds(m)[1] - foot <= 30:
+                return m.get("text"), bounds(m)
+    return None, None
+
+def home_card():
+    """The search page with a home, 10 Downing Street, which is a drive of a few minutes from where the test stands. What it says there."""
     tap_for(SEARCH_BAR, SEARCH_PAGE)
     found = nodes()
-    check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
     # Home stays set when the step is done again
     if rows(found, "Set location") == 2:
         # The page then asks for the address: a hint in the field, which the dump leaves out
@@ -1453,13 +1460,35 @@ def _():
         if houses:
             sh("input tap {} {}".format(*middle(houses[0])))
         wait_for("Set location", 30)
-    found = nodes()
+    return nodes()
+
+@step("home", 170, "home-card home-way home")
+def _():
+    at_map()
+    found = home_card()
+    check("home and work on the search page", all(shown(found, p, text_only=True) for p in ("Home", "Work")))
     check("the place chosen is home", rows(found, "Set location") == 1)
-    opened = tap_for("Home", SHEET, 60, text_only=True)
+    told = until(lambda: [t for t in [under(nodes(), "Home")[0]] if re.fullmatch(TIME, t or "")], 60)
+    shot("home-card")
+    dump("home-card")
+    check("its card says how long the drive there takes", told, told)
+    led = tap_for("Home", ROUTE, 60, text_only=True)
+    time.sleep(2)
+    shot("home-way")
+    found = dump("home-way")
+    number, _ = big_time(found)
+    check("a tap on it leads straight to the directions, by car, which say the same", led and shown(found, "Drive", text_only=True)
+          and told and number and abs(number - lasts(told[0])) <= 1, (told, number))
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    card = wait_for("Home", 20, text_only=True) and find("Home", text_only=True)
+    if card:
+        sh(f"input swipe {card[0]} {card[1]} {card[0]} {card[1]} 900")
+    opened = wait_for(SHEET, 60, text_only=True)
     time.sleep(3)
     shot("home")
     found = dump("home")
-    check("Home opens its place", opened)
+    check("a long press on it opens its place", opened)
     # OsmAnd puts the word for its kind before the name: "Tourist attraction 10 Downing Street"
     check("the sheet of it has the address alone", shown(found, "10 downing street.*", text_only=True)
           and not shown(found, ".+ 10 downing street.*", text_only=True),

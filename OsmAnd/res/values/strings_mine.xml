@@ -198,6 +198,8 @@
 	<string name="mine_home" translatable="false">Home</string>
 	<string name="mine_work" translatable="false">Work</string>
 	<string name="mine_set_location" translatable="false">Set location</string>
+	<string name="mine_shortcut_drive" translatable="false">%1$s, Driving</string>
+	<string name="mine_shortcut_place" translatable="false">Show the place</string>
 	<string name="mine_home_address" translatable="false">Home address</string>
 	<string name="mine_work_address" translatable="false">Work address</string>
 	<string name="mine_recent" translatable="false">Recent</string>
