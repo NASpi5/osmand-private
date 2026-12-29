@@ -1,9 +1,10 @@
-"""Transitous for the tests: journeys from a server of their own, so that none is asked of the real one, which volunteers
+"""Transitous for the tests: journeys and stops from a server of their own, so that none is asked of the real one, which volunteers
 run. What it answers is what the real one said on 28 Dec 2026 of the way from Manchester Piccadilly to Old Trafford
-(journeys_manchester.json, without what the app does not read), with its times moved to now. No bus was live at that hour:
-here two of them are. The timetables are those of the operators (Bus Open Data Service, National Rail), the ways on foot
-OpenStreetMap's."""
+(journeys_manchester.json, without what the app does not read), and a day later of a bus stop on that way (stops_manchester.json),
+with its times moved to now. No bus was live at that hour: here two of them are. The timetables are those of the operators (Bus
+Open Data Service, National Rail), the ways on foot OpenStreetMap's."""
 import json
+import math
 import re
 import threading
 import time
@@ -13,7 +14,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 PATH = "/api/v6/plan"
+STOPS, TRIP = "/api/v6/stoptimes", "/api/v6/trip"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
+# The times of a stop: by what the operator says of the bus, and by the timetable
+SAID, PLANNED = ("arrival", "departure"), ("scheduledArrival", "scheduledDeparture")
 # What the app is to send: the trip, and how many journeys with how long a walk
 SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostTransitTime"}
 # And what more if it is to be by certain means, and without steps: at first in vehicles too, which the real one knows of none there
@@ -49,31 +53,81 @@ def soon():
     """When the first of the journeys sets off that are asked for now."""
     return datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=AHEAD)
 
+def read(name):
+    return json.loads((Path(__file__).parent / name).read_text(encoding="utf-8"))
+
+def moved(parts, keys, by):
+    for key in keys:
+        if key in parts:
+            parts[key] = (datetime.strptime(parts[key], STAMP) + by).strftime(STAMP)
+
+def end_to_end(bus, ride):
+    """That bus from its first stop to its last: the stops of the ride that the journeys have with one of its line, and the two ends that its own timetable
+    names, twelve minutes before and after."""
+    own = bus["place"]
+    begins = datetime.strptime(ride["scheduledStartTime"], STAMP)
+    said, planned = (datetime.strptime(own[key], STAMP) - begins for key in ("departure", "scheduledDeparture"))
+    last = {**ride["to"], **{key: ride["endTime"] for key in SAID}, **{key: ride["scheduledEndTime"] for key in PLANNED}}
+    way = [dict(stop) for stop in [*ride["intermediateStops"], last]]
+    for stop in way:
+        moved(stop, SAID, said)
+        moved(stop, PLANNED, planned)
+    def after(stop, key, minutes):
+        return (datetime.strptime(stop[key], STAMP) + timedelta(minutes=minutes)).strftime(STAMP)
+    return {**{key: v for key, v in bus.items() if key not in ("place", "tripFrom", "tripTo")}, "legGeometry": ride["legGeometry"],
+            "from": bus["tripFrom"], "startTime": after(own, "departure", -12), "scheduledStartTime": after(own, "scheduledDeparture", -12),
+            "to": bus["tripTo"], "endTime": after(way[-1], "arrival", 12), "scheduledEndTime": after(way[-1], "scheduledArrival", 12),
+            "intermediateStops": [own, *way]}
+
+def buses(start):
+    """What leaves the stop at the Palace Theatre, the first of them a minute after the start, and those of line 250 from end to end. The first of these is
+    live and on time, the second live and late."""
+    ride = next(leg for it in read("journeys_manchester.json")["itineraries"] for leg in it["legs"] if leg.get("displayName") == "250")
+    there = read("stops_manchester.json")["stopTimes"]
+    by = start + timedelta(minutes=1) - datetime.strptime(there[0]["place"]["departure"], STAMP)
+    late, trips = list(LATE), {}
+    for bus in there:
+        bus["realTime"] = bus["displayName"] == "250" and bool(late)
+        moved(bus["place"], PLANNED, by)
+        moved(bus["place"], SAID, by + timedelta(minutes=late.pop(0) if bus["realTime"] else 0))
+        if bus["displayName"] == "250":
+            trips[bus["tripId"]] = end_to_end(bus, ride)
+    return there, trips
+
+def at_stop(start, given):
+    """What leaves the stop that is asked for, by its number or by the spot where it is."""
+    there, trips = buses(start)
+    def is_meant(stop):
+        if "stopId" in given:
+            return stop["stopId"] == given["stopId"]
+        latitude, longitude = map(float, given["center"].split(","))
+        return math.hypot(stop["lat"] - latitude, (stop["lon"] - longitude) * math.cos(math.radians(latitude))) * 111320 <= float(given["radius"])
+    if is_meant(there[0]["place"]):
+        return there
+    return sorted(({**{key: v for key, v in bus.items() if key not in ("intermediateStops", "from", "to", "legGeometry")}, "place": stop}
+                   for bus in trips.values() for stop in bus["intermediateStops"] if is_meant(stop)), key=lambda bus: bus["place"]["departure"])
+
 def answer(start, modes=None, changes=False, late=LATE):
     """The journeys, the first of which sets off at the start. Only those by these modes, if any are given."""
-    said = json.loads((Path(__file__).parent / "journeys_manchester.json").read_text(encoding="utf-8"))
+    said = read("journeys_manchester.json")
     if changes:
         said = with_changes(said)
     if modes:
         said["itineraries"] = [it for it in said["itineraries"] if all(leg["mode"] in {"WALK", *modes} for leg in it["legs"])]
         if not said["itineraries"]:
             return json.dumps(said).encode()
-    first = min(datetime.strptime(it["startTime"], STAMP) for it in said["itineraries"])
+    by = start - min(datetime.strptime(it["startTime"], STAMP) for it in said["itineraries"])
     late = list(late)
-    def moved(parts, keys, by=0):
-        for key in keys:
-            if key in parts:
-                parts[key] = (datetime.strptime(parts[key], STAMP) - first + start + timedelta(minutes=by)).strftime(STAMP)
     for it in said["itineraries"]:
         for leg in it["legs"]:
-            by = 0
+            then = by
             if leg.get("displayName") == "250" and len(it["legs"]) == 3 and late:
-                leg["realTime"], by = True, late.pop(0)
-            moved(leg, ("startTime", "endTime"), by)
-            moved(leg, ("scheduledStartTime", "scheduledEndTime"))
+                leg["realTime"], then = True, by + timedelta(minutes=late.pop(0))
+            moved(leg, ("startTime", "endTime"), then)
+            moved(leg, ("scheduledStartTime", "scheduledEndTime"), by)
             for stop in leg.get("intermediateStops", []):
-                moved(stop, ("arrival", "departure"), by)
-                moved(stop, ("scheduledArrival", "scheduledDeparture"))
+                moved(stop, SAID, then)
+                moved(stop, PLANNED, by)
         it["startTime"], it["endTime"] = it["legs"][0]["startTime"], it["legs"][-1]["endTime"]
     return json.dumps(said).encode()
 
@@ -81,12 +135,12 @@ class JourneyServer:
     """Answers on this machine, which the emulator knows as 10.0.2.2."""
 
     def __init__(self):
-        # When, what was asked for, and by whom
-        self.asked = []
+        # When, what was asked for, and by whom: the journeys, and besides what of stops and of single buses
+        self.asked, self.looked = [], []
         # Without any journey, as where nobody has put a timetable there
         self.empty = False
-        # When the first journey sets off, for those that were asked for last without a time
-        self.start = None
+        # When the first journey sets off, for those that were asked for last without a time, and the same for the first bus of a stop
+        self.start = self.first = None
         outer = self
 
         class Answer(BaseHTTPRequestHandler):
@@ -95,6 +149,8 @@ class JourneyServer:
             def do_GET(self):
                 parts = urlsplit(self.path)
                 given = {name: values[0] for name, values in parse_qs(parts.query).items()}
+                if parts.path in (STOPS, TRIP):
+                    return self.look(parts.path, given)
                 outer.asked.append((time.time(), given, self.headers.get("User-Agent", "")))
                 if parts.path != PATH:
                     return self.answer(404, b"{}")
@@ -104,6 +160,18 @@ class JourneyServer:
                 outer.start = outer.start if again else soon()
                 self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given)
                             else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), LATER if again else LATE))
+
+            def look(self, path, given):
+                outer.looked.append((path, given, self.headers.get("User-Agent", "")))
+                # The same buses as long as somebody looks at them
+                outer.first = outer.first or soon()
+                if path == STOPS:
+                    return self.answer(200, json.dumps({"stopTimes": at_stop(outer.first, given)}).encode())
+                number = given.get("tripId")
+                # Or that of a ride of the journeys, from where one gets on to where one gets off
+                bus = buses(outer.first)[1].get(number) or next((leg for it in json.loads(answer(outer.start or outer.first))["itineraries"]
+                                                                 for leg in it["legs"] if number and leg.get("tripId") == number), None)
+                return self.answer(200, json.dumps({"legs": [bus]}).encode()) if bus else self.answer(404, b"{}")
 
             def answer(self, code, body):
                 self.send_response(code)

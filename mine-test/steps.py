@@ -10,6 +10,8 @@ PINS = 8000
 SHEET = "Directions"
 # The new engine's houses by day, seen from above
 HOUSE = (0xE6, 0xE8, 0xEC)
+# And those where the shops are, under the warm ground of such a street
+BUSY_HOUSE = (0xEB, 0xE8, 0xE0)
 # The round signs of the new engine's map for sights, places to eat, parks and public buildings
 # (mine-style/make_style.py, KINDS). Not those in a blue: the location and the lines of a journey have one
 SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
@@ -113,6 +115,15 @@ def follow(link):
     if not started:
         started, launched = now(), time.time()
     view(link)
+
+def over(latitude, longitude, zoom):
+    """The bare map with that spot in its middle, as near to it as a link says. The sheet that the link opens is closed again."""
+    follow(f"geo:{latitude},{longitude}?z={zoom}")
+    wait_for(SHEET, 30, text_only=True)
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
+    time.sleep(1)
+    return wait_map()
 
 def names_load():
     """Whether names and icons are still on their way, by the app's log."""
@@ -598,8 +609,9 @@ def _():
     time.sleep(4)
     dragged = dot()
     check("the map stays under the finger", near(moved(start, dragged), (0, -400), 60), moved(start, dragged))
-    # 300 pixels in 0.15 s, which is 2000 a second: an Android list would go on for about 300 more
-    for _ in range(3):
+    # 300 pixels in 0.15 s, which is 2000 a second: an Android list would go on for about 300 more. Several goes: at five frames a second the
+    # whole swipe is one of them, and its speed is told as 0 (run 52453155118, three of three)
+    for _ in range(8):
         since = now()
         finger.move((540, 1000, 540, 1300), ms=150)
         if not on_engine():
@@ -1106,20 +1118,13 @@ def _():
     kept = until(lambda: logged(r"Known places: (\d+) from the last time, in (\d+) ms", started), 20)
     check("the search has them from the start as well", kept and int(kept[0][1]) >= 4000, kept and kept[0][0])
 
-    def look(latitude, longitude, zoom):
-        follow(f"geo:{latitude},{longitude}?z={zoom}")
-        wait_for(SHEET, 30, text_only=True)
-        back()
-        until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
-        time.sleep(1)
-        return wait_map()
     for name, zoom in (("wide", 13), ("town", 14), ("near", 15), ("close", 17)):
-        look(51.5101, -0.1246, zoom)
+        over(51.5101, -0.1246, zoom)
         shot("known-" + name)
     for name, latitude, longitude, zoom in KNOWN_PLACES:
         # Beside the middle, where the link has had its pin
         middle_ = latitude + 0.004, longitude - 0.006
-        look(*middle_, zoom)
+        over(*middle_, zoom)
         x, y = on_map(latitude, longitude, middle_, zoom)
         sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 60, x + 60, y + 60), radius=24), 10)
         since = now()
@@ -1134,7 +1139,7 @@ def _():
         back()
         until(lambda: shown(nodes(), SEARCH_BAR), 15)
     sh("cmd uimode night yes")
-    look(51.5101, -0.1246, 15)
+    over(51.5101, -0.1246, 15)
     shot("known-dark")
     sh("cmd uimode night no")
     # What reading them leaves in the app's memory
@@ -1274,6 +1279,9 @@ def _():
     at_map()
     wait_map()
     check("the new engine draws the map", on_engine())
+    def houses():
+        seen = screen()
+        return sum(seen.count(colour, MAP, near=3) for colour in (HOUSE, BUSY_HOUSE))
     shut = "-p tcp --dport 443 -j REJECT --reject-with tcp-reset"
     since = now()
     sh(f"iptables -I OUTPUT {shut}; ip6tables -I OUTPUT {shut}")
@@ -1285,13 +1293,13 @@ def _():
         said = until(lambda: engine_said("a part of the map is missing, and the phone has no connection",
                                          since), 30)
         time.sleep(5)
-        blank = screen().count(HOUSE, MAP, near=3)
+        blank = houses()
         shot("retry-shut")
     finally:
         sh(f"iptables -D OUTPUT {shut}; ip6tables -D OUTPUT {shut}")
     through = until(lambda: engine_said(r"a request went through at go (\d+), after (\d+) ms", since), 60)
     drawn = wait_map(seconds=60, located=True)
-    houses = screen().count(HOUSE, MAP, near=3)
+    there = houses()
     shot("retry-through")
     check("the way to the tiles is shut, with the phone on its network", closed)
     check("a request that fails is made again", again, again and again[-1][0])
@@ -1299,8 +1307,8 @@ def _():
     check("which has no houses", blank < 3000, blank)
     # With more than one request waiting, the first that goes through takes the others with it
     early = engine_said("the connection works again, a request that waited is made at once", since)
-    check("and gets them by itself once requests go through", through and drawn and houses > 20000,
-          f"{houses} of the houses' colour; {through and through[-1][0]}"
+    check("and gets them by itself once requests go through", through and drawn and there > 20000,
+          f"{there} of the houses' colours; {through and through[-1][0]}"
           f"{'; the others followed at once' if early else ''}")
     # As after the step before: the steps that follow find the map close up on the location, and so does a
     # start of the app
@@ -3383,6 +3391,229 @@ def _():
     back()
     back()
 
+# A time of day, and what the log says of the page of one bus or train
+CLOCK = r"\d{1,2}:\d{2}(\s?[AP]M)?"
+RUN = (r"a page of one (\S+) has (\d+) stops, (\d+) of them live, (\d+|nobody knows how many) to go until here, "
+       r"(\d+) points of its way")
+BOARD = r"a page of a stop has (\d+) departures of (\d+) lines"
+
+def head_end(found, from_):
+    """How far down the screen the head of such a page reaches: under the stop that one looks from are the tabs of the line's other departures."""
+    return (top_of(found, from_, text_only=True) or 0) + 216
+
+def stops_listed(found, from_):
+    """The stops on the page of a bus or a train from the top: the name of each, its time, and where that is."""
+    listed = []
+    for clock in shown(found, CLOCK, text_only=True):
+        x, y = middle(clock)
+        names = [n.get("text") for n in shown(found, ".+", text_only=True) if bounds(n)[0] < 640 and abs(middle(n)[1] - y) <= 40]
+        if x > 800 and y > head_end(found, from_) and names:
+            listed.append((names[0], clock.get("text"), (x, y)))
+    return sorted(listed, key=lambda stop: stop[2][1])
+
+def in_time(listed):
+    """Whether each stop comes after the one above it, midnight or not."""
+    at = [minutes(clock) for _, clock, _ in listed]
+    return all((b - a) % 1440 < 720 for a, b in zip(at, at[1:]))
+
+def tabs_of(found, from_):
+    """The departures beside that one: when each is, and where its tab is."""
+    head = head_end(found, from_)
+    return sorted((middle(n), n.get("text")) for n in shown(found, CLOCK, text_only=True) if head - 216 < middle(n)[1] < head)
+
+@step("one train", 460, "train-board train-page train-stops train-stop train-later train-all train-line", extra=True)
+def _():
+    """A tap on a departure shows that one train: its stops with their times, where it is, and those of its line after it. A stop there leads to all
+    that leaves it, and Back goes the same way back, as in Google Maps. TfL itself is asked, so there have to be trains: not in the small hours."""
+    typed("oxford circus")
+    row("Oxford Circus", 40)
+    tap_row("Oxford Circus")
+    board = wait_for("Departures", 40, text_only=True)
+    time.sleep(5)
+    shot("train-board")
+    found = dump("train-board")
+    top = top_of(found, "Departures", text_only=True) or 0
+    due = [middle(n) for n in shown(found, r"([2-9]|[1-3]\d) min", text_only=True) if bounds(n)[1] > top and bounds(n)[0] > 640]
+    if not check("a station has its departures", board and due, len(due)):
+        say("TfL lists", tfl_lists("940GZZLUOXC"))
+        return
+    from_, since = "from Oxford Circus.*", now()
+    sh("input tap {} {}".format(*due[0]))
+    page = wait_for(from_, 20, text_only=True)
+    told = until(lambda: [m for m in logged(RUN, since) if int(m[2]) >= 3 and int(m[5]) >= 3], 40)
+    time.sleep(4)
+    shot("train-page")
+    found = dump("train-page")
+    check("a tap on a departure opens that one train with its stops, live", page and told and int(told[-1][3]) >= 2, told and told[-1][0])
+    tabs = tabs_of(found, from_)
+    check("with those of its line that leave after it beside it", len(tabs) >= 2, [clock for _, clock in tabs])
+    above = (0, 480, 1080, (top_of(found, from_, text_only=True) or 1300) - 200)
+    line = until(lambda: coloured(TFL, above, 3) >= 1500 and coloured(TFL, above, 3), 30)
+    check("the map above shows where it goes", line, line or coloured(TFL, above, 3))
+    pull_up((540, 1900, 540, 500), from_, text_only=True)
+    shot("train-stops")
+    found = dump("train-stops")
+    listed = stops_listed(found, from_)
+    check("the stops ahead have their times, each after the one before", len(listed) >= 4 and in_time(listed), [stop[:2] for stop in listed])
+    if len(listed) >= 3:
+        name, _, at = listed[2]
+        since = now()
+        sh("input tap {} {}".format(*at))
+        told = until(lambda: [m for m in logged(BOARD, since) if int(m[1]) > 0], 30)
+        time.sleep(1)
+        shot("train-stop")
+        found = dump("train-stop")
+        check("a tap on one of them opens all that leaves there", told and shown(found, re.escape(name) + ".*", text_only=True) and not shown(found, from_),
+              (name, told and told[-1][0]))
+        back(1)
+        found = nodes()
+        check("and Back leads back to the train", shown(found, from_) and len(stops_listed(found, from_)) >= 4)
+    if len(tabs) >= 2:
+        # The sheet is up now
+        at, clock = tabs_of(nodes(), from_)[-1]
+        since = now()
+        sh("input tap {} {}".format(*at))
+        told = until(lambda: [m for m in logged(RUN, since) if int(m[2]) >= 3], 30)
+        time.sleep(2)
+        shot("train-later")
+        listed = stops_listed(dump("train-later"), from_)
+        # What is known of it live can be a minute or two off what the board of the stop says
+        check("another departure has its own stops", told and listed and abs(minutes(listed[0][1]) - minutes(clock)) <= 3,
+              (clock, [stop[:2] for stop in listed[:3]]))
+    tap("Close", 2)
+    back_ = wait_for("Departures", 20, text_only=True)
+    check("the cross leads back to the station", back_ and not find(from_))
+    whole_sheet()
+    lines = "Victoria|Central|Bakerloo"
+    def of_lines(found):
+        """The lines at the head of the page, and those of its rows."""
+        names = sorted((bounds(n)[1], middle(n), n.get("text")) for n in shown(found, lines, text_only=True))
+        head = names[0][0] if names else 0
+        return {name: at for y, at, name in names if y <= head + 60}, {name for y, _, name in names if y > head + 60}
+    opened = tap("All departures", 2, text_only=True) and wait_gone("All departures", 15)
+    shot("train-all")
+    chips, listed = of_lines(dump("train-all"))
+    check("all departures stand in one list, whatever the line", opened and len(chips) >= 2 and len(listed) >= 2, (sorted(chips), sorted(listed)))
+    if chips:
+        name = min(chips, key=lambda n: chips[n][0])
+        sh("input tap {} {}".format(*chips[name]))
+        time.sleep(2)
+        shot("train-line")
+        _, listed = of_lines(dump("train-line"))
+        check("a tap on a line leaves only that one", listed == {name}, (name, sorted(listed)))
+        sh("input tap {} {}".format(*chips[name]))
+        time.sleep(1)
+        _, listed = of_lines(nodes())
+        check("and the next tap brings the others back", len(listed) >= 2, sorted(listed))
+    tap("Close", 2)
+    at_map()
+
+@step("beside the way", 560, "way-quiet way-moved way-turned way-place way-back way-pin way-stop", extra=True)
+def _():
+    """The map above the sheet of the directions is a map like any other, as in Google Maps: a finger moves it, and it stays there; two turn it; and a
+    tap on the sign of a place opens that, with "Add stop" as its first button. Closed again it leaves the directions as they were."""
+    at_map()
+    since = now()
+    follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+    wait_for(r".*King.s Cross.*", 60)
+    tap_for(SHEET, "Driving.*", 30, text_only=True)
+    wait_for(ROUTE, 90)
+    # The other ways and the times on the tabs come after it, and the map makes room for all of them
+    until(lambda: logged(r"Other routes: (\d+) in (\d+) ms", since), 60)
+    until(lambda: set(tab_times(nodes())) >= set(MODES[:3]), 90, every=3)
+    wait_map(ABOVE_WAYS, 40)
+    shot("way-quiet")
+    dump("way-quiet")
+    quiet = engine_said("places of the map itself: BEST_KNOWN", since)
+    check("of the map's places only the best known stay under the directions", quiet)
+
+    # Down, so that the pin at the end of the route stays on the map
+    before, moved_ = screen(), None
+    for _ in range(4):
+        since = now()
+        finger.move((300, 800, 300, 1150), ms=700, hold=150)
+        moved_ = until(lambda: engine_said(r"moved by hand, [1-9]\d* frames in \d+ ms", since), 15)
+        if moved_:
+            break
+    wait_map(ABOVE_WAYS, 40)
+    after = screen()
+    way = pins_moved(before, after, CARD_FOOT)
+    shot("way-moved")
+    check("a finger moves the map above the directions, and they stay", moved_ and way and way[1] > 200 and find(ROUTE, text_only=True),
+          (way, moved_ and moved_[-1][0]))
+    # What comes later, such as the time of another way, moved it back once
+    time.sleep(15)
+    stays = pins_moved(after, screen(), CARD_FOOT)
+    check("and it stays there", stays and max(map(abs, stays)) <= 12, stays)
+
+    turned = None
+    for _ in range(3):
+        finger.turn(500, 900, 260, 50)
+        turned = wait_for("Compass", 10)
+        if turned:
+            break
+    wait_map(ABOVE_WAYS, 40)
+    shot("way-turned")
+    check("two fingers turn it, and the compass is there", turned)
+    tap("Compass", 2)
+    check("a tap on that sets north up again", wait_gone("Compass", 20))
+    wait_map(ABOVE_WAYS, 40)
+
+    # The sign of a place, clear of the round buttons and of the card. Pins and the route's line have other colours
+    def sign():
+        seen = screen()
+        return next((at for at in (seen.dot_of((colour,), (40, CARD_FOOT + 60, 860, 1560), radius=24) for colour in SIGNS) if at), None)
+    def open_place():
+        at = until(sign, 20)
+        if at:
+            sh("input tap {} {}".format(*at))
+        return at and wait_for("Add stop", 25, text_only=True)
+    since = now()
+    opened = open_place()
+    time.sleep(2)
+    shot("way-place")
+    found = dump("way-place")
+    stop_, to_ = (shown(found, name, text_only=True) for name in ("Add stop", SHEET))
+    filled = stop_ and screen().count((0x1B, 0x6F, 0xE4), bounds(stop_[0]))
+    check("a tap on a place opens it beside the directions, with Add stop as its first button, and filled",
+          opened and to_ and bounds(stop_[0])[0] < bounds(to_[0])[0] and filled >= 1500 and not shown(found, "Start", text_only=True)
+          and logged("Tidy map: a place is opened beside the directions", since), filled)
+    back_ = []
+    for leave in (lambda: tap("Close", 1), lambda: back(1)):
+        since = now()
+        leave()
+        back_.append(bool(wait_for(ROUTE, 20, text_only=True) and logged("Tidy map: back from the place to the directions", since)))
+        if len(back_) == 1:
+            shot("way-back")
+            dump("way-back")
+            open_place()
+    check("its cross leads back to the directions, and so does Back", all(back_), back_)
+
+    since = now()
+    finger.move((260, 760, 260, 760), ms=100, hold=2000)
+    pinned = wait_for("Add stop", 25, text_only=True)
+    time.sleep(2)
+    shot("way-pin")
+    dump("way-pin")
+    back(1)
+    check("a long press drops a pin there, and Back leads back as well", pinned and wait_for(ROUTE, 20, text_only=True))
+
+    open_place()
+    since = now()
+    tap("Add stop", 1, text_only=True)
+    added = until(lambda: logged(r"Map screen: a stop is added to the route, number (\d+)", since), 20)
+    there = wait_for(ROUTE, 90, text_only=True)
+    time.sleep(3)
+    wait_map(ABOVE_WAYS, 40)
+    shot("way-stop")
+    found = dump("way-stop")
+    check("Add stop makes it a stop of the route, and the directions are there with it", added and there and shown(found, "1 stop: .*|1: .*"),
+          (added and added[-1][0], [n.get("text") for n in shown(found, "1 stop: .*|1: .*")]))
+    since = now()
+    tap("Close", 3)
+    at_map()
+    check("and with the directions the quiet of the map goes", until(lambda: engine_said("places of the map itself: ALL", since), 20))
+
 # How long until the first ride of a journey leaves, or at what time it does
 LEAVES = r"((in \d+ min|now)( \(.*\))?(, \d+ min.*)?|\d{1,2}:\d{2}.*) from .*"
 # The sign on the headline of the directions while public transport is chosen: its own way to choose the time
@@ -3710,6 +3941,133 @@ def _():
         shot("other-off")
         check("the settings switch it off again, and nothing more is asked", off and offered and len(server.asked) == asked,
               (shown_on, off, offered, len(server.asked) - asked))
+        tap("Close", 3)
+    finally:
+        stop()
+        server.close()
+        sh(f"rm -f {settings}")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
+
+@step("other stops", 560, "stops-offer stops-board stops-bus stops-way stops-next stops-late stops-all stops-line stops-ride stops-taken", extra=True)
+def _():
+    """What leaves a stop outside London: from Transitous, once its button is tapped. A bus there has its stops and times as one in London, and a journey
+    goes on by another bus if one takes that. From the test's own server again."""
+    spot, station, ground = (53.47521, -2.23924), (53.4774, -2.2309), (53.4631, -2.2913)
+    server = JourneyServer()
+    settings = f"/data/data/{PKG}/shared_prefs/mapsand_transit.xml"
+    from_ = "from Palace Theatre.*"
+    end = "The Trafford Centre Bus Station"
+    try:
+        stop()
+        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
+        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
+           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        adb("emu", "geo", "fix", str(station[1]), str(station[0]))
+        fresh()
+        # The sign of the stop on the map: no map on the phone has this town
+        over(*spot, 19)
+        sign = until(lambda: screen().dot_of((TRANSIT_SIGN,), (420, 1060, 660, 1300), radius=24), 20)
+        if sign:
+            sh("input tap {} {}".format(*sign))
+        opened = sign and wait_for(SHEET, 30, text_only=True)
+        offered = wait_for(r"See departures online\?", 20)
+        time.sleep(3)
+        shot("stops-offer")
+        found = dump("stops-offer")
+        check("a stop outside London says who could tell what leaves there", opened and offered and shown(found, "Turn on"), sign)
+        check("nothing is asked before the button is tapped", not server.looked and not server.asked, len(server.looked))
+        tap("Turn on", 1)
+        came = wait_for(end, 30, text_only=True)
+        time.sleep(4)
+        shot("stops-board")
+        found = dump("stops-board")
+        check("then its departures are there, with who told them", came and rows(found, r"Due|\d+ min") >= 2 and shown(found, "Timetables: Transitous.*"),
+              rows(found, r"Due|\d+ min"))
+        since = now()
+        tap(end, 1, text_only=True)
+        page = wait_for(from_, 20, text_only=True)
+        told = until(lambda: [m for m in logged(RUN, since) if int(m[2]) == 18], 30)
+        time.sleep(3)
+        shot("stops-bus")
+        found = dump("stops-bus")
+        check("a tap on one opens that bus with all its stops, live", page and told and told[-1][3] == "18", told and told[-1][0])
+        check("it says that the bus comes here next, and that it is on time", shown(found, "Comes here next") and shown(found, "On time"))
+        tabs = tabs_of(found, from_)
+        check("the later ones of its line are beside it", len(tabs) >= 3, [clock for _, clock in tabs])
+        lines = logged(r"Journey on the map: (\d+) stops, (\d+) points", since)
+        check("the map shows where it goes", lines and int(lines[-1][1]) >= 15 and int(lines[-1][2]) > 50, lines and lines[-1][0])
+        pull_up((540, 1900, 540, 500), from_, text_only=True)
+        shot("stops-way")
+        found = dump("stops-way")
+        listed = stops_listed(found, from_)
+        check("its stops have their times", len(listed) >= 8 and in_time(listed) and {"Oxford Road Station", "Aquatics Centre"} <= {stop[0] for stop in listed},
+              [stop[:2] for stop in listed])
+        since = now()
+        tap("Aquatics Centre", 1, text_only=True)
+        told = until(lambda: [m for m in logged(BOARD, since) if int(m[1]) > 0], 20)
+        time.sleep(1)
+        shot("stops-next")
+        found = dump("stops-next")
+        check("a tap on one of them opens what leaves there", told and shown(found, "Aquatics Centre", text_only=True) and not shown(found, from_), told and told[-1][0])
+        back(1)
+        wait_for(from_, 15, text_only=True)
+        tabs = tabs_of(nodes(), from_)
+        if len(tabs) >= 2:
+            sh("input tap {} {}".format(*tabs[1][0]))
+        late = wait_for("4 min late", 20, text_only=True)
+        shot("stops-late")
+        dump("stops-late")
+        check("the next bus is late, and its page says by how much", late, [clock for _, clock in tabs])
+        tap("Close", 2)
+        whole_sheet()
+        opened = tap("All departures", 2, text_only=True) and wait_gone("All departures", 15)
+        shot("stops-all")
+        found = dump("stops-all")
+        def numbers(found):
+            """The lines of the rows: under the page's head, at the left."""
+            badges = sorted((bounds(n)[1], n.get("text")) for n in shown(found, r"\d{2,3}", text_only=True) if bounds(n)[0] < 120)
+            return [text for y, text in badges if y > badges[0][0] + 60]
+        check("all departures stand in one list, whatever the line", opened and len(set(numbers(found))) >= 4, numbers(found))
+        chip = min((middle(n) for n in shown(found, "250", text_only=True)), key=lambda at: at[1], default=None)
+        if chip:
+            sh("input tap {} {}".format(*chip))
+        time.sleep(1)
+        shot("stops-line")
+        found = dump("stops-line")
+        check("a tap on a line leaves only that one", set(numbers(found)) == {"250"}, numbers(found))
+        tap("All lines", 1, text_only=True)
+        check("and the row under them brings the others back", len(set(numbers(nodes()))) >= 4)
+        allowed = ({"center", "radius", "exactRadius", "n"}, {"tripId"}, {"stopId", "n", "window"})
+        check("the service gets the stops and buses that are looked at, the app's name and where its code is, and nothing else",
+              server.looked and not server.asked and all(set(given) in allowed and re.fullmatch(r"Mapsand/[\w.-]+ \(https://github\.com/NASpi5/osmand-private\)", agent)
+                                                         for _, given, agent in server.looked), server.looked and server.looked[-1])
+        check("and hardly more than once a minute", len(server.looked) <= 14, len(server.looked))
+        tap("Close", 2)
+        # The same bus in a journey
+        follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
+        wait_for("Old Trafford", 60)
+        tap_for(SHEET, "Public transport.*", 30, text_only=True)
+        tap_for("Public transport.*", JOURNEY, 60, tries=2)
+        tap_for(JOURNEY, LEG, 20)
+        since = now()
+        tap("towards The Trafford Centre.*", 1)
+        page = wait_for(from_, 20, text_only=True)
+        time.sleep(3)
+        shot("stops-ride")
+        found = dump("stops-ride")
+        tabs = tabs_of(found, from_)
+        check("a tap on a ride of a journey opens that bus, and the next one beside it", page and len(tabs) >= 2, [clock for _, clock in tabs])
+        if len(tabs) >= 2:
+            sh("input tap {} {}".format(*tabs[1][0]))
+        taken = tap_for("Take this one", PAGE, 30, text_only=True)
+        time.sleep(2)
+        shot("stops-taken")
+        found = dump("stops-taken")
+        said = logged("Public transport: the journey goes by another one, .*", since)
+        check("Take this one puts it into the journey", taken and said and len(tabs) >= 2 and shown(found, re.escape(tabs[1][1]), text_only=True)
+              and not shown(found, from_), said and said[-1][0])
+        tap(PAGE, 2)
         tap("Close", 3)
     finally:
         stop()
