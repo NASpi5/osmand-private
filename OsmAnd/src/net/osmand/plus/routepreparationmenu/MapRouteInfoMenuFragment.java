@@ -134,20 +134,11 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 					new int[] {R.id.modes_layout, R.id.mine_directions_summary, R.id.mine_directions_foot, R.id.route_menu_cards_container},
 					savedInstanceState == null, this::onGlideEnd);
 
-			// Mapsand: a tap on another route, drawn in grey, takes it (mine.directions.OtherRoutes): this view
-			// lies over the map, which never hears of a tap here. Any other tap closes the sheet, as before
-			float[] tapped = new float[2];
-			view.setOnTouchListener((v, event) -> {
-				tapped[0] = event.getRawX();
-				tapped[1] = event.getRawY();
-				return false;
-			});
-			view.setOnClickListener(v -> {
-				net.osmand.plus.mine.map.MapScreenPlugin mine = getMapScreen();
-				if (mine == null || !mine.takeRouteAt(tapped[0], tapped[1])) {
-					dismiss();
-				}
-			});
+			// Mapsand: the map beside the sheet hears of each touch there and can be moved, as in Google Maps; what a
+			// tap does is for its layers (mine.directions.OtherRoutesLayer). OsmAnd closes the sheet at any touch
+			if (screen == null) {
+				view.setOnClickListener(v -> dismiss());
+			}
 
 			buildBottomView();
 

@@ -6,11 +6,13 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.utils.AndroidUtils
 
 /** Which of the round buttons beside the directions are on the screen. */
@@ -20,16 +22,18 @@ class RouteButtonsState {
 	var upper by mutableStateOf(false)
 	/** Not among the journeys by public transport: they make no stops. */
 	var hasSearch by mutableStateOf(true)
+	/** While the map is not north up, or leans back: how far it is turned. */
+	var hasCompass by mutableStateOf(false)
+	var turn by mutableFloatStateOf(0f)
 	var location by mutableStateOf(false)
 }
 
 /**
  * The round buttons over the map of the directions, as in Google Maps: the layers and the search for a stop under the card with
- * the two ends, the location on the top edge of the sheet. The map's own are away then. OsmAnd's sheet has a view that fills
- * the screen, for which a tap on them would be one beside the sheet; these lie over it, like the card.
+ * the two ends, with the compass while the map is turned, the location on the top edge of the sheet. The map's own are away then.
  */
 class RouteButtons(private val activity: MapActivity, private val points: RoutePoints, val onLayers: () -> Unit, val onSearch: () -> Unit,
-	val onLocation: () -> Unit) {
+	val onNorth: () -> Unit, val onLocation: () -> Unit) {
 
 	val state = RouteButtonsState()
 
@@ -37,6 +41,7 @@ class RouteButtons(private val activity: MapActivity, private val points: RouteP
 	private val lower = ComposeView(activity).apply { setContent { RouteLocationButton(this@RouteButtons) } }
 	private val upperRoom by lazy(LazyThreadSafetyMode.NONE) { AndroidUtils.dpToPx(activity, UPPER_ROOM_DP) }
 	private val lowerRoom by lazy(LazyThreadSafetyMode.NONE) { AndroidUtils.dpToPx(activity, LOWER_ROOM_DP) }
+	private val compassRoom by lazy(LazyThreadSafetyMode.NONE) { AndroidUtils.dpToPx(activity, COMPASS_ROOM_DP) }
 
 	fun attach() {
 		val menu = activity.findViewById<View>(R.id.routeMenuContainer)
@@ -58,6 +63,11 @@ class RouteButtons(private val activity: MapActivity, private val points: RouteP
 		}
 		state.night = points.state.night
 		state.hasSearch = !activity.getApp().routingHelper.isPublicTransportMode
+		val turn = activity.mapView.rotate
+		state.hasCompass = room >= lowerRoom + upperRoom + compassRoom && (turn != 0f || MapEngine.leansByHand())
+		if (state.hasCompass) {
+			state.turn = turn
+		}
 		move(upper, points.covered)
 		move(lower, edge - lower.height)
 	}
@@ -71,5 +81,6 @@ class RouteButtons(private val activity: MapActivity, private val points: RouteP
 	private companion object {
 		const val UPPER_ROOM_DP = 124f
 		const val LOWER_ROOM_DP = 88f
+		const val COMPASS_ROOM_DP = 46f
 	}
 }

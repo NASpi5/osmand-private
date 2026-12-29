@@ -1,7 +1,6 @@
 package net.osmand.plus.mine.map
 
 import android.content.Context
-import android.graphics.PointF
 import android.view.View
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
@@ -16,7 +15,6 @@ import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
-import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
@@ -76,7 +74,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		darkenWithPhone()
 		clearBarsOnTap()
 		otherRoutes.onChange = { screen?.routesChanged() }
-		otherRoutesLayer.onTapBeside = { screen?.showRouteSheet() == true }
+		otherRoutesLayer.taps = { screen?.routeTaps }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
@@ -174,6 +172,16 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** A place is about to be shown. True if it has to wait until the directions that are open have made room for it. */
 	fun makeRoomForPlace(activity: MapActivity): Boolean = screen?.takeIf { it.activity === activity }?.makeRoomForPlace() == true
 
+	/** Called before OsmAnd's layer opens the place under a finger: directions that are open make way for its sheet. */
+	fun makeWayForPlace() {
+		screen?.takeIf { isActive }?.makeWayForPlace()
+	}
+
+	/** Called when the place that was open is closed, in whatever way: back to the directions that it was opened from. */
+	fun placeClosed(activity: MapActivity) {
+		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
+	}
+
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
 	val canStart: Boolean get() = isActive && screen?.canStart == true
 	val isStarting: Boolean get() = screen?.isStarting == true
@@ -208,12 +216,17 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive }?.showPlaceTime(sheet, menu, night)
 	}
 
-	/** The place whose sheet is open is to be a stop of the trip that is under way. */
+	/** Whether the place whose sheet is open is a stop on the way before all else: of a trip, or of a route that is planned. */
+	fun takesStop(menu: MapContextMenu): Boolean =
+		menu.latLon?.let { screen?.takeIf { isActive }?.takesStop(it, nameOf(menu)) } == true
+
+	/** It is to be one. */
 	fun addStop(menu: MapContextMenu) {
 		val at = menu.latLon ?: return
-		val name = menu.titleStr.orEmpty().ifBlank { menu.pointDescription?.name.orEmpty() }
-		screen?.addStop(at, PointDescription(menu.pointDescription?.type ?: PointDescription.POINT_TYPE_LOCATION, name))
+		screen?.addStop(at, PointDescription(menu.pointDescription?.type ?: PointDescription.POINT_TYPE_LOCATION, nameOf(menu)))
 	}
+
+	private fun nameOf(menu: MapContextMenu): String = menu.titleStr.orEmpty().ifBlank { menu.pointDescription?.name.orEmpty() }
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
 	val isNavigating: Boolean get() = screen?.isNavigating == true
@@ -298,24 +311,6 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		}
 		screen.choosePoint(point)
 		return true
-	}
-
-	/**
-	 * A tap beside the cards of OsmAnd's directions sheet, at a place of the screen. The sheet lies over the whole
-	 * map and closes on such a tap, so the map never hears of it. A grey route there is the route now, and the
-	 * sheet stays. With nothing there the sheet leaves the map to the route for a while. False if neither is
-	 * possible: the sheet closes.
-	 */
-	fun takeRouteAt(screenX: Float, screenY: Float): Boolean {
-		val mapView = app.osmandMap.mapView
-		val corner = IntArray(2)
-		(mapView.view ?: return false).getLocationOnScreen(corner)
-		val x = screenX - corner[0]
-		val y = screenY - corner[1]
-		// On a map of the new engine's that leans back, the layer hears of the spot of OsmAnd's flat picture
-		// of the map that shows the place under the finger, as it does of a tap on the map itself
-		return otherRoutesLayer.take(MapEngine.onFlatMap(x, y) ?: PointF(x, y), mapView.currentRotatedTileBox)
-				|| screen?.showWholeRoute() == true
 	}
 
 	/** The Save button on the sheet of a place: our lists. False if OsmAnd's form is to open instead. */

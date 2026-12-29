@@ -24,8 +24,22 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 	private var lines: VectorLinesCollection? = null
 	private val times by lazy(LazyThreadSafetyMode.NONE) { RouteTimes(application) }
 
-	/** Told of a tap that is on none of the ways. True if that tap is used up. */
-	var onTapBeside: () -> Boolean = { false }
+	/** What else a finger can mean on the map of the directions. */
+	interface Taps {
+		/** The directions have the map. If not, what a finger does there is not for them. */
+		val areAsked: Boolean
+
+		/** A tap that is on none of the times. True if a place has its sign there, which opens: signs lie over the ways. */
+		fun onPlace(point: PointF, box: RotatedTileBox): Boolean
+
+		/** A tap on none of the ways either. */
+		fun onNothing()
+
+		/** A long press. True if it has dropped a pin. */
+		fun onPress(point: PointF, box: RotatedTileBox): Boolean
+	}
+
+	var taps: () -> Taps? = { null }
 
 	/** The new map engine draws the map, and these routes with it: see [showOnEngine]. */
 	private var onEngine = false
@@ -103,18 +117,28 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 		EngineOverlays.setLines(EngineOverlays.ROUTES, made.toString())
 	}
 
-	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean = take(point, tileBox) || onTapBeside()
-
-	/** The way at a spot becomes the route; false if there is none. */
-	fun take(point: PointF, tileBox: RotatedTileBox): Boolean {
-		if (onEngine && routes.ways.isNotEmpty()) {
-			times.at(point, tileBox)?.let {
-				if (it.route !== application.routingHelper.route) {
-					routes.choose(it.route)
-				}
-				return true
-			}
+	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean {
+		val taps = taps()?.takeIf { it.areAsked } ?: return false
+		if (!takeTime(point, tileBox) && !taps.onPlace(point, tileBox) && !takeWay(point, tileBox)) {
+			taps.onNothing()
 		}
+		return true
+	}
+
+	override fun onLongPressEvent(point: PointF, tileBox: RotatedTileBox): Boolean =
+		taps()?.takeIf { it.areAsked }?.onPress(point, tileBox) == true
+
+	/** The way whose time is at a spot becomes the route; false if there is none. */
+	private fun takeTime(point: PointF, tileBox: RotatedTileBox): Boolean {
+		val way = (if (onEngine && routes.ways.isNotEmpty()) times.at(point, tileBox) else null) ?: return false
+		if (way.route !== application.routingHelper.route) {
+			routes.choose(way.route)
+		}
+		return true
+	}
+
+	/** And the way that goes by there. */
+	private fun takeWay(point: PointF, tileBox: RotatedTileBox): Boolean {
 		if (routes.shown.isEmpty()) {
 			return false
 		}

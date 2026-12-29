@@ -19,7 +19,8 @@ import net.osmand.plus.settings.backend.OsmandSettings
  * that pin is there again at each start of the app until the directions are opened once more and cancelled. The pin of
  * a place stays where a menu or a tool has taken the place's sheet away.
  *
- * Here a route goes with its sheet, and the sheet of the place it led to is there again. A pin goes with its sheet.
+ * Here a route goes with its sheet, and the sheet of the place it led to is there again. A pin goes with its sheet. A place
+ * that is opened from the map of the directions takes the place of their sheet, and gives it back when it is closed.
  */
 class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRise) {
 
@@ -36,6 +37,12 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	/** A place that OsmAnd was told to show waits until the directions are gone. */
 	private var isPlaceWaiting = false
 
+	/** The sheet of a place is there in place of that of the directions. */
+	var isBeside = false
+		private set
+	private var isOpening = false
+	private val backToDirections = Runnable { showRoute() }
+
 	private var bare = false
 	private var waiting = false
 
@@ -51,7 +58,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	}
 
 	/** Directions are open, and no trip is under way. */
-	private val isPlanning: Boolean
+	val isPlanning: Boolean
 		get() = routing.isRoutePlanningMode && !routing.isFollowingMode && !routing.isPauseNavigation
 
 	/** A trip is under way, or a crash has ended one that goes on at the next start once the app is up. */
@@ -76,6 +83,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		val place = menu.latLon?.let {
 			Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom, sheetRise.isRaised)
 		}
+		isBeside = false
 		// These are directions to this place alone. OsmAnd asks whether the stops of the ones before are to stay
 		if (!isOnTrip && hasPoints) {
 			app.targetPointsHelper.removeAllWayPoints(false, true)
@@ -93,6 +101,52 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	fun showDirections() {
 		if (isPlanning && activity.mapRouteInfoMenu.needShowMenu()) {
 			activity.mapRouteInfoMenu.setVisible(true)
+			settle()
+		}
+	}
+
+	/**
+	 * A place is opened from the map of the directions by what [open] does, which tells whether it has found one: its sheet comes
+	 * where theirs is, and theirs is back once it is closed. OsmAnd shows no place while that is there.
+	 */
+	fun openBeside(open: () -> Boolean): Boolean {
+		isOpening = true
+		val isOpen = open()
+		isOpening = false
+		if (isOpen) {
+			isBeside = true
+			settle()
+			LOG.info("Tidy map: a place is opened beside the directions")
+		}
+		return isOpen
+	}
+
+	/** Called before OsmAnd's layer opens a place: from here on it is known that there is one. */
+	fun makeWay() {
+		if (isOpening) {
+			activity.mapRouteInfoMenu.hide()
+		}
+	}
+
+	/** Called when a place is closed, in whatever way. Another one can come in its stead, which OsmAnd says right after. */
+	fun placeClosed() {
+		if (isBeside) {
+			handler.removeCallbacks(backToDirections)
+			handler.postAtFrontOfQueue(backToDirections)
+		}
+	}
+
+	private fun showRoute() {
+		val menu = activity.contextMenu
+		// Of several places under the finger OsmAnd has a list first
+		if (!isBeside || menu.isActive || menu.multiSelectionMenu?.objects?.isEmpty() == false
+			|| activity.isFinishing || activity.supportFragmentManager.isStateSaved) {
+			return
+		}
+		isBeside = false
+		if (isPlanning && !activity.mapRouteInfoMenu.isVisible) {
+			LOG.info("Tidy map: back from the place to the directions")
+			activity.mapRouteInfoMenu.show()
 			settle()
 		}
 	}
@@ -120,6 +174,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 
 	/** Out of the directions: by Back, and by the cross on their sheet. The place that they led to has its sheet back. */
 	fun leaveDirections() {
+		isBeside = false
 		leaveOnBack.isEnabled = false
 		activity.mapActions.stopNavigationWithoutConfirm()
 		activity.mapRouteInfoMenu.resetRouteCalculation()
@@ -133,6 +188,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	/** Called before each frame of the window. */
 	fun onFrame() {
 		leaveOnBack.isEnabled = isPlanning && isDirectionsSheetOnTop()
+		isBeside = isBeside && isPlanning
 		// Not while the sheet of the directions is still going: OsmAnd closes a place's sheet that opens under it
 		val isLeft = !routing.isRoutePlanningMode && !activity.mapRouteInfoMenu.isVisible
 		if (isPlaceWaiting && isLeft) {
@@ -184,8 +240,9 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 			activity.contextMenu.close()
 		}
 		if (isRouteLeft()) {
-			// A place beside the route was opened, or a screen of OsmAnd's, and is closed again
+			// A screen of OsmAnd's was opened from there, or its list of places under the finger, and is closed again
 			LOG.info("Tidy map: back to the directions")
+			isBeside = false
 			activity.mapRouteInfoMenu.show()
 		} else if (isDestinationLeft()) {
 			LOG.info("Tidy map: a destination without a route goes")

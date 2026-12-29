@@ -187,7 +187,7 @@ class TransitSheet(private val activity: MapActivity, private val layer: Transit
 		val isDirections = place == null
 		uncover()
 		if (isDirections) {
-			mapFit.forget()
+			mapFit.release()
 			activity.mapRouteInfoMenu.findMenuFragment()?.get()?.fitRouteToMap()
 		} else if (before != null) {
 			activity.mapView.animatedDraggingThread.startMoving(before.latitude, before.longitude, before.zoom, before.zoomFloatPart.toFloat())

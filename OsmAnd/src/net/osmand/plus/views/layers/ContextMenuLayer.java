@@ -1013,6 +1013,12 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 	}
 
 	private boolean hideVisibleMenues() {
+		// Mapsand: a place beside the directions is about to open, and takes the place of their sheet (mine.map.TidyMap)
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.makeWayForPlace();
+		}
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity != null && mapActivity.getFragmentsHelper().getTrackMenuFragment() != null) {
 			mapActivity.getFragmentsHelper().getTrackMenuFragment().dismiss();

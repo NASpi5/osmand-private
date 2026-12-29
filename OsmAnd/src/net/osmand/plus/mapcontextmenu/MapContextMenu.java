@@ -529,6 +529,12 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 					menuController.setActive(false);
 				}
 				mapActivity.refreshMap();
+				// Mapsand: from a place that was opened beside the directions back to them (mine.map.TidyMap)
+				net.osmand.plus.mine.map.MapScreenPlugin mine =
+						net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				if (mine != null) {
+					mine.placeClosed(mapActivity);
+				}
 			}
 		}
 		return result;

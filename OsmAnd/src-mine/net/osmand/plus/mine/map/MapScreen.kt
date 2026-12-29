@@ -32,6 +32,7 @@ import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.RouteButtons
 import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.RoutePoints
+import net.osmand.plus.mine.directions.RouteTaps
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
@@ -74,6 +75,7 @@ import net.osmand.plus.views.controls.maphudbuttons.QuickSearchButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomInButton
 import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
+import net.osmand.util.MapUtils
 import java.util.function.Consumer
 import kotlin.math.abs
 
@@ -115,7 +117,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
-	private val routeButtons = RouteButtons(activity, routePoints, ::openLayers, routeList::addStop, ::lookAtMyLocation)
+	private val routeButtons = RouteButtons(activity, routePoints, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
 
 	/** One sheet of OsmAnd's becomes the next. */
@@ -194,6 +196,20 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	// moment after it was told to
 	private var wholeRoute = false
 	private var sheetGone = false
+
+	/** What a finger does on the map of the directions. */
+	val routeTaps = RouteTaps(activity, object : RouteTaps.Screen {
+		override val hasDirections: Boolean get() = wholeRoute || activity.mapRouteInfoMenu.isVisible
+		override val isCovered: Boolean get() = transitSheet.isOpen
+		override val isPlanning: Boolean get() = tidyMap.isPlanning && activity.pointToNavigate != null
+		override fun openBeside(open: () -> Boolean): Boolean = tidyMap.openBeside(open)
+		override fun onNothing() {
+			if (!showRouteSheet() && !showWholeRoute()) {
+				activity.mapRouteInfoMenu.hide()
+			}
+		}
+	})
+
 	private val sheetOnBack = object : OnBackPressedCallback(false) {
 		override fun handleOnBackPressed() {
 			showRouteSheet()
@@ -248,6 +264,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		plugin.knownMaps.prepare(lastFix.origin(), isJustKept = true)
 		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
 		phoneTurn.attach()
+		mapFit.attach()
 
 		layersButton.setShown(false)
 		hud.addMapButton(layersButton)
@@ -260,6 +277,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun detach() {
 		phoneTurn.detach()
+		mapFit.detach()
 		placeTime.stop()
 		quickStart.giveUp()
 		transitSheet.detach()
@@ -341,7 +359,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 * directions: the route stayed on the map, under the search bar. False if that is to happen: there is no
 	 * route to look at, or a trip is under way and the sheet lies over it.
 	 */
-	fun showWholeRoute(): Boolean {
+	private fun showWholeRoute(): Boolean {
 		if (!plugin.isActive || activity.pointToNavigate == null || app.routingHelper.isFollowingMode) {
 			return false
 		}
@@ -353,7 +371,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Brings the directions sheet back to the whole map with the route. False if the map is not there for it. */
-	fun showRouteSheet(): Boolean {
+	private fun showRouteSheet(): Boolean {
 		if (!wholeRoute) {
 			return false
 		}
@@ -386,11 +404,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				leaveWholeRoute()
 			}
 		}
+		if (!routing.isRoutePlanningMode && !activity.mapRouteInfoMenu.isVisible) {
+			mapFit.release()
+		}
 		val bottomShown = button.areBottomButtonsShown && !wholeRoute
 		val routeDialog = button.isRouteDialogOpen || wholeRoute
 
 		showNavigation(active && following && !routeDialog, button.isNight)
-		transit.followMenu(wholeRoute)
+		transit.followMenu(wholeRoute || tidyMap.isBeside)
 		pageOnBack.isEnabled = transit.state.isOpened && routeDialog
 		// A place opened on a bare map (a tap on an empty spot had cleared the bars away, MapScreenPlugin)
 		// brings the bars back with its sheet, as in Google Maps. OsmAnd left them away until the next tap
@@ -701,6 +722,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tellOfLocation()
 	}
 
+	/** The compass beside the directions: north up and level again. OsmAnd's own is away while they are open. */
+	private fun turnNorth() {
+		MapEngine.setLevel()
+		activity.mapView.resetRotation()
+		app.settings.setManuallyMapRotation(0f)
+	}
+
 	/** Without a place that they are to lead to, the page that finds one comes first: OsmAnd opens its sheet with nothing in it yet. */
 	fun openDirections() {
 		val routing = app.routingHelper
@@ -713,6 +741,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
 	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
+
+	/** A place is about to open: see [TidyMap.openBeside]. */
+	fun makeWayForPlace() = tidyMap.makeWay()
+
+	fun placeClosed() = tidyMap.placeClosed()
 
 	/** Whether a place that is to be shown waits for the directions to make room for it. */
 	fun makeRoomForPlace(): Boolean = tidyMap.makeRoom().also { isWaiting ->
@@ -742,6 +775,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** A tap on the search bar: what stands in it can be searched for, or typed over. */
 	fun openSearch() {
+		if (tidyMap.isBeside) {
+			// What is looked for from there is another stop, or where to go instead
+			activity.contextMenu.close()
+			choosePoint(if (app.routingHelper.isPublicTransportMode) PointType.TARGET else PointType.INTERMEDIATE)
+			return
+		}
 		// The street that OsmAnd found beside a dropped pin is not the name of anything
 		val place = state.placeTitle?.takeIf { activity.contextMenu.`object` != null }
 		searchPage.open(state.searchTitle ?: place.orEmpty(), state.night)
@@ -753,6 +792,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val fromPage = searchPage.hasOpened(menu)
 		when {
 			transitSheet.isOpen -> transitSheet.back()
+			tidyMap.isBeside -> menu.close()
 			// A place of those found: the list has the others
 			state.searchTitle != null && menu.isVisible -> menu.close()
 			state.searchTitle != null -> openSearch()
@@ -809,14 +849,35 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openRouteSearch() = kindsSheet.openForTrip(state.night, app.routingHelper.appMode,
 		{ searchPage.open("", state.night) }, if (voice.isThere) voice::listen else null)
 
-	/** The trip goes by that place, after those of its stops that come before it. The map is that of the trip again. */
+	/**
+	 * Whether a place is a stop on the way before it is another end of it: on a trip, and where a route is planned that does not
+	 * go there yet. [name]: what it is called, as the sign of a large one can be some way from where the route goes.
+	 */
+	fun takesStop(at: LatLon, name: String): Boolean = isNavigating
+		|| tidyMap.isPlanning && !app.routingHelper.isPublicTransportMode && activity.pointToNavigate != null
+			&& app.targetPointsHelper.allPoints.none { point ->
+				MapUtils.getDistance(point.latLon, at).let { it < SAME_PLACE_METRES || it < SAME_NAME_METRES && point.onlyName == name }
+			}
+
+	/**
+	 * The way goes by that place, after those of its stops that come before it. The map is that of the trip again, or of the
+	 * directions with their sheet.
+	 */
 	fun addStop(at: LatLon, description: PointDescription) {
 		val index = mapSearch.stopsBefore(at)
-		clearSearch()
+		val isPlanning = tidyMap.isPlanning
+		if (!isPlanning) {
+			clearSearch()
+		}
 		app.targetPointsHelper.navigateToPoint(at, true, index, description)
-		app.mapViewTrackingUtilities.backToLocationImpl()
-		app.showShortToastMessage(app.getString(R.string.mine_stop_added, description.name))
-		LOG.info("Map screen: a stop is added to the trip, number ${index + 1}")
+		if (isPlanning) {
+			mapFit.release()
+			activity.contextMenu.close()
+		} else {
+			app.mapViewTrackingUtilities.backToLocationImpl()
+			app.showShortToastMessage(app.getString(R.string.mine_stop_added, description.name))
+		}
+		LOG.info("Map screen: a stop is added to the ${if (isPlanning) "route" else "trip"}, number ${index + 1}")
 	}
 
 	/** Directions to a place whose sheet is not open. */
@@ -852,6 +913,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */
 	fun clearSearch() {
+		if (tidyMap.isBeside) {
+			// The directions are back, and what led to them is there after them
+			activity.contextMenu.close()
+			return
+		}
 		clearOnBack.isEnabled = false
 		activity.contextMenu.close()
 		mapSearch.clear()
@@ -900,6 +966,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
 		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L
+		/** A place that is so near to a point of the route is that point, and one of its name if it is so near. */
+		const val SAME_PLACE_METRES = 15.0
+		const val SAME_NAME_METRES = 300.0
 		/** So much around the phone, to each side, is shown beside the directions. */
 		const val HERE_METRES = 250.0
 		/** By then the sheet of a place is where it belongs, and so is the map. */

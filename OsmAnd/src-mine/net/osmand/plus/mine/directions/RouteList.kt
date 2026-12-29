@@ -295,6 +295,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			state.lines = state.lines.map {
 				RouteLine(it.way, it === line, it.seconds, it.distance, it.arrival, it.rank, it.via)
 			}
+			mapFit.release()
 			routes.choose(line.way.route)
 		}
 	}

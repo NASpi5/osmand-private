@@ -359,6 +359,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** On the map with it, and its page takes the place of the list. */
 	fun open(choice: Choice) {
+		mapFit.release()
 		state.selected = choice
 		state.now = System.currentTimeMillis()
 		turnPage(true)
@@ -488,7 +489,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/**
 	 * Called as the map changes: the journey leaves the map with the sheet or the transport mode, and comes
 	 * back with them, also after the sheet was briefly away while it changed height. [away]: the sheet has left
-	 * the whole map to the journey.
+	 * the whole map to the journey, or its place to that of something on the map.
 	 */
 	fun followMenu(away: Boolean) {
 		if (isShown && isOnScreen(away)) {

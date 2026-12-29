@@ -119,15 +119,15 @@ class PlaceActions {
 		val main = menu.mainActionButtonController
 		if (main != null && menu.navigateButtonVisible()) {
 			val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
-			// On a trip a place is a stop on the way before it is another end of it
-			val onTrip = screen?.isNavigating == true
-			if (screen != null && onTrip) {
+			// On a trip a place is a stop on the way before it is another end of it, and where one is planned
+			val isStop = screen?.takesStop(menu) == true
+			if (screen != null && isStop) {
 				add(Action(R.drawable.ic_action_plus, context.getString(R.string.mine_add_stop), true) { screen.addStop(menu) })
 			}
-			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), !onTrip) {
+			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), !isStop) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
-			if (screen != null && !onTrip && screen.canStart) {
+			if (screen != null && !isStop && screen.canStart) {
 				add(Action(R.drawable.ic_action_start_navigation, context.getString(R.string.shared_string_control_start),
 					isBusy = { screen.isStarting }) { screen.startTo(menu) })
 			}
