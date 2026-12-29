@@ -52,7 +52,7 @@ internal class MeasuredWay(val points: List<LatLon>) {
 		val north = METRES_PER_DEGREE
 		val east = METRES_PER_DEGREE * cos(Math.toRadians(spot.latitude))
 		var best: Double? = null
-		var least = BESIDE_METRES
+		var least = Double.MAX_VALUE
 		var i = maxOf(1, next(about - reach))
 		while (i < points.size && metres[i - 1] <= about + reach) {
 			// All of it in metres from the spot
@@ -64,9 +64,10 @@ internal class MeasuredWay(val points: List<LatLon>) {
 			val share = if (square > 0) (-(x * dx + y * dy) / square).coerceIn(0.0, 1.0) else 0.0
 			val away = hypot(x + dx * share, y + dy * share)
 			val at = metres[i - 1] + (metres[i] - metres[i - 1]) * share
-			// Of two places as near as each other the one that is meant is the one where it was looked for
-			if (away < least - ALIKE_METRES || away < least + ALIKE_METRES && best != null && abs(at - about) < abs(best - about)) {
-				least = minOf(least, away)
+			// Where the way comes back beside itself the place that is meant is the one where it was looked for, also if the other is a little nearer
+			val off = away + abs(at - about) * STRAY
+			if (away < BESIDE_METRES && off < least) {
+				least = off
 				best = at
 			}
 			i++
@@ -124,7 +125,8 @@ internal class MeasuredWay(val points: List<LatLon>) {
 		private const val METRES_PER_DEGREE = 111_195.0
 		/** Two maps have the middle of one road so far apart. */
 		const val BESIDE_METRES = 45.0
-		private const val ALIKE_METRES = 3.0
+		/** So much further off a place counts for each metre that it is from where it was looked for. */
+		private const val STRAY = 0.15
 		private const val OFF_METRES = 3.0
 		private const val APART_METRES = 250.0
 		const val MOST_POINTS = 900

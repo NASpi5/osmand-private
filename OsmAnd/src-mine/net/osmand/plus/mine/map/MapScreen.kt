@@ -98,7 +98,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise, ::findWay)
 	private val navigation = NavigationPanels(activity)
-	private val layersSheet = LayersSheet(activity, ::openConfigureMap)
+	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
 	private val saveSheet = SaveSheet(activity, savedPlaces)
@@ -365,6 +365,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
+
+	/** That for the key to TomTom. */
+	fun askTrafficKey() = settingsPage.openTrafficKey(state.night)
 
 	/** That lies over the sheet of a place, and has the map. */
 	val isPlaceCovered: Boolean get() = transitSheet.isOverPlace
