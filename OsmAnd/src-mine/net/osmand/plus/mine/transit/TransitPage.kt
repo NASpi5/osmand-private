@@ -69,11 +69,7 @@ class RunPage(
 	/** Which of its stops is the one where one gets off; null if that is open. */
 	val off: Int? get() = run?.let(::offOf)
 
-	private fun offOf(run: Run): Int? {
-		val until = line.until ?: return null
-		val name = stationKey(until.name)
-		return (run.own + 1..run.stops.lastIndex).firstOrNull { run.stops[it].id == until.id || stationKey(run.stops[it].name) == name }
-	}
+	private fun offOf(run: Run): Int? = line.until?.let(run::indexOf)
 
 	/** National Rail knows only the stations. Between those where one gets on and off the journey has the track. */
 	private fun onTrack(run: Run?): Run? {
@@ -99,12 +95,7 @@ class RunPage(
 		isUnknown = false
 		trouble = null
 		toldAt = System.currentTimeMillis()
-		// It knows better than the board of the stop when it is there
-		val own = told.stops[told.own]
-		own.at?.let {
-			replace(departure.copy(at = it, planned = own.planned ?: departure.planned, punctuality = own.punctuality, platform = own.platform ?: departure.platform,
-				isCancelled = departure.isCancelled || own.isCancelled, isHeld = own.isHeld))
-		}
+		replace(departure.asIn(told))
 		run?.let { runs[keyOf(departure)] = it }
 	}
 

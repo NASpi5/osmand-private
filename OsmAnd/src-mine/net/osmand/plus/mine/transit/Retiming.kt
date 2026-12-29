@@ -26,9 +26,10 @@ internal class RideNews(
  * does and so does the Tube, but not the next train.
  *
  * [news]: what is known of each part, null for a walk and where nothing is. [from]: the part that is under way; those before it are as they were.
- * [ready]: when one is at the end of that, if it is a walk and somebody knows. [frequent]: what goes so often that the next one is as good.
+ * [ready]: when one is at the end of that, if it is a walk, and [begun]: when it began, 0 if that was with the end of the part before it. [frequent]: what
+ * goes so often that the next one is as good.
  */
-internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? = null, frequent: Set<String> = FREQUENT): List<Leg> {
+internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? = null, begun: Long = 0, frequent: Set<String> = FREQUENT): List<Leg> {
 	val written = ArrayList<Leg>(size)
 	// How much later than by the plan one is at the end of what is written so far. If the first train is late, one can leave later too
 	val first = indexOfFirst { !it.isWalk }
@@ -37,13 +38,14 @@ internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? =
 	val by = if (begins == null) 0L else begins.departure.at.time - this[first].from.at.time
 	var later = if (isAnother) by else max(0L, by)
 	for ((index, leg) in withIndex()) {
-		val known = news.getOrNull(index)
 		val there = written.lastOrNull()?.to?.at?.time ?: 0L
+		// Of one that comes so often it does not matter that this one leaves before one is there
+		val known = news.getOrNull(index)?.takeUnless { index > from && leg.mode in frequent && it.isTimed && there > it.departure.at.time + SPARE_MS }
 		val waits = there - leg.from.at.time
 		val next = when {
 			index < from -> leg
 			known != null -> ride(leg, known, isMissed = index > from && known.isTimed && there > known.departure.at.time + SPARE_MS)
-			leg.isWalk -> if (index == from && ready != null) leg.until(Date(ready)) else leg.moved(later)
+			leg.isWalk -> if (index == from && ready != null) leg.between(if (begun > 0) Date(begun) else if (there > 0) Date(there) else leg.from.at, Date(ready)) else leg.moved(later)
 			index == from -> leg
 			// With one that leaves before the planned one there is one before the planned one here too
 			waits <= SPARE_MS -> if (isAnother && later < 0 && leg.mode in frequent) leg.moved(later) else leg
@@ -86,15 +88,15 @@ private fun ride(leg: Leg, news: RideNews, isMissed: Boolean): Leg {
 		departure.isCancelled, isMissed, isPassed, news.teller ?: leg.teller)
 }
 
-private fun Stop.moved(by: Long): Stop =
-	if (by == 0L) this else Stop(name, place, id, at?.let { Date(it.time + by) }, planned, platform = platform, isCancelled = isCancelled)
+/** Later by so much, or earlier. What was known live of it is so no more, unless [isLive] says so. */
+internal fun Stop.moved(by: Long, isLive: Boolean = false): Stop =
+	if (by == 0L) this else Stop(name, place, id, at?.let { Date(it.time + by) }, planned, isLive, platform, isCancelled)
 
-/** Later by so much, or earlier. What was known live of it is so no more. */
 private fun Leg.moved(by: Long): Leg = if (by == 0L) this else Leg(mode, lineId, lineName, color, towards, direction,
 	from.atTime(Date(from.at.time + by), isLive = false), to.atTime(Date(to.at.time + by), isLive = false), stops.map { it.moved(by) },
 	metres, path, notices, company, isCancelled = isCancelled)
 
-private fun Leg.until(end: Date): Leg = Leg(mode, lineId, lineName, color, towards, direction, from, to.atTime(end), stops, metres, path, notices, company)
+private fun Leg.between(begin: Date, end: Date): Leg = Leg(mode, lineId, lineName, color, towards, direction, from.atTime(minOf(begin, end)), to.atTime(end), stops, metres, path, notices, company)
 
 private fun Leg.missed(): Leg = Leg(mode, lineId, lineName, color, towards, direction, from, to, stops, metres, path, notices, company, run, isCancelled, isMissed = true)
 
