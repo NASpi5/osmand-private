@@ -50,7 +50,7 @@ class RunPage(
 		private set
 
 	/** Null as long as its stops are not known. */
-	var run by mutableStateOf(departure.known)
+	var run by mutableStateOf(onTrack(departure.known))
 		private set
 
 	/** The service was asked for them, and does not say. */
@@ -67,17 +67,27 @@ class RunPage(
 	private val runs = HashMap<String, Run>()
 
 	/** Which of its stops is the one where one gets off; null if that is open. */
-	val off: Int?
-		get() {
-			val run = run ?: return null
-			val until = line.until ?: return null
-			val name = stationKey(until.name)
-			return (run.own + 1..run.stops.lastIndex).firstOrNull { run.stops[it].id == until.id || stationKey(run.stops[it].name) == name }
+	val off: Int? get() = run?.let(::offOf)
+
+	private fun offOf(run: Run): Int? {
+		val until = line.until ?: return null
+		val name = stationKey(until.name)
+		return (run.own + 1..run.stops.lastIndex).firstOrNull { run.stops[it].id == until.id || stationKey(run.stops[it].name) == name }
+	}
+
+	/** National Rail knows only the stations. Between those where one gets on and off the journey has the track. */
+	private fun onTrack(run: Run?): Run? {
+		val track = ride?.path.orEmpty()
+		if (run == null || source.service != TransitService.NATIONAL_RAIL || track.size < 2) {
+			return run
 		}
+		val off = offOf(run) ?: return run
+		return run.copy(path = track + run.stops.drop(off + 1).mapNotNull { it.place })
+	}
 
 	fun turnTo(next: Departure) {
 		departure = next
-		run = runs[keyOf(next)] ?: next.known
+		run = runs[keyOf(next)] ?: onTrack(next.known)
 		isUnknown = false
 		trouble = null
 		askedAt = 0
@@ -85,7 +95,7 @@ class RunPage(
 	}
 
 	fun hear(told: Run) {
-		run = told
+		run = onTrack(told)
 		isUnknown = false
 		trouble = null
 		toldAt = System.currentTimeMillis()
@@ -93,9 +103,9 @@ class RunPage(
 		val own = told.stops[told.own]
 		own.at?.let {
 			replace(departure.copy(at = it, planned = own.planned ?: departure.planned, punctuality = own.punctuality, platform = own.platform ?: departure.platform,
-				isCancelled = departure.isCancelled || own.isCancelled))
+				isCancelled = departure.isCancelled || own.isCancelled, isHeld = own.isHeld))
 		}
-		runs[keyOf(departure)] = told
+		run?.let { runs[keyOf(departure)] = it }
 	}
 
 	fun hear(due: List<Departure>) {

@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.settings
 
 import android.content.Intent
+import android.net.Uri
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -15,13 +16,14 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.search.OnlineSearch
-import net.osmand.plus.mine.transit.Transitous
+import net.osmand.plus.mine.transit.NationalRail
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.backend.OsmandSettings
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.settings.fragments.BaseSettingsFragment
 import net.osmand.plus.settings.fragments.SettingsScreenType
+import net.osmand.plus.utils.AndroidUtils
 import net.osmand.router.GeneralRouter
 import net.osmand.shared.settings.enums.MetricsConstants
 
@@ -40,6 +42,8 @@ class SettingsState {
 	var photos by mutableStateOf(true)
 	/** Public transport outside London. */
 	var transitous by mutableStateOf(false)
+	/** The key for National Rail is being typed. */
+	var editingRailKey by mutableStateOf(false)
 	/** The server that is asked for places, and whether another is being typed. */
 	var onlineServer by mutableStateOf("")
 	var editingServer by mutableStateOf(false)
@@ -57,8 +61,12 @@ class SettingsPage(private val activity: MapActivity) {
 
 	private val app = activity.getApp()
 	private val onlineSearch = OnlineSearch(activity)
-	private val transitous = Transitous(app)
-	private val wikipedia get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.wikipedia
+	private val plugin get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+	private val transitous get() = plugin?.transitSources?.transitous
+	private val wikipedia get() = plugin?.wikipedia
+
+	/** Who tells where the trains of Great Britain are, with a key. */
+	val rail: NationalRail? get() = plugin?.transitSources?.rail
 
 	// The page draws in a dialog window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
@@ -80,13 +88,20 @@ class SettingsPage(private val activity: MapActivity) {
 		state.online = onlineSearch.isOn
 		state.onlineServer = onlineSearch.server
 		state.photos = wikipedia?.isOn == true
-		state.transitous = transitous.isOn
+		state.transitous = transitous?.isOn == true
 		state.version = Version.getFullVersion(app)
 		state.open = true
 	}
 
+	/** With the question for the key of National Rail over it. */
+	fun openRailKey(night: Boolean) {
+		open(night)
+		state.editingRailKey = true
+	}
+
 	fun close() {
 		state.open = false
+		state.editingRailKey = false
 	}
 
 	/**
@@ -148,12 +163,28 @@ class SettingsPage(private val activity: MapActivity) {
 		LOG.info("Settings: photos of places ${if (on) "on" else "off"}")
 	}
 
-	/** Journeys by public transport outside London: see [Transitous] for what is sent, and to whom. */
+	/** Journeys by public transport outside London: see [net.osmand.plus.mine.transit.Transitous] for what is sent, and to whom. */
 	fun setTransitous(on: Boolean) {
-		transitous.isOn = on
-		state.transitous = on
+		transitous?.isOn = on
+		state.transitous = transitous?.isOn == true
 		LOG.info("Settings: Transitous ${if (on) "on" else "off"}")
 	}
+
+	/** Live trains of Great Britain: see [NationalRail] for what is sent, and to whom. Nothing [typed]: the key that is there stays. */
+	fun setRailKey(typed: String, address: String) {
+		rail?.set(typed, address)
+		state.editingRailKey = false
+		LOG.info("Settings: National Rail ${if (rail?.isOn == true) "on" else "off"}")
+	}
+
+	fun removeRailKey() {
+		rail?.removeKey()
+		state.editingRailKey = false
+		LOG.info("Settings: National Rail off")
+	}
+
+	/** Where National Rail gives a key to anyone who signs up. */
+	fun openRailSite() = AndroidUtils.openUrl(activity, Uri.parse(NationalRail.KEYS), state.night)
 
 	fun setOnlineServer(address: String) {
 		onlineSearch.server = address

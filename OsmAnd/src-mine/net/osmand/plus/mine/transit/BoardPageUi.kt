@@ -104,10 +104,10 @@ private fun DueRow(row: BoardRow, departure: Departure, now: Long, opens: Boolea
 			Standing(departure, departure.planned, Modifier.padding(top = 5.dp), departure.platform)
 		}
 		val minutes = ((departure.at.time - now) / 60_000).toInt()
-		val isCounted = minutes in 1 until COUNTED && !departure.isCancelled
+		val isCounted = minutes in 1 until COUNTED && !departure.isCancelled && !departure.isHeld
 		Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
 			val shade = if (departure.isCancelled) colors.onSurfaceVariant else colorOf(departure.punctuality)
-			Text(if (isCounted) minutes.toString() else if (minutes < 1 && !departure.isCancelled) stringResource(R.string.mine_due) else clockAt(departure.at, line.zone),
+			Text(if (isCounted) minutes.toString() else if (minutes < 1 && !departure.isCancelled && !departure.isHeld) stringResource(R.string.mine_due) else clockAt(departure.at, line.zone),
 				fontSize = if (isCounted) 22.sp else 16.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = shade,
 				textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
 			if (isCounted) {

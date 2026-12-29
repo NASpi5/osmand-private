@@ -31,7 +31,10 @@ fun Leg.atStop() = LineAtStop(mode, lineId, lineName ?: mode, color, towards, di
 	Stop(from.name, from.place, from.stopId, platform = from.platform), from.zone, Stop(to.name, to.place, to.stopId))
 
 /** The bus or the train of a ride, as the journey has it. */
-val Leg.departure: Departure get() = Departure(from.at, from.punctuality, from.platform, from.planned, run)
+val Leg.departure: Departure get() = Departure(from.at, from.punctuality, from.platform, from.planned, run, isCancelled = isCancelled, isHeld = from.isHeld)
+
+/** A train is parted at a station on its way, and some of its coaches go somewhere else from there. [at]: null for the stop where one gets on. */
+class RunPart(val at: String?, val to: String)
 
 /** One bus or train on its way. */
 data class Run(
@@ -49,7 +52,11 @@ data class Run(
 	/** Who runs it; null where the service does not say. */
 	val company: String? = null,
 	/** False where it goes further than the last of these stops, and nobody says where to. */
-	val isWhole: Boolean = true
+	val isWhole: Boolean = true,
+	/** Where parts of it go that are not on this way. */
+	val parts: List<RunPart> = emptyList(),
+	/** Of how many coaches it is made up; 0 if nobody says. */
+	val coaches: Int = 0
 ) {
 	/** How many stops it has still to go until it is at the one that one looks from: 0 if that is the next one. Null if it has been there, or nobody knows. */
 	val away: Int? get() = next?.let { own - it }?.takeIf { it >= 0 }
@@ -108,7 +115,7 @@ data class Board(
 class BoardRow(val line: LineAtStop, val departures: List<Departure>, val source: StopSource)
 
 /** Who tells of buses and trains. Each of them wants to be named beside what it told. */
-enum class TransitService { TFL, TRANSITOUS }
+enum class TransitService { TFL, TRANSITOUS, NATIONAL_RAIL }
 
 /**
  * Who knows what leaves a stop, and where each of these buses and trains is then. It is asked over the network, so never on the

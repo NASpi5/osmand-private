@@ -49,7 +49,8 @@ internal class TransitousReader {
 			path = o.optJSONObject("legGeometry")?.let { decode(text(it, "points"), it.optInt("precision", 6)) }.orEmpty(),
 			notices = if (isWalk) emptyList() else parseNotices(o, isStepFree),
 			company = if (isWalk) null else text(o, "agencyName").ifEmpty { null },
-			run = text(o, "tripId").ifEmpty { null })
+			run = text(o, "tripId").ifEmpty { null },
+			isCancelled = !isWalk && o.optBoolean("cancelled"))
 	}
 
 	private fun parseStop(o: JSONObject, isLive: Boolean) = Stop(name(o), placeOf(o), text(o, "stopId").ifEmpty { null },
@@ -58,7 +59,7 @@ internal class TransitousReader {
 
 	/** Of the ride, and of the two stops where one gets on and off. */
 	private fun parseNotices(leg: JSONObject, isStepFree: Boolean): List<Notice> {
-		val cancelled = if (leg.optBoolean("cancelled")) listOf(Notice(CANCELLED, "", Notice.Weight.SEVERE)) else emptyList()
+		val cancelled = if (leg.optBoolean("cancelled")) listOf(Notice.cancelled(null)) else emptyList()
 		return cancelled + listOfNotNull(leg, leg.optJSONObject("from"), leg.optJSONObject("to")).flatMap { objects(it.optJSONArray("alerts")) }.mapNotNull { o ->
 			val title = text(o, "headerText").trim()
 			val text = text(o, "descriptionText").trim()
@@ -190,7 +191,6 @@ internal class TransitousReader {
 		private const val ANSWERED = "yyyy-MM-dd'T'HH:mm:ssXXX"
 		/** The pace of a wheelchair: the walks that it works out itself have 0.5 to 0.8. */
 		private const val WHEELCHAIR_M_S = 0.7
-		private const val CANCELLED = "Cancelled"
 		private val HARMLESS = setOf("NO_EFFECT", "ADDITIONAL_SERVICE")
 
 		private const val RAIL = "national-rail"

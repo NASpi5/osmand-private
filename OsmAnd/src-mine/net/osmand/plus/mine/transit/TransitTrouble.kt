@@ -8,10 +8,16 @@ import net.osmand.plus.mine.directions.RouteTrouble
 /** Why a service has not told what it was asked for, with a button that asks it again. [failed]: what is to be read if it answered, but not with that. */
 internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed: Int, retry: () -> Unit): RouteTrouble {
 	val title = when {
+		error is KeyRefusedException -> R.string.mine_rail_refused
 		error !is SourceException -> R.string.mine_transit_offline
 		error.isBusy -> R.string.mine_transit_busy
 		else -> failed
 	}
-	return RouteTrouble(context.getString(title), context.getString(if (error is SourceException) R.string.mine_transit_busy_about else R.string.mine_transit_offline_about),
+	val about = when {
+		error is KeyRefusedException -> R.string.mine_rail_refused_about
+		error !is SourceException -> R.string.mine_transit_offline_about
+		else -> R.string.mine_transit_busy_about
+	}
+	return RouteTrouble(context.getString(title), context.getString(about),
 		context.getString(R.string.mine_transit_retry), R.drawable.ic_action_refresh_dark, retry)
 }

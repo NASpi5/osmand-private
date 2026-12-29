@@ -18,7 +18,9 @@ class Journey(
 	/** Nor is it known of one of the changes. */
 	val isChangeUnsure: Boolean = false,
 	/** One of its later rides was chosen by hand: the service would plan another one. */
-	val isByHand: Boolean = false
+	val isByHand: Boolean = false,
+	/** The same as it was planned, if its trains are live: see [LiveTrains]. */
+	val plan: Journey? = null
 ) {
 	val start: LegEnd get() = legs.first().from
 	val end: LegEnd get() = legs.last().to
@@ -45,6 +47,9 @@ class Journey(
 	/** Who runs what one rides on, where the service says. */
 	val companies: List<String> = legs.mapNotNull { it.company }.distinct()
 
+	/** Nobody gets there this way today: one of its trains does not come, does not stop where it should, or leaves before one can be there. */
+	val isBroken: Boolean = legs.any { it.isCancelled || it.leavesOut || it.isMissed }
+
 	/** That journey, or the same at another hour. */
 	fun isAsAt(other: Journey): Boolean = abs(timetabled - other.timetabled) < SAME_RIDE_MS
 
@@ -67,6 +72,14 @@ class Notice(
 ) {
 	/** A mere [WORD] is on the page of a journey only, the list of the journeys has the others. */
 	enum class Weight { WORD, WARNING, SEVERE }
+
+	companion object {
+		/** That bus or train does not come. [reason]: why, if anybody says. */
+		fun cancelled(reason: String?) = Notice("Cancelled", reason.orEmpty(), Weight.SEVERE)
+
+		/** It comes, and leaves out the stop where one wants to get off. */
+		fun passes(stop: String, reason: String?) = Notice("Does not stop at $stop today", reason.orEmpty(), Weight.SEVERE)
+	}
 }
 
 /** A stop that a bus or a train makes on its way. */
@@ -84,9 +97,11 @@ class Stop(
 	/** Which of the stops or platforms of that name. */
 	val platform: String? = null,
 	/** It was to stop there, and does not today. */
-	val isCancelled: Boolean = false
+	val isCancelled: Boolean = false,
+	/** It is late, and nobody says how much: [at] is when it was to be there. */
+	val isHeld: Boolean = false
 ) {
-	val punctuality: Punctuality get() = if (isLive && at != null) Punctuality.of(at, planned) else Punctuality.PLANNED
+	val punctuality: Punctuality get() = if (isHeld) Punctuality.LATE else if (isLive && at != null) Punctuality.of(at, planned) else Punctuality.PLANNED
 }
 
 /** One part of a journey: a walk, or a ride on one line. */
@@ -113,7 +128,15 @@ class Leg(
 	/** Who runs it; null where the service does not say. */
 	val company: String? = null,
 	/** By which the service knows this one bus or train on its way from end to end; null if it has no such number. */
-	val run: String? = null
+	val run: String? = null,
+	/** It does not come. */
+	val isCancelled: Boolean = false,
+	/** It leaves before one can be there: what one comes by is late. */
+	val isMissed: Boolean = false,
+	/** It comes, and does not stop today where one is to get off. */
+	val leavesOut: Boolean = false,
+	/** Who tells where it is, if that is not the service that planned the journey. */
+	val teller: TransitService? = null
 ) {
 	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE
 
@@ -149,9 +172,14 @@ class LegEnd(
 	val zone: TimeZone,
 	val place: LatLon? = null,
 	/** What the service knows the spot by, for a start or an end that is no stop: "5 Trafalgar Square". */
-	val address: String? = null
+	val address: String? = null,
+	/** It is late, and nobody says how much: [at] is when it was to be there. */
+	val isHeld: Boolean = false
 ) {
-	val punctuality: Punctuality get() = if (isLive) Punctuality.of(at, planned) else Punctuality.PLANNED
+	val punctuality: Punctuality get() = if (isHeld) Punctuality.LATE else if (isLive) Punctuality.of(at, planned) else Punctuality.PLANNED
+
+	/** The same at another time, as that is known by now. */
+	fun atTime(at: Date, isLive: Boolean = this.isLive) = LegEnd(name, stopId, platform, at, planned, isLive, zone, place, address)
 }
 
 /** How a departure stands to the timetable. */
@@ -187,7 +215,9 @@ data class Departure(
 	val towards: String? = null,
 	val isCancelled: Boolean = false,
 	/** All its stops, where the service tells them with the departure. */
-	val known: Run? = null
+	val known: Run? = null,
+	/** It is late, and nobody says how much: [at] is when it was to leave. */
+	val isHeld: Boolean = false
 ) {
 	/** That one, or the same as it is known by now. */
 	fun isSameAs(other: Departure): Boolean =

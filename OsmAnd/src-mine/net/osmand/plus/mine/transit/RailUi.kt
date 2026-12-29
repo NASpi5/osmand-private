@@ -144,6 +144,10 @@ internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: 
 		Text(clockAt(departure.at, zone), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1,
 			color = if (departure.isCancelled) colors.onSurfaceVariant else colorOf(departure.punctuality),
 			textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
+		if (departure.isHeld) {
+			// That is when it was to leave. Nobody knows when it does
+			return@Column
+		}
 		if (planned != null && !departure.isCancelled && (departure.punctuality == Punctuality.LATE || departure.punctuality == Punctuality.EARLY)) {
 			Text(clockAt(planned, zone), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, color = colors.onSurfaceVariant, textDecoration = TextDecoration.LineThrough)
 		}

@@ -45,8 +45,8 @@ import java.io.IOException
  *
  * [coveredByTrip]: how much of the top of the screen the next turn of a trip takes, in pixels; 0 without a trip.
  */
-class TransitSheet(private val activity: MapActivity, private val layer: TransitLayer, private val mapFit: MapFit, private val planner: TransitPlanner,
-	private val coveredByTrip: () -> Int) {
+class TransitSheet(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val mapFit: MapFit,
+	private val planner: TransitPlanner, private val coveredByTrip: () -> Int) {
 
 	val sheet = RisingSheet(::onGone)
 
@@ -156,7 +156,8 @@ class TransitSheet(private val activity: MapActivity, private val layer: Transit
 	fun openStop(from: RunPage, stop: Stop) {
 		val at = stop.place ?: return
 		val isBus = from.line.mode == Leg.BUS || from.line.mode == COACH
-		open(BoardPage(from.source, BoardPlace(at, stop.name, !isBus, isBus, stop.id), from.line.name, null, 0L), night)
+		val place = BoardPlace(at, stop.name, !isBus, isBus, stop.id)
+		open(BoardPage(sources.at(place, from.source), place, from.line.name, null, 0L), night)
 	}
 
 	fun openRun(from: BoardRow, departure: Departure) = open(RunPage(from.source, from.line, departure, from.departures), night)
@@ -358,7 +359,7 @@ class TransitSheet(private val activity: MapActivity, private val layer: Transit
 		}
 		source.run(page.line, departure) { run -> tell { hear(page) { page.hear(run) } } }
 		tell(page::hearNothing)
-		if (departure.run != null && (page.departures.size < 2 || source.service == TransitService.TFL)) {
+		if (departure.run != null && (page.departures.size < 2 || source.service != TransitService.TRANSITOUS)) {
 			source.departures(page.line)?.let { due -> tell { page.hear(due) } }
 		}
 	}

@@ -14,6 +14,8 @@ internal class Kept<T>(private val most: Int, private val millis: Long = Long.MA
 
 	fun find(key: String): T? = synchronized(entries) { entries[key] }?.takeIf { SystemClock.elapsedRealtime() - it.at < millis }?.value
 
+	fun clear() = synchronized(entries) { entries.clear() }
+
 	fun put(key: String, value: T) = synchronized(entries) {
 		entries[key] = Entry(value, SystemClock.elapsedRealtime())
 		while (entries.size > most) {

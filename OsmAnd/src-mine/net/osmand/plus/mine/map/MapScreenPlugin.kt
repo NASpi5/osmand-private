@@ -279,6 +279,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive }?.openTransit(page, night)
 	}
 
+	/** Asks for the key that National Rail tells of its trains for. */
+	fun askRailKey() {
+		screen?.takeIf { isActive }?.askRailKey()
+	}
+
 	/** Such a page lies over the sheet of a place, and has the map. */
 	val isPlaceCovered: Boolean get() = screen?.isPlaceCovered == true
 

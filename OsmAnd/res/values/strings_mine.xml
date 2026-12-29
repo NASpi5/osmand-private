@@ -365,7 +365,7 @@
 	<string name="mine_areas_delete" translatable="false">Delete %1$s</string>
 	<string name="mine_engine_attribution" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
 	<string name="mine_engine_about_title" translatable="false">About this map</string>
-	<string name="mine_engine_about" translatable="false">Map tiles: OpenFreeMap (openfreemap.org).\nLayout of the tiles: © OpenMapTiles (openmaptiles.org).\nMap data: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database License.\nSatellite pictures: Esri World Imagery (Esri, Maxar, Earthstar Geographics and the GIS user community), loaded from arcgisonline.com while Satellite is chosen.\nNames on the map: Noto Sans, SIL Open Font License.\n\nThe map is drawn by MapLibre Native. Its licence follows.</string>
+	<string name="mine_engine_about" translatable="false">Map tiles: OpenFreeMap (openfreemap.org).\nLayout of the tiles: © OpenMapTiles (openmaptiles.org).\nMap data: © OpenStreetMap contributors (openstreetmap.org/copyright), Open Database License.\nSatellite pictures: Esri World Imagery (Esri, Maxar, Earthstar Geographics and the GIS user community), loaded from arcgisonline.com while Satellite is chosen.\nNames on the map: Noto Sans, SIL Open Font License.\nRailway stations of Great Britain: github.com/davwheat/uk-railway-stations, Open Database License.\n\nThe map is drawn by MapLibre Native. Its licence follows.</string>
 	<string name="mine_engine_licence" translatable="false">MapLibre Native\n\nBSD 2-Clause License\n\nCopyright (c) 2021 MapLibre contributors\nCopyright (c) 2018-2021 MapTiler.com\nCopyright (c) 2014-2020 Mapbox\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</string>
 	<string name="mine_transit_loading" translatable="false">Finding journeys</string>
 	<string name="mine_transit_now" translatable="false">Leave now</string>
@@ -420,6 +420,9 @@
 	<string name="mine_transit_state_live" translatable="false">Live</string>
 	<string name="mine_transit_state_planned" translatable="false">Scheduled</string>
 	<string name="mine_transit_state_cancelled" translatable="false">Cancelled</string>
+	<string name="mine_transit_cancelled" translatable="false">%1$s at %2$s is cancelled</string>
+	<string name="mine_transit_missed" translatable="false">A change is too short today</string>
+	<string name="mine_transit_missed_about" translatable="false">This train leaves before you can be there, because the one before it is late.</string>
 	<string name="mine_transit_fare" translatable="false">Fare %1$s</string>
 	<string name="mine_transit_run_by" translatable="false">Run by %1$s</string>
 	<string name="mine_transit_age_now" translatable="false">Updated just now</string>
@@ -458,8 +461,32 @@
 	<string name="mine_run_unknown" translatable="false">The service does not tell its stops</string>
 	<string name="mine_run_goes_on" translatable="false">Nobody says yet where it goes from here</string>
 	<string name="mine_run_planned" translatable="false">Grey times are those of the timetable</string>
+	<string name="mine_run_parts" translatable="false">The train is parted on the way</string>
+	<string name="mine_run_part" translatable="false">Some coaches go to %1$s. The signs on the platform say which.</string>
+	<string name="mine_run_part_at" translatable="false">Some coaches go from %1$s to %2$s. The signs on the platform say which.</string>
+	<plurals name="mine_run_coaches" translatable="false">
+		<item quantity="one">%d coach</item>
+		<item quantity="other">%d coaches</item>
+	</plurals>
 	<string name="mine_run_take" translatable="false">Take this one</string>
 	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
+	<string name="mine_rail_setting" translatable="false">Live trains in Great Britain</string>
+	<string name="mine_rail_about" translatable="false">National Rail knows which trains are late or cancelled, and from which platform they leave. It gives a free key to anyone who signs up: on its Rail Data Marketplace, subscribe to \"Live Departure Board\" and paste the key here. It stays on this phone, and only National Rail gets to see it.\n\nNational Rail then learns which stations you look at or travel by, and your IP address.</string>
+	<string name="mine_rail_key" translatable="false">National Rail key</string>
+	<string name="mine_rail_other_key" translatable="false">Another key</string>
+	<string name="mine_rail_address_about" translatable="false">Change it only if your subscription names another one</string>
+	<string name="mine_rail_off" translatable="false">Off. National Rail gives a free key for it</string>
+	<string name="mine_rail_checking" translatable="false">Trying the key</string>
+	<string name="mine_rail_on" translatable="false">On, from National Rail</string>
+	<string name="mine_rail_refused" translatable="false">National Rail does not accept the key</string>
+	<string name="mine_rail_refused_about" translatable="false">Check it in the settings, under Live trains in Great Britain.</string>
+	<string name="mine_rail_no_connection" translatable="false">No connection to National Rail</string>
+	<string name="mine_rail_no_boards" translatable="false">National Rail does not answer. Check the address if that stays so.</string>
+	<string name="mine_rail_no_answer" translatable="false">National Rail does not answer</string>
+	<string name="mine_rail_no_answer_about" translatable="false">Its trains are missing here, or their times are some minutes old.</string>
+	<string name="mine_rail_attribution" translatable="false">Live trains: National Rail Enquiries</string>
+	<string name="mine_rail_offer" translatable="false">See live train times</string>
+	<string name="mine_rail_offer_about" translatable="false">With a free key from National Rail</string>
 	<string name="mine_more_lines" translatable="false">+%1$d more</string>
 	<string name="mine_due" translatable="false">Due</string>
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>

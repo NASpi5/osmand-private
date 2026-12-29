@@ -114,9 +114,12 @@ fun TransitCardUi(planner: TransitPlanner) {
 	}
 }
 
-/** Who found the journeys. */
+/** Who found the journeys, and who tells where their trains are. */
 @Composable
-private fun Source(planner: TransitPlanner) = Credit(listOf(if (planner.state.isTransitous) TransitService.TRANSITOUS else TransitService.TFL))
+private fun Source(planner: TransitPlanner) {
+	val state = planner.state
+	Credit((listOf(if (state.isTransitous) TransitService.TRANSITOUS else TransitService.TFL) + state.choices.flatMap { it.tellers }).distinct())
+}
 
 /** Asks again, and "Leave now" with what else there is to choose: a time to leave or to arrive at. */
 @Composable
@@ -243,14 +246,26 @@ private fun ChoiceRow(choice: Choice, planner: TransitPlanner) {
 				}
 				Text(leaves(choice, state), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
 			}
-			journey.notices.firstOrNull { it.weight != Notice.Weight.WORD }?.let { notice ->
-				Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-					Icon(painterResource(R.drawable.ic_action_alert), null, Modifier.size(14.dp), tint = colorOf(Punctuality.EARLY))
-					Text(notice.title ?: notice.text, Modifier.padding(start = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1,
-						overflow = TextOverflow.Ellipsis, color = colorOf(Punctuality.EARLY))
-				}
+			val notice = journey.notices.firstOrNull { it.weight != Notice.Weight.WORD }
+			val cancelled = journey.legs.firstOrNull { it.isCancelled }
+			val passing = journey.legs.firstOrNull { it.leavesOut }
+			when {
+				cancelled != null -> Matter(stringResource(R.string.mine_transit_cancelled, cancelled.lineName ?: cancelled.mode, clockAt(cancelled.from)), Punctuality.LATE)
+				passing != null -> Matter(passing.notices.firstOrNull()?.title.orEmpty(), Punctuality.LATE)
+				journey.isBroken -> Matter(stringResource(R.string.mine_transit_missed), Punctuality.LATE)
+				notice != null -> Matter(notice.title ?: notice.text, Punctuality.EARLY)
 			}
 		}
+	}
+}
+
+/** What is the matter with a journey, in one line. */
+@Composable
+private fun Matter(text: String, punctuality: Punctuality) {
+	val shade = colorOf(punctuality)
+	Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+		Icon(painterResource(R.drawable.ic_action_alert), null, Modifier.size(14.dp), tint = shade)
+		Text(text, Modifier.padding(start = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = shade)
 	}
 }
 
@@ -281,12 +296,15 @@ private fun leaves(choice: Choice, state: TransitState): AnnotatedString {
 		return AnnotatedString("${clockAt(ride.from)} $from")
 	}
 	val minutes = next.map { maxOf(0, (it.at.time - state.now) / 60_000).toInt() }
-	val texts = minutes.map { if (it == 0) stringResource(R.string.mine_transit_leaves_now) else stringResource(R.string.mine_time_min, it) }
-	val words = next.map { wordFor(it.punctuality)?.let { word -> stringResource(word) } }
+	val texts = next.indices.map { index ->
+		if (next[index].isHeld) stringResource(R.string.mine_transit_late) else if (minutes[index] == 0) stringResource(R.string.mine_transit_leaves_now)
+			else stringResource(R.string.mine_time_min, minutes[index])
+	}
+	val words = next.map { departure -> wordFor(departure.punctuality)?.takeIf { !departure.isHeld }?.let { word -> stringResource(word) } }
 	val shades = next.map { colorOf(it.punctuality) }
 	val before = stringResource(R.string.mine_transit_in)
 	return buildAnnotatedString {
-		if (minutes.first() > 0) {
+		if (minutes.first() > 0 && !next.first().isHeld) {
 			append("$before ")
 		}
 		next.indices.forEach { index ->
@@ -395,7 +413,7 @@ internal fun LineBadge(name: String, color: Int, size: TextUnit = 14.sp) {
 internal fun modeIcon(mode: String): Int = when (mode) {
 	Leg.WALKING -> R.drawable.ic_action_pedestrian_dark
 	Leg.CYCLE -> R.drawable.ic_action_bicycle_dark
-	Leg.BUS, "coach" -> R.drawable.ic_action_bus_dark
+	Leg.BUS, RailStops.BUS, "coach" -> R.drawable.ic_action_bus_dark
 	"tram" -> R.drawable.ic_action_transport_tram
 	"tube", "dlr" -> R.drawable.ic_action_subway
 	"river-bus" -> R.drawable.ic_action_motorboat

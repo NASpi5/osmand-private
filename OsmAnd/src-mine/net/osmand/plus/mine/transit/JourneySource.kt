@@ -29,8 +29,11 @@ interface JourneySource {
 }
 
 /** The service answered, but not with what it was asked for. */
-class SourceException(val code: Int) : IOException("The service answered $code") {
+open class SourceException(val code: Int) : IOException("The service answered $code") {
 
 	/** It has been asked too often. */
 	val isBusy: Boolean get() = code == 429 || code == 420
 }
+
+/** It wants a key, and does not accept the one that it got. */
+class KeyRefusedException(code: Int) : SourceException(code)

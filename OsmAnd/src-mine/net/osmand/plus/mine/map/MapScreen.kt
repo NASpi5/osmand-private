@@ -111,7 +111,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 	private val mapFit = MapFit(activity)
 	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, lastFix, mapFit) { choosePoint(PointType.START) }
-	private val transitSheet = TransitSheet(activity, plugin.transitLayer, mapFit, transit) { if (isNavigating) navigation.covered else 0 }
+	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit) { if (isNavigating) navigation.covered else 0 }
 	private val routeList = RouteList(activity, plugin.otherRoutes, mapFit) { choosePoint(PointType.START) }
 	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app), transit), routeList, mapFit, transit, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
@@ -338,6 +338,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
+
+	/** Our settings page, with the question for the key of National Rail over it. */
+	fun askRailKey() = settingsPage.openRailKey(state.night)
 
 	/** That lies over the sheet of a place, and has the map. */
 	val isPlaceCovered: Boolean get() = transitSheet.isOpen && !transitSheet.isOverDirections

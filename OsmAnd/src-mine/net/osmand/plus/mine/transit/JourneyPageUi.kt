@@ -59,6 +59,9 @@ internal fun JourneyPage(choice: Choice, planner: TransitPlanner) {
 				leg.isWalk -> Walk(leg, planner)
 				else -> {
 					GetOn(choice, leg, before, planner)
+					if (leg.isMissed) {
+						NoticeCard(Notice(stringResource(R.string.mine_transit_missed), stringResource(R.string.mine_transit_missed_about), Notice.Weight.SEVERE), leg.rail)
+					}
 					Way(leg)
 					leg.notices.forEach { NoticeCard(it, leg.rail) }
 					GetOff(leg, after)

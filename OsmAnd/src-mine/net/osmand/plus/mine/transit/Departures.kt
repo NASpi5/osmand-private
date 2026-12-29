@@ -42,6 +42,9 @@ internal class PlaceBoard(val place: BoardPlace, source: StopSource?) {
 	/** The last question came to nothing. */
 	var hasFailed by mutableStateOf(false)
 
+	/** Trains leave there, and nobody may be asked yet where they are. */
+	var lacksTrains by mutableStateOf(false)
+
 	/** What the clock says: how many minutes are left is counted from it. */
 	var now by mutableLongStateOf(System.currentTimeMillis())
 
@@ -120,7 +123,7 @@ class Departures {
 	/** The same as before for the same place: its sheet is built anew now and then. */
 	private fun stateOf(menu: MapContextMenu): PlaceBoard? {
 		val place = placeOf(menu) ?: return null
-		val source = (plugin ?: return null).transitSources.at(place.latLon)
+		val source = (plugin ?: return null).transitSources.at(place)
 		return known?.takeIf { it.place == place && it.source === source } ?: PlaceBoard(place, source).also { known = it }
 	}
 
@@ -166,6 +169,30 @@ class Departures {
 	internal suspend fun ask(state: PlaceBoard, source: StopSource) =
 		(state.question?.takeIf { it.isActive } ?: scope.launch { read(state, source) }.also { state.question = it }).join()
 
+	/** There is a key for National Rail. */
+	internal val hasTrains: Boolean get() = plugin?.transitSources?.rail?.let { it.state != NationalRail.State.OFF } == true
+
+	/** Whether trains leave there of which National Rail would know. The key for it can have come while the sheet was there. */
+	internal suspend fun lookForTrains(state: PlaceBoard) {
+		val sources = plugin?.transitSources ?: return
+		val isStation = withContext(Dispatchers.IO) { sources.hasTrains(state.place) }
+		state.lacksTrains = isStation && !sources.rail.isOn
+		turnTo(state, sources.at(state.place))
+	}
+
+	/** Our settings page, with the question for the key over it. */
+	internal fun askRailKey() {
+		plugin?.askRailKey()
+	}
+
+	private fun turnTo(state: PlaceBoard, source: StopSource?) {
+		if (state.source !== source) {
+			state.question?.cancel()
+			state.askedAt = 0L
+			state.source = source
+		}
+	}
+
 	private suspend fun read(state: PlaceBoard, source: StopSource) {
 		try {
 			withContext(Dispatchers.IO) {
@@ -179,7 +206,7 @@ class Departures {
 
 	/** The next one of that line with all its stops, or if nobody tells those, all of the line that leave there. */
 	internal fun open(state: PlaceBoard, row: BoardRow, next: Departure, night: Boolean) {
-		plugin?.openTransit(if (row.source.knowsRun(row.line, next)) RunPage(row.source, row.line, next, row.departures) else boardPage(state, row.source, row.line.name), night)
+		plugin?.openTransit(if (row.source.knowsRun(row.line, next)) RunPage(row.source, row.line, next, row.departures) else boardPage(state, state.source ?: row.source, row.line.name), night)
 	}
 
 	/** All that leaves there. */
@@ -194,7 +221,7 @@ class Departures {
 		val sources = plugin?.transitSources ?: return
 		sources.transitous.isOn = true
 		LOG.info("Departures: Transitous is on")
-		state.source = sources.at(state.place.latLon)
+		turnTo(state, sources.at(state.place))
 	}
 
 	private fun placeOf(menu: MapContextMenu): BoardPlace? {

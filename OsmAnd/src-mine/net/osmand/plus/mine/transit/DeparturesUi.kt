@@ -73,6 +73,8 @@ internal fun DeparturesBoard(departures: Departures, state: PlaceBoard, night: B
 			}
 		}
 	}
+	val hasTrains = departures.hasTrains
+	LaunchedEffect(state, hasTrains) { departures.lookForTrains(state) }
 	// Once, when the first departures come in; not when a refresh changes their number
 	LaunchedEffect(state) {
 		snapshotFlow { state.board?.rows?.size ?: 0 }.first { it > 0 }
@@ -91,6 +93,10 @@ internal fun DeparturesBoard(departures: Departures, state: PlaceBoard, night: B
 						TransitousOffer(stringResource(R.string.mine_transitous_offer_stops), SHEET_SIDE) { departures.turnOnTransitous(state) }
 					} else {
 						Told(departures, state, source, night)
+					}
+					if (state.lacksTrains) {
+						HorizontalDivider(Modifier.padding(horizontal = SHEET_SIDE), color = colors.outlineVariant)
+						RailOffer(SHEET_SIDE, departures::askRailKey)
 					}
 					HorizontalDivider(color = colors.outlineVariant)
 				}
@@ -156,7 +162,7 @@ private fun DepartureRow(row: BoardRow, due: List<Departure>, now: Long, open: (
 				Text(if (next.isCancelled) stringResource(R.string.mine_transit_state_cancelled) else untilThen(next, now, line.zone),
 					style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = shade)
 			}
-			val later = due.drop(1).take(LATER)
+			val later = due.drop(1).filter { !it.isHeld }.take(LATER)
 			if (later.isNotEmpty() && !next.isCancelled) {
 				Text(if (later.all { it.at.time - now < COUNTED * 60_000L }) stringResource(R.string.mine_departures_later, later.joinToString(", ") { "${(it.at.time - now) / 60_000}" })
 					else later.map { clockAt(it.at, line.zone) }.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -166,13 +172,18 @@ private fun DepartureRow(row: BoardRow, due: List<Departure>, now: Long, open: (
 }
 
 /** What has not left yet; for a moment also what just has. */
-internal fun List<Departure>.due(now: Long): List<Departure> = filter { it.at.time > now - JUST_LEFT_MS }
+internal fun List<Departure>.due(now: Long): List<Departure> = filter { it.isHeld || it.at.time > now - JUST_LEFT_MS }
 
 /** "Due", "7 min", and of what leaves later than in an hour the time of day. */
 @Composable
 internal fun untilThen(departure: Departure, now: Long, zone: TimeZone): String {
 	val minutes = ((departure.at.time - now) / 60_000).toInt()
-	return if (minutes >= COUNTED) clockAt(departure.at, zone) else if (minutes < 1) stringResource(R.string.mine_due) else stringResource(R.string.mine_time_min, minutes)
+	return when {
+		departure.isHeld -> stringResource(R.string.mine_transit_state_late)
+		minutes >= COUNTED -> clockAt(departure.at, zone)
+		minutes < 1 -> stringResource(R.string.mine_due)
+		else -> stringResource(R.string.mine_time_min, minutes)
+	}
 }
 
 /** The most serious of what is the matter, in one line. */

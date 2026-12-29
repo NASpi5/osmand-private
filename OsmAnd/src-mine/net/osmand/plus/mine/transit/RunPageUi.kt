@@ -56,7 +56,7 @@ internal fun RunHead(sheet: TransitSheet, page: RunPage) {
 		Text(due.towards ?: line.towards.orEmpty(), Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 20.sp, lineHeight = 24.sp, maxLines = 1,
 			overflow = TextOverflow.Ellipsis)
 	}
-	val tabs = page.departures.filter { it.isSameAs(due) || it.at.time > sheet.now }
+	val tabs = page.departures.filter { it.isSameAs(due) || it.isHeld || it.at.time > sheet.now }
 	if (tabs.size > 1) {
 		val chosen = tabs.indexOfFirst { it.isSameAs(due) }
 		LazyRow(Modifier.fillMaxWidth(), rememberLazyListState(maxOf(0, chosen - 1)), PaddingValues(horizontal = 8.dp)) {
@@ -75,6 +75,7 @@ private fun DepartureTab(departure: Departure, isChosen: Boolean, line: LineAtSt
 		val minutes = ((departure.at.time - now) / 60_000).toInt()
 		Text(when {
 			departure.isCancelled -> stringResource(R.string.mine_transit_state_cancelled)
+			departure.isHeld -> stringResource(R.string.mine_transit_state_late)
 			departure.at.time < now -> stringResource(R.string.mine_run_gone)
 			minutes == 0 -> stringResource(R.string.mine_due)
 			minutes < COUNTED -> stringResource(R.string.mine_transit_in_min, minutes)
@@ -119,6 +120,7 @@ internal fun RunRows(sheet: TransitSheet, page: RunPage, below: Dp) {
 		}
 		item { OwnStop(sheet, page, run, behind.takeIf { run.own > 0 }, ahead.takeIf { run.own < run.stops.lastIndex || !run.isWhole }) }
 		items(run.notices.size) { index -> NoticeCard(run.notices[index], ahead.takeIf { run.own < run.stops.lastIndex }) }
+		items(run.parts.size) { index -> NoticeCard(parting(run.parts[index]), ahead) }
 		items(run.stops.size - run.own - 1) { more ->
 			val index = run.own + 1 + more
 			val isLast = index == run.stops.lastIndex && run.isWhole
@@ -228,6 +230,11 @@ private fun Vehicle(line: LineAtStop, at: Dp) {
 	}
 }
 
+/** Whoever sits in the wrong coach ends up elsewhere. */
+@Composable
+private fun parting(part: RunPart) = Notice(stringResource(R.string.mine_run_parts),
+	if (part.at == null) stringResource(R.string.mine_run_part, part.to) else stringResource(R.string.mine_run_part_at, part.at, part.to), Notice.Weight.WORD)
+
 /** Who runs it, and what the colours of its times say. */
 @Composable
 private fun AboutRun(run: Run) {
@@ -238,6 +245,9 @@ private fun AboutRun(run: Run) {
 			Text(stringResource(R.string.mine_run_planned), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		run.company?.let { Text(stringResource(R.string.mine_transit_run_by, it), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+		if (run.coaches > 0) {
+			Text(pluralStringResource(R.plurals.mine_run_coaches, run.coaches, run.coaches), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
 	}
 }
 
