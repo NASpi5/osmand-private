@@ -11,10 +11,11 @@ class Jam(val from: Double, val to: Double, val flow: Flow)
 enum class Load { LIGHT, SOME, HEAVY }
 
 /**
- * The traffic on a route of the phone's, all that was told of it at the time [at]: from [from] to [to] metres along it, which is the part on roads, and on a trip
- * what is still ahead. [seconds]: how long that takes. [delay]: how much of it goes to the traffic. [jams]: one after the other.
+ * The traffic on a route of the phone's, all that was told of it at the time [at]: from [from] to [to] metres along its [way], which is the part on roads, and on a
+ * trip what is still ahead. [seconds]: how long that takes. [delay]: how much of it goes to the traffic. [jams]: one after the other.
  */
-class RouteTraffic internal constructor(val at: Long, val from: Double, val to: Double, val seconds: Int, val delay: Int, val jams: List<Jam>, private val marks: List<Mark>) {
+class RouteTraffic internal constructor(val at: Long, internal val way: MeasuredWay, val from: Double, val to: Double, val seconds: Int, val delay: Int, val jams: List<Jam>,
+	private val marks: List<Mark>) {
 
 	val load: Load = run {
 		val free = max(1, seconds - delay)
@@ -96,7 +97,7 @@ class RouteTraffic internal constructor(val at: Long, val from: Double, val to: 
 			marks[0] = Mark(from, 0.0)
 			marks[marks.lastIndex] = Mark(to, told.seconds.toDouble())
 			val jams = told.jams.map { Jam(overlay.ours(their.metres[it.from]), overlay.ours(their.metres[it.to]), it.flow) }
-			return RouteTraffic(at, from, to, told.seconds, told.delay, apart(jams), marks)
+			return RouteTraffic(at, way, from, to, told.seconds, told.delay, apart(jams), marks)
 		}
 
 		/** One after the other: where several are at one place the worst of them counts. */
