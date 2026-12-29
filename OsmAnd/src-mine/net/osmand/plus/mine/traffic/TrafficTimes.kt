@@ -12,6 +12,7 @@ import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.router.GeneralRouter
 import java.io.IOException
 import java.util.Collections
+import java.util.Date
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -33,13 +34,20 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 	/** Where somebody is on a route. [next]: which of its points comes next. */
 	class Here(val next: Int, val at: LatLon)
 
-	/** What is known of a route. */
+	/** How long a route takes at another time than now. [onRoads]: how much of that one drives, without the walks at its ends. */
+	class OtherTime(val seconds: Int, val onRoads: Int)
+
+	/** What is known of a route. It does not hold the route itself, whose going takes this with it. */
 	private class Known(route: RouteCalculationResult) {
 		private val places = route.immutableAllLocations
-		/** How long each of its directions takes on empty roads. */
+		/** At which of its points each of its directions begins. */
+		private val turns = IntArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].routePointOffset }
+		/** How long each of them takes on empty roads. */
 		val own = FloatArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].let { it.distance / it.averageSpeed } }
 		/** A long route has tens of thousands of points: first needed for a question, which is not put together on the UI thread. */
 		val way by lazy { MeasuredWay(places.map { LatLon(it.latitude, it.longitude) }) }
+		/** How far along the way each of its directions begins. */
+		val begins by lazy { DoubleArray(turns.size) { way.metres[turns[it].coerceIn(0, way.metres.size - 1)] } }
 		/** Where it comes to a road, and where it leaves the last one: before and after that one walks. */
 		val first = places.indexOfFirst { !isDoor(it.provider) }
 		val last = places.indexOfLast { !isDoor(it.provider) }
@@ -61,6 +69,10 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 	private var watched = emptyList<RouteCalculationResult>()
 	private val again = Runnable { look() }
 
+	/** The trip that is planned is one for now. If not, where the cars stand at this moment does not matter to it. */
+	@Volatile
+	var isForNow = true
+
 	fun addListener(listener: Listener) {
 		if (listener !in listeners) {
 			listeners += listener
@@ -73,6 +85,9 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 
 	/** What the cars do on that route. Null: nobody knows. */
 	fun of(route: RouteCalculationResult): RouteTraffic? = all[route]?.traffic
+
+	/** The same for the map, where the jams are marked on the route. */
+	fun onMap(route: RouteCalculationResult): RouteTraffic? = if (isForNow) of(route) else null
 
 	/** What a route costs in seconds. One that nobody gets through on costs far more than any other. */
 	fun costOf(route: RouteCalculationResult): Int = route.getLeftTime(null) + if (of(route)?.isClosed == true) CLOSED_SECONDS else 0
@@ -118,7 +133,7 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 			forget(route)
 			return false
 		}
-		val known = all.getOrPut(route) { Known(route) }
+		val known = knownOf(route)
 		val now = SystemClock.elapsedRealtime()
 		// A little less than that: whoever asks again after it is not to come too soon
 		if (known.isComing || fasterAfter == null && known.askedAt > 0 && now - known.askedAt < restOf(route) - EARLY_MS) {
@@ -176,6 +191,29 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		return true
 	}
 
+	private fun knownOf(route: RouteCalculationResult): Known = synchronized(all) { all.getOrPut(route) { Known(route) } }
+
+	/**
+	 * How long a route takes for who sets off then ([leaves]), or for who is to be there then ([arrives]). The route itself does not hear of it. Null if TomTom knows another way there.
+	 * Not for the UI thread.
+	 */
+	@Throws(IOException::class)
+	fun then(route: RouteCalculationResult, leaves: Date?, arrives: Date?): OtherTime? {
+		val known = knownOf(route)
+		if (known.first < 0 || known.last <= known.first) {
+			return null
+		}
+		val way = known.way
+		val from = way.metres[known.first]
+		val to = way.metres[known.last]
+		if (to - from < LEAST_METRES) {
+			return null
+		}
+		val told = tomtom.ways(TrafficQuestion(way.outline(from, to), leaves = leaves, arrives = arrives)).firstOrNull() ?: return null
+		val traffic = RouteTraffic.of(told, way, from, to, SystemClock.elapsedRealtime()) ?: return null
+		return OtherTime(traffic.times(known.begins, way.length, known.own).sum().roundToInt(), told.seconds)
+	}
+
 	/** A route that was found along a way which has been [told]: no question is needed for this one. */
 	internal fun lay(route: RouteCalculationResult, told: ToldWay): RouteTraffic? {
 		val known = Known(route)
@@ -210,9 +248,7 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 	private fun put(route: RouteCalculationResult, known: Known, traffic: RouteTraffic?) {
 		known.traffic = traffic
 		val directions = route.immutableAllDirections
-		val metres = known.way.metres
-		val begins = DoubleArray(directions.size) { metres[directions[it].routePointOffset.coerceIn(0, metres.size - 1)] }
-		val seconds = traffic?.times(begins, known.way.length, known.own) ?: known.own
+		val seconds = traffic?.times(known.begins, known.way.length, known.own) ?: known.own
 		var left = 0f
 		for (i in directions.indices.reversed()) {
 			val direction = directions[i]

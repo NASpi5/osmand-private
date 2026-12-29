@@ -17,12 +17,12 @@ import net.osmand.plus.settings.backend.ApplicationMode
  * How long a trip that is planned takes by each mode, for the tabs of the directions sheet to say it, as Google
  * Maps' do. The route of the chosen mode says it for that one. The others are worked out after it, one at a time,
  * by the phone's native router, and given up at once when the trip needs a route itself. A car takes as long as the
- * [traffic] has it, once that is known. Only for the UI thread.
+ * [traffic] has it, once that is known, or as it will at the time that the trip is [planned] for. Only for the UI thread.
  */
-class ModeTimes(private val app: OsmandApplication, private val traffic: TrafficTimes) {
+class ModeTimes(private val app: OsmandApplication, private val traffic: TrafficTimes, private val planned: PlannedTimes) {
 
-	/** Seconds, by the key of the mode: none for a mode whose time is not known yet or that finds no way. */
-	val seconds = mutableStateMapOf<String, Int>()
+	/** Seconds, by the key of the mode: none for a mode whose time is not known yet or that finds no way. For who sets off now. */
+	private val seconds = mutableStateMapOf<String, Int>()
 
 	private val routing: RoutingHelper get() = app.routingHelper
 
@@ -75,7 +75,11 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 	private fun take(key: String, route: RouteCalculationResult) {
 		routes[key] = route
 		seconds[key] = route.getLeftTime(null)
+		planned.look(this, routes.values.toList())
 	}
+
+	/** How long the trip takes by this mode; null while that is not known, or if it finds no way. */
+	fun secondsBy(mode: ApplicationMode): Int? = seconds[mode.stringKey]?.let { now -> routes[mode.stringKey]?.let(planned::secondsOf) ?: now }
 
 	/** One of the ways takes another time than before. */
 	fun trafficChanged(route: RouteCalculationResult) {
@@ -99,6 +103,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		stop()
 		end = null
 		routes.clear()
+		planned.look(this, emptyList())
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
 		}

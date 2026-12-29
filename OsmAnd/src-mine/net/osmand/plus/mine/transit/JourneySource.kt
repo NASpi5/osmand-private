@@ -33,6 +33,9 @@ open class SourceException(val code: Int) : IOException("The service answered $c
 
 	/** It has been asked too often. */
 	val isBusy: Boolean get() = code == 429 || code == 420
+
+	/** It knows of nothing like that. */
+	val isNothingFound: Boolean get() = code == 404
 }
 
 /** It wants a key, and does not accept the one that it got. */

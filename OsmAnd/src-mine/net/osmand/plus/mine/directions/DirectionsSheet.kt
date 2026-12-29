@@ -50,7 +50,7 @@ class DirectionsSheetState {
  * of settings and its two buttons, which do their work from where they are not seen.
  */
 class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val list: RouteList, private val mapFit: MapFit,
-	val transit: TransitPlanner, private val onLeave: () -> Unit) {
+	val transit: TransitPlanner, private val timeWindow: TimeWindow, private val onLeave: () -> Unit) {
 
 	private enum class Content { WAYS, JOURNEYS, OTHER }
 
@@ -204,7 +204,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			this.sheet = null
 			content = null
 			if (!app.routingHelper.isRoutePlanningMode) {
-				tabs.stop()
+				tabs.leave()
 			}
 			return
 		}
@@ -243,6 +243,9 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			press(R.id.app_modes_options)
 		}
 	}
+
+	/** Asks when to go. There is no last connection for who needs none. */
+	fun askTime() = timeWindow.open(hasLast = false, state.night)
 
 	/** Sets off, or goes on with a trip that was interrupted. */
 	fun start() = press(R.id.start_button)

@@ -23,9 +23,10 @@ import kotlin.math.max
  * trip there is one at most, which is offered for a while (mine.navigation.TripTraffic).
  * OsmAnd's native router returns one route; its Java router can find more ([PhoneRoutes]), so that one searches
  * once the route is there, and the route itself comes as fast as before. Where the [traffic] is known each of
- * them takes as long as it does now, and one that is faster than the route by that is among them.
+ * them takes as long as it does now, and one that is faster than the route by that is among them. What they take
+ * at the time that the trip is [planned] for is what is said of them.
  */
-class OtherRoutes(private val app: OsmandApplication, private val traffic: TrafficTimes) : IRouteInformationListener, TrafficTimes.Listener {
+class OtherRoutes(private val app: OsmandApplication, private val traffic: TrafficTimes, private val planned: PlannedTimes) : IRouteInformationListener, TrafficTimes.Listener {
 
 	/** A trip that is planned, by the [route] that was found first. Only for the UI thread, but for what stops a search. */
 	private class Trip(val route: RouteCalculationResult) {
@@ -109,7 +110,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		get() = if (routing.isFollowingMode) offered?.ways ?: emptyList() else ways
 
 	/** What the bubble of a way says. */
-	fun labelOf(way: RouteWay): String = offered?.takeIf { it.way === way }?.label ?: tripTime(app, way.seconds)
+	fun labelOf(way: RouteWay): String = offered?.takeIf { it.way === way }?.label ?: tripTime(app, planned.secondsOf(way.route))
 
 	/** Shows a way beside the one that is followed on a trip, or none any more. */
 	fun offer(way: RouteWay?, label: String) {
@@ -209,6 +210,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		trip?.stop()
 		trip = null
 		traffic.watch(emptyList())
+		planned.look(this, emptyList())
 		others = emptyList()
 		if (told.isNotEmpty()) {
 			told = emptyList()
@@ -228,6 +230,11 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	private fun changed() {
 		app.osmandMap.refreshMap()
 		onChange()
+	}
+
+	/** The ways take another time than before: the trip is planned for another hour, or it is known by now what they take then. */
+	fun timesChanged() {
+		trip?.takeIf { isPlanning() }?.let(::show)
 	}
 
 	private fun isPlanning(): Boolean =
@@ -301,8 +308,10 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 
 	/** The traffic on all its ways is asked about, now and as long as they are looked at. */
 	private fun look(trip: Trip) {
+		val routes = trip.ways.map { it.route }
 		askFaster(trip)
-		traffic.watch(trip.ways.map { it.route })
+		traffic.watch(routes)
+		planned.look(this, routes)
 	}
 
 	/** Once for each trip. Not with stops on the way, of which such a way would know nothing. */
@@ -350,7 +359,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	/** The ways have only just come and nobody has chosen one: if one is faster by far with the traffic as it is, that is the one to take. */
 	private fun takeFastest(trip: Trip) {
 		val route = routing.route
-		if (trip.isChosen || !isPlanning() || SystemClock.elapsedRealtime() - trip.beganAt > CHOOSE_MS || traffic.of(route) == null) {
+		if (trip.isChosen || !isPlanning() || planned.time != null || SystemClock.elapsedRealtime() - trip.beganAt > CHOOSE_MS || traffic.of(route) == null) {
 			return
 		}
 		val best = trip.ways.map { it.route }.filter { traffic.of(it) != null }.minByOrNull(traffic::costOf) ?: return

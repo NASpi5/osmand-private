@@ -1,0 +1,62 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.data.LatLon
+import java.io.IOException
+
+/**
+ * The questions for the journeys of one trip, one after the other: [first], and then [more] until there is no more to ask for.
+ *
+ * No service that works tells the last connection of a day. It is among the journeys that are there by four in the morning after it, but the night buses go until then and
+ * would be all of them. So the trains are asked for first, and what goes later than the last of them after that.
+ */
+internal class JourneySearch(private val source: JourneySource, private val from: LatLon, private val to: LatLon, private val time: TripTime, private val wish: TransitWish) {
+
+	private var count = 0
+	private var isByTrain = false
+
+	@Throws(IOException::class)
+	fun first(): List<Journey> {
+		if (!time.isLast) {
+			return source.journeys(from, to, time, wish)
+		}
+		// Whoever has said what to go by gets the last one by that
+		if (wish.rides.isEmpty()) {
+			val trains = try {
+				source.journeys(from, to, time, wish.copy(rides = Ride.entries.toSet() - Ride.BUS))
+			} catch (e: SourceException) {
+				if (!e.isNothingFound) {
+					throw e
+				}
+				emptyList()
+			}
+			if (trains.any { it.firstRide != null }) {
+				isByTrain = true
+				return connections(trains)
+			}
+		}
+		return connections(source.journeys(from, to, time, wish))
+	}
+
+	/** Others than those that are [known]. Null: there is nothing more to ask for. */
+	@Throws(IOException::class)
+	fun more(known: List<Journey>): List<Journey>? {
+		val number = count++
+		return when {
+			!time.isLast -> source.others(from, to, time, wish, known, number)
+			isByTrain && number == 0 -> connections(source.journeys(from, to, time, wish))
+			else -> null
+		}
+	}
+
+	/** Without those that are little more than a long walk: one can always leave later if one goes on foot in the end. */
+	private fun connections(journeys: List<Journey>): List<Journey> {
+		val rides = journeys.filter { it.firstRide != null }
+		val least = rides.minOfOrNull { it.walk } ?: return journeys
+		return rides.filter { it.walk <= least + MORE_WALK }
+	}
+
+	private companion object {
+		/** Minutes. */
+		const val MORE_WALK = 15
+	}
+}

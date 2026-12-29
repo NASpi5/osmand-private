@@ -243,7 +243,7 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 		private const val SOON_MS = 3000L
 		/** How long an offer stands. */
 		const val OFFER_MS = 25_000L
-		private const val UNDO_MS = 7000L
+		private const val UNDO_MS = 10_000L
 		private const val REFUSED_MS = 10 * 60_000L
 		/** What the driver is about to do stays: another way begins no sooner than that. */
 		private const val SHARED_SECONDS = 60

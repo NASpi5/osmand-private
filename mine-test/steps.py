@@ -1400,8 +1400,9 @@ def _():
     check("back to the pins", closed() and red() >= PINS)
     tap_for("Clear", SEARCH_BAR)
     time.sleep(2)
+    cleared = until(lambda: red() < 1000, 10)
     shot("search-cleared")
-    check("pins cleared", red() < 1000, red())
+    check("pins cleared", cleared, red())
 
 @step("address", 135, "address-results address-place address-recent")
 def _():

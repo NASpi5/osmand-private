@@ -120,7 +120,7 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes, privat
 		}
 		// Over all of them, also where two of them share a road
 		for (route in shown) {
-			traffic.of(route)?.let { known -> made.jams(known) { made.begin(heldUp(it), FILL, EDGE) } }
+			traffic.onMap(route)?.let { known -> made.jams(known) { made.begin(heldUp(it), FILL, EDGE) } }
 		}
 		EngineOverlays.setLines(EngineOverlays.ROUTES, made.toString())
 	}
