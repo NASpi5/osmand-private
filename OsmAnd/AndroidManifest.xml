@@ -24,6 +24,8 @@
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+	<!-- Mapsand: a trip that is under way stays in the status bar and on the lock screen, from Android 16 on -->
+	<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
 	<uses-permission android:name="androidx.car.app.MAP_TEMPLATES"/>
 

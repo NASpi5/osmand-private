@@ -128,6 +128,12 @@
 	<string name="mine_unmute" translatable="false">Unmute voice</string>
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
+	<string name="mine_notice_trips" translatable="false">Trips: the next turn</string>
+	<string name="mine_notice_journeys" translatable="false">Public transport: what to do next</string>
+	<string name="mine_notice_arrival" translatable="false">Arrive %1$s · %2$s</string>
+	<string name="mine_notice_no_location" translatable="false">Waiting for your location</string>
+	<string name="mine_notice_there" translatable="false">You have arrived</string>
+	<string name="mine_notice_end" translatable="false">End</string>
 	<string name="mine_time_min" translatable="false">%1$d min</string>
 	<string name="mine_time_hr" translatable="false">%1$d hr</string>
 	<string name="mine_time_hr_min" translatable="false">%1$d hr %2$d min</string>
@@ -187,6 +193,7 @@
 	<string name="mine_step_roundabout" translatable="false">At the roundabout, take the %1$s exit</string>
 	<string name="mine_step_arrive" translatable="false">Arrive at your destination</string>
 	<string name="mine_step_arrive_at" translatable="false">Arrive at %1$s</string>
+	<string name="mine_step_destination" translatable="false">Destination</string>
 	<string name="mine_back" translatable="false">Back</string>
 	<string name="mine_home" translatable="false">Home</string>
 	<string name="mine_work" translatable="false">Work</string>

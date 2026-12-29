@@ -185,7 +185,10 @@ public abstract class OsmandNotification {
 				if (stateChanged && CLEAR_NOTIFICATION_IF_CHANGED) {
 					notificationManager.cancel(notificationId);
 				}
-				notifySafely(notificationManager, notification, notificationId);
+				// Mapsand: the very same one as before has nothing new to say
+				if (notification != posted || notificationId != postedId) {
+					notifySafely(notificationManager, notification, notificationId);
+				}
 				notifyWearable(notificationManager, stateChanged);
 				return true;
 			} else {
@@ -199,10 +202,16 @@ public abstract class OsmandNotification {
 
 	private final Set<Integer> failedNotificationIds = new HashSet<>();
 
+	// Mapsand: what was posted last, and as which one
+	private Notification posted;
+	private int postedId;
+
 	@SuppressLint("MissingPermission")
 	private void notifySafely(@NonNull NotificationManagerCompat manager, @NonNull Notification notification, int id) {
 		try {
 			manager.notify(id, notification);
+			posted = notification;
+			postedId = id;
 			failedNotificationIds.remove(id);
 		} catch (RuntimeException e) {
 			if (failedNotificationIds.add(id)) {
@@ -222,6 +231,7 @@ public abstract class OsmandNotification {
 
 	public void removeNotification() {
 		currentNotification = null;
+		posted = null;
 		notificationManager.cancel(getOsmandNotificationId());
 		notificationManager.cancel(getOsmandWearableNotificationId());
 	}

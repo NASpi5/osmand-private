@@ -1,0 +1,25 @@
+package net.osmand.plus.mine.notice
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import androidx.annotation.StringRes
+import net.osmand.plus.R
+
+/** The kinds of notifications that the app has of its own: each has a switch in the settings of the phone. */
+enum class NoticeChannel(val id: String, @StringRes private val title: Int, private val importance: Int) {
+
+	/** The next turn of a trip. It makes no sound, for the voice says it. */
+	TRIP("mapsand_trip", R.string.mine_notice_trips, NotificationManager.IMPORTANCE_LOW),
+
+	/** What there is to do on a journey by public transport, with a sound when that is something new. */
+	JOURNEY("mapsand_journey", R.string.mine_notice_journeys, NotificationManager.IMPORTANCE_DEFAULT);
+
+	/** As often as one likes: the phone keeps the one that is there, and what was set for it. */
+	fun create(context: Context) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(NotificationChannel(id, context.getString(title), importance))
+		}
+	}
+}

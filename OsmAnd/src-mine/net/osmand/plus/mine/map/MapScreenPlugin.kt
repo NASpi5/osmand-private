@@ -15,6 +15,7 @@ import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
+import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPinsLayer
@@ -46,6 +47,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Who plans journeys, and who tells what leaves a stop. */
 	val transitSources by lazy { TransitSources(app) }
+
+	/** The next turn in the status bar and on the lock screen. */
+	val tripNotice by lazy { TripNotice(app) }
 
 	/** The ways to go for the trip that is being planned. */
 	val otherRoutes = OtherRoutes(app)
