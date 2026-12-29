@@ -203,12 +203,9 @@ fun DirectionsSummary(sheet: DirectionsSheet) {
 			return@MineTheme
 		}
 		val time = bigTime(LocalContext.current, line.seconds)
-		// Green as in Google Maps: for a car
-		val colour = when {
-			!state.isByCar -> colors.onSurface
-			state.night -> colorResource(R.color.mine_eta_dark)
-			else -> colorResource(R.color.mine_eta_light)
-		}
+		// As in Google Maps, for a car: from green to red by the traffic. Neither while that is asked for
+		val traffic = line.traffic
+		val colour = if (!state.isByCar || traffic != null && traffic.load == null) colors.onSurface else colorResource(timeColor(traffic?.load, state.night))
 		Row(Modifier.fillMaxSize().padding(horizontal = SIDE).alpha(if (list.isLate) FAINT else 1f)) {
 			Column(Modifier.padding(top = 12.dp).widthIn(min = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 				Text(time.number, fontSize = 27.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = colour)
@@ -216,7 +213,7 @@ fun DirectionsSummary(sheet: DirectionsSheet) {
 			}
 			Column(Modifier.padding(start = 16.dp, top = 15.dp)) {
 				About(stringResource(R.string.mine_way_arrive, line.arrival), listOf(line.rank))
-				About(line.distance, listOf(line.via, list.climb?.let { stringResource(it.about) }))
+				About(line.distance, listOf(traffic?.about, line.via, list.climb?.let { stringResource(it.about) }))
 			}
 		}
 	}

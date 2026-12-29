@@ -16,6 +16,7 @@ import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
@@ -62,12 +63,15 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val trafficTimes = TrafficTimes(app, tomtom)
 
 	/** The next turn in the status bar and on the lock screen. */
-	val tripNotice by lazy { TripNotice(app) }
+	val tripNotice by lazy { TripNotice(app, trafficTimes) }
 
 	/** The ways to go for the trip that is being planned. */
-	val otherRoutes = OtherRoutes(app)
+	val otherRoutes = OtherRoutes(app, trafficTimes)
 
-	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes)
+	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes, trafficTimes)
+
+	/** The traffic ahead on a trip by car, and a faster way. */
+	val tripTraffic = TripTraffic(app, trafficTimes, otherRoutes)
 
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
@@ -92,7 +96,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		clearBarsOnTap()
 		Traffic.tomtom = tomtom
 		Traffic.times = trafficTimes
-		tomtom.onChange = trafficTimes::refresh
+		tomtom.onChange = {
+			trafficTimes.refresh()
+			screen?.routesChanged()
+		}
 		otherRoutes.onChange = { screen?.routesChanged() }
 		otherRoutesLayer.taps = { screen?.routeTaps }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
@@ -158,6 +165,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		showLayer(transitLayer, TRANSIT_Z_ORDER)
 		showLayer(otherRoutesLayer, OTHER_ROUTES_Z_ORDER)
 		if (isActive) otherRoutes.attach() else otherRoutes.detach()
+		if (isActive) tripTraffic.attach() else tripTraffic.detach()
 		showLayer(enginePlaces, ENGINE_PLACES_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)

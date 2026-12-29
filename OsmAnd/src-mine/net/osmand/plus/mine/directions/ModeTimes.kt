@@ -6,6 +6,7 @@ import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
@@ -15,9 +16,10 @@ import net.osmand.plus.settings.backend.ApplicationMode
 /**
  * How long a trip that is planned takes by each mode, for the tabs of the directions sheet to say it, as Google
  * Maps' do. The route of the chosen mode says it for that one. The others are worked out after it, one at a time,
- * by the phone's native router, and given up at once when the trip needs a route itself. Only for the UI thread.
+ * by the phone's native router, and given up at once when the trip needs a route itself. A car takes as long as the
+ * [traffic] has it, once that is known. Only for the UI thread.
  */
-class ModeTimes(private val app: OsmandApplication) {
+class ModeTimes(private val app: OsmandApplication, private val traffic: TrafficTimes) {
 
 	/** Seconds, by the key of the mode: none for a mode whose time is not known yet or that finds no way. */
 	val seconds = mutableStateMapOf<String, Int>()
@@ -27,6 +29,9 @@ class ModeTimes(private val app: OsmandApplication) {
 	private var start: Location? = null
 	private var end: LatLon? = null
 	private var stops = emptyList<LatLon>()
+
+	/** The ways that have these times, by the same keys. */
+	private val routes = HashMap<String, RouteCalculationResult>()
 
 	/** The modes whose time is still to be found, by their keys. */
 	private val coming = mutableStateMapOf<String, Boolean>()
@@ -56,7 +61,7 @@ class ModeTimes(private val app: OsmandApplication) {
 		val route = routing.route
 		if (route.isCalculated && !route.isInitialCalculation) {
 			val key = (route.appMode ?: routing.appMode).stringKey
-			seconds[key] = route.getLeftTime(null)
+			take(key, route)
 			coming.remove(key)
 		}
 		// Where there is no way by the chosen mode the others are worth the more
@@ -65,6 +70,16 @@ class ModeTimes(private val app: OsmandApplication) {
 		if (!underWay && isSettled) {
 			askNext()
 		}
+	}
+
+	private fun take(key: String, route: RouteCalculationResult) {
+		routes[key] = route
+		seconds[key] = route.getLeftTime(null)
+	}
+
+	/** One of the ways takes another time than before. */
+	fun trafficChanged(route: RouteCalculationResult) {
+		routes.filterValues { it === route }.keys.forEach { seconds[it] = route.getLeftTime(null) }
 	}
 
 	/** The time by this mode is not known yet, but it will be, or that there is no way. */
@@ -83,6 +98,7 @@ class ModeTimes(private val app: OsmandApplication) {
 	private fun forget() {
 		stop()
 		end = null
+		routes.clear()
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
 		}
@@ -115,7 +131,8 @@ class ModeTimes(private val app: OsmandApplication) {
 					underWay = false
 					if (!givenUp) {
 						if (route != null && route.isCalculated) {
-							seconds[key] = route.getLeftTime(null)
+							take(key, route)
+							traffic.ask(route)
 						}
 						coming.remove(key)
 						LOG.info("The trip by $key: ${seconds[key]} s, found in $took ms")

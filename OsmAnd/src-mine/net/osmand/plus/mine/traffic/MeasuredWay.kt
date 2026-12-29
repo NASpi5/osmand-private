@@ -31,6 +31,12 @@ internal class MeasuredWay(val points: List<LatLon>) {
 		return minOf(low, points.lastIndex)
 	}
 
+	/** How far along the way somebody is at a place [at], on the way to its point [next]. */
+	fun before(next: Int, at: LatLon): Double {
+		val point = next.coerceIn(0, points.lastIndex)
+		return maxOf(if (point > 0) metres[point - 1] else 0.0, metres[point] - MapUtils.getDistance(at, points[point]))
+	}
+
 	/** The place so many metres along the way. */
 	fun at(along: Double): LatLon {
 		val next = next(along)

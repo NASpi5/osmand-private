@@ -9,6 +9,8 @@ import net.osmand.core.jni.VectorLineBuilder
 import net.osmand.core.jni.VectorLinesCollection
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.mine.engine.EngineOverlays
+import net.osmand.plus.mine.traffic.Flow
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.utils.NativeUtilities
@@ -17,12 +19,14 @@ import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.plus.views.layers.geometry.GeometryWayDrawer
 import net.osmand.util.MapUtils
 
-/** The other routes in a light blue, under the chosen one, and on the new engine's map how long each takes. A tap on one chooses it. */
-class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : OsmandMapLayer(context) {
+/**
+ * The other routes in a light blue, under the chosen one, and on the new engine's map how long each takes and where the cars are held up on it ([traffic]). A tap on one chooses it.
+ */
+class OtherRoutesLayer(context: Context, private val routes: OtherRoutes, private val traffic: TrafficTimes) : OsmandMapLayer(context) {
 
 	private var drawn = emptyList<RouteCalculationResult>()
 	private var lines: VectorLinesCollection? = null
-	private val times by lazy(LazyThreadSafetyMode.NONE) { RouteTimes(application) }
+	private val times by lazy(LazyThreadSafetyMode.NONE) { RouteTimes(application, routes::labelOf) }
 
 	/** What else a finger can mean on the map of the directions. */
 	interface Taps {
@@ -56,7 +60,7 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 				showOnEngine(shown)
 			}
 			if (view.hasForeignEngine()) {
-				times.show(routes.ways, application.routingHelper.route, settings.isNightMode, tileBox)
+				times.show(routes.marked, application.routingHelper.route, settings.isNightMode, tileBox)
 			}
 			return
 		}
@@ -114,11 +118,23 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 			}
 			made.end()
 		}
+		// Over all of them, also where two of them share a road
+		for (route in shown) {
+			traffic.of(route)?.let { known -> made.jams(known) { made.begin(heldUp(it), FILL, EDGE) } }
+		}
 		EngineOverlays.setLines(EngineOverlays.ROUTES, made.toString())
 	}
 
+	/** The kind of line for a stretch where the cars are held up: the style knows its colour, by day and by night. */
+	private fun heldUp(flow: Flow): String = when (flow) {
+		Flow.SLOW -> "other-slow"
+		Flow.HEAVY -> "other-heavy"
+		Flow.STANDING, Flow.CLOSED -> "other-standing"
+	}
+
 	override fun onSingleTap(point: PointF, tileBox: RotatedTileBox): Boolean {
-		val taps = taps()?.takeIf { it.areAsked } ?: return false
+		// On a trip there may be a way that is offered
+		val taps = taps()?.takeIf { it.areAsked } ?: return application.routingHelper.isFollowingMode && (takeTime(point, tileBox) || takeWay(point, tileBox))
 		if (!takeTime(point, tileBox) && !taps.onPlace(point, tileBox) && !takeWay(point, tileBox)) {
 			taps.onNothing()
 		}
@@ -130,7 +146,7 @@ class OtherRoutesLayer(context: Context, private val routes: OtherRoutes) : Osma
 
 	/** The way whose time is at a spot becomes the route; false if there is none. */
 	private fun takeTime(point: PointF, tileBox: RotatedTileBox): Boolean {
-		val way = (if (onEngine && routes.ways.isNotEmpty()) times.at(point, tileBox) else null) ?: return false
+		val way = (if (onEngine && routes.marked.isNotEmpty()) times.at(point, tileBox) else null) ?: return false
 		if (way.route !== application.routingHelper.route) {
 			routes.choose(way.route)
 		}

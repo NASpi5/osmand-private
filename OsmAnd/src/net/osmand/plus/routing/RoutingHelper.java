@@ -150,6 +150,23 @@ public class RoutingHelper {
 	}
 
 	/**
+	 * Mapsand: the same while a route is followed (mine.navigation.TripTraffic). [chosen] has to know already where on
+	 * it the phone is. False if no route is followed or one is being calculated.
+	 */
+	public boolean changeRoute(@NonNull RouteCalculationResult chosen) {
+		synchronized (this) {
+			if (!isFollowingMode || !route.isCalculated() || isRouteBeingCalculated()) {
+				return false;
+			}
+			route = chosen;
+		}
+		app.getWaypointHelper().setNewRoute(chosen);
+		voiceRouter.newRouteIsCalculated(false);
+		newRouteCalculated(false, chosen);
+		return true;
+	}
+
+	/**
 	 * Mapsand: works out a route beside the trip's own, which stays as it is: how long the trip takes by another
 	 * mode (mine.directions.ModeTimes). The callback gets null if the route was given up, not on the UI thread.
 	 */

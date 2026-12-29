@@ -18,6 +18,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
@@ -26,16 +27,28 @@ import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.ColorUtilities
 import net.osmand.plus.widgets.FlowLayout
+import java.lang.ref.WeakReference
 
 /**
  * How long it takes to the place whose sheet is open, as Google Maps says it: by the mode that directions begin with. It
  * stands after the distance. The phone's native router works it out a moment after the sheet has opened, and gives it up
- * when the sheet goes or a trip needs a route itself. Only for the UI thread.
+ * when the sheet goes or a trip needs a route itself. By car it is as long as the [traffic] has it, once that is known.
+ * Only for the UI thread.
  */
-class PlaceTime(private val activity: MapActivity) {
+class PlaceTime(private val activity: MapActivity, private val traffic: TrafficTimes) {
 
 	/** What was worked out. [seconds]: null where no way was found. */
-	private class Way(val from: Location, val to: LatLon, val mode: ApplicationMode, val seconds: Int?)
+	private class Way(val from: Location, val to: LatLon, val mode: ApplicationMode, var seconds: Int?, route: RouteCalculationResult?) {
+		/** A long one is large: it is kept elsewhere for as long as it is of use. */
+		private val route = WeakReference(route)
+
+		/** Since when its time is one with the traffic. */
+		var trafficAt = 0L
+
+		val isOld: Boolean get() = trafficAt > 0 && SystemClock.elapsedRealtime() - trafficAt > TRAFFIC_MILLIS
+
+		fun isBy(route: RouteCalculationResult) = this.route.get() === route
+	}
 
 	/** The line of the sheet that is open. */
 	private class Line(val all: View, val icon: ImageView, val text: TextView, val menu: MapContextMenu)
@@ -89,7 +102,7 @@ class PlaceTime(private val activity: MapActivity) {
 			stop()
 			return
 		}
-		val way = ways.lastOrNull { it.mode == mode && it.to == to && it.from.distanceTo(from) < MOVED_METRES }
+		val way = ways.lastOrNull { it.mode == mode && it.to == to && it.from.distanceTo(from) < MOVED_METRES && !it.isOld }
 		if (way == null) {
 			line.all.visibility = View.GONE
 			if (asked != to) {
@@ -145,13 +158,31 @@ class PlaceTime(private val activity: MapActivity) {
 						if (ways.size == MOST_WAYS) {
 							ways.removeAt(0)
 						}
-						ways.add(Way(from, to, mode, seconds))
+						ways.add(Way(from, to, mode, seconds, route))
+						if (route != null && seconds != null && !traffic.ask(route)) {
+							// It may have been asked a moment ago
+							noteTraffic(route)
+						}
 						update()
 					}
 				}
 			}
 			true
 		}
+	}
+
+	/** One of the ways takes another time than before. */
+	fun trafficChanged(route: RouteCalculationResult) {
+		if (noteTraffic(route)) {
+			update()
+		}
+	}
+
+	private fun noteTraffic(route: RouteCalculationResult): Boolean {
+		val way = ways.lastOrNull { it.isBy(route) } ?: return false
+		way.seconds = route.getLeftTime(null)
+		way.trafficAt = traffic.of(route)?.at ?: 0L
+		return true
 	}
 
 	/** The sheet is gone, or its place has no use for this. */
@@ -223,6 +254,8 @@ class PlaceTime(private val activity: MapActivity) {
 		const val MOST_METRES_BY_BICYCLE = 40_000f
 		const val MOST_METRES = 150_000f
 		const val MOST_WAYS = 20
+		/** The traffic is another after that. */
+		const val TRAFFIC_MILLIS = 5 * 60_000L
 		const val ICON_DP = 16f
 		const val TEXT_SP = 14f
 	}
