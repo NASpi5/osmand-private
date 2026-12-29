@@ -721,9 +721,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
 			activity.contextMenu.updateMapCenter(null)
 		} else {
-			if (app.locationProvider.lastStaleKnownLocation == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+			val isOld = app.locationProvider.lastKnownLocation == null
+			if (isOld && app.locationProvider.lastStaleKnownLocation == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
 				lookForLocation()
 			} else {
+				if (isOld && tracking.isMapLinkedToLocation) {
+					// Until a fix comes such a map stays where it was when the app was left, and OsmAnd takes it to be there
+					tracking.isMapLinkedToLocation = false
+				}
 				click(R.id.map_my_location_button)
 			}
 		}
