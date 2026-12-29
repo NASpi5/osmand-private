@@ -188,6 +188,12 @@ class JourneyServer:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     @property
+    def train(self):
+        """When the train of the journeys leaves Manchester Piccadilly and is in Oxford Road by the timetable, in UTC."""
+        ride = next(leg for it in json.loads(answer(self.start))["itineraries"] for leg in it["legs"] if leg["mode"] == "REGIONAL_RAIL")
+        return tuple(datetime.strptime(ride[key], STAMP) for key in ("scheduledStartTime", "scheduledEndTime"))
+
+    @property
     def address(self):
         return f"http://10.0.2.2:{self.server.server_port}{PATH}"
 

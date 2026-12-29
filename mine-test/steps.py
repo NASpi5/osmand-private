@@ -4076,6 +4076,225 @@ def _():
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 
+def preset(name, texts, **switches):
+    """Writes the app's own preferences of that name while it is not running."""
+    file = f"/data/data/{PKG}/shared_prefs/{name}.xml"
+    owner = sh(f"stat -c %u /data/data/{PKG}").strip()
+    parts = [f'<string name="{key}">{value}</string>' for key, value in texts.items()]
+    parts += [f'<boolean name="{key}" value="{str(on).lower()}" />' for key, on in switches.items()]
+    sh(f"""echo '<map>{"".join(parts)}</map>' > {file}; chown {owner}:{owner} {file}; chmod 660 {file}; restorecon {file}""")
+    return file
+
+@step("live trains", 620, "trains-offer trains-key trains-refused trains-on trains-board trains-all trains-page trains-late trains-stop trains-parted trains-off", extra=True)
+def _():
+    """The trains of National Rail at a station of London, from a server of the test's own. A row under the departures leads to the settings page, which
+    asks for the key and says what National Rail gets to know. Then the board has the trains beside what TfL tells, late ones and those that do not come
+    among them, and each opens with all its stops. The key goes out in a line of its own, and is in no log."""
+    key = "K3yOfThisTest"
+    server = BoardServer(key, at_clapham_junction)
+    name, from_ = "Live trains in Great Britain", "from Clapham Junction.*"
+    file = None
+    try:
+        stop()
+        file = preset("mapsand_rail", {"address": server.address})
+        fresh()
+        typed("clapham junction")
+        row("Clapham Junction", 40)
+        tap_row("Clapham Junction")
+        board = wait_for("Departures", 40, text_only=True)
+        time.sleep(4)
+        whole_sheet()
+        for _ in range(3):
+            if find("See live train times", text_only=True):
+                break
+            finger.move((540, 1900, 540, 1200), ms=400, hold=150)
+            time.sleep(1)
+        shot("trains-offer")
+        dump("trains-offer")
+        opened = tap("See live train times", 2, text_only=True) and wait_for("National Rail key", 20)
+        shot("trains-key")
+        found = dump("trains-key")
+        told = [n.get("text") for n in shown(found, "(?s).*National Rail then learns.*", text_only=True)]
+        check("a railway station leads to the live trains: the key is asked for, and it is told what National Rail gets to know", board and opened and told, told)
+        check("nothing is asked before there is a key", not server.asked, len(server.asked))
+        tap("National Rail key", 1)
+        type_text("Wrong1")
+        tap("Save", 2, text_only=True)
+        refused = wait_for("National Rail does not accept the key", 40)
+        shot("trains-refused")
+        check("a key that is refused is told", refused and server.asked and server.asked[-1][2] == "Wrong1", len(server.asked))
+        tap(name, 2, text_only=True)
+        tap("Another key", 1)
+        type_text(key)
+        since = now()
+        tap("Save", 2, text_only=True)
+        taken = wait_for("On, from National Rail", 40)
+        shot("trains-on")
+        check("and one that is good as well", taken and logged("National Rail: the key was tried, it is good", since), len(server.asked))
+        back(2)
+        came = wait_for("Basingstoke", 40, text_only=True)
+        time.sleep(4)
+        shot("trains-board")
+        found = dump("trains-board")
+        check("back at the station its trains are there, with their platforms", came and shown(found, "SWR") and shown(found, "Platform 9") and shown(found, "Brighton"),
+              [n.get("text") for n in shown(found, "Platform .*", text_only=True)])
+        check("one of which nobody knows when it comes is delayed", shown(found, "Richmond", text_only=True) and shown(found, "Delayed", text_only=True))
+        check("beside what TfL tells, and with the names of both", shown(found, "Windrush|Mildmay") and shown(found, "Live trains: National Rail Enquiries")
+              and shown(found, "Powered by TfL.*"))
+        opened = tap("All departures", 2, text_only=True) and wait_gone("All departures", 15)
+        chip = min((middle(n) for n in shown(nodes(), "SWR", text_only=True)), key=lambda at: at[1], default=None)
+        if chip:
+            sh("input tap {} {}".format(*chip))
+        time.sleep(1)
+        shot("trains-all")
+        found = dump("trains-all")
+        check("all departures have the late one with its minutes, and the one that does not come", opened and shown(found, "7 min late.*") and shown(found, "Cancelled.*"),
+              [n.get("text") for n in shown(found, ".*(late|time|Delayed|Cancelled).*", text_only=True)])
+        since = now()
+        tap("Basingstoke", 1, text_only=True)
+        page = wait_for(from_, 20, text_only=True)
+        told = until(lambda: [m for m in logged(RUN, since) if int(m[2]) == 4], 30)
+        time.sleep(3)
+        pull_up((540, 1900, 540, 500), from_, text_only=True)
+        shot("trains-page")
+        found = dump("trains-page")
+        listed = stops_listed(found, from_)
+        check("a tap on a train opens it with all its stops, live", page and told and told[-1][3] == "4" and in_time(listed)
+              and {"Surbiton", "Woking", "Basingstoke"} <= {stop[0] for stop in listed}, (told and told[-1][0], [stop[:2] for stop in listed]))
+        check("with who runs it and how long it is", shown(found, "Run by South Western Railway") and shown(found, "10 coaches"))
+        tabs = tabs_of(found, from_)
+        if len(tabs) >= 2:
+            sh("input tap {} {}".format(*tabs[1][0]))
+        late = wait_for("7 min late.*", 20, text_only=True)
+        time.sleep(2)
+        shot("trains-late")
+        found = dump("trains-late")
+        check("the next one is late, and there is why", late and shown(found, "This train has been delayed by a points failure"), [clock for _, clock in tabs])
+        since = now()
+        tap("Woking", 1, text_only=True)
+        told = until(lambda: [m for m in logged(BOARD, since) if int(m[1]) > 0], 30)
+        time.sleep(1)
+        shot("trains-stop")
+        found = dump("trains-stop")
+        check("a tap on one of its stops opens the board there", told and shown(found, "Woking", text_only=True) and not shown(found, from_), told and told[-1][0])
+        since = now()
+        tap("Portsmouth & Southsea & Guildford", 1, text_only=True)
+        parted = wait_for("The train is parted on the way", 20)
+        time.sleep(2)
+        shot("trains-parted")
+        found = dump("trains-parted")
+        check("one that is parted says where the coaches go", parted and shown(found, "Some coaches go .*to Guildford.*"),
+              [n.get("text") for n in shown(found, "Some coaches.*", text_only=True)])
+        tap("Close", 2)
+        asked = [each for each in server.asked if each[2] == key]
+        check("the key goes out in a line of its own, to boards alone, and nothing of the phone's owner with it", asked and all(
+            re.fullmatch(r"/LDBWS/api/20220120/Get\w+/[A-Z]{3}\?[\w=&-]+", path) and key not in path and agent == "Mapsand, a map app for Android" for _, path, _, agent in asked),
+            asked and asked[-1][1:2])
+        gaps = [b[0] - a[0] for a, b in zip(asked, asked[1:])]
+        check("no more than one question a second", all(gap > 0.9 for gap in gaps), min(gaps, default=None))
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key is in no log", logs and key not in logs, f"{len(logs.splitlines())} lines")
+        # The key can be taken off the phone again
+        at_map()
+        tap_for("Menu", "All tools")
+        tap_for("Settings", "Distance units")
+        for _ in range(4):
+            if find(name):
+                break
+            finger.move((540, 1900, 540, 1000), ms=400, hold=150)
+            time.sleep(1)
+        tap(name, 2, text_only=True)
+        tap("Remove the key from this phone", 3)
+        off = find("Off. National Rail gives a free key for it")
+        kept = sh(f"cat {file}")
+        shot("trains-off")
+        back()
+        check("the key can be taken off the phone", off and "address" in kept and key not in kept)
+    finally:
+        stop()
+        server.close()
+        if file:
+            sh(f"rm -f {file}")
+        fresh()
+
+@step("train journey", 480, "journey-trains journey-train journey-train-stops journey-train-gone journey-train-list", extra=True)
+def _():
+    """A journey outside London with a train in it. The timetable is from Transitous, where the train really is from National Rail: it is late, and what comes
+    after it with it. Then it does not come at all. Both from servers of the test's own."""
+    station, ground = (53.4774, -2.2309), (53.4631, -2.2913)
+    key = "K3yOfThisTest"
+    journeys = JourneyServer()
+    # How the train is by now
+    how = {}
+    boards = BoardServer(key, lambda first: [to_liverpool(*journeys.train, **how)])
+    files = []
+    from_ = "from Manchester Piccadilly.*"
+    try:
+        stop()
+        files.append(preset("mapsand_transit", {"address": journeys.address}, transitous=True))
+        files.append(preset("mapsand_rail", {"address": boards.address, "key": key}))
+        adb("emu", "geo", "fix", str(station[1]), str(station[0]))
+        fresh()
+        since = now()
+        follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
+        wait_for("Old Trafford", 60)
+        tap_for(SHEET, "Public transport.*", 30, text_only=True)
+        came = tap_for("Public transport.*", JOURNEY, 60, tries=2)
+        known = until(lambda: logged(r"Public transport: (\d+) trains of the journeys are known, (\d+) of them late, (\d+) do not come, (\d+) are missed", since), 40)
+        check("the trains of the journeys are looked for", came and known and boards.asked, known and known[-1][0])
+        # From then on it is late
+        how.update(late=4, reason="This train has been delayed by a late running freight train")
+        late = until(lambda: [n for n in shown(nodes(), LEAVES, text_only=True) if re.match(r"in \d+ min \(delayed\).* from Manchester Piccadilly", n.get("text"))], 90)
+        time.sleep(1)
+        shot("journey-trains")
+        found = dump("journey-trains")
+        check("the journey by train says that it is late", late, [n.get("text") for n in shown(found, LEAVES, text_only=True)])
+        check("both who planned it and who knows the train are named", shown(found, "Timetables: Transitous.*") and shown(found, "Live trains: National Rail Enquiries"))
+        # That row, and not the first one
+        at = [middle(n) for n in shown(found, "in \\d+ min .*from Manchester Piccadilly", text_only=True)]
+        if at:
+            sh("input tap {} {}".format(*at[0]))
+        opened = wait_for(PAGE, 20)
+        time.sleep(2)
+        pull_up((540, 1900, 540, 900), LEG)
+        shot("journey-train")
+        found = dump("journey-train")
+        check("its page has the platform, how late it is and why", opened and shown(found, ".*Platform 14.*") and shown(found, "4 min late.*")
+              and shown(found, ".*late running freight train.*"), [n.get("text") for n in shown(found, ".*(Platform|late).*", text_only=True)])
+        since = now()
+        tap("4 min late.*", 1)
+        page = wait_for(from_, 20, text_only=True)
+        told = until(lambda: [m for m in logged(RUN, since) if int(m[2]) == 4], 30)
+        time.sleep(2)
+        shot("journey-train-stops")
+        found = dump("journey-train-stops")
+        check("a tap on the train shows where it goes from there", page and told and told[-1][3] == "4", told and told[-1][0])
+        back(1)
+        wait_for(PAGE, 15)
+        how.update(cancelled=True, reason="This train has been cancelled because of a fault on this train")
+        gone = wait_for("Cancelled.*", 100)
+        time.sleep(1)
+        shot("journey-train-gone")
+        found = dump("journey-train-gone")
+        check("a train that does not come any more is told on the open page", gone and shown(found, ".*fault on this train.*"),
+              [n.get("text") for n in shown(found, ".*(Cancelled|fault).*", text_only=True)])
+        back(1)
+        listed = wait_for(".* at .* is cancelled", 20)
+        shot("journey-train-list")
+        found = dump("journey-train-list")
+        check("and in the list of the journeys", listed and rows(found, JOURNEY) >= 2, [n.get("text") for n in shown(found, ".*cancelled", text_only=True)])
+        logs = sh(f"logcat -d --pid=$(pidof {PKG})")
+        check("the key is in no log", logs and key not in logs, f"{len(logs.splitlines())} lines")
+        tap("Close", 3)
+    finally:
+        stop()
+        journeys.close()
+        boards.close()
+        for file in files:
+            sh(f"rm -f {file}")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
+
 @step("menu", 240, "menu menu-all layers layers-transit transit-map configure-map")
 def _():
     at_map()
