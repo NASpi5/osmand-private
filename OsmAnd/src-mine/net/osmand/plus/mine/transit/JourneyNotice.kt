@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import net.osmand.plus.OsmandApplication
@@ -32,6 +33,9 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 
 	/** What there was to do then. */
 	private var step: JourneyTrip.Step? = null
+
+	/** When the last one came without some of what there is to see, to be read at a glance; 0 if it has all of it. */
+	private var briefAt = 0L
 
 	/** It was swiped away: it does not come back before there is something new to hear. */
 	private var isGone = false
@@ -65,8 +69,10 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 		val about = words.arrival(journey, trip.now)
 		val bar = bar(journey, progress)
 		val seen = listOf(said.title, text, said.short, about, said.icon, hitch != null, bar.done.toLong() * STEPS / bar.length)
-		if (isHeard || ready == null || seen != told) {
+		val clock = SystemClock.elapsedRealtime()
+		if (isHeard || ready == null || seen != told || briefAt > 0 && clock - briefAt > BRIEF_MS) {
 			told = seen
+			briefAt = if (LiveNotice.isBrief(isHeard)) clock else 0L
 			val color = if (said.isHitch) app.getColor(R.color.mine_late_light) else said.ride?.color ?: app.getColor(R.color.mine_accent_light)
 			val actions = listOfNotNull(if (hitch != null) action(R.drawable.ic_action_refresh_dark, R.string.mine_follow_anew, ANEW) else null, action(R.drawable.ic_action_close, R.string.mine_notice_end, END))
 			ready = LiveNotice(said.title, text, about, said.short, art.sign(said.icon), art.picture(said.icon, color), color, bar)
@@ -153,6 +159,8 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 		private const val END = "net.osmand.plus.mine.JOURNEY_END"
 		private const val ANEW = "net.osmand.plus.mine.JOURNEY_ANEW"
 		private const val STEPS = 200
+		/** By then it is among the others. */
+		private const val BRIEF_MS = 8000L
 		private const val MOST_PARTS = 10
 	}
 }

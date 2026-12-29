@@ -42,9 +42,10 @@ class LiveNotice(
 	/** [opens]: what a tap on it does. [isHeard]: as loud as its channel is, else nobody notices when it comes or changes. [gone]: it was swiped away. */
 	fun build(context: Context, channel: NoticeChannel, opens: PendingIntent, actions: List<Notification.Action>, gone: PendingIntent?, isHeard: Boolean = false): Notification {
 		channel.create(context)
+		val hasLess = isBrief(isHeard)
 		@Suppress("DEPRECATION")
 		val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, channel.id) else Notification.Builder(context)
-		builder.setContentTitle(title).setContentText(text).setSubText(about)
+		builder.setContentTitle(title).setContentText(text).setSubText(about.takeUnless { hasLess })
 			.setSmallIcon(Icon.createWithBitmap(sign)).setLargeIcon(picture).setColor(color)
 			.setOngoing(true).setOnlyAlertOnce(!isHeard).setShowWhen(false)
 			.setCategory(NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -59,7 +60,7 @@ class LiveNotice(
 		}
 		if (Build.VERSION.SDK_INT >= ANDROID_16) {
 			promote(builder)
-		} else if (bar != null) {
+		} else if (bar != null && !hasLess) {
 			builder.setProgress(bar.length, bar.done, false)
 		}
 		return builder.build()
@@ -105,6 +106,10 @@ class LiveNotice(
 		private val LOG = PlatformUtil.getLog(LiveNotice::class.java)
 
 		const val ANDROID_16 = 36
+
+		/** One that is heard pops up over other apps. Before Android 16 it has a single line there if there is a bar, and what stands beside the app's name takes most of that: it comes without both. */
+		fun isBrief(isHeard: Boolean): Boolean = isHeard && Build.VERSION.SDK_INT < ANDROID_16
+
 		private const val PROGRESS = "android.app.Notification\$ProgressStyle"
 		private const val QUIET = "mapsand_quiet"
 		/** Notification.EXTRA_REQUEST_PROMOTED_ONGOING. */
