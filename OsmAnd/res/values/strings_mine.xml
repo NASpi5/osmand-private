@@ -124,8 +124,28 @@
 	<string name="mine_website" translatable="false">Website</string>
 	<string name="mine_more" translatable="false">More</string>
 	<string name="mine_stop_navigation" translatable="false">Stop navigation</string>
-	<string name="mine_mute" translatable="false">Mute voice</string>
-	<string name="mine_unmute" translatable="false">Unmute voice</string>
+	<string name="mine_trip_more" translatable="false">More for this trip</string>
+	<string name="mine_trip_then" translatable="false">And then</string>
+	<string name="mine_trip_follow" translatable="false">Follow again</string>
+	<string name="mine_trip_whole" translatable="false">Whole route</string>
+	<string name="mine_trip_share" translatable="false">Share trip</string>
+	<string name="mine_trip_share_text" translatable="false">On my way to %1$s, there at about %2$s</string>
+	<string name="mine_trip_share_time" translatable="false">On my way, there at about %1$s</string>
+	<string name="mine_trip_leave_out" translatable="false">Leave out %1$s</string>
+	<string name="mine_trip_leave_out_next" translatable="false">Leave out the next stop</string>
+	<string name="mine_trip_end" translatable="false">End the trip</string>
+	<string name="mine_trip_options" translatable="false">Route options</string>
+	<string name="mine_trip_voice" translatable="false">Voice</string>
+	<string name="mine_voice_all" translatable="false">Say every turn</string>
+	<string name="mine_voice_warnings" translatable="false">Only warn</string>
+	<string name="mine_voice_nothing" translatable="false">Say nothing</string>
+	<string name="mine_arrival_time" translatable="false">on the way</string>
+	<string name="mine_arrival_distance" translatable="false">in all</string>
+	<string name="mine_arrival_speed" translatable="false">on average</string>
+	<string name="mine_arrival_done" translatable="false">Done</string>
+	<string name="mine_arrival_park" translatable="false">I parked here</string>
+	<string name="mine_arrival_parked" translatable="false">Kept as your parking spot</string>
+	<string name="mine_arrival_car_parks" translatable="false">Car parks nearby</string>
 	<string name="mine_rerouting" translatable="false">Finding a route</string>
 	<string name="mine_follow_route" translatable="false">Follow the route</string>
 	<string name="mine_notice_trips" translatable="false">Trips: the next turn</string>
