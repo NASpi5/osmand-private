@@ -4,11 +4,12 @@ Usage: shots.py APK MAPS_DIR OUT_DIR
 Each step of steps.py takes its screenshots and notes with check() whether the app did what the step is about. A
 step that failed is done once more if there is time: the emulator draws in software, at about a frame a second, and
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
-import collections, os, pathlib, sys, time, traceback
+import collections, os, pathlib, sys, threading, time, traceback
+from datetime import datetime, timezone
 
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
-from journeys import BY, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip
+from journeys import BY, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
 from traffic import TrafficServer
 

@@ -4446,6 +4446,200 @@ def _():
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 
+def travel(points, metres):
+    """The phone goes along that way by so many metres a second, while the step looks at what comes of it. Gives the thread that sees to that."""
+    def go():
+        for latitude, longitude in spots_along(points, metres):
+            began = time.time()
+            adb("emu", "geo", "fix", f"{longitude:.6f}", f"{latitude:.6f}")
+            time.sleep(max(0, began + 1 - time.time()))
+    moving = threading.Thread(target=go, daemon=True)
+    moving.start()
+    return moving
+
+def told_to_do():
+    """The title and the text of the notification of a journey; None if there is none."""
+    there = notices("mapsand_journey")
+    return (said_by(there[0], "title"), said_by(there[0], "text")) if there else None
+
+def set_off(station, ground):
+    """The page of the first journey between these two places, from the sheet of the second. Then the journey begins with its button."""
+    adb("emu", "geo", "fix", str(station[1]), str(station[0]))
+    fresh()
+    follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
+    wait_for("Old Trafford", 60)
+    tap_for(SHEET, "Public transport.*", 30, text_only=True)
+    came = tap_for("Public transport.*", JOURNEY, 60, tries=2)
+    return came and tap_for(JOURNEY, PAGE, 20)
+
+TO_LEAVE, TO_STOP, TO_BUS = "Leave (in .*|now)", "Walk to Palace Theatre", "Take bus 250 to The Trafford Centre.*"
+
+@step("follow", 860, "follow-page follow-begun follow-walk follow-wait follow-late follow-whole follow-ride follow-shade follow-off follow-back follow-there", extra=True)
+def _():
+    """Somebody sets off on a journey: what there is to do next stands at the foot of the map and in a notification, by where the phone is, with the app on
+    the screen and without it. By bus from Manchester Piccadilly to Old Trafford, faster than the real one goes; the journey from the test's own server."""
+    station, ground = (53.4774, -2.2309), (53.4631, -2.2913)
+    server = JourneyServer()
+    # A minute at least to set off, and a bus that leaves soon after that
+    server.ahead, server.walk = 3, 1
+    file = None
+    try:
+        stop()
+        file = preset("mapsand_transit", {"address": server.address}, transitous=True)
+        sh("settings put global heads_up_notifications_enabled 1")
+        opened = set_off(station, ground)
+        time.sleep(1)
+        shot("follow-page")
+        since = now()
+        begun = opened and tap("Start", 1, text_only=True) and wait_for("End the journey", 20)
+        gone = until(lambda: not find(PAGE), 10)
+        time.sleep(3)
+        shot("follow-begun")
+        found = dump("follow-begun")
+        check("Start on the page of a journey: its first step is at the foot of the map, and the directions are gone",
+              begun and gone and shown(found, f"{TO_LEAVE}|{TO_STOP}", text_only=True) and shown(found, "Arrive .*", text_only=True) and shown(found, SEARCH_BAR),
+              [n.get("text") for n in found if n.get("text")][:12])
+        told = until(told_to_do, 15)
+        check("the notification says the same", told and re.fullmatch(f"{TO_LEAVE}|{TO_STOP}", told[0]), told)
+        drawn = logged(r"Journey on the map: (\d+) legs ahead, (\d+) points", since)
+        signs = engine_said(r"signs of a journey on the map, (\d+)", since)
+        check("the map has it with its stops, its line and where it goes", drawn and int(drawn[-1][1]) == 3 and signs and int(signs[-1][1]) == 4,
+              (drawn and drawn[-1][0], signs and signs[-1][0]))
+        walk, ride, end = map(way, server.soonest)
+        # The last 150 m of it: from further away nobody would catch that bus
+        moving = travel(list(spots_along(walk, 50))[-4:], 5)
+        walking = wait_for(TO_STOP, 40, text_only=True)
+        time.sleep(2)
+        shot("follow-walk")
+        dump("follow-walk")
+        moving.join()
+        waiting = wait_for(TO_BUS, 30, text_only=True)
+        time.sleep(2)
+        shot("follow-wait")
+        found = dump("follow-wait")
+        check("on the way it says where to, and at the stop which bus to take and in how many minutes", walking and waiting
+              and shown(found, r"(in \d+ min|now) · .*on time", text_only=True), (walking, [n.get("text") for n in shown(found, ".* · .*", text_only=True)]))
+        # Its bus is late from now on
+        server.late = (2, 4)
+        late = until(lambda: find(".* · 2 min late", text_only=True), 90)
+        shot("follow-late")
+        found = dump("follow-late")
+        check("the bus is asked after again and again: it is late now, and so is the journey", late, (told_to_do(), [n.get("text") for n in shown(found, "Arrive .*", text_only=True)]))
+        # A tap on that step has the whole journey under it
+        tap(TO_BUS, 3, text_only=True)
+        shot("follow-whole")
+        found = dump("follow-whole")
+        whole = shown(found, "Palace Theatre", text_only=True) and shown(found, "Matt Busby Way", text_only=True)
+        back(3)
+        check("pulled up it has the page of the journey, and Back leads down from it", whole and find(TO_BUS) and not find("Matt Busby Way", text_only=True),
+              [n.get("text") for n in shown(found, ".+", text_only=True)][:14])
+        # Without the app on the screen
+        sh("input keyevent 3")
+        leaves = datetime.strptime(server.soonest[1]["startTime"], STAMP).replace(tzinfo=timezone.utc).timestamp()
+        time.sleep(max(0, leaves - 45 - time.time()))
+        moving = travel(ride, 35)
+        riding = until(lambda: (told_to_do() or [""])[0] == "Get off at Matt Busby Way", 60)
+        launch(4)
+        shot("follow-ride")
+        dump("follow-ride")
+        sh("input keyevent 3")
+        time.sleep(1)
+        said = [told_to_do()]
+        sh("cmd statusbar expand-notifications")
+        time.sleep(3)
+        shot("follow-shade")
+        dump("follow-shade")
+        sh("cmd statusbar collapse")
+        def is_next():
+            told = told_to_do()
+            if told and told != said[-1]:
+                said.append(told)
+            return told and told[0] == "Get off at the next stop"
+        off = until(is_next, 150, every=2)
+        time.sleep(1)
+        shot("follow-off")
+        left = [int(m[1]) for m in (re.match(r"(\d+) stops? left · there at .*", told[1] or "") for told in said if told) if m]
+        check("in the bus it counts the stops, with another app on the screen", riding and len(left) >= 2 and left == sorted(left, reverse=True), said)
+        check("and says when to get off", off, said[-1])
+        moving.join()
+        moving = travel(end, 8)
+        launch(4)
+        walking = wait_for("Walk to Old Trafford", 30, text_only=True)
+        shot("follow-back")
+        dump("follow-back")
+        moving.join()
+        there = wait_for("You have arrived", 30, text_only=True)
+        shot("follow-there")
+        dump("follow-there")
+        check("back in the app it is the walk to where one wanted to go, and then one is there", walking and there, told_to_do())
+        over_ = until(lambda: not told_to_do() and not find("End the journey"), 120, every=3)
+        check("a minute later the journey is over", over_ and logged(r"Journey: it ends, at THERE", since), told_to_do())
+        check("nobody was asked but once a minute", len(server.asked) <= 2 and len(server.looked) <= 14, (len(server.asked), len(server.looked)))
+    finally:
+        stop()
+        server.close()
+        sh(f"rm -f {file}; settings put global heads_up_notifications_enabled 0")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
+
+@step("other way", 620, "way-cancelled way-found way-late way-shade way-ended", extra=True)
+def _():
+    """What stands in the way of a journey that somebody is on: its bus does not come, and another way is looked for from where the phone is. That one
+    leaves before one can be there. Then the button of the notification ends the journey."""
+    station, ground = (53.4774, -2.2309), (53.4631, -2.2913)
+    server = JourneyServer()
+    server.ahead = 3
+    file = None
+    try:
+        stop()
+        file = preset("mapsand_transit", {"address": server.address}, transitous=True)
+        opened = set_off(station, ground)
+        since = now()
+        # The journey itself does not tell it, only the bus does
+        server.cancelled = server.soonest[1]["tripId"]
+        begun = opened and tap("Start", 1, text_only=True) and wait_for("End the journey", 20)
+        cancelled = wait_for(r"Bus 250 at .* is cancelled", 90, text_only=True)
+        time.sleep(2)
+        shot("way-cancelled")
+        found = dump("way-cancelled")
+        told = told_to_do()
+        check("a bus that does not come is told in place of the step", begun and cancelled and shown(found, "Find another way", text_only=True),
+              [n.get("text") for n in shown(found, ".+", text_only=True)][:8])
+        check("and in the notification", told and re.fullmatch(r"Bus 250 at .* is cancelled", told[0]), told)
+        server.cancelled = None
+        server.walk = 1
+        asked = len(server.asked)
+        tap("Find another way", 1, text_only=True)
+        found_ = until(lambda: find(f"{TO_LEAVE}|{TO_STOP}", text_only=True), 40)
+        time.sleep(2)
+        shot("way-found")
+        dump("way-found")
+        way_ = logged(r"Journey: another way, (.*)", since)
+        check("another way from here takes its place", found_ and len(server.asked) == asked + 1 and way_ and "rides" in way_[-1][1]
+              and is_trip(server.asked[-1][1], station, ground), (len(server.asked) - asked, way_ and way_[-1][0]))
+        # The phone stays where it is
+        late = wait_for(r"Too late for bus 250 at .*", 240, text_only=True)
+        time.sleep(2)
+        shot("way-late")
+        dump("way-late")
+        check("who does not go is too late for the bus, and is told so", late, told_to_do())
+        sh("cmd statusbar expand-notifications")
+        time.sleep(3)
+        shot("way-shade")
+        found = dump("way-shade")
+        ended = tap("End", 3, text_only=True) and until(lambda: not told_to_do(), 20)
+        sh("cmd statusbar collapse")
+        time.sleep(3)
+        shot("way-ended")
+        check("the notification has a button that ends the journey", ended and wait_for(SEARCH_BAR, 20) and not find("End the journey"),
+              [n.get("text") for n in shown(found, ".+", text_only=True)][:12])
+    finally:
+        stop()
+        server.close()
+        sh(f"rm -f {file}")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
+
 @step("menu", 240, "menu menu-all layers layers-transit transit-map configure-map")
 def _():
     at_map()

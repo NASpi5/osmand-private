@@ -49,9 +49,9 @@ def with_changes(said):
             {**ride, "displayName": line, "from": there, "startTime": on, "scheduledStartTime": on}, end]})
     return said
 
-def soon():
+def soon(minutes=AHEAD):
     """When the first of the journeys sets off that are asked for now."""
-    return datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=AHEAD)
+    return datetime.now(timezone.utc).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=minutes)
 
 def read(name):
     return json.loads((Path(__file__).parent / name).read_text(encoding="utf-8"))
@@ -107,9 +107,49 @@ def at_stop(start, given, late):
     return sorted(({**{key: v for key, v in bus.items() if key not in ("intermediateStops", "from", "to", "legGeometry")}, "place": stop}
                    for bus in trips.values() for stop in bus["intermediateStops"] if is_meant(stop)), key=lambda bus: bus["place"]["departure"])
 
-def answer(start, modes=None, changes=False, late=LATE):
-    """The journeys, the first of which sets off at the start. Only those by these modes, if any are given."""
+def way(leg):
+    """The way of one part of a journey, in few letters as Google's maps write it: each point as the step from the one before. As (latitude, longitude)."""
+    text, unit = leg["legGeometry"]["points"], 10 ** leg["legGeometry"]["precision"]
+    at, place, points = 0, [0, 0], []
+    while at < len(text):
+        for axis in (0, 1):
+            value = shift = 0
+            bits = 32
+            while bits >= 32:
+                bits = ord(text[at]) - 63
+                value |= (bits & 31) << shift
+                at, shift = at + 1, shift + 5
+            place[axis] += ~(value >> 1) if value & 1 else value >> 1
+        points.append((place[0] / unit, place[1] / unit))
+    return points
+
+def spots_along(points, metres):
+    """Spots on that way, each so many metres after the one before, and its end."""
+    left = 0
+    for (a, b), (c, d) in zip(points, points[1:]):
+        long = math.hypot(c - a, (d - b) * math.cos(math.radians(a))) * 111320
+        while left < long:
+            yield a + (c - a) * left / long, b + (d - b) * left / long
+            left += metres
+        left -= long
+    yield points[-1]
+
+def sooner(it, minutes):
+    """The same journey with only so many minutes for its first walk: all that comes after it is as much sooner."""
+    walk, *rest = it["legs"]
+    by = datetime.strptime(walk["startTime"], STAMP) + timedelta(minutes=minutes) - datetime.strptime(walk["endTime"], STAMP)
+    moved(walk, ("endTime", "scheduledEndTime"), by)
+    for leg in rest:
+        moved(leg, ("startTime", "endTime", "scheduledStartTime", "scheduledEndTime"), by)
+        for stop in leg.get("intermediateStops", []):
+            moved(stop, SAID + PLANNED, by)
+
+def answer(start, modes=None, changes=False, late=LATE, walk=None):
+    """The journeys, the first of which sets off at the start. Only those by these modes, if any are given. walk: how many minutes there are for the first
+    walk of the first of them."""
     said = read("journeys_manchester.json")
+    if walk is not None:
+        sooner(said["itineraries"][0], walk)
     if changes:
         said = with_changes(said)
     if modes:
@@ -143,6 +183,10 @@ class JourneyServer:
         self.start = self.first = None
         # By how much the buses are late by now
         self.late = LATE
+        # The minutes until the first journey sets off, and those for its first walk, where not what the real one said
+        self.ahead, self.walk = AHEAD, None
+        # The number of a bus that does not come
+        self.cancelled = None
         outer = self
 
         class Answer(BaseHTTPRequestHandler):
@@ -159,10 +203,10 @@ class JourneyServer:
                 modes = [mode for mode in given.get("transitModes", "").split(",") if mode]
                 # With a time it is one of these journeys that is asked for again: by then the first bus is late too
                 again = "time" in given and outer.start
-                outer.start = outer.start if again else soon()
+                outer.start = outer.start if again else soon(outer.ahead)
                 outer.late = LATER if again else LATE
                 self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given)
-                            else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), outer.late))
+                            else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), outer.late, outer.walk))
 
             def look(self, path, given):
                 outer.looked.append((path, given, self.headers.get("User-Agent", "")))
@@ -173,8 +217,10 @@ class JourneyServer:
                 number = given.get("tripId")
                 # Or that of a ride of the journeys, from where one gets on to where one gets off
                 bus = buses(outer.first, outer.late)[1].get(number) or next(
-                    (leg for it in json.loads(answer(outer.start or outer.first, late=outer.late))["itineraries"]
+                    (leg for it in json.loads(answer(outer.start or outer.first, late=outer.late, walk=outer.walk))["itineraries"]
                      for leg in it["legs"] if number and leg.get("tripId") == number), None)
+                if bus and number == outer.cancelled:
+                    bus = {**bus, "cancelled": True}
                 return self.answer(200, json.dumps({"legs": [bus]}).encode()) if bus else self.answer(404, b"{}")
 
             def answer(self, code, body):
@@ -190,6 +236,11 @@ class JourneyServer:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @property
+    def soonest(self):
+        """The parts of the first journey as it is by now."""
+        return json.loads(answer(self.start, late=self.late, walk=self.walk))["itineraries"][0]["legs"]
 
     @property
     def train(self):
