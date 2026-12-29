@@ -2438,8 +2438,18 @@ def _():
             finger.move((at[0] + 250, at[1], at[0] + 250, at[1] + 900), ms=400, hold=150)
         time.sleep(2)
     # A tap on the map that is on none of them leaves the whole of it to the route, and the next one brings the sheet
-    # back; so does Back
+    # back; so does Back. On the name of a place or of a part of the town it opens that: then beside it
     beside, whole = (60, 900), []
+    for at in (beside, (60, 640), (60, 1120), (200, 640)):
+        sh("input tap {} {}".format(*at))
+        wait_gone(WAYS, 20)
+        time.sleep(1)
+        is_sign = find("Add stop", text_only=True)
+        back(1)
+        wait_for(WAYS, 20)
+        if not is_sign:
+            beside = at
+            break
     for bring in (lambda: sh("input tap {} {}".format(*beside)), lambda: back(1)):
         sh("input tap {} {}".format(*beside))
         gone = wait_gone(WAYS, 20)
@@ -2483,6 +2493,8 @@ def _():
         shot("other-walks")
         grey = coloured(OTHER_WALK, ABOVE_WAYS)
         check("the other ways on foot are rows of grey dots", count and (int(count[-1][1]) == 0 or grey >= 60), (count and count[-1][0], grey))
+    else:
+        shot("other-walks")
     # An open directions sheet would stay over the next link's place
     tap("Close", 3)
     at_map()
@@ -3839,6 +3851,12 @@ def journeys(car_route_first):
     found = dump("transit-list")
     check("the page is there again with the sheet, and its cross brings the list back", again and rows(found, JOURNEY) and shown(found, "Driving.*")
           and not shown(found, PAGE), (again, rows(found, JOURNEY)))
+    # Minutes after the directions were opened TfL's first journeys have all set off (run 52501898021)
+    hour, minute = sh("date +%H:%M").strip().split(":")
+    clock = int(hour) * 60 + int(minute)
+    starts = [minutes(n.get("text").split(" – ")[0]) for n in shown(found, JOURNEY, text_only=True)]
+    check("by then there is still more than one way, and none that has left", len(starts) >= 2 and all((start - clock + 2) % 1440 < 720 for start in starts),
+          f"{starts} at {clock}")
     tap("Driving.*", 4)
     tap("Close", 3)
     at_map()
@@ -4102,7 +4120,9 @@ def _():
         time.sleep(4)
         shot("stops-board")
         found = dump("stops-board")
-        check("then its departures are there, with who told them", came and rows(found, r"Due|\d+ min") >= 2 and shown(found, "Timetables: Transitous.*"),
+        # Who told them stands under them, further down than the sheet shows now
+        check("then its departures are there, with who told them", came and rows(found, r"Due|\d+ min") >= 2
+              and any((n.get("text") or "").startswith("Timetables: Transitous") for n in found),
               rows(found, r"Due|\d+ min"))
         since = now()
         tap(end, 1, text_only=True)
