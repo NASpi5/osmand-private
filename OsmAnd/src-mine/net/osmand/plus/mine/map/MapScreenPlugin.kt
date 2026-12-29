@@ -11,8 +11,10 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.directions.AskedTime
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
+import net.osmand.plus.mine.directions.PlannedTimes
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.Traffic
@@ -65,8 +67,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The next turn in the status bar and on the lock screen. */
 	val tripNotice by lazy { TripNotice(app, trafficTimes) }
 
-	/** The ways to go for the trip that is being planned. */
-	val otherRoutes = OtherRoutes(app, trafficTimes)
+	/** When the trip that is being planned is to be made, and how long its ways take then. */
+	val askedTime = AskedTime()
+	val plannedTimes = PlannedTimes(app, trafficTimes, askedTime)
+
+	/** The ways to go for that trip. */
+	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes, trafficTimes)
 
@@ -98,8 +104,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		Traffic.times = trafficTimes
 		tomtom.onChange = {
 			trafficTimes.refresh()
+			plannedTimes.refresh()
 			screen?.routesChanged()
 		}
+		plannedTimes.onChange = { otherRoutes.timesChanged() }
 		otherRoutes.onChange = { screen?.routesChanged() }
 		otherRoutesLayer.taps = { screen?.routeTaps }
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its

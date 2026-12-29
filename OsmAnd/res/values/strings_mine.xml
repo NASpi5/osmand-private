@@ -338,6 +338,15 @@
 	<string name="mine_way_no_traffic" translatable="false">See times with the traffic</string>
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
 	<string name="mine_way_less" translatable="false">%1$s less</string>
+	<string name="mine_way_usually_light" translatable="false">Usually light traffic</string>
+	<string name="mine_way_usually_some" translatable="false">Usually some traffic, +%1$s</string>
+	<string name="mine_way_usually_heavy" translatable="false">Usually heavy traffic, +%1$s</string>
+	<string name="mine_way_then_unknown" translatable="false">Traffic not known for then</string>
+	<string name="mine_way_leave" translatable="false">Leave %1$s</string>
+	<string name="mine_way_leave_later" translatable="false">Leave later</string>
+	<string name="mine_way_too_late" translatable="false">Too late for %1$s</string>
+	<string name="mine_way_hours" translatable="false">Leaving at other times</string>
+	<string name="mine_way_hours_arriving" translatable="false">Arriving at other times</string>
 	<string name="mine_trip_faster" translatable="false">Faster way, %1$s less</string>
 	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
 	<string name="mine_trip_take" translatable="false">Take it</string>
@@ -404,6 +413,15 @@
 	<string name="mine_transit_now" translatable="false">Leave now</string>
 	<string name="mine_transit_depart_at" translatable="false">Depart at</string>
 	<string name="mine_transit_arrive_by" translatable="false">Arrive by</string>
+	<string name="mine_when_last" translatable="false">Last</string>
+	<string name="mine_when_last_one" translatable="false">Last connection</string>
+	<string name="mine_when_last_about" translatable="false">The last trains of that day, and what still goes later in the night.</string>
+	<string name="mine_when_tonight" translatable="false">Tonight</string>
+	<string name="mine_when_hour" translatable="false">Hour</string>
+	<string name="mine_when_minute" translatable="false">Minute</string>
+	<string name="mine_when_half" translatable="false">AM or PM</string>
+	<string name="mine_when_day_before" translatable="false">The day before</string>
+	<string name="mine_when_day_after" translatable="false">The day after</string>
 	<string name="mine_transit_refresh" translatable="false">Refresh</string>
 	<string name="mine_transit_none" translatable="false">No journey found</string>
 	<string name="mine_transit_none_tfl" translatable="false">TfL knows of none for this time. Try another time, or another way to travel.</string>

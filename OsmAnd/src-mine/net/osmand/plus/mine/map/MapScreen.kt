@@ -31,6 +31,7 @@ import net.osmand.plus.mine.directions.ModeTimes
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.RouteButtons
 import net.osmand.plus.mine.directions.RouteList
+import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.directions.RouteTaps
 import net.osmand.plus.mine.engine.EngineOverlays
@@ -114,13 +115,17 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val mapFit = MapFit(activity)
-	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, lastFix, mapFit) { choosePoint(PointType.START) }
+	private val timeWindow = TimeWindow(activity, plugin.askedTime)
+	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix, mapFit) {
+		choosePoint(PointType.START)
+	}
 	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit,
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
-	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.trafficTimes, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
-	private val directions = DirectionsSheet(activity, ModeTabs(app, ModeTimes(app, plugin.trafficTimes), transit), routeList, mapFit, transit, ::leaveDirections)
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes), transit, plugin.askedTime)
+	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
@@ -271,6 +276,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		saveSheet.attach(parent)
 		settingsPage.attach(parent)
 		transit.options.attach(parent)
+		timeWindow.attach(parent)
 		transitSheet.attach()
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
 		// The last one is asked first: the page of a journey closes before the directions are left

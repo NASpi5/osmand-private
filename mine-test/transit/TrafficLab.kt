@@ -181,6 +181,21 @@ private fun ways() {
 	check("twice round, and slow the second time", circles?.jams?.singleOrNull()?.let { abs(it.from - 4000) < 60 && abs(it.to - 4500) < 60 && it.flow == Flow.SLOW } == true, circles?.jams?.map { "${it.from} to ${it.to}" })
 }
 
+/** The hours for the bars, and what is much and what is little then. */
+private fun hours() {
+	val hour = 3600_000L
+	val at = 1_798_545_600_000L
+	fun around(earliest: Long) = hoursAround(at, earliest).map { (it - at) / hour }
+	check("three hours before and three after", around(at - 5 * hour) == listOf(-3L, -2L, -1L, 0L, 1L, 2L, 3L), around(at - 5 * hour))
+	check("none that has passed", around(at - 2 * hour - 1) == listOf(-2L, -1L, 0L, 1L, 2L, 3L, 4L), around(at - 2 * hour - 1))
+	check("soon there are only later ones", around(at - hour / 2) == listOf(0L, 1L, 2L, 3L, 4L, 5L, 6L), around(at - hour / 2))
+	check("a time that is over is the first of them", around(at + hour) == listOf(0L, 1L, 2L, 3L, 4L, 5L, 6L), around(at + hour))
+	check("light, some and heavy traffic", RouteTraffic.loadOf(1230, 30) == Load.LIGHT && RouteTraffic.loadOf(1500, 300) == Load.SOME && RouteTraffic.loadOf(2100, 900) == Load.HEAVY)
+	check("a long way with a short delay is light", RouteTraffic.loadOf(7500, 300) == Load.LIGHT)
+	val then = TrafficQuestion(road(CITY, 100.0), arrives = Date(at)).asked(TomTomFamily.ORBIS)
+	check("to be there by an hour is asked for by its own word", then.any { it.first == "arriveAt" } && then.none { it.first == "departAt" }, then)
+}
+
 private fun jams() {
 	val way = MeasuredWay(road(CITY, 23.0))
 	val points = road(CITY, 40.0)
@@ -207,6 +222,7 @@ fun main() {
 	times()
 	ways()
 	jams()
+	hours()
 	println("$right things as wanted, $wrong not")
 	if (wrong > 0) {
 		exitProcess(1)
