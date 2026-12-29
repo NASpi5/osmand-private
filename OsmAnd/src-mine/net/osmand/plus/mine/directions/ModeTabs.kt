@@ -43,7 +43,7 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 	/** Called each time OsmAnd brings its sheet up to date. */
 	fun update(onChoose: Consumer<ApplicationMode>) {
 		this.onChoose = onChoose
-		val modes = inOrder(ApplicationMode.getModesForRouting(app))
+		val modes = modesInOrder(app)
 		if (modes.isNotEmpty() && app.routingHelper.appMode !in modes) {
 			// The profile was turned off since: the first there is
 			onChoose.accept(modes.first())
@@ -63,9 +63,6 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 			transit.prepare()
 		}
 	}
-
-	/** As Google Maps has them. What else there is in the phone's list of profiles comes after them, as it stands there. */
-	private fun inOrder(modes: List<ApplicationMode>): List<ApplicationMode> = FIRST.filter { it in modes } + modes.filter { it !in FIRST }
 
 	/** What the tab says of the trip; null while that is not known. */
 	fun timeBy(mode: ApplicationMode): String? {
@@ -104,8 +101,12 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 	}
 
 	private fun isTransit(mode: ApplicationMode) = mode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT)
+}
 
-	private companion object {
-		val FIRST = listOf(ApplicationMode.CAR, ApplicationMode.PUBLIC_TRANSPORT, ApplicationMode.PEDESTRIAN, ApplicationMode.BICYCLE)
-	}
+private val FIRST_MODES = listOf(ApplicationMode.CAR, ApplicationMode.PUBLIC_TRANSPORT, ApplicationMode.PEDESTRIAN, ApplicationMode.BICYCLE)
+
+/** The ways to travel, as Google Maps has them. What else there is in the phone's list of profiles comes after them, as it stands there. */
+fun modesInOrder(app: OsmandApplication): List<ApplicationMode> {
+	val modes = ApplicationMode.getModesForRouting(app)
+	return FIRST_MODES.filter { it in modes } + modes.filter { it !in FIRST_MODES }
 }
