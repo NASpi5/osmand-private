@@ -236,8 +236,8 @@ data class Departure(
 	}
 }
 
-/** When to travel: now, or so as to leave or to arrive at a time. */
-class TripTime(val at: Date?, val arriving: Boolean) {
+/** When to travel: now, or so as to leave or to arrive at a time. [isLast]: by the last connection that is there by then. */
+class TripTime(val at: Date?, val arriving: Boolean, val isLast: Boolean = false) {
 	companion object {
 		val NOW = TripTime(null, false)
 	}

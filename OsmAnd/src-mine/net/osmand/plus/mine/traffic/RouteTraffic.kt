@@ -17,14 +17,7 @@ enum class Load { LIGHT, SOME, HEAVY }
 class RouteTraffic internal constructor(val at: Long, internal val way: MeasuredWay, val from: Double, val to: Double, val seconds: Int, val delay: Int, val jams: List<Jam>,
 	private val marks: List<Mark>) {
 
-	val load: Load = run {
-		val free = max(1, seconds - delay)
-		when {
-			delay >= HEAVY_SECONDS && delay >= free * HEAVY_SHARE -> Load.HEAVY
-			delay >= SOME_SECONDS && delay >= free * SOME_SHARE -> Load.SOME
-			else -> Load.LIGHT
-		}
-	}
+	val load: Load = loadOf(seconds, delay)
 
 	/** Nobody gets through there. */
 	val isClosed: Boolean get() = jams.any { it.flow == Flow.CLOSED }
@@ -61,6 +54,16 @@ class RouteTraffic internal constructor(val at: Long, internal val way: Measured
 		/** So little of a piece says nothing about how long all of it takes. */
 		private const val LEAST_METRES = 30.0
 		private const val LEAST_SHARE = 0.5
+
+		/** What to make of a way that takes so many [seconds], and so many of them for the traffic. */
+		fun loadOf(seconds: Int, delay: Int): Load {
+			val free = max(1, seconds - delay)
+			return when {
+				delay >= HEAVY_SECONDS && delay >= free * HEAVY_SHARE -> Load.HEAVY
+				delay >= SOME_SECONDS && delay >= free * SOME_SHARE -> Load.SOME
+				else -> Load.LIGHT
+			}
+		}
 
 		/**
 		 * Lays what was [told] of a way over the route that was asked about, whose [way] TomTom has on a map of its own: the same roads, a few metres to the side and a little longer

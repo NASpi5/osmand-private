@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,10 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -61,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.Trouble
+import net.osmand.plus.mine.directions.askedText
 import net.osmand.plus.mine.directions.bigTime
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.MineTheme
@@ -120,18 +116,11 @@ private fun Source(planner: TransitPlanner) {
 	Credit((listOf(if (state.isTransitous) TransitService.TRANSITOUS else TransitService.TFL) + state.choices.flatMap { it.tellers }).distinct())
 }
 
-/** Asks again, and "Leave now" with what else there is to choose: a time to leave or to arrive at. */
+/** Asks again, "Leave now" or when else, and what the journeys are held to. */
 @Composable
 private fun TimeRow(planner: TransitPlanner) {
 	val colors = MaterialTheme.colorScheme
 	val state = planner.state
-	var open by remember { mutableStateOf(false) }
-	val at = state.time.at
-	val label = when {
-		at == null -> stringResource(R.string.mine_transit_now)
-		state.time.arriving -> stringResource(R.string.mine_transit_arrive_by) + " " + timeAndDay(at)
-		else -> stringResource(R.string.mine_transit_depart_at) + " " + timeAndDay(at)
-	}
 	Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 		Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
 			if (state.loading && state.choices.isNotEmpty()) {
@@ -143,23 +132,7 @@ private fun TimeRow(planner: TransitPlanner) {
 				}
 			}
 		}
-		Box {
-			DropButton(label) { open = true }
-			DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-				TimeChoice(R.string.mine_transit_now) {
-					open = false
-					planner.travel(TripTime.NOW)
-				}
-				TimeChoice(R.string.mine_transit_depart_at) {
-					open = false
-					planner.askTime(arriving = false)
-				}
-				TimeChoice(R.string.mine_transit_arrive_by) {
-					open = false
-					planner.askTime(arriving = true)
-				}
-			}
-		}
+		DropButton(askedText(LocalContext.current, state.time), planner::askTime)
 		if (planner.isWished) {
 			Spacer(Modifier.width(8.dp))
 			Box(Modifier.weight(1f, fill = false).padding(end = 12.dp)) {
@@ -187,18 +160,6 @@ private fun wished(options: TransitOptions): String {
 	val wish = options.wish
 	val titles = Ride.entries.filter { it in wish.rides }.map(options::titleOf) + listOfNotNull(wish.route.title.takeIf { wish.route != RouteWish.BEST })
 	return titles.map { stringResource(it) }.joinToString(", ")
-}
-
-@Composable
-private fun TimeChoice(@StringRes title: Int, onClick: () -> Unit) {
-	DropdownMenuItem(text = { Text(stringResource(title)) }, onClick = onClick)
-}
-
-/** "18:30", or "Sun, 18:30" when that is not today. */
-@Composable
-private fun timeAndDay(at: Date): String {
-	val day = if (DateUtils.isToday(at.time)) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
-	return DateUtils.formatDateTime(LocalContext.current, at.time, DateUtils.FORMAT_SHOW_TIME or day)
 }
 
 /** Until the first journeys are there: as high as they will be, in grey. */

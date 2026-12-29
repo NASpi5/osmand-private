@@ -1,7 +1,11 @@
 package net.osmand.plus.mine.directions
 
 import android.content.Context
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import net.osmand.plus.R
+import net.osmand.plus.mine.transit.TripTime
+import java.util.Date
 import kotlin.math.roundToInt
 
 private const val HOUR = 60
@@ -57,3 +61,33 @@ fun bigTime(context: Context, seconds: Int): BigTime {
 
 /** From ten hours on nobody plans by the minute. */
 private const val LONG = 10 * HOUR
+
+/** "18:30", "Sun, 18:30" when that is not today, and which Sunday where there may be more than one. */
+fun timeAndDay(context: Context, at: Date): String = DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or dayOf(at))
+
+/** An hour, for under a bar: "18:00", "6 PM", "6:30 PM". */
+internal fun clockHour(context: Context, at: Date): String = if (DateFormat.is24HourFormat(context)) DateFormat.format("HH:mm", at).toString()
+	else DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_TIME)
+
+/** How a day is told: not at all if it is today. */
+private fun dayOf(at: Date): Int = when {
+	DateUtils.isToday(at.time) -> 0
+	at.time - System.currentTimeMillis() < WEEK_MS -> WEEKDAY
+	else -> WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
+}
+
+private const val WEEKDAY = DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+private const val DAY_MS = 24 * 3600_000L
+private const val WEEK_MS = 6 * DAY_MS
+
+/** When to travel: "Leave now", "Depart at 18:30", "Arrive by Sun, 09:00", "Last connection, Fri". */
+internal fun askedText(context: Context, time: TripTime): String {
+	val at = time.at ?: return context.getString(R.string.mine_transit_now)
+	if (time.isLast) {
+		val last = context.getString(R.string.mine_when_last_one)
+		// The day that ends with that night. That of the night to come needs no word
+		val day = Date(at.time - TimeWindow.LAST_NIGHT_MS)
+		return if (at.time - System.currentTimeMillis() <= DAY_MS) last else "$last, " + DateUtils.formatDateTime(context, day.time, WEEKDAY or dayOf(day))
+	}
+	return context.getString(if (time.arriving) R.string.mine_transit_arrive_by else R.string.mine_transit_depart_at) + " " + timeAndDay(context, at)
+}

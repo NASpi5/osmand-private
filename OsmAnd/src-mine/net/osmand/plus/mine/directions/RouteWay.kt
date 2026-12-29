@@ -13,8 +13,6 @@ import net.osmand.util.MapUtils
  */
 class RouteWay private constructor(val route: RouteCalculationResult, val via: String?, val middle: LatLon?) {
 
-	/** From the start to the end, as the route has them. It takes another time once the traffic on it is known. */
-	val seconds: Int get() = route.getLeftTime(null)
 	val metres: Int = route.wholeDistance
 
 	private val rect by lazy(LazyThreadSafetyMode.PUBLICATION) {

@@ -2,15 +2,20 @@ package net.osmand.plus.mine.directions
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,9 +36,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +63,9 @@ fun RouteListUi(list: RouteList) {
 				if (state.lines.isNotEmpty()) {
 					Column(Modifier.alpha(if (state.isLate) FAINT else 1f)) {
 						state.lines.filter { !it.isRoute }.forEach { line -> WayRow(line) { list.take(line) } }
+						if (state.hasHours) {
+							Hours(list)
+						}
 						state.climb?.let { Climb(it) }
 						if (state.steps.isNotEmpty()) {
 							Steps(list)
@@ -101,12 +112,62 @@ private fun WayRow(line: RouteLine, onClick: () -> Unit) {
 				Text("(${line.distance})", Modifier.alignByBaseline().padding(start = 6.dp), fontSize = 16.sp,
 					lineHeight = 24.sp, maxLines = 1, color = colors.onSurfaceVariant)
 			}
-			Text(listOfNotNull(line.rank, line.via, line.traffic?.about).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
-				maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+			listOf(listOfNotNull(line.rank, line.via).joinToString(" · "), line.traffic?.about).forEach { about ->
+				if (!about.isNullOrEmpty()) {
+					Text(about, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+				}
+			}
 		}
-		Text(line.arrival, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+		Text(line.aside, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
 			color = colors.onSurfaceVariant)
 	}
+}
+
+/**
+ * How long the chosen way takes at the hours before and after the time that the trip is planned for, as Google Maps has them: a bar for each, which can be tapped. They are asked for only when
+ * they are to be seen.
+ */
+@Composable
+private fun Hours(list: RouteList) {
+	val state = list.state
+	val colors = MaterialTheme.colorScheme
+	val context = LocalContext.current
+	val chosen = state.lines.firstOrNull { it.isRoute }?.way?.route
+	LaunchedEffect(state.isLow, chosen, list.asked.time) {
+		if (!state.isLow) {
+			list.askHours()
+		}
+	}
+	val hours = list.hours
+	val most = hours.maxOfOrNull { it.seconds ?: 0 } ?: 0
+	Text(stringResource(if (list.asked.time.arriving) R.string.mine_way_hours_arriving else R.string.mine_way_hours), Modifier.padding(start = SIDE, end = SIDE, top = 12.dp),
+		style = MaterialTheme.typography.titleMedium)
+	val words = with(LocalDensity.current) { (BAR_LINE * 2).toDp() }
+	Row(Modifier.fillMaxWidth().height(BARS_DP.dp + words + 8.dp).padding(horizontal = SIDE - 2.dp)) {
+		for (hour in hours) {
+			val at = clockHour(context, hour.at)
+			val time = hour.seconds?.let { tripTime(context, it) }
+			Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = !hour.isChosen) { list.take(hour) }
+				.clearAndSetSemantics { contentDescription = listOfNotNull(at, time).joinToString(", ") },
+				verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+				val ink = if (hour.isChosen) colors.onSurface else colors.onSurfaceVariant
+				val weight = if (hour.isChosen) FontWeight.Medium else FontWeight.Normal
+				Text(hour.seconds?.let { barTime(it) }.orEmpty(), fontSize = 12.sp, lineHeight = BAR_LINE, maxLines = 1, softWrap = false, fontWeight = weight, color = ink)
+				// Until the answer is there a line at the foot keeps its place
+				val high = if (hour.seconds == null || most == 0) 2.dp else (BARS_DP * hour.seconds / most).coerceAtLeast(2).dp
+				Box(Modifier.padding(horizontal = 2.dp).width(24.dp).height(high)
+					.background(if (hour.seconds == null) colors.outlineVariant else if (hour.isChosen) colors.primary else colors.primary.copy(alpha = BAR_ALPHA),
+						RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+				Text(at, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = BAR_LINE, maxLines = 1, softWrap = false, fontWeight = weight, color = ink)
+			}
+		}
+	}
+}
+
+/** "38" minutes, "1:05" hours: there is no room for a word over a bar. */
+private fun barTime(seconds: Int): String {
+	val minutes = maxOf(1, seconds / 60)
+	return if (minutes < 60) minutes.toString() else "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
 }
 
 /** The heights along the way as a small hill, with what goes up and down in all. */
@@ -207,6 +268,10 @@ private fun StepRow(step: RouteStep, onClick: () -> Unit) {
 private val SIDE = 20.dp
 /** The list while another route is worked out, once that takes a while. */
 private const val FAINT = 0.4f
+/** The highest of the bars of other hours, and a line of what stands over and under them. */
+private const val BARS_DP = 56
+private val BAR_LINE = 18.sp
+private const val BAR_ALPHA = 0.35f
 private const val CHART_DP = 40
 private const val CHART_ALPHA = 0.15f
 /** What is left free under the lowest place and over the highest, of the height of the chart. */

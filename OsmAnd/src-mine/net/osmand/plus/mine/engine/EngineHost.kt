@@ -153,7 +153,7 @@ internal class EngineHost private constructor(
 	private val images = EngineImages(context)
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
-	private val route = EngineRoute(app, { Traffic.times?.of(it) }) { source(it) }
+	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
 	private val traffic = EngineTraffic(app, handler) { movedByHand }
 	private val createdAt = SystemClock.uptimeMillis()
 

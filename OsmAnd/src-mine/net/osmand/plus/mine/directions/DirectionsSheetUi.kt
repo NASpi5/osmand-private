@@ -212,7 +212,7 @@ fun DirectionsSummary(sheet: DirectionsSheet) {
 				Text(time.rest, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, color = colour)
 			}
 			Column(Modifier.padding(start = 16.dp, top = 15.dp)) {
-				About(stringResource(R.string.mine_way_arrive, line.arrival), listOf(line.rank))
+				About(line.hours, listOf(line.rank))
 				About(line.distance, listOf(traffic?.about, line.via, list.climb?.let { stringResource(it.about) }))
 			}
 		}
@@ -260,12 +260,20 @@ fun DirectionsFoot(sheet: DirectionsSheet) {
 				Pill(R.drawable.ic_action_start_navigation,
 					stringResource(if (state.isOnTrip) R.string.shared_string_resume else R.string.shared_string_control_start), filled = true, onClick = sheet::start)
 			}
+			// The hour that the times are for, where it is seen at once
+			val isLater = list.asked.own != null && !state.isOnTrip
+			if (isLater) {
+				Pill(R.drawable.ic_action_time, askedText(LocalContext.current, list.asked.time), onClick = sheet::askTime)
+			}
 			// From somewhere else than here there is nothing to set off on: the steps are what one looks at
 			Pill(R.drawable.ic_action_list_flat, stringResource(R.string.mine_way_steps), filled = !canStart, onClick = list::showSteps)
 			if (state.isOnTrip) {
 				Pill(R.drawable.ic_action_remove_dark, stringResource(R.string.shared_string_control_stop), onClick = sheet::stop)
 			} else {
 				Pill(R.drawable.ic_action_plus, stringResource(R.string.mine_way_add_stops), onClick = list::addStop)
+				if (!isLater && list.state.knowsLater) {
+					Pill(R.drawable.ic_action_time, stringResource(R.string.mine_way_leave_later), onClick = sheet::askTime)
+				}
 			}
 		}
 	}
