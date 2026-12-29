@@ -3430,11 +3430,17 @@ def _():
     tap_row("Oxford Circus")
     board = wait_for("Departures", 40, text_only=True)
     time.sleep(5)
+    def leaving():
+        """Where to tap for a train that is still there when its page has come: the rows are in the order in which they leave. Not at the very edge of the
+        screen, where the system takes the finger."""
+        found = nodes()
+        top = top_of(found, "Departures", text_only=True) or 0
+        return sorted((middle(n) for n in shown(found, r"\d+ min", text_only=True) if bounds(n)[1] > top and bounds(n)[3] < 2320 and bounds(n)[0] > 640),
+                      key=lambda at: -at[1])
+    due = until(leaving, 60)
     shot("train-board")
-    found = dump("train-board")
-    top = top_of(found, "Departures", text_only=True) or 0
-    due = [middle(n) for n in shown(found, r"([2-9]|[1-3]\d) min", text_only=True) if bounds(n)[1] > top and bounds(n)[0] > 640]
-    if not check("a station has its departures", board and due, len(due)):
+    dump("train-board")
+    if not check("a station has its departures", board and due, len(due or [])):
         say("TfL lists", tfl_lists("940GZZLUOXC"))
         return
     from_, since = "from Oxford Circus.*", now()
@@ -4249,9 +4255,11 @@ def _():
         shot("journey-trains")
         found = dump("journey-trains")
         check("the journey by train says that it is late", late, [n.get("text") for n in shown(found, LEAVES, text_only=True)])
-        check("both who planned it and who knows the train are named", shown(found, "Timetables: Transitous.*") and shown(found, "Live trains: National Rail Enquiries"))
+        # Under the journeys, so mostly further down than the screen reaches
+        named = [n.get("text") or "" for n in found]
+        check("both who planned it and who knows the train are named", any(t.startswith("Timetables: Transitous") for t in named) and "Live trains: National Rail Enquiries" in named)
         # That row, and not the first one
-        at = [middle(n) for n in shown(found, "in \\d+ min .*from Manchester Piccadilly", text_only=True)]
+        at = [middle(n) for n in shown(found, "in \\d+ min .*from Manchester Piccadilly.*", text_only=True)]
         if at:
             sh("input tap {} {}".format(*at[0]))
         opened = wait_for(PAGE, 20)
