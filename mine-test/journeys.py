@@ -79,13 +79,13 @@ def end_to_end(bus, ride):
             "to": bus["tripTo"], "endTime": after(way[-1], "arrival", 12), "scheduledEndTime": after(way[-1], "scheduledArrival", 12),
             "intermediateStops": [own, *way]}
 
-def buses(start):
-    """What leaves the stop at the Palace Theatre, the first of them a minute after the start, and those of line 250 from end to end. The first of these is
-    live and on time, the second live and late."""
+def buses(start, late=LATE):
+    """What leaves the stop at the Palace Theatre, the first of them a minute after the start, and those of line 250 from end to end. The first two of these
+    are live, and late by so many minutes."""
     ride = next(leg for it in read("journeys_manchester.json")["itineraries"] for leg in it["legs"] if leg.get("displayName") == "250")
     there = read("stops_manchester.json")["stopTimes"]
     by = start + timedelta(minutes=1) - datetime.strptime(there[0]["place"]["departure"], STAMP)
-    late, trips = list(LATE), {}
+    late, trips = list(late), {}
     for bus in there:
         bus["realTime"] = bus["displayName"] == "250" and bool(late)
         moved(bus["place"], PLANNED, by)
@@ -94,9 +94,9 @@ def buses(start):
             trips[bus["tripId"]] = end_to_end(bus, ride)
     return there, trips
 
-def at_stop(start, given):
+def at_stop(start, given, late):
     """What leaves the stop that is asked for, by its number or by the spot where it is."""
-    there, trips = buses(start)
+    there, trips = buses(start, late)
     def is_meant(stop):
         if "stopId" in given:
             return stop["stopId"] == given["stopId"]
@@ -141,6 +141,8 @@ class JourneyServer:
         self.empty = False
         # When the first journey sets off, for those that were asked for last without a time, and the same for the first bus of a stop
         self.start = self.first = None
+        # By how much the buses are late by now
+        self.late = LATE
         outer = self
 
         class Answer(BaseHTTPRequestHandler):
@@ -158,19 +160,21 @@ class JourneyServer:
                 # With a time it is one of these journeys that is asked for again: by then the first bus is late too
                 again = "time" in given and outer.start
                 outer.start = outer.start if again else soon()
+                outer.late = LATER if again else LATE
                 self.answer(200, b'{"itineraries": []}' if outer.empty or STEP_FREE <= set(given)
-                            else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), LATER if again else LATE))
+                            else answer(outer.start, modes, STEP_FREE_WALKS <= set(given), outer.late))
 
             def look(self, path, given):
                 outer.looked.append((path, given, self.headers.get("User-Agent", "")))
                 # The same buses as long as somebody looks at them
                 outer.first = outer.first or soon()
                 if path == STOPS:
-                    return self.answer(200, json.dumps({"stopTimes": at_stop(outer.first, given)}).encode())
+                    return self.answer(200, json.dumps({"stopTimes": at_stop(outer.first, given, outer.late)}).encode())
                 number = given.get("tripId")
                 # Or that of a ride of the journeys, from where one gets on to where one gets off
-                bus = buses(outer.first)[1].get(number) or next((leg for it in json.loads(answer(outer.start or outer.first))["itineraries"]
-                                                                 for leg in it["legs"] if number and leg.get("tripId") == number), None)
+                bus = buses(outer.first, outer.late)[1].get(number) or next(
+                    (leg for it in json.loads(answer(outer.start or outer.first, late=outer.late))["itineraries"]
+                     for leg in it["legs"] if number and leg.get("tripId") == number), None)
                 return self.answer(200, json.dumps({"legs": [bus]}).encode()) if bus else self.answer(404, b"{}")
 
             def answer(self, code, body):

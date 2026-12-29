@@ -25,6 +25,10 @@ on:
         description: "What draws for the emulator: swangle_indirect (ANGLE on software Vulkan), or swiftshader_indirect (old software OpenGL), which OsmAnd's own map engine needs and which leaves out the names and signs of the new one"
         type: string
         default: "swangle_indirect"
+      api:
+        description: "The Android of the emulator, by the number that its images have (34 is Android 14, 36 Android 16)"
+        type: string
+        default: "34"
 
 permissions:
   contents: read
@@ -96,11 +100,14 @@ jobs:
       - name: Emulator
         env:
           GPU: ${{ inputs.gpu }}
+          API: ${{ inputs.api }}
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           # google_apis, not the plain AOSP image: only it translates ARM code, and the app is arm64 only
-          IMG="system-images;android-34;google_apis;x86_64"
+          [[ "$API" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::unknown Android $API"; exit 1; }
+          IMG="system-images;android-$API;google_apis;x86_64"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          [ "$API" = 34 ] || "$SDK/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-3[5-9][^ ]*;google_apis[^ ]*;x86_64' | sort -u || true
           yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
           "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"

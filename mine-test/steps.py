@@ -319,6 +319,16 @@ def whole_sheet():
         time.sleep(2)
     return False
 
+def half_sheet():
+    """The open sheet of a place half up again, from all the way up."""
+    for _ in range(4):
+        top = top_of(nodes(), SHEET, text_only=True)
+        if top is not None and top >= 600:
+            return True
+        finger.move((540, 800, 540, 1500), ms=400, hold=150)
+        time.sleep(2)
+    return False
+
 def sheet_top(found, name):
     """How far down the screen the name of the open place stands on its sheet. The search bar has it too."""
     return max((bounds(n)[1] for n in shown(found, name, text_only=True) if bounds(n)[1] > 320), default=None)
@@ -2095,6 +2105,101 @@ def _():
     else:
         back()
 
+def notices(channel):
+    """The app's notifications of that channel as the phone has them now: what it says of each, up to the next one."""
+    parts = re.split(r"(?=NotificationRecord\()", sh("dumpsys notification --noredact").split("mArchive=")[0])
+    return [part for part in parts if f"pkg={PKG} " in part and f"channel={channel} " in part]
+
+def said_by(notice, what):
+    """Its title, or its text."""
+    found = re.search(rf"android\.{what}=\w*String \((.*)\)", notice)
+    return found[1] if found else None
+
+@step("trip notice", 600, "notice-status notice-shade notice-lock notice-away notice-there notice-end", extra=True)
+def _():
+    """The next turn without the app on the screen: in the status bar, above all other notifications and on the lock screen. Android has a place for such
+    ones since its version 16, and there the notification is one of our own. A trial drive moves the location."""
+    newer = float(sh("getprop ro.build.version.sdk").strip() or 0) >= 36
+    title = r"[\d.,]+ (yd|mi|ft|m|km) · .+"
+    def begin(trial):
+        at_map()
+        if trial:
+            tap_for("Map layers", ENGINE) and tap_for("Trial drive at the next Start", "Trial drive at the next Start: on")
+            back()
+            until(lambda: shown(nodes(), SEARCH_BAR), 15)
+        open_gallery()
+        locate(True)
+        tap_for(SHEET, "Driving.*", text_only=True)
+        return wait_for(ROUTE, 90) and tap_for("Start|Go", "Stop navigation", 30)
+    begun = begin(True)
+    since = now()
+    if not newer:
+        there = until(lambda: notices("osmand_background_service"), 20)
+        for name in ("notice-status", "notice-shade", "notice-lock", "notice-away", "notice-there", "notice-end"):
+            shot(name)
+        check("before Android 16 OsmAnd's own notification stays", begun and there and not notices("mapsand_trip"), len(there or []))
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+        return
+    there = until(lambda: [n for n in notices("mapsand_trip") if re.fullmatch(title, said_by(n, "title") or "")], 30)
+    check("a trip has a notification that says how far it is to the next turn", begun and there and len(there) == 1, there and [said_by(there[0], "title"), said_by(there[0], "text")])
+    say("what the phone knows of it", there and there[0][:3000])
+    sh("input keyevent 3")
+    time.sleep(6)
+    shot("notice-status")
+    now_there = notices("mapsand_trip")
+    check("the phone gives it the place of those that go on", now_there and re.search("PROMOTED_ONGOING|flags=0x[0-9a-f]*4[0-9a-f]{4}\\b", now_there[0]),
+          now_there and re.findall(r"flags=\S+", now_there[0])[:1])
+    sh("cmd statusbar expand-notifications")
+    time.sleep(4)
+    shot("notice-shade")
+    found = dump("notice-shade")
+    check("above the others it has the turn, when one is there, and End", shown(found, title) and shown(found, "Arrive .*") and shown(found, "End"),
+          [n.get("text") for n in found if n.get("text")][:20])
+    first = notices("mapsand_trip")
+    later = until(lambda: [n for n in notices("mapsand_trip") if first and said_by(n, "title") != said_by(first[0], "title")], 60)
+    check("it goes on with the drive", later, [said_by(n, "title") for n in (first + (later or []))])
+    sh("cmd statusbar collapse; input keyevent 223")
+    time.sleep(3)
+    sh("input keyevent 224")
+    time.sleep(4)
+    shot("notice-lock")
+    dump("notice-lock")
+    sh("wm dismiss-keyguard; input keyevent 82")
+    time.sleep(3)
+    # Swiped away it stays away as long as the trip goes on
+    sh("cmd statusbar expand-notifications")
+    time.sleep(4)
+    at = find(title)
+    if at:
+        finger.move((250, at[1], 1060, at[1]), ms=250)
+    gone = until(lambda: not notices("mapsand_trip"), 15)
+    time.sleep(12)
+    shot("notice-away")
+    dump("notice-away")
+    check("swiped away it does not come back", at and gone and not notices("mapsand_trip"), at)
+    sh("cmd statusbar collapse")
+    arrived = until(lambda: [n for n in notices("mapsand_trip") if said_by(n, "title") == "You have arrived"], 300, every=5)
+    sh("cmd statusbar expand-notifications")
+    time.sleep(4)
+    shot("notice-there")
+    dump("notice-there")
+    check("at the end it says so", arrived, arrived and said_by(arrived[0], "text"))
+    sh("cmd statusbar collapse")
+    launch(4)
+    if find("Stop navigation"):
+        tap_for("Stop navigation", SEARCH_BAR, 30)
+    # The next trip has it again, and its button ends that
+    begun = begin(False)
+    there = until(lambda: [n for n in notices("mapsand_trip") if re.fullmatch(title, said_by(n, "title") or "")], 30)
+    sh("input keyevent 3; cmd statusbar expand-notifications")
+    time.sleep(5)
+    shot("notice-end")
+    dump("notice-end")
+    ended = tap("End", 3, text_only=True) and until(lambda: not notices("mapsand_trip"), 20)
+    sh("cmd statusbar collapse")
+    launch(4)
+    check("End ends the trip", begun and there and ended and wait_for(SEARCH_BAR, 30) and not find("Stop navigation"), (bool(there), bool(ended)))
+
 AHEAD = r"([\d.,]+) (yd|mi) ahead · (on your route|[\d.,]+ (yd|mi) off your route)"
 
 def ahead(found):
@@ -3833,7 +3938,7 @@ def _():
         found = dump("other-offer")
         told = [n.get("text") for n in shown(found, ".*Transitous.*", text_only=True)]
         check("outside London the card says who could plan the trip, and what that service gets to know",
-              offered and any("start and the end of the trip" in t for t in told) and shown(found, "Turn on"), told)
+              offered and any("start and the end of a trip" in t for t in told) and shown(found, "Turn on"), told)
         check("nothing is asked before the button is tapped", not server.asked, len(server.asked))
         tap("Turn on", 1)
         came = wait_for(JOURNEY, 40)
@@ -3910,6 +4015,12 @@ def _():
         shot("other-late")
         dump("other-late")
         check("the page is kept up to date by itself", late, logged("Public transport: news of the open journey, .*", since))
+        # Back to half of the screen, for some of the map to be there to tap on
+        for _ in range(3):
+            if (top_of(nodes(), PAGE) or 0) > 900:
+                break
+            finger.move((540, 260, 540, 1300), ms=400, hold=150)
+            time.sleep(2)
         sh("input tap 60 800")
         gone = wait_gone(PAGE, 20)
         time.sleep(4)
@@ -3977,6 +4088,8 @@ def _():
         if sign:
             sh("input tap {} {}".format(*sign))
         opened = sign and wait_for(SHEET, 30, text_only=True)
+        # A tap asks what is there: the offer is further down than the sheet comes up by itself
+        whole_sheet()
         offered = wait_for(r"See departures online\?", 20)
         time.sleep(3)
         shot("stops-offer")
@@ -3985,6 +4098,7 @@ def _():
         check("nothing is asked before the button is tapped", not server.looked and not server.asked, len(server.looked))
         tap("Turn on", 1)
         came = wait_for(end, 30, text_only=True)
+        half_sheet()
         time.sleep(4)
         shot("stops-board")
         found = dump("stops-board")
@@ -4128,16 +4242,15 @@ def _():
         tap("Save", 2, text_only=True)
         refused = wait_for("National Rail does not accept the key", 40)
         shot("trains-refused")
-        check("a key that is refused is told", refused and server.asked and server.asked[-1][2] == "Wrong1", len(server.asked))
-        tap(name, 2, text_only=True)
-        tap("Another key", 1)
+        check("a key that is refused is told where it was typed", refused and find("Save", text_only=True) and server.asked and server.asked[-1][2] == "Wrong1",
+              len(server.asked))
+        sh("input keyevent " + " ".join(["67"] * 8))
         type_text(key)
         since = now()
-        tap("Save", 2, text_only=True)
-        taken = wait_for("On, from National Rail", 40)
-        shot("trains-on")
-        check("and one that is good as well", taken and logged("National Rail: the key was tried, it is good", since), len(server.asked))
-        back(2)
+        tap("Save", 1, text_only=True)
+        taken = until(lambda: logged("National Rail: the key was tried, it is good", since), 40)
+        check("one that is good needs no more words: the station is there again", taken and wait_gone("National Rail key", 20) and find("Departures", text_only=True),
+              len(server.asked))
         came = wait_for("Basingstoke", 40, text_only=True)
         time.sleep(4)
         shot("trains-board")
@@ -4209,13 +4322,15 @@ def _():
                 break
             finger.move((540, 1900, 540, 1000), ms=400, hold=150)
             time.sleep(1)
+        shot("trains-on")
+        on = find("On, from National Rail")
         tap(name, 2, text_only=True)
         tap("Remove the key from this phone", 3)
         off = find("Off. National Rail gives a free key for it")
         kept = sh(f"cat {file}")
         shot("trains-off")
         back()
-        check("the key can be taken off the phone", off and "address" in kept and key not in kept)
+        check("the settings say that it is on, and take the key off the phone", on and off and "address" in kept and key not in kept, (on, off))
     finally:
         stop()
         server.close()
