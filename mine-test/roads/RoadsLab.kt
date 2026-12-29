@@ -1,0 +1,156 @@
+package net.osmand.plus.mine.directions
+
+import net.osmand.binary.BinaryMapIndexReader
+import net.osmand.data.LatLon
+import net.osmand.plus.mine.traffic.MeasuredWay
+import net.osmand.router.RouteCalculationProgress
+import net.osmand.router.RoutePlannerFrontEnd
+import net.osmand.router.RoutePlannerFrontEnd.RouteCalculationMode
+import net.osmand.router.RouteSegmentResult
+import net.osmand.router.RoutingConfiguration
+import net.osmand.router.RoutingContext
+import net.osmand.router.TurnType
+import net.osmand.util.MapUtils
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.system.exitProcess
+
+/**
+ * Ways across London by car, told as another map would have them (a few metres to the side, not quite straight), and the roads that are found along them.
+ * RoadsLab <folder with the maps>
+ */
+private class RoadsLab(private val maps: File) {
+
+	private var right = 0
+	private var wrong = 0
+
+	private class Trip(val name: String, val from: LatLon, val to: LatLon)
+
+	private val trips = listOf(
+		Trip("Trafalgar Square to Tower Bridge", LatLon(51.50809, -0.12756), LatLon(51.50550, -0.07536)),
+		Trip("Paddington to Greenwich", LatLon(51.51660, -0.17690), LatLon(51.48260, -0.00770)),
+		Trip("Wembley to Elephant and Castle", LatLon(51.55600, -0.27960), LatLon(51.49460, -0.10050)),
+		Trip("Hammersmith to Canary Wharf", LatLon(51.49230, -0.22360), LatLon(51.50540, -0.02350)),
+		Trip("Heathrow to Alexandra Palace", LatLon(51.47130, -0.45240), LatLon(51.59420, -0.13080)),
+		Trip("Croydon to Stratford", LatLon(51.37550, -0.09270), LatLon(51.54190, -0.00330)),
+		Trip("Soho to Shoreditch", LatLon(51.51360, -0.13650), LatLon(51.52330, -0.07710)),
+	)
+
+	private val readers get() = maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
+		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray()
+
+	private fun context(router: RoutePlannerFrontEnd): RoutingContext {
+		val limits = RoutingConfiguration.RoutingMemoryLimits(1024, 1024)
+		val config = RoutingConfiguration.getDefault().build("car", limits, HashMap<String, String>())
+		return router.buildRoutingContext(config, null, readers, RouteCalculationMode.NORMAL).apply {
+			leftSideNavigation = true
+			calculationProgress = RouteCalculationProgress()
+		}
+	}
+
+	private fun check(what: String, isRight: Boolean, found: Any?) {
+		if (isRight) right++ else wrong++
+		println("${if (isRight) "right" else "WRONG"} $what: $found")
+	}
+
+	private fun placesOf(route: List<RouteSegmentResult>): List<LatLon> {
+		val places = ArrayList<LatLon>()
+		for (road in route) {
+			val step = if (road.isForwardDirection) 1 else -1
+			var i = road.startPointIndex
+			while (true) {
+				val at = road.getPoint(i)
+				if (places.isEmpty() || places.last() != at) {
+					places += at
+				}
+				if (i == road.endPointIndex) {
+					break
+				}
+				i += step
+			}
+		}
+		return places
+	}
+
+	/** As another map has the way: so many metres to the left of where ours has it, and each point a little off by chance. */
+	private fun beside(places: List<LatLon>, aside: Double, noise: Double): List<LatLon> {
+		val random = Random(5)
+		val north = 111_195.0
+		return places.mapIndexed { i, at ->
+			val east = north * cos(Math.toRadians(at.latitude))
+			val a = places[maxOf(0, i - 1)]
+			val b = places[minOf(places.lastIndex, i + 1)]
+			val dx = (b.longitude - a.longitude) * east
+			val dy = (b.latitude - a.latitude) * north
+			val long = maxOf(0.1, hypot(dx, dy))
+			LatLon(at.latitude + (dx / long * aside + random.nextGaussian() * noise) / north, at.longitude + (-dy / long * aside + random.nextGaussian() * noise) / east)
+		}
+	}
+
+	private fun metresOf(route: List<RouteSegmentResult>) = route.sumOf { it.distance.toDouble() }
+
+	/** How much of a way runs on the roads of another. */
+	private fun shared(route: List<RouteSegmentResult>, other: List<RouteSegmentResult>): Double {
+		val roads = other.mapTo(HashSet()) { it.getObject().getId() }
+		return route.filter { it.getObject().getId() in roads }.sumOf { it.distance.toDouble() } / metresOf(route)
+	}
+
+	private fun turnsOf(route: List<RouteSegmentResult>) = route.mapNotNull { it.turnType }.filter { !it.isSkipToSpeak && it.value != TurnType.C }
+
+	/** Each turn by its sign and the road that it leads to, and each place that is passed twice within a short while. */
+	private fun told(route: List<RouteSegmentResult>): String {
+		val turns = route.filter { it.turnType.let { turn -> turn != null && !turn.isSkipToSpeak && turn.value != TurnType.C } }
+			.joinToString(" ") { "${it.turnType}:${it.getObject().name ?: it.getObject().getRef("", false, true) ?: "-"}(${it.distance.toInt()})" }
+		val places = placesOf(route)
+		val again = places.indices.filter { i -> (maxOf(0, i - 12) until i - 1).any { places[it] == places[i] } }
+		return "again at ${again.map { places[it] }}; $turns"
+	}
+
+	fun run(): Boolean {
+		for (trip in trips) {
+			val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+			val route = router.searchRoute(context(router), trip.from, trip.to, null)?.list.orEmpty()
+			if (route.isEmpty()) {
+				check(trip.name, false, "no route")
+				continue
+			}
+			val places = placesOf(route)
+			for ((how, aside, noise) in listOf(Triple("the same map", 0.0, 0.0), Triple("5 m to the side", 5.0, 1.5), Triple("12 m to the side", 12.0, 2.5))) {
+				val line = MeasuredWay(beside(places, aside, noise)).outline(most = 5000)
+				val began = System.nanoTime()
+				val finder = RoutePlannerFrontEnd()
+				val found = RoadsAlong(finder, context(finder)).find(line)
+				val took = (System.nanoTime() - began) / 1_000_000
+				if (found == null) {
+					check("${trip.name}, $how", false, "nothing, in $took ms")
+					continue
+				}
+				val there = shared(route, found)
+				val back = shared(found, route)
+				val gaps = found.zipWithNext().count { (a, b) -> a.endPoint != b.startPoint }
+				val ends = MapUtils.getDistance(found.first().startPoint, route.first().startPoint) to MapUtils.getDistance(found.last().endPoint, route.last().endPoint)
+				val turns = turnsOf(found).size
+				check("${trip.name}, $how", there > 0.97 && back > 0.97 && gaps == 0 && ends.first < 5 + aside && ends.second < 5 + aside
+						&& abs(turns - turnsOf(route).size) <= turnsOf(route).size * 0.1 + 1,
+					"%.1f of %.1f km, %.1f %% of the way and %.1f %% of what was found are shared, %d turns of %d, ends %.0f and %.0f m off, %d gaps, %d points, %d ms".format(
+						metresOf(found) / 1000, metresOf(route) / 1000, there * 100, back * 100, turns, turnsOf(route).size, ends.first, ends.second, gaps, line.size, took))
+				if (aside == 0.0) {
+					println("  the route: " + told(route))
+				}
+				println("  the roads: " + told(found))
+			}
+		}
+		println("$right ways as wanted, $wrong not")
+		return wrong == 0
+	}
+}
+
+fun main(args: Array<String>) {
+	if (!RoadsLab(File(args[0])).run()) {
+		exitProcess(1)
+	}
+}
