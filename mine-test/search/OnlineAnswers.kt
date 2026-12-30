@@ -42,6 +42,8 @@ class OnlineAnswers(file: File = File("answers.json")) {
 	private fun keyOf(address: String): String = when {
 		"wikipedia.org" in address -> "wikipedia " + valueOf(address, "gpssearch")
 		"postcodes.io" in address -> "postcode " + address.substringAfterLast('/')
+		// The same place can have another name in each language. Where the map was does not matter to the lab: it is London
+		"photon." in address -> "photon " + valueOf(address, "lang") + " " + valueOf(address, "q")
 		else -> "names " + valueOf(address, "q")
 	}
 

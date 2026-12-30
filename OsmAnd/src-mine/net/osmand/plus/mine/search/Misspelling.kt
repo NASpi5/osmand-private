@@ -30,6 +30,9 @@ internal class Misspelling(private val typed: List<String>, private val known: S
 		return all.takeIf { it <= maxOf(MOST_IN_WORD, typed.size) }
 	}
 
+	/** Not only said like it: each word is no more than two letters off. */
+	fun isCloseTo(name: List<String>): Boolean = name.size == typed.size && typed.indices.all { distance(typed[it], name[it]) <= MOST_IN_WORD }
+
 	private fun slips(at: Int, word: String): Int? {
 		val mine = typed[at]
 		if (mine == word) {

@@ -5,7 +5,7 @@ the list shows, what the search key does, and how long that takes.
 
 - `texts.txt`: the texts, each with what a person expects of it. The format is explained at its top. A name alone is not enough
   where a stop, a car park or a plaque goes by it as well: the fifth field says what the thing is.
-- `answers.json`: what Wikipedia and postcodes.io answer. The lab asks nobody. `answers.py` fetches what is missing, slowly.
+- `answers.json`: what Wikipedia, postcodes.io and Photon answer. The lab asks nobody. `answers.py` fetches what is missing, slowly.
 - `Lab.kt`, `LabHost.kt`, `LabMaps.kt`: the lab. `LabHost` stands where the app has its search page (`PageSearch`).
 - `stubs/`: the few classes of Android that the search needs.
 - `build.sh`, `jars.init.gradle`: how it is compiled.

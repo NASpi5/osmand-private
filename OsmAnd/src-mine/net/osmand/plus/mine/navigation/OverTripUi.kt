@@ -158,7 +158,7 @@ private fun OtherWay(ahead: TripTraffic) {
 					Text(it.about, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
 					Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 						val gone = remember(it) { mutableFloatStateOf(0f) }
-						LaunchedEffect(it) { fill(it.madeAt, TripTraffic.OFFER_MS) { share -> gone.floatValue = share } }
+						LaunchedEffect(it) { fill(it.madeAt, it.lasts) { share -> gone.floatValue = share } }
 						Choice(stringResource(R.string.mine_trip_stay), false, ahead::refuse, Modifier.weight(1f)) { gone.floatValue }
 						Choice(stringResource(R.string.mine_trip_take), true, ahead::take, Modifier.weight(1f))
 					}
