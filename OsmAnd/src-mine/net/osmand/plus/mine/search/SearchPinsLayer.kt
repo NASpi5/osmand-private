@@ -157,7 +157,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		if (onEngine) {
 			// Back on OsmAnd's renderer: the pins are its markers again
 			onEngine = false
-			EngineOverlays.setPins("")
+			EngineOverlays.setPins(EngineOverlays.Pins())
 			startOver()
 		}
 		if (mapRendererChanged || mapActivityInvalidated || night != settings.isNightMode) {
@@ -262,7 +262,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		}
 	}
 
-	private fun pinsForEngine(): String {
+	private fun pinsForEngine(): EngineOverlays.Pins {
 		val pins = EngineOverlays.Pins()
 		// The best match last: the engine draws them in the order written, a later one over an earlier one
 		for (spot in spots.asReversed()) {
@@ -279,7 +279,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 				PinLook.NAMED_BELOW -> pins.pin(place.latitude, place.longitude, "below", pictureOf(spot.place), spot.nameLines)
 			}
 		}
-		return pins.toString()
+		return pins
 	}
 
 	/** The markers are gone with the renderer, or were drawn for the other theme. */

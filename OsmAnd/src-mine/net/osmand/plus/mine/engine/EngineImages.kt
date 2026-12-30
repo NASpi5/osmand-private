@@ -336,6 +336,7 @@ internal class EngineImages(private val context: Context) {
 		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
 		const val TRACK = "track/"
+		val TRACK_ENDS = setOf("start", "finish", "both").mapTo(HashSet()) { TRACK + it }
 		const val TOWN = "town/"
 		const val STEP = "step/"
 		const val TIME = "time/"
