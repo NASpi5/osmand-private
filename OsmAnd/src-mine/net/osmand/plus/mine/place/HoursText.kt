@@ -1,6 +1,10 @@
 package net.osmand.plus.mine.place
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -24,4 +28,11 @@ internal fun hoursText(isOpen: Boolean, next: String): AnnotatedString {
 			append(" · $next")
 		}
 	}
+}
+
+/** "New Year's Day: hours may differ". */
+@Composable
+internal fun HolidayText(text: String, modifier: Modifier = Modifier) {
+	val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+	Text(text, modifier, color = colorResource(if (isDark) R.color.mine_early_dark else R.color.mine_early_light), style = MaterialTheme.typography.bodySmall)
 }

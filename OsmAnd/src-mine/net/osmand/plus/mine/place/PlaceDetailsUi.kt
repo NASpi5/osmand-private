@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -187,10 +188,9 @@ private fun Hours(state: PlaceState) {
 		return
 	}
 	DetailRow(R.drawable.ic_action_time, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
-		if (state.hasOurTime) {
-			Text(hoursText(week.isOpen, week.next))
-		} else {
-			Text(stringResource(R.string.mine_place_hours))
+		Column {
+			Text(if (state.hasOurTime) hoursText(week.isOpen, week.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
+			week.days.first().holiday?.takeIf { state.hasOurTime && !state.weekOpen }?.let { HolidayText(it) }
 		}
 	}
 	if (state.weekOpen) {
@@ -199,7 +199,10 @@ private fun Hours(state: PlaceState) {
 				val weight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal
 				Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
 					Text(day.name, Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
-					Text(day.hours, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+					Column(Modifier.weight(1f)) {
+						Text(day.hours, style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+						day.holiday?.let { HolidayText(it) }
+					}
 				}
 			}
 		}

@@ -62,6 +62,7 @@ import net.osmand.plus.mine.map.Popping
 import net.osmand.plus.mine.map.RisingSheetUi
 import net.osmand.plus.mine.map.SheetHandle
 import net.osmand.plus.mine.map.SheetHeight
+import net.osmand.plus.mine.place.HolidayText
 import net.osmand.plus.mine.place.Picture
 import net.osmand.plus.mine.place.WheelchairAccess
 import net.osmand.plus.mine.place.hoursText
@@ -185,6 +186,10 @@ private fun Rows(list: FoundList, below: Dp) {
 	LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = below + 72.dp)) {
 		if (state.places.isEmpty() && state.doubtful.isEmpty()) {
 			item { Nothing(list) }
+		} else {
+			state.holiday?.let { holiday ->
+				item { HolidayText(holiday, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) }
+			}
 		}
 		items(state.places) { FoundRow(it, list) }
 		if (state.doubtful.isNotEmpty()) {

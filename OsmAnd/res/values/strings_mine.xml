@@ -358,6 +358,16 @@
 	<string name="mine_filter_show_doubtful" translatable="false">Show %1$d that may fit</string>
 	<string name="mine_filter_none" translatable="false">No place fits</string>
 	<string name="mine_list_map" translatable="false">Map</string>
+	<string name="mine_holiday_may_differ" translatable="false">%1$s: hours may differ</string>
+	<string name="mine_holiday_new_years_eve" translatable="false">New Year\'s Eve</string>
+	<string name="mine_holiday_new_years_day" translatable="false">New Year\'s Day</string>
+	<string name="mine_holiday_good_friday" translatable="false">Good Friday</string>
+	<string name="mine_holiday_easter_sunday" translatable="false">Easter Sunday</string>
+	<string name="mine_holiday_easter_monday" translatable="false">Easter Monday</string>
+	<string name="mine_holiday_bank" translatable="false">Bank holiday</string>
+	<string name="mine_holiday_christmas_eve" translatable="false">Christmas Eve</string>
+	<string name="mine_holiday_christmas_day" translatable="false">Christmas Day</string>
+	<string name="mine_holiday_boxing_day" translatable="false">Boxing Day</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
 	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
 	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>
