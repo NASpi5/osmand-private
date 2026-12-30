@@ -88,6 +88,7 @@ import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
 import net.osmand.util.MapUtils
 import java.util.function.Consumer
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
@@ -100,7 +101,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, plugin.wikipedia, ::openFound, ::findWayTo,
 		{ addStop(it.location, describe(it)) }, ::clearSearch)
-	private val placeKinds = PlaceKinds { app.resources.openRawResource(R.raw.mine_kinds) }
+	private val placeKinds = PlaceKinds({ app.resources.openRawResource(R.raw.mine_kinds) }, { app.resources.openRawResource(R.raw.mine_things) })
+		.also { thread(name = "Kinds of places", block = it::prepare) }
 	private val mapCover = MapCover(app)
 	private val tilePlaces = TilePlaces(app, mapCover)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)

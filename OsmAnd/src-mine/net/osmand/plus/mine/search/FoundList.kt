@@ -175,9 +175,9 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	/**
 	 * Puts the places that a search has found on the map and in the list, best first. [byDistance]: the list has those
 	 * first that are nearest to the spot [around] which they were looked for; without it, it keeps their order. [onWay]:
-	 * where they are along the route of a trip. [onPins] is called once the pins are there.
+	 * where they are along the route of a trip. [kind]: what they were looked for. [onPins] is called once the pins are there.
 	 */
-	fun show(places: List<Amenity>, byDistance: Boolean, around: LatLon? = null, onWay: List<PlaceOnWay> = emptyList(),
+	fun show(places: List<Amenity>, byDistance: Boolean, around: LatLon? = null, onWay: List<PlaceOnWay> = emptyList(), kind: PlaceKind? = null,
 		onPins: () -> Unit) {
 		// The pins need not wait for what the list tells of the places, unless they go by that
 		val atOnce = state.chosen.isEmpty()
@@ -192,7 +192,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		reading = scope?.launch {
 			val began = System.nanoTime()
 			val read = withContext(Dispatchers.Default) {
-				reader.read(places.filter { it.location != null }, origin, here, onWay.associateBy { it.place }, wishes)
+				reader.read(places.filter { it.location != null }, origin, here, onWay.associateBy { it.place }, wishes, kind)
 			}
 			isWaiting = false
 			found = read

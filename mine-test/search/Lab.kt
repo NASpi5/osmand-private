@@ -57,6 +57,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '*' -> if (part == 1) eachKind()
 				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
 				line[0] == '~' -> if (part == parts) leaveOut(line.drop(1).trim())
+				line[0] == '%' -> if (part == parts && (only.isEmpty() || only in section)) host.tellThings(::say)
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '!' -> readOdd(line.drop(1).trim())
@@ -380,7 +381,8 @@ fun main(args: Array<String>) {
 	val answers = OnlineAnswers(File(here, "answers.json"))
 	val labMaps = LabMaps(maps, listOf(File(res, "values/phrases.xml"), File(res, "values-en-rGB/phrases.xml")))
 	val host = LabHost(labMaps,
-		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), File(repo, "OsmAnd/res-mine/raw/mine_lines.txt"), answers)
+		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), File(repo, "OsmAnd/res-mine/raw/mine_things.txt"),
+		File(repo, "OsmAnd/res-mine/raw/mine_lines.txt"), answers)
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }
