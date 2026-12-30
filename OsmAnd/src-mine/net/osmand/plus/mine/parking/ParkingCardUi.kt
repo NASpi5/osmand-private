@@ -24,10 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -140,15 +144,17 @@ private fun Dial(name: Int, labels: List<String>, chosen: Int, isRound: Boolean 
 
 @Composable
 private fun NoteDialog(card: ParkingCard) {
-	var note by remember { mutableStateOf(card.note) }
+	var note by remember { mutableStateOf(TextFieldValue(card.note, TextRange(card.note.length))) }
+	val field = remember { FocusRequester() }
 	AlertDialog(
 		onDismissRequest = { card.asked = null },
 		title = { Text(stringResource(R.string.mine_parking_note_title)) },
 		text = {
-			OutlinedTextField(value = note, onValueChange = { note = it.take(MOST_LETTERS) }, modifier = Modifier.fillMaxWidth(),
+			OutlinedTextField(value = note, onValueChange = { if (it.text.length <= MOST_LETTERS) note = it }, modifier = Modifier.fillMaxWidth().focusRequester(field),
 				label = { Text(stringResource(R.string.mine_parking_note)) }, maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+			LaunchedEffect(Unit) { field.requestFocus() }
 		},
-		confirmButton = { TextButton(onClick = { card.write(note) }) { Text(stringResource(R.string.shared_string_save)) } },
+		confirmButton = { TextButton(onClick = { card.write(note.text) }) { Text(stringResource(R.string.shared_string_save)) } },
 		dismissButton = { TextButton(onClick = { card.asked = null }) { Text(stringResource(R.string.shared_string_cancel)) } },
 		containerColor = MaterialTheme.colorScheme.surface
 	)
