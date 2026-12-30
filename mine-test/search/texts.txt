@@ -2061,7 +2061,7 @@ night bus 24 | Bus 24 | line
 river bus 1 | River bus RB1 | line
 rb1 | River bus RB1 | line
 rb6 | River bus RB6 | line
-k2 | Bus K2 | line
+k2 | K2 | place
 tube status | Tube and train status | line
 tfl status | Tube and train status | line
 london tube lines | Tube and train status | line
