@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.backend.ApplicationMode
 import java.util.function.Consumer
