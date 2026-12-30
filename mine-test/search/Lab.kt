@@ -57,6 +57,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '*' -> if (part == 1) eachKind()
 				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
 				line[0] == '~' -> if (part == parts) leaveOut(line.drop(1).trim())
+				line[0] == '%' -> if (part == parts) host.survey(line.drop(1).split(',').map { it.trim() }, ::say)
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '!' -> readOdd(line.drop(1).trim())

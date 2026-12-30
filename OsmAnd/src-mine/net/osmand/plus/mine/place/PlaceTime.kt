@@ -154,7 +154,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		underWay = true
 		val asking = ++round
 		val began = SystemClock.elapsedRealtime()
-		routing.calculateAside(params) { route: RouteCalculationResult? ->
+		routing.calculateAside(params, false) { route: RouteCalculationResult? ->
 			val took = SystemClock.elapsedRealtime() - began
 			val givenUp = params.calculationProgress.isCancelled
 			app.runInUIThread {

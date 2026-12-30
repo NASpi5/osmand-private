@@ -85,10 +85,11 @@ class SheetSwap(private val activity: MapActivity, private val listEdge: (IntArr
  * less, and from where a finger has left it ([SheetHand]). OsmAnd puts it there in one step, or in 200 ms.
  *
  * [top]: the part of the sheet that is below its shadow; [foot]: what belongs to it at the foot of the screen; [contents]: what
- * there is to read on it; [isNew]: it opens, and was not there before a restart; [end]: called when it has got there.
+ * there is to read on it; [isNew]: it opens, and was not there before a restart; [end]: called when it has got there; [step]: called for each step
+ * that it takes by itself.
  */
 class SheetGlide internal constructor(private val swap: SheetSwap, private val sheet: View, private val top: View, private val foot: View?,
-	@IdRes private val contents: IntArray, private var isNew: Boolean, private val end: End) {
+	@IdRes private val contents: IntArray, private var isNew: Boolean, private val end: End, private val step: Runnable?) {
 
 	/** [isCut]: what OsmAnd does after it has taken a sheet to another of its heights is still to be done. */
 	fun interface End {
@@ -99,6 +100,9 @@ class SheetGlide internal constructor(private val swap: SheetSwap, private val s
 	private var goal = 0
 	private var isCut = false
 
+	/** It has been somewhere. One that was there before a restart has not, and is put where it is to be. */
+	private var isPlaced = false
+
 	/** OsmAnd is taking the sheet to its [goal] until then. */
 	private var leftUntil = 0L
 
@@ -108,11 +112,19 @@ class SheetGlide internal constructor(private val swap: SheetSwap, private val s
 	/** How fast a finger has let it go, in pixels a second. Null: none did. */
 	private var push: Float? = null
 
+	/** It is on its way out of the screen. */
+	val isLeaving: Boolean get() = ride?.gone != null
+
+	/** Where it is to be: the end of the way that it is on, or [y], where it stands. */
+	fun aimOr(y: Int): Int = if (ride != null || animator != null) goal else y
+
 	/** Called where OsmAnd puts the sheet at [y]. False: it is to do so. */
 	fun move(y: Int, isByFinger: Boolean): Boolean {
 		val comes = isNew
+		val hasFrom = isPlaced || comes
 		isNew = false
-		if (isByFinger || !swap.isUsed) {
+		isPlaced = true
+		if (isByFinger || !hasFrom || !swap.isUsed) {
 			stop()
 			return false
 		}
@@ -163,7 +175,7 @@ class SheetGlide internal constructor(private val swap: SheetSwap, private val s
 	/** After a finger or a tap OsmAnd has the sheet go to [y]. [gone]: that is out of the screen, and what is to be done once it is there. */
 	fun carry(y: Int, gone: Runnable?) {
 		val speed = push
-		if (isNew) {
+		if (!isPlaced) {
 			// It has not been laid out yet, and comes to the right height by itself
 			gone?.run()
 			return
@@ -251,6 +263,7 @@ class SheetGlide internal constructor(private val swap: SheetSwap, private val s
 			}
 			val now = seconds
 			sheet.y = way.at(now)
+			step?.run()
 			if (now < way.seconds) {
 				Choreographer.getInstance().postFrameCallback(this)
 			} else {
@@ -288,6 +301,7 @@ class SheetGlide internal constructor(private val swap: SheetSwap, private val s
 		sheet.y = y
 		// It comes up with a sheet that comes up
 		foot?.translationY = maxOf(0f, y - goal)
+		step?.run()
 	}
 
 	/** The sheet is that of before, and what is on it is new. */

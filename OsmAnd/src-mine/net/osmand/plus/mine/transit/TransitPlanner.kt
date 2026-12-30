@@ -932,7 +932,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			app.getString(R.string.mine_way_options), R.drawable.mine_ic_options) { openOptions(state.night) }
 		else -> RouteTrouble(app.getString(R.string.mine_transit_none),
 			app.getString(if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl),
-			app.getString(R.string.mine_transit_retry), R.drawable.mine_ic_refresh, ::load)
+			app.getString(R.string.mine_transit_retry), R.drawable.mine_ic_refresh, act = ::load)
 	}
 
 	/** How far a walk is, in the units of the settings. */

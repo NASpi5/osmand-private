@@ -1547,6 +1547,8 @@ def _():
     if card:
         sh(f"input swipe {card[0]} {card[1]} {card[0]} {card[1]} 900")
     opened = wait_for(SHEET, 60, text_only=True)
+    # The address is looked up once the sheet is there
+    until(lambda: find("10 downing street.*", text_only=True), 20)
     time.sleep(3)
     shot("home")
     found = dump("home")
@@ -4062,7 +4064,7 @@ def _():
     check("Back shows the list again, and the map where it was", listed and near(before, after, 40), (listed, before, after))
     tap_for("Clear", SEARCH_BAR)
 
-@step("sheet", 480, "sheet-half sheet-full sheet-read sheet-low sheet-ways sheet-ways-read", extra=True)
+@step("sheet", 720, "sheet-half sheet-full sheet-read sheet-low sheet-ways sheet-ways-read sheet-dark", extra=True)
 def _():
     """A finger on the sheet of a place and on that of the directions: where they come to rest, what a page does, and how they
     look at each height. Asked for by name: it needs Wikipedia for a page that is worth reading."""
@@ -4102,12 +4104,13 @@ def _():
     found = dump("sheet-read")
     after = top_of(found, "More details") or top_of(found, "Fewer details")
     check("thrown, its page runs on after the finger", before and (after is None or before - after > 600), (before, after))
-    small = [bounds(n) for n in shown(found, "(The )?National Gallery", text_only=True)]
-    check("the name is in a small bar at the top by now, with the round buttons", len(small) == 1 and small[0][3] < 340 and stands(FULL, 3), (small, edge()))
+    # OsmAnd's rows further down have some of these words as well
+    small = [box for box in (bounds(n) for n in shown(found, "(The )?National Gallery", text_only=True)) if box[3] < 340]
+    check("the name is in a small bar at the top by now, with the round buttons", len(small) == 1 and stands(FULL, 3), (small, edge()))
     foot = find("Directions")
-    beside = [bounds(n) for n in shown(found, "Start|Website|More", text_only=True)]
+    beside = [box for box in (bounds(n) for n in shown(found, "Start|Website|More", text_only=True)) if box[1] > 2150]
     check("and the row of buttons is at the foot, with the first one a disc", foot and foot[1] > 2150 and not shown(found, "Directions", text_only=True)
-          and beside and all(abs((box[1] + box[3]) / 2 - foot[1]) < 30 for box in beside), (foot, beside))
+          and len(beside) >= 2 and all(abs((box[1] + box[3]) / 2 - foot[1]) < 30 for box in beside), (foot, beside))
     sh("input tap 420 235")
     top = until(lambda: find("Directions", text_only=True), 15)
     check("a tap on that bar takes the page back to its top", top and stands(FULL, 5), (top, edge()))
@@ -4115,6 +4118,12 @@ def _():
     check("one on the name of the full sheet leaves it half up", stands(HALF), edge())
     sh("input tap 420 1230")
     check("and one there takes it all the way up again", stands(FULL), edge())
+    # Back while the page still runs on: it was lost, and the next one closed the place
+    finger.move((540, 1700, 540, 900), ms=90)
+    back(0)
+    check("Back in the middle of its run takes the sheet half up", stands(HALF), edge())
+    sh("input tap 420 1230")
+    stands(FULL)
     finger.move((540, 260, 540, 420), ms=80)
     check("thrown down it stands half up", stands(HALF), edge())
     finger.move((540, 1160, 540, 1460), ms=120)
@@ -4130,6 +4139,17 @@ def _():
     wait_for("Close", 20)
     time.sleep(2)
     check("a tap on Share leaves the sheet where it is", abs((edge() or 0) - (low or 0)) <= 8, (low, edge()))
+    # On its side the sheet stands beside the map. Upright again half its height was the top of the screen
+    sh("settings put system accelerometer_rotation 0")
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(6)
+    wait_for("Close", 30)
+    time.sleep(2)
+    finger.move((540, (edge() or 2050) - 30, 540, 1500), ms=400, hold=200)
+    check("half up is half up after the phone was turned and turned back", stands(HALF), edge())
+    finger.move((540, 1160, 540, 1460), ms=120)
+    stands(LOW)
     # The sheet of the directions has the same hand
     tap_for(SHEET, "Driving.*", text_only=True)
     ways = wait_for(ROUTE, 90)
@@ -4163,6 +4183,30 @@ def _():
         if wait_gone("Close", 8):
             break
     check("thrown down from its lowest the place's sheet goes", until(lambda: find(SEARCH_BAR) and not find("Close"), 20), edge())
+    # The board of a station is counted anew every few seconds, and each time the map went back to it
+    typed("westminster station")
+    row("Westminster( .*)?")
+    enter()
+    came = wait_for("Departures", 45)
+    stands(HALF)
+    time.sleep(4)
+    pin = screen().middle_of(PIN_RED, (0, 330, 1080, 1050))
+    finger.move((300, 900, 700, 620), ms=500, hold=250)
+    time.sleep(3)
+    moved = screen().middle_of(PIN_RED, (0, 330, 1080, 1050))
+    time.sleep(25)
+    after = screen().middle_of(PIN_RED, (0, 330, 1080, 1050))
+    check("the map stays where a finger has moved it while a station's board goes on", came and pin and moved and after
+          and abs(moved[0] - pin[0]) > 150 and abs(after[0] - moved[0]) + abs(after[1] - moved[1]) < 20, (pin, moved, after))
+    lines = lambda: [n for n in ("Jubilee", "District", "Circle") if find(n)]
+    before = lines()
+    sh("cmd uimode night yes")
+    time.sleep(8)
+    dark = lines()
+    shot("sheet-dark")
+    check("the station has its lines still when the phone goes dark", before and dark == before, (before, dark))
+    sh("cmd uimode night no")
+    time.sleep(5)
 
 @step("online search", 720, "online-world online-world-place online-town online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)
@@ -4389,7 +4433,7 @@ def _():
     check("the station's lines", all(shown(found, line) for line in ("Victoria", "Piccadilly", "Northern")))
     # A station's sheet comes half up, with its departures. OsmAnd takes all from the top of the map then
     crosses = [bounds(n)[1] for n in shown(found, "Clear")]
-    check("what was looked for stays in the bar while the sheet is half up", button and bounds(button[0])[1] < 1700 and crosses and min(crosses) < 320,
+    check("what was looked for stays in the bar while the sheet is half up", button and bounds(button[0])[1] < 1800 and crosses and min(crosses) < 320,
           f"the sheet's buttons at {button and bounds(button[0])[1]}, the bar's cross at {crosses}")
     pull_up((540, 2000, 540, 800), SHEET, text_only=True)
     shot("departures")

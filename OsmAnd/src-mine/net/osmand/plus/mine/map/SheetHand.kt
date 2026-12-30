@@ -88,12 +88,15 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		return isBusy
 	}
 
-	/** Each touch comes by here first, also one that something on the sheet has. True: the sheet takes it from there. */
-	fun intercepts(event: MotionEvent): Boolean {
+	/**
+	 * Each touch comes by here first, also one that something on the sheet has. True: the sheet takes it from there. [isOnBar]: it is on what lies over
+	 * the top of the page: a button there is meant, and the page runs on until the finger moves it.
+	 */
+	fun intercepts(event: MotionEvent, isOnBar: Boolean = false): Boolean {
 		when (event.actionMasked) {
 			MotionEvent.ACTION_DOWN -> {
-				begin(event)
-				return isDragged || downY < held.stops.bar
+				begin(event, isOnBar)
+				return isDragged || !isOnBar && downY < held.stops.bar
 			}
 			MotionEvent.ACTION_MOVE -> follow(event)
 			MotionEvent.ACTION_POINTER_UP -> change(event)
@@ -134,6 +137,14 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		}
 	}
 
+	/** The sheet is sent somewhere else, or something else is about to be on it: its page does not run on. */
+	fun stopRun() {
+		if (isRunning) {
+			isRunning = false
+			scroller.abortAnimation()
+		}
+	}
+
 	/** The sheet is gone. */
 	fun end() {
 		isDragged = false
@@ -142,7 +153,7 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		forget()
 	}
 
-	private fun begin(event: MotionEvent) {
+	private fun begin(event: MotionEvent, isOnBar: Boolean) {
 		if (isDragged) {
 			// The end of that never came
 			letGo(0f)
@@ -154,7 +165,7 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		tracker = VelocityTracker.obtain()
 		track(event)
 		// The last few steps of a way are no reason to take a tap for a stop
-		if (glide.catchIt(slop) || isRunning && abs(scroller.finalY - scroller.currY) > slop) {
+		if (!isOnBar && (glide.catchIt(slop) || isRunning && abs(scroller.finalY - scroller.currY) > slop)) {
 			// What was to be done at the end of that way, which it does not get to now
 			isPutOff = true
 			take(sheet.y - downY)
@@ -254,7 +265,8 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 			if (!isRunning) {
 				return
 			}
-			if (scroller.computeScrollOffset()) {
+			// Less can be on the page by now than when it was let go
+			if (scroller.computeScrollOffset() && scroller.currY >= held.stops.end) {
 				held.moveTo(scroller.currY)
 				sheet.postOnAnimation(this)
 			} else {

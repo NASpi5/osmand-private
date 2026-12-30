@@ -55,6 +55,9 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 	private var lastY = Float.NaN
 	private var isStale = true
 
+	/** One that is low is taken half up by itself with all of its head. That goes on its way down from there. */
+	private var hasStood = false
+
 	/** From the sheet's edge at its full height to the status bar. */
 	val strip = (STRIP_DP * density).roundToInt()
 
@@ -63,7 +66,7 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 
 	/** By how much less of the sheet is to be seen when it is low than its whole head. */
 	val hidden: Int
-		get() = if (!isRaised() || others.any { it.visibility == View.VISIBLE }) 0
+		get() = if (!hasStood || !isRaised() || others.any { it.visibility == View.VISIBLE }) 0
 			else maxOf(0, row.top - bottomOf(name) - (LINE_GAP_DP * density).roundToInt())
 
 	private val frames = ViewTreeObserver.OnPreDrawListener {
@@ -111,10 +114,12 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 	 * What a page needs besides, for its last lines to be read above the buttons at the foot: nothing if it is so short that those stay where they are.
 	 * [end]: where the sheet's edge is at the end of the page without that; [full]: at its full height.
 	 */
-	fun roomAtFoot(end: Int, full: Int): Int = if (full - end > row.top + ROW_TOP_DP * density - bar.height) (FOOT_DP * density).roundToInt() else 0
+	fun roomAtFoot(end: Int, full: Int): Int =
+		if (row.visibility == View.VISIBLE && full - end > row.top + ROW_TOP_DP * density - bar.height) (FOOT_DP * density).roundToInt() else 0
 
 	private fun update(y: Float) {
 		val stops = held.stops
+		hasStood = isRaised() && (hasStood || y <= (stops.half ?: stops.lowest))
 		gone = maxOf(0f, stops.full - y)
 		val isRead = gone > 0
 		if (isRead || sheet.clipToOutline) {
@@ -132,7 +137,7 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 		val small = part(gone, 20f, 40f)
 		barParts.forEach { it.alpha = small }
 
-		val risen = if (isRead) ((stops.full + bar.height - y - row.top) / density - ROW_TOP_DP) / BUTTON_DP else 0f
+		val risen = if (isRead && row.visibility == View.VISIBLE) ((stops.full + bar.height - y - row.top) / density - ROW_TOP_DP) / BUTTON_DP else 0f
 		show(foot, risen > 0)
 		foot.translationY = (1 - risen.coerceIn(0f, 1f)) * foot.height
 

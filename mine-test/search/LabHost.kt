@@ -204,6 +204,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, linesFile: Fi
 		.filter { it.`object` is Street && words.titleOf(it).equals(street, ignoreCase = true) && MapUtils.getDistance(it.location, here) <= STREET_METRES }
 		.flatMap { MissingHouse.numbersOf(it) }
 
+	fun survey(words: List<String>, say: (String) -> Unit) = reader.submit { maps.survey(words, say) }.get()
+
 	fun named(name: String): List<Amenity> = reader.submit(Callable { maps.named(name, here) }).get()
 
 	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
