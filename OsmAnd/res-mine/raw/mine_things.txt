@@ -325,7 +325,7 @@ Portuguese restaurants/ristorante portoghese/portoghese/restaurante portugues/re
 American restaurants/ristorante americano/restaurante americano/restaurant americain/amerikanisch
 German restaurants/ristorante tedesco/restaurante aleman/restaurant allemand/deutsches restaurant
 Markets/mercato/mercati/mercatino/mercado/mercados/mercadillo/marche/markt/markte/feira
-Supermarkets/supermercato/supermercati/supermercado/supermercados/supermarche/supermarches/supermarkte/mercearia
+Supermarkets/supermercato/supermercati/supermercado/supermercados/supermarche/supermarches/supermarkt/supermarkte/mercearia
 Groceries/alimentari/generi alimentari/spesa/fare la spesa/ultramarinos/comestibles/compras/epicerie/lebensmittel/einkaufen/leche/lait/milch/leite
 Convenience stores/minimarket/minimercato/tienda de barrio/superette/spatkauf/spati/loja de conveniencia
 Greengrocers/fruttivendolo/fruttivendoli/verduraio/fruteria/fruterias/verduleria/primeur/marchand de legumes/obsthandler/frutaria
@@ -400,7 +400,7 @@ Job centres/centro per l'impiego/ufficio di collocamento/oficina de empleo/pole 
 Recruitment agencies/agenzia interinale/agenzie interinali/agenzia per il lavoro/empresa de trabajo temporal/agence d'interim/agence interim/zeitarbeit/zeitarbeitsfirma/agencia de emprego
 Architects/architetto/architetti/arquitecto/arquitectos/architecte/architectes/architekt/architekten/arquiteto
 Recycling/isola ecologica/raccolta differenziata/discarica/riciclaggio/punto limpio/reciclaje/dechetterie/dechetteries/recyclage/wertstoffhof/recyclinghof/altglas/ecoponto/reciclagem
-Pharmacies/farmacia/farmacie/parafarmacia/parafarmacie/farmaco/farmaci/medicina/medicine/medicinali/farmacias/farmacia de guardia/farmacia di turno/medicamento/medicamentos/pharmacie/pharmacies/pharmacie de garde/medicament/medicaments/apotheke/apotheken/notapotheke/medikamente/medikament/remedios
+Pharmacies/farmacia/farmacie/parafarmacia/parafarmacie/farmaco/farmaci/medicina/medicine/medicinali/farmacias/medicamento/medicamentos/pharmacie/pharmacies/medicament/medicaments/apotheke/apotheken/notapotheke/medikamente/medikament/remedios
 Hospitals/ospedale/ospedali/pronto soccorso/hospitales/urgencias/hopital/hopitaux/urgences/krankenhaus/krankenhauser/notaufnahme/hospitais/urgencia
 Doctors/medico/medici/dottore/dottoressa/guardia medica/ambulatorio/poliambulatorio/medico di base/centro medico/medicos/medecin/medecins/docteur/cabinet medical/arzt/arzte/arztpraxis/hausarzt
 Dentists/dentista/dentisti/studio dentistico/dentistas/dentiste/dentistes/zahnarzt/zahnarzte

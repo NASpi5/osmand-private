@@ -2148,7 +2148,7 @@ choclate | Chocolate | list
 macelleria | Butchers | list
 farmacia | Pharmacies | list
 farmacia vicino a me | Pharmacies near me | list
-farmacia aperta | Pharmacies.* | list
+farmacia aperta | Pharmacies open now | list
 benzinaio | Petrol stations | list
 supermercato | Supermarkets | list
 boulangerie | Bakeries | list
@@ -2216,3 +2216,14 @@ rifugio | Mountain huts | list
 noleggio sci | Ski hire | list
 seggiovia | Ski lifts | list
 funivia | Cable cars | list
+farmacia di turno | Pharmacies open now | list
+farmacia aperta ora vicino a me | Pharmacies near me open now | list
+ristorante aperto adesso | Restaurants open now | list
+parcheggio gratis | Car parks for free | list
+pizza senza glutine | Pizza with gluten free options | list
+pizza da asporto | Pizza with takeaway | list
+ristorante vegano | Vegetarian and vegan | list
+café con terraza | Coffee with outdoor seating | list
+supermarkt geöffnet | Supermarkets open now | list
+meat and fish | Meat and fish | list
+bacon and eggs in camden | Bacon and eggs in Camden.* | list

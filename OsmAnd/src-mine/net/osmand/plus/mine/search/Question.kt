@@ -437,12 +437,13 @@ class Questions(private val kinds: PlaceKinds) {
 			return asked(words.drop(from), kindOf)
 		}
 		for (wish in Wish.entries) {
-			val rest = when {
-				beginning(words, wish.before) > 0 -> words.drop(beginning(words, wish.before))
-				ending(words, wish.after) > 0 -> words.dropLast(ending(words, wish.after))
-				else -> continue
+			val before = beginning(words, wish.before)
+			val after = if (before > 0) 0 else ending(words, wish.after)
+			val other = if (before + after > 0) 0 else ending(words, wish.other)
+			if (before + after + other > 0) {
+				// "farmacia aperta". But there may be a "Bar Aperto"
+				asked(words.drop(before).dropLast(after + other), kindOf)?.let { return Asked(it.kind, it.wishes + wish, it.isMaybeName || other > 0) }
 			}
-			asked(rest, kindOf)?.let { return Asked(it.kind, it.wishes + wish, it.isMaybeName) }
 		}
 		return both(words)
 	}
@@ -457,6 +458,10 @@ class Questions(private val kinds: PlaceKinds) {
 			}
 		}
 		for (i in words.size - 1 downTo 1) {
+			if (words[i].lowercase() in AND || words[i - 1].lowercase() in AND) {
+				// "bars and restaurants" are no restaurants with bars
+				continue
+			}
 			val thing = named(words.take(i), kinds::sold)?.takeIf { it.isSold } ?: continue
 			if (i == words.lastIndex && isStore(words[i])) {
 				// A "meat shop" is no restaurant
