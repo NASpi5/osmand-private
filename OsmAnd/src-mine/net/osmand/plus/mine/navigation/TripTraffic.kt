@@ -33,8 +33,8 @@ import kotlin.math.max
  */
 class TripTraffic(private val app: OsmandApplication, private val traffic: TrafficTimes, private val routes: OtherRoutes) : OsmAndLocationListener {
 
-	/** Another way than the one that is followed, which it leaves at that one's point [parting]. */
-	class Offer(val way: RouteWay, val parting: Int, val title: String, val about: String)
+	/** Another way than the one that is followed, which it leaves at that one's point [parting]. [madeAt]: when it was made, by the phone's own clock. */
+	class Offer(val way: RouteWay, val parting: Int, val title: String, val about: String, val madeAt: Long)
 
 	/** What is offered just now. */
 	var offer by mutableStateOf<Offer?>(null)
@@ -47,7 +47,8 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 	private val phone = PhoneRoutes(app)
 	private val worker by lazy { Executors.newSingleThreadExecutor { Thread(it, "Traffic ahead") } }
 	private val handler = Handler(Looper.getMainLooper())
-	private val refused = Runnable { refuse() }
+	/** Nobody turns down what was not to be seen. */
+	private val refused = Runnable { if (seenBy > 0 && app.settings.MAP_ACTIVITY_ENABLED) refuse() else putAway() }
 	private val settled = Runnable { before = null }
 
 	private var followed: RouteCalculationResult? = null
@@ -58,6 +59,10 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 	private var refusedSeconds = 0
 	private var refusedUntil = 0L
 	private var offeredSeconds = 0
+	private var takenSeconds = 0
+
+	/** So many cards are there that tell of an offer: as a rule one, and none while the edge that it stands on is away. */
+	var seenBy = 0
 
 	fun attach() {
 		app.locationProvider.addLocationListener(this)
@@ -148,7 +153,7 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 		val arrival = DateFormat.getTimeFormat(app).format(Date(System.currentTimeMillis() + other.seconds * 1000L))
 		offeredSeconds = worth
 		offer = Offer(way, parting, app.getString(if (isClosed) R.string.mine_trip_closed else R.string.mine_trip_faster, less),
-			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, app.getString(R.string.mine_way_arrive, arrival)).joinToString(" · "))
+			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, app.getString(R.string.mine_way_arrive, arrival)).joinToString(" · "), now)
 		routes.offer(way, if (saved > 0) app.getString(R.string.mine_way_less, less) else tripTime(app, other.seconds))
 		handler.removeCallbacks(refused)
 		handler.postDelayed(refused, OFFER_MS)
@@ -170,32 +175,52 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 		return ahead < enough
 	}
 
-	/** The way that is offered is the route from now on. */
+	/** The way that is offered is the route from now on. It stays on offer until that is so. */
 	fun take() {
 		val offer = offer ?: return
 		val route = followed
-		putAway()
+		val seconds = offeredSeconds
+		handler.removeCallbacks(refused)
 		LOG.info("Trip: the other way is taken")
-		change(offer.way.route) {
-			before = route
-			handler.removeCallbacks(settled)
-			handler.postDelayed(settled, UNDO_MS)
+		change(offer.way.route) { isChanged ->
+			if (isChanged) {
+				putAway()
+				before = route
+				takenSeconds = seconds
+				handler.removeCallbacks(settled)
+				handler.postDelayed(settled, UNDO_MS)
+			} else if (offer === this.offer) {
+				handler.postDelayed(refused, OFFER_MS)
+			}
 		}
 	}
 
-	/** The way before is, after all. */
+	/** The way before is, after all, and the other one is not offered again soon. */
 	fun goBack() {
 		val route = before ?: return
 		handler.removeCallbacks(settled)
-		before = null
 		LOG.info("Trip: back to the way before")
-		change(route) { }
+		change(route) { isChanged ->
+			if (isChanged) {
+				before = null
+				refusedSeconds = takenSeconds
+				refusedUntil = SystemClock.elapsedRealtime() + REFUSED_MS
+			} else {
+				handler.postDelayed(settled, UNDO_MS)
+			}
+		}
 	}
 
-	/** Not by OsmAnd's own means, which would look for the phone among the next few points of the route only. */
-	private fun change(route: RouteCalculationResult, onChanged: () -> Unit) {
-		val location = app.locationProvider.lastKnownLocation ?: return
-		val way = traffic.of(route)?.way ?: return
+	/** Not by OsmAnd's own means, which would look for the phone among the next few points of the route only. If it cannot be done just now, that is said. */
+	private fun change(route: RouteCalculationResult, onDone: (Boolean) -> Unit) {
+		// In a tunnel there is no other than the last one
+		val location = app.locationProvider.lastStaleKnownLocation
+		val way = traffic.of(route)?.way
+		if (location == null || way == null) {
+			app.showShortToastMessage(R.string.mine_trip_not_now)
+			onDone(false)
+			return
+		}
 		worker.execute {
 			val at = way.along(LatLon(location.latitude, location.longitude), way.metres[route.currentRoute.coerceIn(way.metres.indices)], REACH_METRES)
 			if (at != null) {
@@ -203,8 +228,11 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 			}
 			val isChanged = at != null && app.routingHelper.changeRoute(route)
 			LOG.info("Trip: ${if (isChanged) "the route is another now" else "the route stays"}")
-			if (isChanged) {
-				app.runInUIThread(onChanged)
+			app.runInUIThread {
+				if (!isChanged) {
+					app.showShortToastMessage(R.string.mine_trip_not_now)
+				}
+				onDone(isChanged)
 			}
 		}
 	}

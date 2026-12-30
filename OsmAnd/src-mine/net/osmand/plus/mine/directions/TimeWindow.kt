@@ -20,11 +20,22 @@ import java.util.Date
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** What the window says while it is open. It outlasts the map: whoever turns the phone finds the wheels as they were. */
+class TimeWindowState {
+	var isOpen by mutableStateOf(false)
+	var night by mutableStateOf(false)
+	var pages by mutableStateOf(emptyList<TimeWindow.Page>())
+	var page by mutableStateOf(TimeWindow.Page.LEAVE)
+	var hour by mutableIntStateOf(0)
+	var minute by mutableIntStateOf(0)
+	var chosen by mutableStateOf<Date?>(null)
+}
+
 /**
  * Where somebody says when a trip is to be made, as in Google Maps: one page for when to leave, one for when to be there, and one for the last connection of a day. The first two have wheels for
  * the time, and all of them a line for the day. What is set there is told to [asked].
  */
-class TimeWindow(private val activity: MapActivity, private val asked: AskedTime) {
+class TimeWindow(private val activity: MapActivity, private val asked: AskedTime, state: TimeWindowState) {
 
 	enum class Page(@StringRes val title: Int) {
 		LEAVE(R.string.mine_transit_depart_at),
@@ -32,20 +43,20 @@ class TimeWindow(private val activity: MapActivity, private val asked: AskedTime
 		LAST(R.string.mine_when_last)
 	}
 
-	var isOpen by mutableStateOf(false)
+	var isOpen by state::isOpen
 		private set
-	var night by mutableStateOf(false)
+	var night by state::night
 		private set
-	var pages by mutableStateOf(emptyList<Page>())
+	var pages by state::pages
 		private set
-	var page by mutableStateOf(Page.LEAVE)
+	var page by state::page
 
 	/** What the wheels say. */
-	var hour by mutableIntStateOf(0)
-	var minute by mutableIntStateOf(0)
+	var hour by state::hour
+	var minute by state::minute
 
 	/** A moment of the day that somebody has chosen. */
-	private var chosen by mutableStateOf<Date?>(null)
+	private var chosen by state::chosen
 
 	// The window is one of the phone's own, so this view only hosts it
 	private val view = ComposeView(activity).apply {

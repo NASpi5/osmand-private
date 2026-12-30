@@ -5,6 +5,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../../OsmAnd/src-mine/net/osmand/plus/mine/search"
 # All of these are in the app as they are here. OnlineAnswers is the lab's own: it asks nobody
 SEARCH="Fame KindSearch KnownPlaceReader KnownPlaces KnownStore MissingHouse Misspelling NameRanking OnlinePlace OnlineSearch PlaceKinds PlaceSearch Question SearchHost SearchList Spelling StartSearch TypedSearch Ways Wish WorldPlaces"
-FILES=()
+# And of its public transport only what knows the lines by their names
+FILES=("$APP/../transit/Journey.kt" "$APP/../transit/TflLines.kt")
 for name in $SEARCH; do FILES+=("$APP/$name.kt"); done
 kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' "$1"/*.jar)" -d "$2" "${FILES[@]}" "$HERE"/*.kt "$HERE"/stubs/*.kt

@@ -42,8 +42,8 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		private val places = route.immutableAllLocations
 		/** At which of its points each of its directions begins. */
 		private val turns = IntArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].routePointOffset }
-		/** How long each of them takes on empty roads. */
-		val own = FloatArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].let { it.distance / it.averageSpeed } }
+		/** How long each of them takes on empty roads. One without a length can have no speed either, and takes no time. */
+		val own = FloatArray(route.immutableAllDirections.size) { i -> route.immutableAllDirections[i].let { it.distance / it.averageSpeed }.takeIf { it.isFinite() } ?: 0f }
 		/** A long route has tens of thousands of points: first needed for a question, which is not put together on the UI thread. */
 		val way by lazy { MeasuredWay(places.map { LatLon(it.latitude, it.longitude) }) }
 		/** How far along the way each of its directions begins. */
@@ -227,11 +227,11 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		return traffic
 	}
 
-	/** There is a key now, or none any more, or it is not to be used for this. */
+	/** There is a key now, or none any more, or it is not to be used for this. Or the app is on the screen again, after who knows how long. */
 	fun refresh() {
 		// Copied: who hears of a route may ask about another
 		val routes = synchronized(all) { all.keys.toList() }
-		routes.forEach { if (!isAsked(it)) forget(it) }
+		routes.forEach { forget(it) }
 		watch(watched)
 	}
 
@@ -258,6 +258,7 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 			}
 			direction.afterLeftTime = left.roundToInt()
 		}
+		route.timesChanged()
 		tell(route)
 	}
 

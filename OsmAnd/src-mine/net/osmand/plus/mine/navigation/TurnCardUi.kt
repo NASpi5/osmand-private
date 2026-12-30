@@ -134,7 +134,7 @@ private fun TurnCard(panels: NavigationPanels) {
 	Column(verticalArrangement = Arrangement.spacedBy(-CARD_CORNER)) {
 		Surface(Modifier.zIndex(1f), shape = RoundedCornerShape(CARD_CORNER), color = Color.Transparent, contentColor = ink, shadowElevation = 6.dp) {
 			Column(Modifier.drawBehind { drawRect(lerp(green, grey, (pages.currentPage + pages.currentPageOffsetFraction).coerceIn(0f, 1f))) }) {
-				HorizontalPager(pages, key = { page -> if (page == 0) state.index else later.getOrNull(page - 1)?.index ?: -page }) { page ->
+				HorizontalPager(pages, userScrollEnabled = !state.searching, key = { page -> if (page == 0) state.index else later.getOrNull(page - 1)?.index ?: -page }) { page ->
 					val step = later.getOrNull(page - 1)
 					if (page == 0) NextTurn(state) else if (step != null) LaterTurn(step, panels.format((state.metresLeft - step.left).coerceAtLeast(0)))
 				}

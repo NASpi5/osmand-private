@@ -205,9 +205,9 @@ internal class EngineTraffic(private val app: OsmandApplication, private val han
 		val old = shown
 		val now = SystemClock.uptimeMillis()
 		val turn = fresh.turn
-		val failure = turn.failure
 		val empty = turn.asked.get() > 0 && turn.good.get() == 0
 		Traffic.settled(turn)
+		val failure = Traffic.failureOf(turn)
 		if (empty && turn.isRefused && Traffic.family != null) {
 			// TomTom has two services with the same tiles, and the key can be one for the other
 			remove(fresh)

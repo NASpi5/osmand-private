@@ -256,4 +256,12 @@ fun shortLineName(name: String, mode: String): String {
 	}
 }
 
+/** How people say it: "Victoria" is the Victoria line, and "24" is bus 24. */
+fun lineTitle(name: String, mode: String): String = when (mode) {
+	Leg.BUS -> "Bus $name"
+	"river-bus" -> "River bus $name"
+	"tube", "overground", "elizabeth-line" -> if (name.endsWith("line", ignoreCase = true)) name else "$name line"
+	else -> name
+}
+
 private fun minutesBetween(from: Date, to: Date): Int = maxOf(0, ((to.time - from.time) / 60_000.0).roundToInt())

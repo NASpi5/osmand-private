@@ -120,7 +120,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		click(R.id.map_menu_button)
 	}
 	private val mapFit = MapFit(activity)
-	private val timeWindow = TimeWindow(activity, plugin.askedTime)
+	private val timeWindow = TimeWindow(activity, plugin.askedTime, plugin.timeWindow)
 	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix, mapFit) {
 		choosePoint(PointType.START)
 	}
@@ -179,6 +179,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
+
+	/** Those widgets are out of the screen: on a trip, and as long as the page at its end is there. */
+	private var areWidgetsAway = false
 
 	/** The microphone of the search bar. */
 	val voice: VoiceSearch get() = searchPage.voice
@@ -336,7 +339,19 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hideIdleCompass()
 	}
 
+	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
+	fun onResume() {
+		placeTime.update()
+		searchPage.onResume()
+	}
+
 	fun detach() {
+		if (!activity.isChangingConfigurations) {
+			timeWindow.close()
+		}
+		// The questions for a key go with the screen
+		plugin.tomtom.endTrial()
+		plugin.transitSources.rail.endTrial()
 		phoneTurn.detach()
 		mapFit.detach()
 		plugin.trafficTimes.removeListener(onTraffic)
@@ -461,7 +476,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton, is CompassButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
-		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating || wholeRoute
+		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating || wholeRoute || arrival.hasScreen
 		else -> false
 	}
 
@@ -608,7 +623,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val scale = activity.findViewById<View>(R.id.map_ruler_layout) ?: return
 		val engine = MapEngine.current
 		val shift = when {
-			isNavigating -> WIDGETS_AWAY_PX
+			areWidgetsAway -> WIDGETS_AWAY_PX
 			engine != null -> -engine.creditsHeight.toFloat()
 			else -> 0f
 		}
@@ -720,9 +735,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	private fun showNavigation(shown: Boolean, isSearching: Boolean, night: Boolean) {
-		if (isNavigating != shown) {
+		if (areWidgetsAway != (shown || arrival.hasScreen)) {
+			areWidgetsAway = !areWidgetsAway
 			// Out of the screen rather than hidden: OsmAnd shows and hides these itself
-			val shift = if (shown) WIDGETS_AWAY_PX else 0f
+			val shift = if (areWidgetsAway) WIDGETS_AWAY_PX else 0f
 			WIDGET_PANELS.forEach { activity.findViewById<View>(it)?.translationY = shift }
 		}
 		navigation.show(shown, isSearching, activity.contextMenu.isVisible, night)

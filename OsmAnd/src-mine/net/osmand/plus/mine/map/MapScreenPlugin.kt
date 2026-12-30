@@ -2,6 +2,7 @@ package net.osmand.plus.mine.map
 
 import android.content.Context
 import android.view.View
+import net.osmand.Location
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
@@ -15,8 +16,10 @@ import net.osmand.plus.mine.directions.AskedTime
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.directions.PlannedTimes
+import net.osmand.plus.mine.directions.TimeWindowState
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
+import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
@@ -71,6 +74,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** When the trip that is being planned is to be made, and how long its ways take then. */
 	val askedTime = AskedTime()
+	val timeWindow = TimeWindowState()
 	val plannedTimes = PlannedTimes(app, trafficTimes, askedTime)
 
 	/** The ways to go for that trip. */
@@ -91,6 +95,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** What people look for most by its name, and on the map. */
 	val knownMaps = KnownMaps(app, KnownSigns(app))
 
+	/** The key that the traffic on the map was last asked for with, as far as that has been told. */
+	private var keyOnMap = tomtom.held
+
 	private val enginePlaces = EnginePlacesLayer(app)
 
 	private val frameRequests = FrameRequests(app)
@@ -109,6 +116,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		Traffic.tomtom = tomtom
 		Traffic.times = trafficTimes
 		tomtom.onChange = {
+			if (keyOnMap !== tomtom.held) {
+				keyOnMap = tomtom.held
+				MapEngine.trafficChanged()
+			}
 			trafficTimes.refresh()
 			plannedTimes.refresh()
 			screen?.routesChanged()
@@ -199,6 +210,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		}
 	}
 
+	override fun mapActivityResume(activity: MapActivity) {
+		trafficTimes.refresh()
+		screen?.takeIf { it.activity === activity }?.onResume()
+	}
+
 	override fun mapActivityDestroy(activity: MapActivity) {
 		if (screen?.activity === activity) {
 			screen?.detach()
@@ -276,6 +292,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** True while our own panels show the route: OsmAnd's widgets stay away then. */
 	val isNavigating: Boolean get() = screen?.isNavigating == true
+
+	/** Each new place of the phone, with the app on the screen or not. */
+	override fun updateLocation(location: Location?) = tripLog.onFix(location)
 
 	/** OsmAnd is about to say when to turn: not if the voice is to do no more than warn. */
 	val saysTurns: Boolean get() = !isActive || tripVoice.saysTurns
