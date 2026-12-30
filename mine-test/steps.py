@@ -4545,6 +4545,8 @@ def _():
         time.sleep(1.5)
     wait_map(ABOVE_SHEET, 60, dark=True)
     shot("line-dark")
+    dim = screen().brightness((0, 1700, 1080, 2250))
+    check("the sheet turns dark while it is open", dim < 90, dim)
     sh("cmd uimode night no")
     time.sleep(5)
     back(2)
@@ -4591,6 +4593,69 @@ def _():
           (from_ and from_[-1][0], near_))
     tap("Close", 2)
     check("and the cross leads back to the station", wait_for("Departures", 20, text_only=True) and not named(nodes(), "Victoria line"))
+    at_map()
+
+@step("line kept", 560, "kept-line kept-turned kept-closed kept-board kept-pier", extra=True)
+def _():
+    """The page of a line stays when the phone is turned, and takes its line off the map as it goes. And two boards of what TfL calls by another name in its
+    lists than on its boards: the stations of the Elizabeth line, and the piers of the river buses. By day there is something to come at both."""
+    clock = datetime.now(timezone.utc)
+    hour = clock.hour + clock.minute / 60
+    purple = (0x69, 0x50, 0xA1)
+    def named(title):
+        return [n for n in nodes() if re.fullmatch(title, n.get("content-desc", "")) and n.get("class") != "android.widget.EditText"]
+    def open_line(text):
+        typed(text)
+        since = now()
+        enter()
+        return until(lambda: [m for m in logged(LINE_PAGE, since) if m[3] != "no"], 45)
+    def open_board(about):
+        """All that leaves at the station that the page is turned to: the number of departures."""
+        for _ in range(3):
+            if find("More departures", text_only=True):
+                break
+            pull_up((540, 1900, 540, 500), about, text_only=True)
+            time.sleep(1)
+        since = now()
+        tap("More departures", 1, text_only=True)
+        said = until(lambda: [m for m in logged(BOARD, since) if int(m[1]) > 0], 30) or logged(BOARD, since)
+        time.sleep(1)
+        return said and int(said[-1][1])
+
+    first = open_line("elizabeth line")
+    before = until(lambda: (lambda n: n if n >= 600 else 0)(coloured((purple,), (0, 480, 1080, 1100), 4)), 60, every=3)
+    wait_map(ABOVE_SHEET, 40)
+    shot("kept-line")
+    dump("kept-line")
+    check("the page of the Elizabeth line has what comes next", first and named("Elizabeth line") and (int(first[-1][3]) > 0 or not 6 <= hour < 23.5), (hour, first and first[-1][0]))
+    # Android ends the screen and makes another when the phone is turned
+    sh("settings put system accelerometer_rotation 0")
+    kept = []
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(6)
+        kept.append(bool(until(lambda: named("Elizabeth line"), 40)))
+        if turn:
+            shot("kept-turned")
+            dump("kept-turned")
+    check("the page of a line stays when the phone is turned, and when it is turned back", all(kept), kept)
+    count = open_board("Elizabeth line · .*|.* to .*")
+    shot("kept-board")
+    dump("kept-board")
+    check("and by day the board of its station has trains", count or not 6 <= hour < 23.5, (hour, count))
+    back(2)
+    tap("Close", 3)
+    wait_for(SEARCH_BAR, 20)
+    wait_map(seconds=40)
+    after = until(lambda: (lambda n: n + 1 if n < 100 else 0)(coloured((purple,), (0, 480, 1080, 1100), 4)), 40, every=3)
+    shot("kept-closed")
+    check("closed it takes the line off the map, though the phone was turned", (before or not on_engine()) and after and not named("Elizabeth line"), (before, after))
+
+    pier = open_line("rb1")
+    count = open_board("River bus · .*|.* to .*")
+    shot("kept-pier")
+    found = dump("kept-pier")
+    check("by day the board of a pier has its next boats", count or not 8 <= hour < 21, (hour, pier and pier[-1][0], count, [n.get("text") for n in shown(found, ".*Pier.*", text_only=True)][:2]))
     at_map()
 
 @step("beside the way", 560, "way-quiet way-moved way-turned way-place way-back way-pin way-stop", extra=True)
