@@ -15,6 +15,7 @@ import net.osmand.plus.mine.directions.hourAndDay
 import net.osmand.plus.mine.place.Holiday
 import net.osmand.plus.mine.place.HolidaysAround
 import net.osmand.plus.mine.place.PlaceHours
+import net.osmand.plus.mine.place.SunTimes
 import net.osmand.plus.mine.place.WheelchairAccess
 import net.osmand.plus.mine.place.isClockOurs
 import net.osmand.plus.mine.place.openNow
@@ -177,11 +178,11 @@ class FoundPlaces(private val app: OsmandApplication) {
 
 	/** Null where the map does not know when it is open, or the phone's clock is not the place's. */
 	private fun hoursOf(place: Amenity): PlaceHours? =
-		if (isClockOurs(app, place.location)) PlaceHours.of(place.openingHours, holidays.at(place.location)) else null
+		if (isClockOurs(app, place.location)) PlaceHours.of(place.openingHours, holidays.at(place.location), SunTimes(place.location)) else null
 
 	/** "Closes 6 pm", or nothing where there is nothing to add to its being open or closed. */
 	@WorkerThread
-	fun next(place: Amenity): String = PlaceHours.of(place.openingHours, holidays.at(place.location))?.let { openNow(app, it) }?.next.orEmpty()
+	fun next(place: Amenity): String = hoursOf(place)?.let { openNow(app, it) }?.next.orEmpty()
 
 	/** The map has a key of its own for each of the cuisines that OsmAnd knows by name. */
 	private fun cuisines(place: Amenity): List<String> = place.additionalInfoKeys.mapNotNull { key ->
