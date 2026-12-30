@@ -72,7 +72,7 @@ internal fun BoardRows(sheet: TransitSheet, page: BoardPage, below: Dp) {
 				val trouble = page.trouble
 				when {
 					trouble != null -> Trouble(trouble)
-					board == null -> Waiting(Modifier.padding(start = SIDE))
+					board == null || page.isOld(now) -> Waiting(Modifier.padding(start = SIDE))
 					else -> Note(stringResource(R.string.mine_departures_none), SIDE)
 				}
 			}

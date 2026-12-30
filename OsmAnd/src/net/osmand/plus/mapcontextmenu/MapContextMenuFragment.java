@@ -1419,6 +1419,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			updateMapDisplayPosition(true);
 			menu.updateControlsVisibility(true);
 			menu.onFragmentResume();
+			// Mapsand: whether the place is open may be another matter by now
+			placeActions.onResume(menu);
 			mapActivity.getMapLayers().getMapControlsLayer().showMapControlsIfHidden();
 		}
 	}

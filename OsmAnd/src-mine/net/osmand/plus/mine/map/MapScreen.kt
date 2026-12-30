@@ -72,6 +72,7 @@ import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.controllers.CompassModeWidgetDialogController
 import net.osmand.plus.settings.enums.CompassVisibility
+import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.controls.MapHudLayout
 import net.osmand.plus.views.controls.maphudbuttons.CompassButton
@@ -218,7 +219,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tripOnBack.isEnabled = navigation.hasBack || arrival.isShown
 		rideOnSheet()
 		namePlace()
-		transitSheet.follow()
+		transitSheet.follow(state.night)
 		directions.follow()
 		routePoints.follow()
 		routeButtons.follow()
@@ -348,6 +349,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.mapLayers.mapControlsLayer
 			.addCustomMapButton(roundButtons, false, false, false, true)
 		hideIdleCompass()
+		// The one under the other
+		plugin.keptLine?.let { transitSheet.restore(it, app.daynightHelper.isNightMode(ThemeUsageContext.MAP)) }
+		plugin.keptLine = null
 		plugin.keptSearch?.let(searchPage::restore)
 		plugin.keptSearch = null
 	}
@@ -361,6 +365,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun detach() {
 		if (activity.isChangingConfigurations) {
 			plugin.keptSearch = searchPage.keep()
+			plugin.keptLine = transitSheet.keep()
 		} else {
 			timeWindow.close()
 		}
@@ -438,7 +443,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
 
-	fun openLine(id: String, around: LatLon, night: Boolean) = transitSheet.openLine(id, around, night)
+	fun openLine(id: String, around: LatLon, night: Boolean): Boolean = transitSheet.openLine(id, around, night)
 
 	/** A line of public transport that was looked for, or null for all of them. */
 	private fun showLine(line: TransitLine?) {
@@ -1142,6 +1147,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openKinds() = kindsSheet.open(state.night)
 
 	private fun openConfigureMap() {
+		// It would lie over that
+		transitSheet.leave()
 		MapActivity.clearPrevActivityIntent()
 		activity.dashboard.setDashboardVisibility(true, DashboardType.CONFIGURE_MAP,
 			AndroidUtils.getCenterViewCoordinates(layersButton))

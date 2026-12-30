@@ -52,7 +52,10 @@ class TflLines(private val open: () -> BufferedReader) {
 	private fun byNumber(words: List<String>, isComplete: Boolean): List<NamedLine>? {
 		val rest = words.filter { it !in BUS_WORDS && it !in COUNTS }
 		// "sl 8" is SL8
-		val number = rest.joinToString("").takeIf { (rest.size == 1 || rest.size == 2 && rest[0].none(Char::isDigit)) && NUMBER.matches(it) } ?: return null
+		val said = rest.joinToString("").takeIf { (rest.size == 1 || rest.size == 2 && rest[0].none(Char::isDigit)) && NUMBER.matches(it) } ?: return null
+		// And so is "superloop 8". The 24 goes at night as well, and there is no N24
+		val letters = words.firstNotNullOfOrNull { LETTERS[it] }?.takeIf { said.all(Char::isDigit) }
+		val number = if (letters == null || letters == NIGHT && letters + said !in all) said else letters + said
 		val isSaid = words.any { it in BUS_WORDS }
 		val same = all[number]
 		val longer = if (!isSaid || isComplete) emptyList() else all.values.filter { it !== same && it.id.startsWith(number) && it.name.any(Char::isDigit) }
@@ -103,35 +106,41 @@ class TflLines(private val open: () -> BufferedReader) {
 		return area.isEmpty() || number.drop(area.length).toInt() > (DISTRICTS[area] ?: return false)
 	}
 
-	private companion object {
-		const val FIELDS = 5
-		const val MOST_WORDS = 5
-		const val MOST = 3
+	companion object {
+		/** Of all the lines that go by these there is a page. */
+		val MODES = setOf("bus", "tube", "overground", "dlr", "elizabeth-line", "tram", "river-bus")
+
+		private const val FIELDS = 5
+		private const val MOST_WORDS = 5
+		private const val MOST = 3
 		/** So many letters of a name tell which one it is. */
-		const val LEAST = 5
-		val NUMBER = Regex("[a-z]{0,2}\\d{1,3}")
-		val ARTICLES = setOf("the", "london")
+		private const val LEAST = 5
+		private val NUMBER = Regex("[a-z]{0,2}\\d{1,3}")
+		private val ARTICLES = setOf("the", "london")
 		/** What somebody wants to know of a line is on its page. */
-		val ABOUT_IT = setOf("status", "service", "times", "timetable", "stops", "map", "today", "now")
-		val BUS_WORDS = setOf("bus", "buses", "route", "superloop", "boat")
+		private val ABOUT_IT = setOf("status", "service", "times", "timetable", "stops", "map", "today", "now")
+		private val BUS_WORDS = setOf("bus", "buses", "route", "superloop", "boat")
 		/** They say no more than that a number follows. */
-		val COUNTS = setOf("number", "no", "night", "river")
-		val LINE_WORDS = setOf("line", "lines")
-		val TUBE_WORDS = setOf("tube", "underground", "train", "trains")
-		val SOME_LINES = TUBE_WORDS + setOf("tfl", "rail")
-		val STATES = setOf("status", "service", "services", "delay", "delays", "disruption", "disruptions", "closure", "closures", "problems", "strike", "strikes")
-		val OVERGROUND = listOf("overground")
+		private val COUNTS = setOf("number", "no", "night", "river")
+		/** What the numbers begin with of those that are called by a word. */
+		private const val NIGHT = "n"
+		private val LETTERS = mapOf("superloop" to "sl", "night" to NIGHT, "river" to "rb", "boat" to "rb")
+		private val LINE_WORDS = setOf("line", "lines")
+		private val TUBE_WORDS = setOf("tube", "underground", "train", "trains")
+		private val SOME_LINES = TUBE_WORDS + setOf("tfl", "rail")
+		private val STATES = setOf("status", "service", "services", "delay", "delays", "disruption", "disruptions", "closure", "closures", "problems", "strike", "strikes")
+		private val OVERGROUND = listOf("overground")
 		/** How far the postcodes of an area go. Of an area that is not here there are none in London, but other things go by its letter: K2, U2. */
-		val DISTRICTS = mapOf("n" to 22, "sl" to 9, "el" to 0)
+		private val DISTRICTS = mapOf("n" to 22, "sl" to 9, "el" to 0)
 
 		/** Nothing else is called that. */
-		val ONLY_LINES = setOf("bakerloo", "hammersmith-city", "waterloo-city", "suffragette")
+		private val ONLY_LINES = setOf("bakerloo", "hammersmith-city", "waterloo-city", "suffragette")
 		/** Streets, shops and stations are, or it is a word like any other. */
-		val OTHER_THINGS = setOf("victoria", "piccadilly", "central", "northern", "circle", "district", "metropolitan", "liberty", "weaver", "elizabeth")
-		val STATIONS = setOf("victoria", "piccadilly", "metropolitan")
-		val OTHER_NAMES = mapOf("docklands light railway" to "dlr", "croydon tram" to "tram", "croydon trams" to "tram", "crossrail" to "elizabeth")
+		private val OTHER_THINGS = setOf("victoria", "piccadilly", "central", "northern", "circle", "district", "metropolitan", "liberty", "weaver", "elizabeth")
+		private val STATIONS = setOf("victoria", "piccadilly", "metropolitan")
+		private val OTHER_NAMES = mapOf("docklands light railway" to "dlr", "croydon tram" to "tram", "croydon trams" to "tram", "crossrail" to "elizabeth")
 		/** What people call a line, and only with that word behind it. */
-		val LINE_NAMES = mapOf("met" to "metropolitan", "hammersmith" to "hammersmith-city", "h c" to "hammersmith-city", "waterloo" to "waterloo-city",
+		private val LINE_NAMES = mapOf("met" to "metropolitan", "hammersmith" to "hammersmith-city", "h c" to "hammersmith-city", "waterloo" to "waterloo-city",
 			"lizzie" to "elizabeth", "liz" to "elizabeth", "queen elizabeth" to "elizabeth", "goblin" to "suffragette", "east london" to "windrush", "north london" to "mildmay")
 	}
 }

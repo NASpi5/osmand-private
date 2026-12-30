@@ -70,6 +70,12 @@ fun main() {
 	val split = LineWays(listOf(ring.routes("ABC" to ""), ring.routes("DA" to "", prefix = "910")), false).near(spot(0, 0), 1).single()
 	check("one station with two numbers is one", split.stops.map { it.id }.toSet() == setOf("910A", "940A"), split.stops.map { it.id })
 
+	// It comes from Edgware Road to one station called Paddington, goes round, and calls at another one of that name before it ends at Edgware Road
+	val circle = listOf("H" to spot(-1500, 0), "P1" to spot(0, 0), "E1" to spot(800, 300), "B" to spot(1800, 300), "K" to spot(900, -1500), "P2" to spot(50, -400), "E2" to spot(800, 310))
+		.map { (id, place) -> Stop(when (id.first()) { 'P' -> "Paddington Underground Station"; 'E' -> "Edgware Road Underground Station"; else -> "$id Underground Station" }, place, id) }
+	val twoOfAName = LineWays(listOf(LineRoutes(circle.associateBy { it.id!! }, listOf(circle.map { it.id!! }), emptyList(), listOf("H &harr; E"))), false)
+	check("two stations of one name, each with its own way to the next one", twoOfAName.paths(emptyMap()).single().distinct().size == 7, twoOfAName.paths(emptyMap()))
+
 	// A bus stops on both sides of the road, under two names
 	val road = Net("A" to spot(0, 0), "B" to spot(400, 0), "C" to spot(800, 0), "K" to spot(820, 30), "L" to spot(380, 30), "M" to spot(10, 30))
 	val bus = LineWays(listOf(road.routes("ABC" to "A &harr; C", isBus = true), road.routes("KLM" to "K &harr; M", isBus = true)), true)

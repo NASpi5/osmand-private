@@ -83,7 +83,7 @@ internal class LineWays(routes: List<LineRoutes>, private val isBus: Boolean) {
 		if (isBus) {
 			return all.map { it.streets }.filter { it.size > 1 }
 		}
-		val drawn = HashSet<Set<String>>()
+		val drawn = HashMap<Set<String>, MutableList<Pair<LatLon, LatLon>>>()
 		return all.sortedBy { tracks[it].isNullOrEmpty() }.flatMap { way ->
 			val stops = way.stops.filter { it.place != null }
 			val places = stops.map { it.place!! }
@@ -92,10 +92,13 @@ internal class LineWays(routes: List<LineRoutes>, private val isBus: Boolean) {
 			val paths = ArrayList<ArrayList<LatLon>>()
 			var isGoingOn = false
 			for (i in 0 until stops.lastIndex) {
-				if (!drawn.add(setOf(keyOf(stops[i]), keyOf(stops[i + 1])))) {
+				// The Circle line comes from Edgware Road to one station called Paddington, and ends there after it has called at another one of that name
+				val same = drawn.getOrPut(setOf(keyOf(stops[i]), keyOf(stops[i + 1]))) { ArrayList() }
+				if (same.any { (a, b) -> isNear(a, places[i]) && isNear(b, places[i + 1]) || isNear(b, places[i]) && isNear(a, places[i + 1]) }) {
 					isGoingOn = false
 					continue
 				}
+				same.add(places[i] to places[i + 1])
 				val part = if (track != null && at != null && at[i].metres <= OFF_TRACK_M && at[i + 1].metres <= OFF_TRACK_M) track.part(at[i], at[i + 1])
 					else listOf(places[i], places[i + 1])
 				if (isGoingOn) paths.last().addAll(part) else paths.add(ArrayList(part))
@@ -114,10 +117,14 @@ internal class LineWays(routes: List<LineRoutes>, private val isBus: Boolean) {
 		const val ACROSS_M = 200.0
 		const val MOST_STOPS = 2
 		const val OFF_TRACK_M = 400.0
+		/** The two directions have a place each for a station, and these are no further apart. */
+		const val SAME_PLACE_M = 200.0
 		val VIA = Regex("\\bvia\\s+(.+)$")
 
 		/** "Edgware &harr; Morden via Bank". */
 		fun viaOf(name: String): String? = VIA.find(name.trim())?.let { Tfl.shortName(it.groupValues[1]) }
+
+		fun isNear(a: LatLon, b: LatLon): Boolean = MapUtils.getDistance(a, b) <= SAME_PLACE_M
 
 		fun isPart(way: List<String>, other: List<String>): Boolean = (0..other.size - way.size).any { other.subList(it, it + way.size) == way }
 	}

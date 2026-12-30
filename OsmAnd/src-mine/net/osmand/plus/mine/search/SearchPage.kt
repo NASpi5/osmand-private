@@ -311,6 +311,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		view.requestFocus()
 		takeKeys()
 		state.open = true
+		// The last one that comes is asked first, and the page of a line may lie under this one
+		closeOnBack.remove()
+		activity.onBackPressedDispatcher.addCallback(activity, closeOnBack)
 		closeOnBack.isEnabled = true
 		if (point != null) {
 			LOG.info("Search page: opened for a point of a route, $point")

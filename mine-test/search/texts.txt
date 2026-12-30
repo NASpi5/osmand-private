@@ -2052,6 +2052,10 @@ n29 | Bus N29 | line
 night bus n29 | Bus N29 | line
 bus 2 | Bus 2 | line
 superloop sl8 | Bus SL8 | line
+superloop 8 | Bus SL8 | line
+night bus 29 | Bus N29 | line
+night bus 24 | Bus 24 | line
+river bus 1 | River bus RB1 | line
 tube status | Tube and train status | line
 tfl status | Tube and train status | line
 london tube lines | Tube and train status | line
