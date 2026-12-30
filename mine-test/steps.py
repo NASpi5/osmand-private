@@ -7734,6 +7734,228 @@ def _():
     back()
     at_map()
 
+WAY_OUT = "How the app goes online"
+
+def open_privacy():
+    """The page on privacy, from its row in the settings."""
+    at_map()
+    tap_for("Menu", "All tools")
+    return tap_for("Settings", "Distance units") and tap_for("Privacy", WAY_OUT, text_only=True)
+
+def to_row(pattern, tries=14):
+    """Moves the page on until that is in view, well above its foot."""
+    for _ in range(tries):
+        found = nodes()
+        if any(230 < bounds(n)[1] and bounds(n)[3] < 2200 for n in shown(found, pattern)):
+            return found
+        finger.move((540, 1700, 540, 900), ms=500, hold=200)
+        time.sleep(1)
+    return None
+
+class WaysOut:
+    """What of the app gets out of the emulator, by the packets of its user. On the way to this machine they pass; all else is dropped, and counted."""
+
+    def __init__(self):
+        self.uid = sh(f"stat -c %u /data/data/{PKG}").strip()
+        self.said = ""
+        for tables in ("iptables", "ip6tables"):
+            self.said += sh(f"{tables} -w -N mine_out 2>&1; {tables} -w -F mine_out 2>&1")
+            if tables == "iptables":
+                self.said += sh(f"{tables} -w -A mine_out -d 10.0.2.2 -j RETURN 2>&1")
+            self.said += sh(f"{tables} -w -A mine_out -j DROP 2>&1; {tables} -w -I OUTPUT ! -o lo -m owner --uid-owner {self.uid} -j mine_out 2>&1")
+
+    def start(self):
+        """Counts anew from here on."""
+        for tables in ("iptables", "ip6tables"):
+            sh(f"{tables} -w -Z mine_out")
+        self.since = sh("date +%H:%M:%S").strip()
+
+    def lookups(self):
+        """The names of servers that the phone has looked up for it since then, as far as Android tells them. None where it keeps no list."""
+        lines = sh("dumpsys dnsresolver").splitlines()
+        if not any("DNS query log" in line for line in lines):
+            return None
+        found = [re.search(rf"time=(\S+) .*\buid={self.uid}\b.* hostname=(\S+)", line) for line in lines]
+        return sorted({m[2] for m in found if m and m[1] >= self.since})
+
+    def counts(self):
+        """How many packets went to this machine, and how many wanted to go elsewhere. None where the emulator does not tell."""
+        there, astray = 0, 0
+        lines = [line.split() for tables in ("iptables", "ip6tables") for line in sh(f"{tables} -w -nvxL mine_out").splitlines()]
+        rules = [line for line in lines if len(line) > 2 and line[2] in ("RETURN", "DROP")]
+        if len(rules) != 3:
+            return None
+        for line in rules:
+            if line[2] == "DROP":
+                astray += int(line[0])
+            else:
+                there += int(line[0])
+        return there, astray
+
+    def open_ones(self):
+        """Whom it wants to talk to just now, as the kernel writes it."""
+        lines = [line.split() for file in ("tcp", "tcp6") for line in sh(f"cat /proc/net/{file}").splitlines()[1:]]
+        return sorted({line[2] for line in lines if len(line) > 7 and line[7] == self.uid and not line[2].startswith("00000000")})[:12]
+
+    def end(self):
+        for tables in ("iptables", "ip6tables"):
+            sh(f"{tables} -w -D OUTPUT ! -o lo -m owner --uid-owner {self.uid} -j mine_out; {tables} -w -F mine_out; {tables} -w -X mine_out")
+
+@step("privacy", 1200, "privacy privacy-service privacy-off privacy-others privacy-end privacy-shut privacy-shut-map privacy-shut-search privacy-tor privacy-tor-stop privacy-no-tor privacy-tor-page privacy-no-vpn", extra=True)
+def _():
+    """Who is asked for what, on a page of its own with a switch for each, and how the app goes online. Through Tor (tor.py stands for it) all of it goes there and nothing past it. Where that or a
+    VPN is missing, or nothing is to go out, nothing does, and the app says why."""
+    over(51.5081, -0.1281, 16)
+    opened = open_privacy()
+    time.sleep(3)
+    shot("privacy")
+    found = dump("privacy")
+    check("privacy: a row of the settings opens the page, and the app goes online directly", opened and chip_on(found, "Directly"),
+          [n.get("text") for n in shown(found, "Directly|Through Tor|VPN only|Not at all")])
+    found = to_row("OpenFreeMap · .*") or []
+    told = [n.get("text") for n in shown(found, "OpenFreeMap · .*")]
+    check("privacy: it tells how often the map's server was asked", told and re.fullmatch(r"OpenFreeMap · Asked (once|\d+ times), (last )?at \d.*", told[0]), told)
+    more = to_row("More about Photon, by komoot")
+    whole = more and tap_for("More about Photon, by komoot", "What it keeps, by its own words", text_only=True)
+    time.sleep(1)
+    shot("privacy-service")
+    found = dump("privacy-service")
+    check("privacy: a tap tells who a service is, what it keeps and how it is without it", whole and all(shown(found, p, text_only=True) for p in (
+        "Who that is", "Its privacy policy", "When it is off", "Less about Photon, by komoot")))
+
+    # One service less
+    def photon_switch():
+        return next((n for n in nodes() if n.get("content-desc") == "Photon, by komoot" and n.get("checkable") == "true"), None)
+    there = until(photon_switch, 10)
+    was = there is not None and there.get("checked") == "true"
+    if there is not None:
+        sh("input tap {} {}".format(*middle(there)))
+    off = until(lambda: [n for n in [photon_switch()] if n is not None and n.get("checked") == "false"], 10)
+    begun = len(photon.asked)
+    typed("rifugio auronzo")
+    time.sleep(7)
+    shot("privacy-off")
+    dump("privacy-off")
+    check("privacy: a service that is switched off there is not asked any more", was and off and len(photon.asked) == begun, (was, bool(off), photon.asked[begun:]))
+    # The questions of today are there to be read, also those to a server that is none of the services
+    opened = open_privacy()
+    to_row("More about Photon, by komoot")
+    there = until(photon_switch, 10)
+    if there is not None:
+        sh("input tap {} {}".format(*middle(there)))
+    typed("trattoria mario firenze")
+    asked = until(lambda: len(photon.asked) > begun, 30)
+    opened = open_privacy()
+    found = to_row(r"10\.0\.2\.2:\d+", 30) or []
+    time.sleep(1)
+    shot("privacy-others")
+    dump("privacy-others")
+    seen = " ".join(n.get("text") for n in shown(found, r"(?s).*/api/\?.*"))
+    check("privacy: what was asked last can be read there", asked and "trattoria mario firenze" in seen, seen[:200])
+    found = to_row("Clear the counts and questions above", 30) or []
+    shot("privacy-end")
+    dump("privacy-end")
+    check("privacy: at its end it has what stays on the phone, to be deleted", all(shown(found, p, text_only=True) for p in (
+        "Recent searches and places", "Delete kept pieces of the map and photos")))
+
+    # Not at all
+    page = open_privacy() and tap_for("Not at all", "Nothing goes out.*", text_only=True)
+    shot("privacy-shut")
+    dump("privacy-shut")
+    out = WaysOut()
+    file = f"/data/data/{PKG}/shared_prefs/mapsand_privacy.xml"
+    tor = SocksServer()
+    def told_on_map(link, word, button):
+        """A part of the map is looked at that nobody has seen before: the word that comes up over it, with its button."""
+        follow(link)
+        return until(lambda: any(shown(found, word) and shown(found, button) for found in [nodes()]), 60)
+    try:
+        say("rules:", out.said.strip() or "in place")
+        # Also the start, where OsmAnd has questions of its own. What was open to the servers says goodbye before that
+        stop()
+        time.sleep(2)
+        out.start()
+        fresh()
+        begun = len(photon.asked)
+        # Nobody has looked there before
+        follow("geo:48.8584,2.2945?z=14")
+        wait_for(SHEET, 30, text_only=True)
+        back()
+        map_says = wait_for("Not online: switched off under Privacy. This part of the map is not on the phone.", 40)
+        shot("privacy-shut-map")
+        typed("rifugio auronzo")
+        said = wait_for("Not online: switched off under Privacy", 30)
+        time.sleep(3)
+        shot("privacy-shut-search")
+        dump("privacy-shut-search")
+        counts = out.counts()
+        looked_up = out.lookups()
+        check("privacy: with the app offline nothing leaves the phone, not at its start either", page and counts == (0, 0) and not looked_up and len(photon.asked) == begun,
+              (counts, looked_up, out.open_ones()))
+        check("privacy: and the map and the search say why", map_says and said, (map_says, said))
+
+        # Through Tor
+        stop()
+        preset("mapsand_privacy", {"door": "tor", "tor": tor.spot})
+        out.start()
+        since = time.time()
+        fresh()
+        over(48.8584, 2.2945, 14)
+        drawn = wait_map()
+        shot("privacy-tor")
+        by_tor = tor.servers(since)
+        check("privacy: through Tor the map is drawn", drawn and ("tiles.openfreemap.org", True) in by_tor, by_tor)
+        begun = len(photon.asked)
+        typed("getreidegasse 9 salzburg")
+        found_far = until(lambda: len(photon.asked) > begun, 30)
+        follow("geo:51.5074,-0.1223?z=17&q=Embankment+Underground+Station")
+        wait_for(SHEET, 60, text_only=True)
+        until(lambda: any(host == "api.tfl.gov.uk" for host, _ in tor.servers(since)), 40)
+        time.sleep(3)
+        shot("privacy-tor-stop")
+        dump("privacy-tor-stop")
+        by_tor, counts, looked_up = tor.servers(since), out.counts(), out.lookups()
+        check("privacy: so are the search and the departures of a station", found_far and ("api.tfl.gov.uk", True) in by_tor and ("10.0.2.2", True) in by_tor, by_tor)
+        check("privacy: Tor is told the names of the servers, and nothing goes past it", all(named for _, named in by_tor) and counts and counts[0] > 0 and counts[1] == 0 and not looked_up,
+              (counts, looked_up, out.open_ones(), by_tor))
+
+        # Nobody there
+        at_map()
+        tor.close()
+        out.start()
+        said = told_on_map("geo:41.8902,12.4922?z=14", "Not online: Tor is not running", "Get Orbot")
+        shot("privacy-no-tor")
+        dump("privacy-no-tor")
+        time.sleep(5)
+        counts = out.counts()
+        check("privacy: without Tor the map says so, with a button, and nothing goes out", said and counts and counts[1] == 0, (bool(said), counts))
+        page = open_privacy()
+        said = wait_for("Tor is not running", 20)
+        shot("privacy-tor-page")
+        dump("privacy-tor-page")
+        tor.open()
+        again_there = wait_for("Tor is running", 30)
+        at_map()
+        check("privacy: once Tor is there again the map goes on by itself", page and said and again_there and wait_map(seconds=90), (said, again_there))
+
+        # A VPN that is not on
+        page = open_privacy() and tap_for("VPN only", "No VPN is on", text_only=True)
+        at_map()
+        out.start()
+        since = time.time()
+        said = told_on_map("geo:52.5163,13.3777?z=14", "Not online: no VPN is on", "VPN settings")
+        shot("privacy-no-vpn")
+        dump("privacy-no-vpn")
+        time.sleep(5)
+        counts = out.counts()
+        check("privacy: without a VPN nothing goes out where one is wanted", page and said and counts and counts[1] == 0 and not tor.servers(since), (bool(said), counts, tor.servers(since)))
+    finally:
+        stop()
+        sh(f"rm -f {file}")
+        out.end()
+        tor.close()
+        fresh()
+
 @step("names", 150, "town-name glide-stopped", extra=True)
 def _():
     """The name of a town answers a tap, and a finger that stops a gliding map is no tap."""

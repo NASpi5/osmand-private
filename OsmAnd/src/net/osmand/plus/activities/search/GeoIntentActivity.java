@@ -68,6 +68,8 @@ public class GeoIntentActivity extends OsmandListActivity {
 		private Amenity place;
 		@Nullable
 		private String placeName;
+		// Mapsand: what to say of a short link that nobody has followed
+		private int unread;
 
 		private GeoIntentTask(@NonNull Intent intent, @Nullable ProgressDialog progress) {
 			this.intent = intent;
@@ -101,12 +103,18 @@ public class GeoIntentActivity extends OsmandListActivity {
 					String url = uri.toString();
 					// Mapsand: a short Google Maps link (maps.app.goo.gl) gives the place only in its redirect,
 					// and one with plain http leads to the same link with https first
-					for (int hop = 0; hop < 2 && GeoPointParserUtil.isGooGlUrl(url); hop++) {
+					boolean isAllowed = new net.osmand.plus.mine.privacy.OnlineHabits(app).getFollowsShortLinks();
+					for (int hop = 0; isAllowed && hop < 2 && GeoPointParserUtil.isGooGlUrl(url); hop++) {
 						String target = net.osmand.shared.util.PlatformUtil.INSTANCE.getNetworkAPI().resolveRedirectUrl(url);
 						if (target == null) {
 							break;
 						}
 						url = target;
+					}
+					if (GeoPointParserUtil.isGooGlUrl(url)) {
+						unread = isAllowed ? net.osmand.plus.mine.privacy.DoorWordsKt.noConnectionText(app, R.string.mine_link_unread)
+								: R.string.mine_link_switched_off;
+						return null;
 					}
 					List<GeoParsedPoint> points = GeoPointParserUtil.parsePoints(url);
 					// Mapsand: the place of that name by the pin, so that its sheet shows the place itself
@@ -137,6 +145,13 @@ public class GeoIntentActivity extends OsmandListActivity {
 				} catch (Exception e) {
 					LOG.error(e);
 				}
+			}
+			if (unread != 0) {
+				// Mapsand: nobody has said where a short link leads. It left an empty screen
+				app.showToastMessage(unread);
+				MapActivity.launchMapActivityMoveToTop(GeoIntentActivity.this);
+				GeoIntentActivity.this.finish();
+				return;
 			}
 			if (Algorithms.isEmpty(points)) {
 				return;

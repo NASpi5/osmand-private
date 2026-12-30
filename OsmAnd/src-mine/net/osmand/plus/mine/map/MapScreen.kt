@@ -44,6 +44,8 @@ import net.osmand.plus.mine.navigation.NavigationPanels
 import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.mine.place.placeKind
+import net.osmand.plus.mine.privacy.DoorHelp
+import net.osmand.plus.mine.privacy.DoorNotice
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.KindIcons
 import net.osmand.plus.mine.search.KindSearch
@@ -113,7 +115,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lines = TflLines { app.resources.openRawResource(R.raw.mine_lines).bufferedReader() }
 	private val quickStart = QuickStart(activity)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
-		ShortcutDrives(app, plugin.trafficTimes), lines, quickStart, ::findWay, ::showLine)
+		ShortcutDrives(app, plugin.trafficTimes), lines, plugin.transitSources, quickStart, ::findWay, ::showLine)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
 	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
@@ -128,7 +130,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** The place whose sheet has led to the open list of saved ones. Null where that was the page of all lists. */
 	private var listOpener: ListOpener? = null
-	private val settingsPage = SettingsPage(activity)
+	private val settingsPage = SettingsPage(activity, tilePlaces)
 	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }, ::openLists,
 		{ settingsPage.open(state.night) }) {
 		click(R.id.map_menu_button)
@@ -150,6 +152,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routePoints = RoutePoints(activity)
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
+	private val doorNotice = DoorNotice(app, DoorHelp(activity), state) { searchPage.state.open || settingsPage.state.open || savedPage.state.open }
 
 	/** One sheet of OsmAnd's becomes the next. */
 	val sheetSwap = SheetSwap(activity, ::edgeOfOurs)
@@ -364,6 +367,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.postDelayed(readKnownPlaces, KNOWN_PLACES_MILLIS)
 		phoneTurn.attach()
 		mapFit.attach()
+		doorNotice.attach()
 
 		layersButton.setShown(false)
 		hud.addMapButton(layersButton)
@@ -388,6 +392,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
 	fun onResume() {
+		doorNotice.onResume()
 		placeTime.update()
 		searchPage.onResume()
 		listSheet.renew()
@@ -407,6 +412,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		plugin.transitSources.rail.endTrial()
 		// It would stay beside the next pin without a name: the map knows it longer than this screen lives
 		MapEngine.namePin(null)
+		doorNotice.detach()
 		phoneTurn.detach()
 		mapFit.detach()
 		plugin.trafficTimes.removeListener(onTraffic)
@@ -685,6 +691,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& visibility.shouldShowTopButtons(isSheetHalf() || isPlaceCovered)
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
+		doorNotice.update()
 		// The map without a sheet of OsmAnd's, and without a line of public transport that was looked for
 		val isBare = state.barVisible && bottomShown && !transitSheet.isOverMap
 		state.isBare = isBare

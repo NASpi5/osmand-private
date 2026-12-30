@@ -602,7 +602,8 @@ public class FirstUsageWizardFragment extends BaseFullScreenFragment implements 
 			if (!app.getSettings().isInternetConnectionAvailable()) {
 				showNoInternetWizard(updateWizardView);
 			} else if (location == null) {
-				findLocation(activity, true, updateWizardView);
+				// Mapsand: OsmAnd asks its server here where the phone's address on the internet is, before anybody was asked
+				showNoLocationWizard(updateWizardView);
 			} else {
 				showSearchMapWizard(updateWizardView);
 			}

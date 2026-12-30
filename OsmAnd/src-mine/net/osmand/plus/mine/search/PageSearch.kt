@@ -27,6 +27,10 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override var online: Online by state::online
 	override var isSearching: Boolean by state::searching
 
+	override fun onNoConnection() {
+		state.isCutOff = true
+	}
+
 	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
 
 	override val middle: LatLon get() = app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }

@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.osmand.plus.R
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.privacy.noConnectionText
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.settings.TomTomKeyDialog
 
@@ -188,7 +190,7 @@ private fun TrafficLine(sheet: LayersSheet) {
 			stringResource(when (Traffic.state.value) {
 				Traffic.State.OFF, Traffic.State.LOADING -> R.string.mine_traffic_loading
 				Traffic.State.SHOWN -> R.string.mine_traffic_shown
-				Traffic.State.NO_CONNECTION -> R.string.mine_traffic_no_connection
+				Traffic.State.NO_CONNECTION -> noConnectionText(LocalContext.current, R.string.mine_traffic_no_connection)
 				Traffic.State.NO_ANSWER -> R.string.mine_traffic_no_answer
 				Traffic.State.KEY_REFUSED -> if (sheet.tomtom.state == TomTom.State.TIMES_ONLY) R.string.mine_traffic_times_only else R.string.mine_traffic_key_refused
 				Traffic.State.USED_UP -> R.string.mine_traffic_used_up

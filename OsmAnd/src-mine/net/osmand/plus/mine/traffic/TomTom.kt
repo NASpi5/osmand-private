@@ -11,6 +11,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.patience
 import net.osmand.util.MapUtils
 import org.json.JSONException
 import org.json.JSONObject
@@ -324,8 +325,8 @@ class TomTom(private val app: OsmandApplication) {
 		val connection = URL(address).openConnection() as HttpURLConnection
 		// The key goes where it was meant to go, and nowhere that sends it on
 		connection.instanceFollowRedirects = false
-		connection.connectTimeout = CONNECT_MS
-		connection.readTimeout = ANSWER_MS
+		connection.connectTimeout = patience(CONNECT_MS)
+		connection.readTimeout = patience(ANSWER_MS)
 		connection.setRequestProperty("User-Agent", PLAIN_CLIENT_NAME)
 		if (body != null) {
 			val bytes = body.toByteArray()
@@ -333,6 +334,7 @@ class TomTom(private val app: OsmandApplication) {
 			connection.setRequestProperty("Content-Type", "application/json")
 			connection.setFixedLengthStreamingMode(bytes.size)
 			connection.outputStream.use { it.write(bytes) }
+			app.onlineDoor.sent.add(connection.url, body)
 		}
 		val code = connection.responseCode
 		if (code != HttpURLConnection.HTTP_OK) {

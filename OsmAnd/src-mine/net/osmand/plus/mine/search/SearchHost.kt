@@ -37,6 +37,9 @@ internal interface SearchHost {
 	/** Something may still come. */
 	var isSearching: Boolean
 
+	/** Nobody could be reached who may know more of the text. */
+	fun onNoConnection() = Unit
+
 	/** Where to look first: around the phone, or, unless [isNearMe], around the middle of a map that shows another part of the world. */
 	fun around(isNearMe: Boolean): LatLon
 

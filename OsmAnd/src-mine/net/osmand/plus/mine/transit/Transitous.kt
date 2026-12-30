@@ -4,6 +4,7 @@ import android.content.Context
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.clientName
+import net.osmand.plus.mine.patience
 import net.osmand.util.MapUtils
 import org.json.JSONException
 import org.json.JSONObject
@@ -112,8 +113,8 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		}
 		val server = preferences.getString(ADDRESS, null)?.substringBeforeLast('/') ?: SERVER
 		val connection = URL("$server/$question?$wanted").openConnection() as HttpURLConnection
-		connection.connectTimeout = TIMEOUT_MS
-		connection.readTimeout = TIMEOUT_MS
+		connection.connectTimeout = patience(TIMEOUT_MS)
+		connection.readTimeout = patience(TIMEOUT_MS)
 		connection.setRequestProperty("Accept", "application/json")
 		connection.setRequestProperty("User-Agent", clientName(app))
 		val code = connection.responseCode

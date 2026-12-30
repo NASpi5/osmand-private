@@ -14,6 +14,7 @@ from far import DRIVEN, FORT, FarServer, metres, road
 from photon import PhotonServer
 from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
+from tor import SocksServer
 from traffic import TrafficServer, lengths, together
 
 START = time.time()

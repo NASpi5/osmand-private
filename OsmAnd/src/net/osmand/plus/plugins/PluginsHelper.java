@@ -914,11 +914,7 @@ public class PluginsHelper {
 		params.put("os", "android");
 		params.put("version", Version.getAppVersion(app));
 		params.put("lang", app.getLocaleHelper().getLanguage());
-		params.put("nd", String.valueOf(app.getAppInitializer().getFirstInstalledDays()));
-		params.put("ns", String.valueOf(app.getAppInitializer().getNumberOfStarts()));
-		if (app.isUserAndroidIdAllowed()) {
-			params.put("aid", app.getUserAndroidId());
-		}
+		// Mapsand: not for how many days the phone has had the app, how often it was started, and which phone it is
 		AndroidNetworkUtils.sendRequestAsync(app, ONLINE_PLUGINS_URL, params, null,
 				false, false, (resultJson, error, resultCode) -> {
 					OsmAndTaskManager.executeTask(new AsyncTask<Void, Void, List<OnlineOsmandPlugin>>() {

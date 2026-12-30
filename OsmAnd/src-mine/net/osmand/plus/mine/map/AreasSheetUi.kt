@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 import net.osmand.plus.mine.engine.EngineAreas
+import net.osmand.plus.mine.privacy.noConnectionText
 
 /** The sheet of saved map areas: what it is for, the button that saves the part on the screen, the list. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,7 +75,7 @@ internal fun AreasSheetUi(sheet: AreasSheet) {
 					LinearProgressIndicator(progress = { saving }, modifier = Modifier.fillMaxWidth())
 					Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 						Text(
-							text = if (state.waiting) stringResource(R.string.mine_areas_waiting)
+							text = if (state.waiting) stringResource(noConnectionText(LocalContext.current, R.string.mine_areas_waiting))
 								else stringResource(R.string.mine_areas_saving, (saving * 100).toInt()),
 							modifier = Modifier.weight(1f),
 							style = MaterialTheme.typography.bodyMedium

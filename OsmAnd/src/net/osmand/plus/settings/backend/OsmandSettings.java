@@ -690,7 +690,8 @@ public class OsmandSettings {
 		if (delta < 0 || delta > 15000 || update) {
 			internetConnectionAvailable = isInternetConnected();
 		}
-		return internetConnectionAvailable;
+		// Mapsand: there is none if the app is not to use it, see mine.privacy.OnlineDoor
+		return internetConnectionAvailable && ctx.getOnlineDoor().whyShut() == null;
 	}
 
 	public boolean isWifiConnected() {
@@ -1710,7 +1711,8 @@ public class OsmandSettings {
 	public final CommonPreference<Integer> PROXY_PORT = new IntPreference(this, "proxy_port", 0).makeGlobal().makeShared();
 
 	public boolean isProxyEnabled() {
-		return PROXY_HOST.get() != null && PROXY_PORT.get() > 0 && ENABLE_PROXY.get();
+		// Mapsand: only while the app goes online as any other, see mine.privacy.OnlineDoor
+		return PROXY_HOST.get() != null && PROXY_PORT.get() > 0 && ENABLE_PROXY.get() && ctx.getOnlineDoor().isOpen();
 	}
 
 	public final CommonPreference<String> USER_ANDROID_ID = new StringPreference(this, "user_android_id", "").makeGlobal();

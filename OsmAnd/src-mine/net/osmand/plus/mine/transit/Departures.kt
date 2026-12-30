@@ -212,7 +212,7 @@ class Departures {
 	/** What a tap on one of the lines of that place leads to: all of it, or where there is no page of it what it has next there. Null if there is neither. */
 	private fun opens(state: PlaceBoard, line: StopLine, night: Boolean): (() -> Unit)? {
 		val plugin = plugin ?: return null
-		val hasPage = line.mode in TflLines.MODES
+		val hasPage = line.mode in TflLines.MODES && plugin.transitSources.asksTfl
 		val source = state.source?.takeIf { state.board?.rows.orEmpty().any { it.line.name == line.shortName } }
 		return if (!hasPage && source == null) null else {
 			{

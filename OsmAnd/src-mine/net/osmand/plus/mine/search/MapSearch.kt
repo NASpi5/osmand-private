@@ -15,6 +15,7 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.MapBefore
 import net.osmand.plus.mine.map.MapCategory
 import net.osmand.plus.mine.map.MapScreenState
+import net.osmand.plus.mine.privacy.noConnectionText
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.views.corenative.NativeCoreContext
 import net.osmand.util.MapUtils
@@ -278,7 +279,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 			// The museums that everybody goes to, but the nearest petrol station. For meat a butcher before the supermarket at the corner
 			list.show(places, byDistance = kind?.isMixed != true && (isNearest || kind?.isByFame != true), around, kind = kind) {
 				if (places.isEmpty()) {
-					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
+					app.showShortToastMessage(if (isUnsure) noConnectionText(app, R.string.mine_no_map_no_connection) else R.string.mine_nothing_found)
 				} else {
 					onShown(places)
 				}
