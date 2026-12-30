@@ -506,6 +506,7 @@
 	<string name="mine_transit_only_by" translatable="false">Only by</string>
 	<string name="mine_transit_bus" translatable="false">Bus</string>
 	<string name="mine_transit_tube" translatable="false">Tube</string>
+	<string name="mine_transit_overground" translatable="false">Overground</string>
 	<string name="mine_transit_metro" translatable="false">Metro</string>
 	<string name="mine_transit_train" translatable="false">Train</string>
 	<string name="mine_transit_tram" translatable="false">Tram and light rail</string>
@@ -653,5 +654,14 @@
 	<string name="mine_rail_offer_about" translatable="false">With a free key from National Rail</string>
 	<string name="mine_more_lines" translatable="false">+%1$d more</string>
 	<string name="mine_due" translatable="false">Due</string>
+	<string name="mine_line_good" translatable="false">Good service</string>
+	<string name="mine_line_stations" translatable="false">Stations</string>
+	<string name="mine_line_stops" translatable="false">Stops</string>
+	<string name="mine_line_to" translatable="false">To %1$s</string>
+	<string name="mine_line_via" translatable="false">via %1$s</string>
+	<string name="mine_line_open" translatable="false">Show all of the line</string>
+	<string name="mine_line_more" translatable="false">More departures</string>
+	<string name="mine_lines_state" translatable="false">Tube and train status</string>
+	<string name="mine_lines_state_about" translatable="false">Tube, Overground, Elizabeth line, DLR and trams</string>
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>
 </resources>

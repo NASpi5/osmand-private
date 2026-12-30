@@ -1,6 +1,6 @@
 # What somebody types into the search of a map in London, and what Google Maps would make of it.
 #
-#   typed | what one of the first three rows is called | what the search key brings: list, place | where that is
+#   typed | what one of the first three rows is called | what the search key brings: list, place, way, line, online, nothing | where that is
 #
 # The names are regular expressions. The place is only told where another one goes by the same name: it has to be within a
 # kilometre of there, or within so many metres ("51.5074,-0.1278 20000"), "-" for none. After it may stand what the thing is that
@@ -2024,4 +2024,49 @@ supe | Supermarkets | list
 > parks | ~Queen.s Gardens | ~Wandle Park | ~Park Hill.*
 > stadiums | Selhurst Park
 > museums in croydon | Museum of Croydon
+@ 51.5080,-0.1281
+[Lines of public transport]
+victoria line | Victoria line | line
+the victoria line | Victoria line | line
+victoria line tube | Victoria line | line
+central line | Central line | line
+picadilly line | Piccadilly line | line
+piccadily line | Piccadilly line | line
+hammersmith and city line | Hammersmith & City line | line
+hammersmith & city | Hammersmith & City line | line
+waterloo and city line | Waterloo & City line | line
+met line | Metropolitan line | line
+elizabeth line | Elizabeth line | line
+elisabeth line | Elizabeth line | line
+northern line | Northern line | line
+district line status | District line | line
+bakerloo | Bakerloo line | line
+windrush line | Windrush line | line
+suffragette line | Suffragette line | line
+bus 24 | Bus 24 | line
+24 bus | Bus 24 | line
+number 24 bus | Bus 24 | line
+route 24 | Bus 24 | line
+24 | Bus 24 | line
+n29 | Bus N29 | line
+night bus n29 | Bus N29 | line
+bus 2 | Bus 2 | line
+superloop sl8 | Bus SL8 | line
+tube status | Tube and train status | line
+tfl status | Tube and train status | line
+london tube lines | Tube and train status | line
+train delays | Tube and train status | line
+> jubilee | ~Jubilee line
+> victoria l | ~Victoria line
+> bakerl | ~Bakerloo line
+> overground | ~Lioness line | ~Windrush line
+> dlr | ~DLR
+> n1 | ~Bus N1
+> e3 | ~Bus E3
+> h2 | ~Bus H2
+> sl8 | ~Bus SL8
+london victoria | .*Victoria.* | place,list
+circle | .*Circle.*|.*Circus.* | place,list,online,nothing
+@ 53.4794,-2.2453
+bus 24 | .* | place,list,online,nothing,way
 @ 51.5080,-0.1281

@@ -69,6 +69,27 @@ internal fun StopOnTheWay(rail: Rail, name: String, time: String?, punctuality: 
 	}
 }
 
+/** A stop that one can look at: a tap opens it. [isStrong]: one of the ends of the line, or the stop that counts. At the end of its row is [time]. */
+@Composable
+internal fun RailStop(stop: Stop, color: Int, above: Rail?, below: Rail?, isStrong: Boolean, onClick: () -> Unit, time: @Composable () -> Unit = {}) {
+	val colors = MaterialTheme.colorScheme
+	val isPale = (above ?: below)?.isPale == true
+	Box(Modifier.fillMaxWidth().heightIn(min = STOP_HEIGHT).clickable(enabled = stop.place != null, onClickLabel = stringResource(R.string.mine_run_stop_open), onClick = onClick)
+		.rail(above, below, STOP_HEIGHT / 2)) {
+		if (isStrong) {
+			EndDot(color, STOP_HEIGHT / 2)
+		} else {
+			Box(Modifier.offset(RAIL_X - 4.dp, STOP_HEIGHT / 2 - 4.dp).size(8.dp).background(Color.White.copy(alpha = 0.8f), CircleShape))
+		}
+		Row(Modifier.padding(start = WORDS_X, end = SIDE, top = 9.dp, bottom = 9.dp)) {
+			Text(stop.name, Modifier.weight(1f), fontSize = if (isStrong) 16.sp else 15.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+				fontWeight = if (isStrong && !isPale) FontWeight.Medium else null, color = if (isPale) colors.onSurfaceVariant else colors.onSurface,
+				textDecoration = if (stop.isCancelled) TextDecoration.LineThrough else null)
+			time()
+		}
+	}
+}
+
 /** The end of a line on the rail: round, with a white dot in it. */
 @Composable
 internal fun EndDot(color: Int, knot: Dp) {
@@ -213,6 +234,8 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 internal val RAIL_X = 32.dp
 internal val WORDS_X = 64.dp
 internal val RIDE_WIDTH = 18.dp
+/** A stop with a name of one line, from one dot to the next. */
+internal val STOP_HEIGHT = 40.dp
 private const val DARK = 0.02f
 /** So much of its colour the line loses where it lies behind. */
 private const val PALE = 0.6f
