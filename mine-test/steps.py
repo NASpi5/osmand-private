@@ -2165,9 +2165,13 @@ def _():
     sh(f"input swipe 900 {pills} 200 {pills} 300")
     time.sleep(1)
     more = nodes()
-    check("buttons for directions, the start of a trip, saving, website and sharing",
-          all(shown(found, p, text_only=True) for p in ("Directions", "Start", "Save"))
-          and all(shown(more, p, text_only=True) for p in ("Website", "Share")))
+    check("buttons for directions, the start of a trip and the website",
+          all(shown(found, p, text_only=True) for p in ("Directions", "Start")) and shown(more, "Website", text_only=True))
+    beside = [bounds(n) for n in (shown(found, p) for p in ("Save|Saved", "Share", "Close")) for n in n[:1]]
+    # The search bar has it too
+    title = max((bounds(n) for n in shown(found, "National Gallery.*", text_only=True)), key=lambda box: box[1], default=None)
+    check("round ones to save it, to share it and to close the sheet, beside its name", title and len(beside) == 3 and beside == sorted(beside)
+          and all(box[0] >= title[2] and abs((box[1] + box[3]) / 2 - (title[1] + title[3]) / 2) < 60 for box in beside), (title, beside))
     # What else OsmAnd can do there is a sheet of its own behind the last one
     if tap("More", 2, text_only=True):
         shot("place-behind")
@@ -2219,6 +2223,8 @@ def _():
     shot("place-full")
     found = dump("place-full")
     check("the sheet comes up with the finger", *up)
+    bar = [n for p in ("Save|Saved", "Share", "Close") for n in shown(found, p) if bounds(n)[3] < 350]
+    check("the bar over the full sheet has the round buttons too", len(bar) == 3, [bounds(n) for n in bar])
     check("photos of the place and what it is, from Wikipedia, once the sheet is pulled up",
           not early and told and int(told[-1][1]) >= 100 and int(told[-1][2]) >= 3 and shown(found, "Photo 1")
           and shown(found, ".*art museum.*") and shown(found, "From Wikipedia.*"), told and told[-1])
@@ -6587,7 +6593,7 @@ def _():
     opened = open_gallery()
     wait_map(ABOVE_SHEET)
     # Saved already when the step is done again
-    offered = tap_for("Save|Saved", "Save to list|Saved in", text_only=True)
+    offered = tap_for("Save|Saved", "Save to list|Saved in")
     time.sleep(2)
     shot("save-sheet")
     found = dump("save-sheet")
@@ -6605,7 +6611,7 @@ def _():
     wait_map(ABOVE_SHEET)
     shot("list-saved")
     found = dump("list-saved")
-    check("a new list takes the place", said and "not" not in said[-1][1] and shown(found, "Saved", text_only=True)
+    check("a new list takes the place", said and "not" not in said[-1][1] and shown(found, "Saved")
           and shown(found, place), said and said[-1][1])
     # Under the pin of the open place there is no small one
     back(2)

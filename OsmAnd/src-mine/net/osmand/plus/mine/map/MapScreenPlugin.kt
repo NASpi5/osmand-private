@@ -245,7 +245,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	}
 
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
-	val canStart: Boolean get() = isActive && screen?.canStart == true
+	fun canStartTo(menu: MapContextMenu): Boolean = isActive && screen?.canStartTo(menu) == true
 	val isStarting: Boolean get() = screen?.isStarting == true
 
 	fun startTo(menu: MapContextMenu) {

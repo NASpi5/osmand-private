@@ -39,7 +39,6 @@
 					android:layout_width="0dp"
 					android:layout_height="wrap_content"
 					android:layout_marginTop="10dp"
-					android:layout_marginEnd="@dimen/context_menu_padding_margin_default"
 					android:layout_weight="1"
 					android:orientation="vertical">
 
@@ -90,16 +89,11 @@
 
 				</FrameLayout>
 
-				<androidx.appcompat.widget.AppCompatImageView
-					android:id="@+id/mine_place_close"
-					android:layout_width="40dp"
-					android:layout_height="40dp"
-					android:layout_marginTop="4dp"
-					android:background="@drawable/mine_round_button"
-					android:contentDescription="@string/mine_close"
-					android:scaleType="center"
-					app:srcCompat="@drawable/mine_ic_close"
-					app:tint="?android:textColorSecondary" />
+				<FrameLayout
+					android:id="@+id/mine_place_buttons"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:layout_marginEnd="-8dp" />
 
 			</LinearLayout>
 
@@ -620,8 +614,9 @@
 
 				<TextView
 					android:id="@+id/context_menu_toolbar_text"
-					android:layout_width="wrap_content"
+					android:layout_width="0dp"
 					android:layout_height="wrap_content"
+					android:layout_weight="1"
 					android:ellipsize="end"
 					android:lines="1"
 					android:maxLines="1"
@@ -631,6 +626,12 @@
 					android:textSize="@dimen/abc_text_size_large_material"
 					tools:text="Toolbar"
 					tools:visibility="visible" />
+
+				<FrameLayout
+					android:id="@+id/mine_place_bar_buttons"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:layout_marginEnd="8dp" />
 
 			</LinearLayout>
 

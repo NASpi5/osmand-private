@@ -933,7 +933,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Whether the sheet of a place has a button that begins the trip there. */
-	val canStart: Boolean get() = quickStart.isPossible
+	fun canStartTo(menu: MapContextMenu): Boolean = quickStart.isPossible(menu.latLon)
 
 	/** The trip begins once its route is there. */
 	val isStarting: Boolean get() = quickStart.isWaiting
