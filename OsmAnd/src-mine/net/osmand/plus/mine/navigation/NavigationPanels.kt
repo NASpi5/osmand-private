@@ -146,20 +146,20 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		tellPlace()
 	}
 
-	/** Where in the window the upper edge of the sheet is, for the buttons that stand on it. Null while it is away. */
+	/** Where in the window the upper edge of the sheet is, or of the card that asks something over it, for the buttons that stand on it. Null while it is away. */
 	fun edge(spot: IntArray): Int? {
 		if (tripPanel.visibility != View.VISIBLE || !sheet.isShown || tripPanel.height == 0) {
 			return null
 		}
 		tripPanel.getLocationInWindow(spot)
-		return spot[1] + minOf(sheet.edge, tripPanel.height.toFloat()).toInt()
+		return spot[1] + minOf(sheet.edge, tripPanel.height.toFloat()).toInt() - answerHeight
 	}
 
 	private fun freeRows(): IntRange {
 		turnPanel.getLocationInWindow(spot)
 		val top = spot[1] + turnPanel.height
-		// As the sheet will be, not as it is on its way there
-		val low = sheet.stopOf(SheetHeight.LOW).toInt() - answerHeight
+		// As the sheet will be, not as it is on its way there, and over the pill that leads back: the phone would be under that
+		val low = sheet.stopOf(SheetHeight.LOW).toInt() - answerHeight - AndroidUtils.dpToPx(activity, FOLLOW_DP)
 		return if (low > top) top..low else 0..activity.mapView.currentRotatedTileBox.pixHeight
 	}
 
@@ -446,6 +446,8 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(NavigationPanels::class.java)
+		/** How high the pill "Follow again" is, with what is free under it. */
+		const val FOLLOW_DP = 64f
 		/** A second turn is told with the first one if it comes so soon after it, by car also if it is no further than that. */
 		const val SOON_SECONDS = 60f
 		const val SOON_METRES = 500

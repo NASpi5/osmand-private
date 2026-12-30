@@ -587,8 +587,9 @@ def make(night, satellite=False):
     for part, route in parts:
         footsteps("mapsand-route" + part + "-foot", route["source"], "foot", ["get", "colour"])
     # The arrows at the turns of the route, white on its line: a line through the turn, and a head where it
-    # ends, turned the way the route goes on (EngineRoute.showTurns)
-    turns = {"source": "mapsand-turns"}
+    # ends, turned the way the route goes on (EngineRoute.showTurns). From near by only: where the map shows all
+    # of a way in a town one of them reaches the next, and the route is a white line with a blue edge
+    turns = {"source": "mapsand-turns", "minzoom": 14}
     add("mapsand-turn", "line", filter=["==", ["get", "kind"], "turn"], **turns, layout=round_line,
         paint={"line-color": "#ffffff", "line-width": widths(8, 1.4, 12, 2.2, 16, 3, 20, 4.8)})
     add("mapsand-turn-head", "symbol", filter=["==", ["get", "kind"], "head"], **turns,
