@@ -27,7 +27,9 @@ class PlaceKind internal constructor(
 	/** Of what one wants to have the titles of the kinds of places that have it, those first that surely do: "Butchers", "Steakhouses". */
 	val soldAt: List<String> = emptyList(),
 	/** Only those of them that are of this kind as well: see [among]. */
-	private val other: PlaceKind? = null
+	private val other: PlaceKind? = null,
+	/** Only a part of its name is a word for something, and what the rest says nobody knows: see [calledSo]. */
+	val isByName: Boolean = false
 ) {
 	/** There is one by each title. */
 	override fun equals(other: Any?): Boolean = other is PlaceKind && other.title == title
@@ -148,7 +150,7 @@ class PlaceKind internal constructor(
 	internal fun calledSo(text: String): PlaceKind {
 		val told = KindPart(emptyList(), parts.flatMap { it.types + it.maybe }.distinct(), words = listOf(KindPart.phrase(text)))
 		return PlaceKind(text.replaceFirstChar { it.uppercase() }, listOf(told) + parts.map { if (it.isTold) it.at(LIKELY) else it }.sortedBy { it.rank },
-			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) }, other = other)
+			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) }, other = other, isByName = true)
 	}
 
 	/** The places of both kinds: "Bars and restaurants". */

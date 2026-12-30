@@ -87,6 +87,20 @@ internal class NameRanking(query: String) {
 			?: (result.objectType == ObjectType.POI_TYPE)
 	}
 
+	/**
+	 * Something else than the address that was typed, though each of the words stands for something there: 12 Oxford Street is not "12 high street oxford", and nor is an
+	 * embassy next to it that is called a High Commission. A shop for baths near the Royal Crescent of London is not "10 royal crescent bath".
+	 */
+	fun isOtherAddress(result: SearchResult): Boolean {
+		val streets = (listOfNotNull(result.relatedObject) + result.spatialResult?.objects.orEmpty()).filterIsInstance<Street>().map { wordsOf(it.name.orEmpty()) }
+		if (streets.isEmpty() || fits(result)) {
+			return false
+		}
+		val names = streets + listOf(wordsOf(nameOf(result)))
+		return result.objectType == ObjectType.POI && typed.firstOrNull()?.any(Char::isDigit) == true || typed.zipWithNext().any { (word, road) ->
+			road in ROAD_WORDS && word !in ROAD_WORDS && word.none(Char::isDigit) && names.none { name -> name.any { isBegun(word, it) } && name.any { isBegun(road, it) } } }
+	}
+
 	/** A house and another street or place near it, with a word from each: "30" in London and "St Mary Axe" is no "30 St Mary Axe". */
 	private fun isJoined(result: SearchResult): Boolean = result.objectType == ObjectType.HOUSE
 		&& result.spatialResult?.objects.orEmpty().let { all -> all.any { it is Amenity } || all.count { it is Street } > 1 }

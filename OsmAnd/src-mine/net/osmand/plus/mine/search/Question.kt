@@ -60,7 +60,9 @@ data class Question(
 	/** Nothing goes by the text, and this is what may be meant by it: see [Questions.guess]. */
 	val isGuess: Boolean = false,
 	/** But before that is taken for granted, somebody online is to be asked for the name: "Katz's Delicatessen" is not any deli. */
-	val isNameFirst: Boolean = false
+	val isNameFirst: Boolean = false,
+	/** The same where only the word for the kind tells it, and the rest of the text says nothing: "hotel miramonti corvara". */
+	val isUnsure: Boolean = false
 ) {
 	/**
 	 * What the phone is to be asked for. Its maps have "Bank" and that this is a station, and nobody there calls it a tube station:
@@ -411,11 +413,14 @@ class Questions(private val kinds: PlaceKinds) {
 				return null
 			}
 			// Nobody knows where that would be: "meat feast", "restaurant viande". But who asks for restaurants in a town wants none around here
-			val told = had(question.where.split(' '), kind)?.kind ?: if (question.isManyFirst && kind.soldAt.isEmpty()) return null else kind.calledSo(name)
-			return guess.copy(kind = told, where = "", isInside = false, isBeside = false)
+			val told = had(question.where.split(' '), kind)?.kind
+			if (told == null && question.isManyFirst && kind.soldAt.isEmpty()) {
+				return null
+			}
+			return guess.copy(kind = told ?: kind.calledSo(name), where = "", isInside = false, isBeside = false, isUnsure = told == null)
 		}
 		if (question.where.isNotEmpty()) {
-			return if (question.isAddress || question.isByComma) null else kinds.about(question.what)?.let { guess.copy(kind = it, what = "") }
+			return if (question.isAddress || question.isByComma) null else kinds.about(question.what)?.let { guess.copy(kind = it, what = "", isUnsure = it.isByName) }
 		}
 		val words = name.split(' ')
 		for (i in words.size - 1 downTo 1) {
@@ -424,8 +429,10 @@ class Questions(private val kinds: PlaceKinds) {
 				return guess.copy(kind = there, where = words.drop(i).joinToString(" "))
 			}
 		}
-		return kinds.about(name)?.let { guess.copy(kind = it) }
-			?: kindAtEnd(words) { named(it, kinds::named) ?: both(it)?.kind }?.second?.takeIf { it.isSold }?.let { guess.copy(kind = it.calledSo(name), isNameFirst = true) }
+		// "Pizzeria da michele napoli" may be the name of one, more than "scarpe da trekking" is that of a shoe shop
+		val isMaybeCalled = kinds.inOtherWords(words[0]) != null && words.drop(1).count { it.lowercase() !in IN_NAMES } > 1
+		return kinds.about(name)?.let { guess.copy(kind = it, isUnsure = isMaybeCalled) }
+			?: kindAtEnd(words) { named(it, kinds::named) ?: both(it)?.kind }?.second?.takeIf { it.isSold }?.let { guess.copy(kind = it.calledSo(name), isNameFirst = true, isUnsure = true) }
 	}
 
 	/** The kind of places that the words are for, by what [kindOf] makes of them, with what is said of it before it and behind it. */

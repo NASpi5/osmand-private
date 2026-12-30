@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -62,6 +61,7 @@ import net.osmand.plus.mine.place.PlaceGlyphs
 import net.osmand.plus.mine.place.hoursText
 import net.osmand.plus.mine.place.inkOn
 import net.osmand.plus.mine.search.TintedIcon
+import net.osmand.plus.mine.timeToAct
 import net.osmand.plus.render.RenderingIcons
 
 /** The sign of a list: what its places have on the map, without the tip. */
@@ -213,9 +213,9 @@ internal fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
 internal fun Removed(edits: SavedEdits, night: Boolean, modifier: Modifier) {
 	val point = edits.removed ?: return
 	val colors = MaterialTheme.colorScheme
-	val accessibility = LocalAccessibilityManager.current
+	val context = LocalContext.current
 	LaunchedEffect(point) {
-		delay(accessibility?.calculateRecommendedTimeoutMillis(UNDO_MILLIS, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_MILLIS)
+		delay(timeToAct(context, UNDO_MILLIS))
 		if (edits.removed === point) {
 			edits.forget()
 		}
