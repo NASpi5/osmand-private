@@ -839,13 +839,17 @@ def make(night, satellite=False):
     # go by the order of the tile, which is the tiles' own order of importance, as the styles of OpenMapTiles
     # have it
     by_rank = {"symbol-sort-key": ["get", "rank"]}
-    # A part of a town makes room for a sign that stands in its middle, if there is some beside it
-    aside = {"text-letter-spacing": 0.06, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 1.3,
+    # The parts of a town are in small capitals set wide, as in Google Maps, so that they are read as areas and not as one more place. Such a
+    # name makes room for a sign that stands in its middle, if there is some beside it
+    aside = {"text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 1.3,
              "text-padding": ["step", ["zoom"], 16, 12, 6, 14, 2]}
-    places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter", "hamlet", "isolated_dwelling"]),
+    part_of_town = {"text-transform": "uppercase", "text-letter-spacing": 0.1, **aside}
+    places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter"]),
+           13, 17, ["interpolate", ["linear"], ["zoom"], 13, 9.5, 16, 11.5], "text_suburb", **part_of_town)
+    places("place-hamlet", one_of("class", ["hamlet", "isolated_dwelling"]),
            13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb", **aside)
     places("place-suburb", ["==", ["get", "class"], "suburb"], 10.5, 16,
-           ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD, **aside)
+           ["interpolate", ["linear"], ["zoom"], 11, 10, 15, 13], "text_suburb", **part_of_town)
     places("place-village", ["==", ["get", "class"], "village"], 10, 16,
            ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town")
     # The tiles rank a place within its square of the map, by its kind first: the Tower of London came after a clinic there. The app writes the

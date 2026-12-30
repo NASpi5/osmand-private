@@ -6,6 +6,7 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.data.SpecialPointType
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.listitems.QuickSearchListItem
