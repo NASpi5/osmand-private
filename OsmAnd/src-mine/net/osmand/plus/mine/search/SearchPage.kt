@@ -49,6 +49,7 @@ import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.directions.modesInOrder
+import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.search.ShowQuickSearchMode
@@ -90,6 +91,9 @@ class SearchPageState {
 
 	/** How it stands with the search online for the text in the field. */
 	var online by mutableStateOf(Online.OFF)
+
+	/** Somebody online who may know more of it could not be reached. */
+	var isCutOff by mutableStateOf(false)
 
 	/** Before which of the [results] the row about that stands: those from there on do not have the name that was typed. */
 	var onlineAt by mutableIntStateOf(0)
@@ -142,7 +146,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. [onLine]: opens the page of a line of public transport; null for that of all lines. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
-	internal val drives: ShortcutDrives, lines: TflLines, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
+	internal val drives: ShortcutDrives, lines: TflLines, sources: TransitSources, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -156,7 +160,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val ways = Ways(questions)
 	private val links = PastedLink(activity)
 	internal val texts = RowTexts(app, lastFix)
-	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines)
+	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines, sources)
 	private val kindIcons = KindIcons(app)
 	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
 	internal val services = OnlineSearch(activity, answers)
@@ -537,6 +541,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		searching = null
 		waiting = null
 		state.online = services.offers(query)
+		state.isCutOff = false
 		state.chain = null
 		val link = pastedLink(query)
 		if (query.isBlank() || link != null) {

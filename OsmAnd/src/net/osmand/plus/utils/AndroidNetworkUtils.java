@@ -496,7 +496,8 @@ public class AndroidNetworkUtils {
 	                                                   @Nullable String contentType, boolean post) throws IOException {
 		HttpURLConnection connection = NetworkUtils.getHttpURLConnection(url);
 		connection.setRequestProperty("Accept-Charset", "UTF-8");
-		connection.setRequestProperty("User-Agent", app != null ? Version.getFullVersion(app) : "OsmAnd");
+		// Mapsand: not the name of this app, which few have
+		connection.setRequestProperty("User-Agent", app != null ? Version.getVersionForServers(app) : "OsmAnd");
 		connection.setConnectTimeout(CONNECT_TIMEOUT);
 		connection.setReadTimeout(READ_TIMEOUT);
 		if (body != null && post) {
@@ -565,7 +566,8 @@ public class AndroidNetworkUtils {
 		Bitmap res = null;
 		try {
 			URLConnection connection = NetworkUtils.getHttpURLConnection(url);
-			connection.setRequestProperty("User-Agent", Version.getFullVersion(ctx));
+			// Mapsand: the same
+			connection.setRequestProperty("User-Agent", Version.getVersionForServers(ctx));
 			connection.setConnectTimeout(CONNECT_TIMEOUT);
 			connection.setReadTimeout(READ_TIMEOUT);
 			BufferedInputStream inputStream = new BufferedInputStream(connection.getInputStream(), 8 * 1024);

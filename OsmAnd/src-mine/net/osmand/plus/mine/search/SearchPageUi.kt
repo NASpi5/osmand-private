@@ -87,6 +87,7 @@ import net.osmand.plus.mine.map.BAR_HEIGHT
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.map.searchStyle
+import net.osmand.plus.mine.privacy.noConnectionText
 import net.osmand.plus.mine.transit.LineTitle
 import net.osmand.plus.mine.transit.NamedLine
 import net.osmand.plus.mine.transit.TransitLine
@@ -440,14 +441,16 @@ private fun Results(page: SearchPage) {
 					stringResource(R.string.mine_search_online, state.text.text.trim())) { page.searchOnline() }
 			}
 		}
-		OUTCOMES[state.online]?.let { outcome -> item { Note(stringResource(outcome)) } }
+		OUTCOMES[state.online]?.let { outcome ->
+			item { Note(stringResource(if (state.online == Online.NO_CONNECTION) noConnectionText(LocalContext.current, outcome) else outcome)) }
+		}
 		items(state.results.drop(named.size)) { ResultRow(it, page, typed = typed) }
 		if (state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
 				Column(Modifier.padding(horizontal = SIGNS, vertical = 16.dp)) {
 					Text(stringResource(R.string.mine_nothing_found), style = MaterialTheme.typography.bodyLarge)
-					Text(stringResource(R.string.mine_nothing_found_try), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-						style = MaterialTheme.typography.bodyMedium)
+					Text(stringResource(if (state.isCutOff) noConnectionText(LocalContext.current, R.string.mine_online_no_connection) else R.string.mine_nothing_found_try),
+						Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 				}
 			}
 			if (state.routePoint == null) {

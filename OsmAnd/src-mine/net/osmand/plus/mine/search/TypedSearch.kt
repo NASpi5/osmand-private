@@ -722,6 +722,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					LOG.info("Search page: ${service.told}, ${places.size} found in $millis ms" + (if (service == Service.POSTCODES) ", a postcode" else "") +
 						if (outcome == Online.ANSWERED) "" else ", $outcome")
 					isCutOff = isCutOff || outcome != Online.ANSWERED && !isRefused
+					if (outcome == Online.NO_CONNECTION) {
+						host.onNoConnection()
+					}
 					onAnswer(places, service, outcome, isWanted())
 				}
 			}

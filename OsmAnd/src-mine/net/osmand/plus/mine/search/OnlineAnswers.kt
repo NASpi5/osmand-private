@@ -2,6 +2,7 @@ package net.osmand.plus.mine.search
 
 import androidx.annotation.WorkerThread
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.patience
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -30,8 +31,8 @@ class OnlineAnswers(private val nameFor: (String) -> String = { PLAIN_CLIENT_NAM
 		val url = URL(address)
 		val connection = url.openConnection() as HttpURLConnection
 		try {
-			connection.connectTimeout = timeoutMillis
-			connection.readTimeout = timeoutMillis
+			connection.connectTimeout = patience(timeoutMillis)
+			connection.readTimeout = patience(timeoutMillis)
 			connection.setRequestProperty("Accept", "application/json")
 			connection.setRequestProperty("User-Agent", nameFor(url.host))
 			val code = connection.responseCode

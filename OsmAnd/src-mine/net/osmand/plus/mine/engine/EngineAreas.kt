@@ -446,6 +446,19 @@ internal object EngineAreas {
 			bounds?.longitudeEast ?: 0.0, bounds?.latitudeNorth ?: 0.0, region)
 	}
 
+	/** What the map has kept of all that was looked at goes off the phone, but for the saved areas. [onDone]: whether it has. */
+	fun forgetRest(app: OsmandApplication, onDone: (Boolean) -> Unit) {
+		val manager = managerOf(app) ?: return onDone(false)
+		manager.clearAmbientCache(object : OfflineManager.FileSourceCallback {
+			override fun onSuccess() = onDone(true)
+
+			override fun onError(message: String) {
+				LOG.warn("Map engine: could not delete what it has kept of the map: $message")
+				onDone(false)
+			}
+		})
+	}
+
 	private fun managerOf(app: OsmandApplication): OfflineManager? = try {
 		MapLibre.getInstance(app)
 		EngineFetch.install(app)

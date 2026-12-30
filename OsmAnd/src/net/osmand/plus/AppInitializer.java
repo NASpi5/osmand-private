@@ -235,7 +235,9 @@ public class AppInitializer implements IProgress {
 	private void checkMapUpdates() {
 		OsmandSettings settings = app.getSettings();
 		long diff = System.currentTimeMillis() - settings.LAST_CHECKED_UPDATES.get();
-		if (diff >= MAP_UPDATES_CHECK_INTERVAL_MS && settings.isInternetConnectionAvailable()) {
+		// Mapsand: unless that is switched off on the page on privacy
+		if (diff >= MAP_UPDATES_CHECK_INTERVAL_MS && settings.isInternetConnectionAvailable()
+				&& new net.osmand.plus.mine.privacy.OnlineHabits(app).getLooksForMaps()) {
 			app.getDownloadThread().runReloadIndexFilesSilent();
 		}
 	}

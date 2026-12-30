@@ -4,8 +4,10 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Mapsand: whether the phone has an app for the search by voice (mine/search/VoiceSearch.kt) -->
+    <!-- Mapsand: whether the phone has an app for the search by voice (mine/search/VoiceSearch.kt), and Orbot, which brings
+         Tor along (mine/privacy/DoorHelp.kt) -->
     <queries>
+        <package android:name="org.torproject.android" />
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>

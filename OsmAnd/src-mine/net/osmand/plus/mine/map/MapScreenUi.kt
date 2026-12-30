@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.privacy.noConnectionText
 
 @Composable
 fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
@@ -135,9 +137,9 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 						NoticeStrip(notice, state.night) { state.notice = null }
 					}
 				}
-				// The new engine's map has a part it cannot draw without a connection
+				// The new engine's map has a part it cannot draw without a connection. A word with a button goes first
 				AnimatedVisibility(
-					visible = MapEngine.missing.value,
+					visible = MapEngine.missing.value && state.notice == null,
 					modifier = Modifier.align(Alignment.CenterHorizontally),
 					enter = fadeIn(),
 					exit = fadeOut()
@@ -265,7 +267,9 @@ private fun MissingPill() {
 		color = colors.inverseSurface,
 		shadowElevation = 4.dp
 	) {
-		Text(stringResource(R.string.mine_engine_missing), Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+		val context = LocalContext.current
+		Text(if (MapEngine.isFetching(context)) stringResource(R.string.mine_engine_missing, stringResource(noConnectionText(context, R.string.mine_transit_offline)))
+			else stringResource(R.string.mine_engine_not_fetched), Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
 			color = colors.inverseOnSurface, style = MaterialTheme.typography.labelLarge, maxLines = 3,
 			overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
 	}

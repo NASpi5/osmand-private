@@ -1,20 +1,28 @@
 package net.osmand.plus.mine.transit
 
+import android.content.Context
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import java.io.IOException
 
 /**
- * Who is asked about public transport: TfL in and around London, everywhere else [Transitous] unless that is switched off, and about the trains of Great Britain
- * [NationalRail] once there is a key for it.
+ * Who is asked about public transport: TfL in and around London, everywhere else [Transitous], and about the trains of Great Britain [NationalRail] once there is a key for it.
+ * Each of the first two can be switched off. Without TfL Transitous is asked about London as well.
  */
 class TransitSources(private val app: OsmandApplication) {
 
 	/** Who knows where the bus or the train of a ride is, and the line as that service calls it. */
 	class OfRide(val source: StopSource, val line: LineAtStop)
 
-	private val tfl by lazy { Tfl.forApp(app) }
+	private val preferences by lazy { app.getSharedPreferences(Transitous.PREFERENCES, Context.MODE_PRIVATE) }
+
+	private val tfl by lazy { Tfl.forApp(app, ::asksTfl) }
+
+	/** The switch for it is on the page on privacy. */
+	var asksTfl: Boolean
+		get() = preferences.getBoolean(TFL, true)
+		set(on) = preferences.edit().putBoolean(TFL, on).apply()
 
 	/** What TfL knows of whole lines. */
 	internal val lines: TflStops get() = tfl.lineStops
@@ -25,12 +33,15 @@ class TransitSources(private val app: OsmandApplication) {
 	/** One for each of the others, so that it stays the same one. */
 	private val joined = HashMap<StopSource?, StopsWithTrains>()
 
+	/** Whether TfL is who knows about that place, and may be asked. */
+	fun isOfTfl(place: LatLon): Boolean = Tfl.covers(place) && asksTfl
+
 	/** Who plans a trip between these places; null if nobody may. */
-	fun between(from: LatLon, to: LatLon): JourneySource? = if (Tfl.covers(from) && Tfl.covers(to)) tfl else transitous.takeIf { it.isOn }
+	fun between(from: LatLon, to: LatLon): JourneySource? = if (isOfTfl(from) && isOfTfl(to)) tfl else transitous.takeIf { it.isOn }
 
 	/** Who knows what leaves a stop there; null if nobody may tell. */
 	fun at(place: BoardPlace): StopSource? {
-		val base = if (Tfl.covers(place.latLon)) tfl.stops else transitous.takeIf { it.isOn }?.stops
+		val base = if (isOfTfl(place.latLon)) tfl.stops else transitous.takeIf { it.isOn }?.stops
 		return if (rail.isOn && hasTrains(place)) synchronized(joined) { joined.getOrPut(base) { StopsWithTrains(base, rail.stops, ::noTrains) } } else base
 	}
 
@@ -60,4 +71,8 @@ class TransitSources(private val app: OsmandApplication) {
 	/** What the board of a station has in place of the trains. */
 	private fun noTrains(error: IOException): Notice = if (error is KeyRefusedException) Notice(app.getString(R.string.mine_rail_refused), app.getString(R.string.mine_rail_refused_about), Notice.Weight.WARNING)
 		else Notice(app.getString(R.string.mine_rail_no_answer), app.getString(R.string.mine_rail_no_answer_about), Notice.Weight.WORD)
+
+	private companion object {
+		const val TFL = "tfl"
+	}
 }
