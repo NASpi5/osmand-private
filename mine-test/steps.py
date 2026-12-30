@@ -5810,6 +5810,131 @@ def _():
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 
+@step("back online", 960, "back-busy back-way back-no-way back-no-journeys back-own-lines back-journeys back-no-search back-search back-called-off back-started", extra=True)
+def _():
+    """What could not be had for lack of a connection is there by itself as soon as the phone is online again: a far way by road, journeys, places of a search. A server that has too much to
+    do is asked again while the directions are open. Where nobody can be asked for journeys, the lines on the phone's own map are there instead, under the word that says so. "Start" is taken
+    back by Back, and does its work once if it is tapped twice."""
+    fort, there = "Housesteads Roman Fort", r"Arrive .*\d:\d\d.*"
+    link = "geo:{0},{1}?q={0},{1}({2})".format(*FORT, fort)
+    server = FarServer()
+    files = []
+    def directions(mode, pattern, seconds=60):
+        wait_for(SHEET, 30, text_only=True)
+        tap_for(SHEET, "Driving.*", 30, text_only=True)
+        return tap_for(mode + ".*", pattern, seconds, tries=2)
+    asked_again = "Back online: what was missed is asked for again"
+    try:
+        stop()
+        files += [preset("mapsand_ways", {"address": server.way_address}), preset("mapsand_transit", {"address": server.journey_address})]
+        server.busy = True
+        fresh()
+        locate(True)
+        follow(link)
+        wait_for(fort, 60)
+        since = now()
+        busy = directions("Driving", "The server is busy")
+        shot("back-busy")
+        server.busy = False
+        came = wait_for(there, 110)
+        shot("back-way")
+        found = dump("back-way")
+        check("a server that is busy is asked again by itself while the directions are open", busy and came and logged("Directions: the way is asked for again", since)
+              and not shown(found, "The server is busy", text_only=True), (busy, came))
+
+        fresh()
+        asked = len(server.ways)
+        with offline():
+            follow(link)
+            wait_for(fort, 60)
+            since = now()
+            none = directions("Driving", "No connection")
+            shot("back-no-way")
+            told = dump("back-no-way")
+        came = wait_for(there, 90)
+        check("a way that could not be had without a connection comes by itself once there is one", none and shown(told, "No connection", text_only=True) and came
+              and len(server.ways) > asked and logged(asked_again, since), (none, came, len(server.ways) - asked))
+
+        # Journeys to the fort: the phone has no map of there, so it has no lines either
+        fresh()
+        with offline():
+            follow(link)
+            wait_for(fort, 60)
+            since = now()
+            none = directions("Public transport", "No connection")
+            time.sleep(6)
+            shot("back-no-journeys")
+            told = dump("back-no-journeys")
+        came = wait_for(JOURNEY, 90)
+        check("so do the journeys, and lines on the phone are not looked for where it has no map", none and came and logged(asked_again, since)
+              and not shown(told, ".*lines on this phone.*", text_only=True) and not logged("Public transport: the phone looks for lines of its own", since), (none, came))
+        # Across London it has
+        at_map()
+        with offline():
+            follow("geo:51.5309,-0.1233?q=51.5309,-0.1233(Kings Cross)")
+            wait_for(r".*King.s Cross.*", 60)
+            since = now()
+            none = directions("Public transport", "No connection")
+            own = wait_for("From the lines on this phone, without times", 150, text_only=True)
+            shot("back-own-lines")
+            told = dump("back-own-lines")
+        # OsmAnd's cards for them
+        lines = shown(told, "(?i)details|show on map", text_only=True)
+        check("where nobody can be asked the lines on the phone's map are there, under the word that says so", none and own and lines, (none, own, len(lines)))
+        came = wait_for(JOURNEY, 90)
+        time.sleep(3)
+        shot("back-journeys")
+        found = dump("back-journeys")
+        check("and give way to the journeys with their times", came and not shown(found, ".*lines on this phone.*", text_only=True), came)
+
+        fresh()
+        with offline():
+            tap_for(SEARCH_BAR, SEARCH_PAGE)
+            since = now()
+            type_text("trattoria mario firenze")
+            none = wait_for("Online search needs a connection", 60)
+            shot("back-no-search")
+        # The words in the field have a town behind them
+        came = wait_for("Trattoria Mario", 90, text_only=True)
+        shot("back-search")
+        dump("back-search")
+        check("the places of a search come by themselves too, with nothing typed anew", none and came and logged(asked_again, since), (none, came))
+
+        # "Start", and Back before the way is there
+        fresh()
+        locate(True)
+        server.takes = 8
+        follow(link)
+        ready = wait_for(fort, 60) and wait_for("Start", 30, text_only=True)
+        since = now()
+        tap("Start", 0, text_only=True)
+        sh("input keyevent KEYCODE_BACK")
+        off = until(lambda: logged("Map screen: the trip is called off before it began", since), 15)
+        time.sleep(10)
+        shot("back-called-off")
+        found = dump("back-called-off")
+        check("Back calls a trip off that has not begun yet, and nothing of it is left", ready and off and not shown(found, "Stop navigation") and not shown(found, "Driving.*")
+              and len(spots(screen(), ROUTE_LINE, ABOVE_WAYS)) < 5, (ready, bool(off), [n.get("text") for n in found if n.get("text")][:8]))
+        at_map()
+        follow(link)
+        ready = wait_for(fort, 60) and wait_for("Start", 30, text_only=True)
+        since = now()
+        button = shown(nodes(), "Start", text_only=True)
+        if button:
+            x, y = middle(button[-1])
+            sh(f"input tap {x} {y}; input tap {x} {y}")
+        going = wait_for("Stop navigation", 60)
+        shot("back-started")
+        times = len(logged("Quick start: the route is asked for", since))
+        check("a second tap on Start does no harm: the trip begins once its way is there", ready and going and times == 1, (ready, going, times))
+        end_trip()
+    finally:
+        stop()
+        server.close()
+        sh("rm -f " + " ".join(files))
+        fresh()
+    at_map()
+
 @step("other stops", 560, "stops-offer stops-board stops-bus stops-way stops-next stops-late stops-all stops-line stops-ride stops-taken", extra=True)
 def _():
     """What leaves a stop outside London: from Transitous. Where that was switched off the sheet says who could tell, and has a button that switches it on again. A bus there has its stops and

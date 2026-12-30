@@ -25,7 +25,12 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override val photon: Photon get() = page.photon
 	override val above: List<RowAbove> get() = state.quick.map { RowAbove(it.text.title, it.result, it.number) }
 	override val isChoosing: Boolean get() = page.isChoosing
-	override var online: Online by state::online
+	override var online: Online
+		get() = state.online
+		set(online) {
+			state.online = online
+			waitFor(online)
+		}
 	override var isSearching: Boolean by state::searching
 
 	/** The text that the list is for. */
@@ -33,6 +38,14 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 
 	override fun onTrouble(trouble: Online?) {
 		state.trouble = trouble
+		waitFor(trouble)
+	}
+
+	/** What could not be asked for is once there is a connection. */
+	private fun waitFor(outcome: Online?) {
+		if (outcome == Online.NO_CONNECTION) {
+			page.backOnline.follow(true)
+		}
 	}
 
 	override fun onNothingHere() {

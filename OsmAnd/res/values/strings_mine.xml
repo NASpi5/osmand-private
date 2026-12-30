@@ -443,7 +443,7 @@
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
 	<!-- Ways that a server finds where the phone finds none: mine.ways.OnlineWays -->
 	<string name="mine_ways_find" translatable="false">Find it online</string>
-	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
+	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, the size of your vehicle if you have set it, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
 	<string name="mine_ways_maps_about" translatable="false">Without a connection the phone needs the maps of %1$s.</string>
 	<string name="mine_ways_no_connection" translatable="false">No connection</string>
 	<string name="mine_ways_no_connection_about" translatable="false">The phone finds no way itself, and the server that finds it online cannot be reached.</string>
@@ -575,6 +575,9 @@
 	<string name="mine_transit_offline_about" translatable="false">Journeys and their times come from the internet.</string>
 	<string name="mine_transit_no_start_about" translatable="false">Your location is not known yet. Choose where the trip starts.</string>
 	<string name="mine_transit_retry" translatable="false">Try again</string>
+	<string name="mine_transit_own" translatable="false">From the lines on this phone, without times</string>
+	<string name="mine_transit_own_unwished" translatable="false">From the lines on this phone, without times and not by your route options</string>
+	<string name="mine_transit_own_looking" translatable="false">Looking at the lines on this phone</string>
 	<string name="mine_transit_attribution" translatable="false">Powered by TfL Open Data</string>
 	<string name="mine_transit_on_foot" translatable="false">On foot all the way</string>
 	<string name="mine_transit_from_stop" translatable="false">from %1$s</string>
@@ -617,10 +620,11 @@
 	<string name="mine_transit_text_title" translatable="false">%1$s to %2$s</string>
 	<string name="mine_transitous_offer" translatable="false">Look for journeys online?</string>
 	<string name="mine_transitous_offer_stops" translatable="false">See departures online?</string>
-	<string name="mine_transitous_offer_about" translatable="false">Journeys and departures with their times come from Transitous here, a free service run by volunteers. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
+	<string name="mine_transitous_offer_about" translatable="false">Journeys and departures with their times come from Transitous here, a free service run by volunteers. It gets the start and the end of a trip, however you travel, with your wishes such as step-free, or the stop you look at, and again while that is on the screen; besides the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
 	<string name="mine_transitous_turn_on" translatable="false">Turn on</string>
 	<string name="mine_transitous_who" translatable="false">Who runs it</string>
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
+	<string name="mine_transitous_without_none" translatable="false">Without it: no way found on this phone</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
 	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times, from Transitous</string>

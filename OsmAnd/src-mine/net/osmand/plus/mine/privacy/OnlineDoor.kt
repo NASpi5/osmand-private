@@ -140,6 +140,10 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		listeners.add(listener)
 	}
 
+	fun forget(listener: () -> Unit) {
+		listeners.remove(listener)
+	}
+
 	private fun settle() {
 		if (chosen != Door.VPN) {
 			bindTo(null)

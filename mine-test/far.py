@@ -72,6 +72,8 @@ class FarServer:
         self.ways, self.journeys = [], []
         # The server of the ways has too much to do
         self.busy = False
+        # How long that one takes for an answer
+        self.takes = 1
         # When the first journey sets off
         self.start = None
         self.told = read("ways_far.json")
@@ -85,8 +87,8 @@ class FarServer:
                 outer.ways.append((time.time(), question, dict(self.headers.items())))
                 if self.path != WAY:
                     return self.answer(404, b"{}")
-                # The real one takes about as long for so far a way
-                time.sleep(1)
+                # The real one takes about a second for so far a way
+                time.sleep(outer.takes)
                 if outer.busy:
                     return self.answer(503, b"no room")
                 first = question["locations"][0]
