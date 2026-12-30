@@ -9,13 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import net.osmand.PlatformUtil
+import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.data.PointDescription
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
-import net.osmand.plus.views.layers.PlaceDetailsObject
+import net.osmand.plus.mine.place.onlineAddress
 
 /** What the sheet "Save to list" shows. */
 class SaveState {
@@ -35,7 +36,7 @@ class SaveState {
 
 /**
  * "Save to list", as in Google Maps: a tap on a list saves a place there or moves it there, a tap on the list
- * it is in takes it out. It opens from the sheet of a place, and for a place on the page of saved ones. OsmAnd
+ * it is in takes it out. It opens from the sheet of a place, and for a row in the sheet of a list. OsmAnd
  * has a form for this, with the list as one of its fields.
  */
 class SaveSheet(private val activity: MapActivity, private val places: SavedPlaces) {
@@ -44,7 +45,7 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	private val app = activity.getApp()
 
-	/** The sheet of the place that is to be saved; null for a place on the page of saved ones. */
+	/** The sheet of the place that is to be saved; null for a row in the sheet of a list. */
 	private var menu: MapContextMenu? = null
 	private var onChange: () -> Unit = {}
 
@@ -62,7 +63,7 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	/** For the place whose sheet is open. False for home, work and the parked car: OsmAnd's form has those. */
 	fun open(menu: MapContextMenu, night: Boolean): Boolean {
-		val point = menu.saved
+		val point = places.of(menu.`object`)
 		if (point?.isSpecialPoint == true) {
 			return false
 		}
@@ -134,7 +135,9 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	private fun save(list: SavedList): FavouritePoint? {
 		val menu = menu ?: return null
-		val street = if (menu.searchingAddress()) "" else menu.streetStr.orEmpty()
+		// That of a place from online is known better than by the phone's maps, which have a sentence for one that they do not know
+		val street = (menu.`object` as? Amenity)?.let(::onlineAddress)?.ifEmpty { null }
+			?: menu.streetStr.orEmpty().takeUnless { menu.searchingAddress() || it == PointDescription.getAddressNotFoundStr(activity) }.orEmpty()
 		val title = if (menu.hasValidTitle()) menu.titleStr.orEmpty() else ""
 		val name = title.ifBlank { street }.ifBlank { app.getString(R.string.mine_dropped_pin) }
 		return places.save(name, menu.latLon, street, menu.`object`, list)
@@ -147,26 +150,17 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 		val menu = activity.contextMenu
 		val point = state.point
 		val saved = point ?: before ?: return
-		if (!menu.isVisible || this.menu == null && saved !== menu.saved) {
+		if (!menu.isVisible || this.menu == null && saved !== savedIn(menu.`object`)) {
 			return
 		}
 		if (point != null) {
 			menu.update(menu.latLon, point.getPointDescription(activity), point)
 			return
 		}
-		// No longer a saved place: what the map has there, else a pin with its name
-		val amenity = menu.menuController?.builder?.amenity ?: (menu.`object` as? BaseDetailsObject)?.syntheticAmenity
-		if (amenity != null) {
-			menu.update(menu.latLon, activity.mapLayers.poiMapLayer.getObjectName(amenity)
-				?: PointDescription(PointDescription.POINT_TYPE_POI, saved.name), amenity)
-		} else {
-			menu.update(menu.latLon, PointDescription(PointDescription.POINT_TYPE_LOCATION, saved.name), null)
-		}
+		// No longer a saved place
+		val amenity = menu.menuController?.builder?.amenity ?: menu.`object`.let { it as? Amenity ?: (it as? BaseDetailsObject)?.syntheticAmenity }
+		menu.update(menu.latLon, describeUnsaved(activity, saved, amenity), amenity)
 	}
-
-	/** The saved place whose sheet this is. */
-	private val MapContextMenu.saved: FavouritePoint?
-		get() = `object` as? FavouritePoint ?: (`object` as? PlaceDetailsObject)?.favouritePoint
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(SaveSheet::class.java)

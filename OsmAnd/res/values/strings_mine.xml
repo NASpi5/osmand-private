@@ -69,6 +69,7 @@
 	<string name="mine_place_in_list" translatable="false">Saved in %1$s</string>
 	<string name="mine_saved_lists" translatable="false">Your lists</string>
 	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
+	<string name="mine_list_hidden" translatable="false">hidden</string>
 	<string name="mine_saved_manage" translatable="false">Manage saved places</string>
 	<string name="mine_saved_manage_detail" translatable="false">Folders, imports, icons, many places at once</string>
 	<string name="mine_saved_nearest" translatable="false">Nearest</string>
@@ -98,7 +99,7 @@
 	<string name="mine_list_chosen" translatable="false">In this list</string>
 	<string name="mine_list_empty" translatable="false">No places in this list yet. Open a place on the map, tap Save, and choose the list.</string>
 	<string name="mine_list_exists" translatable="false">There is a list called %1$s already</string>
-	<string name="mine_list_view" translatable="false">View on the map</string>
+	<string name="mine_list_places" translatable="false">Places in this list</string>
 	<string name="mine_list_show" translatable="false">Show on the map</string>
 	<string name="mine_list_hide" translatable="false">Hide on the map</string>
 	<string name="mine_list_share" translatable="false">Share list</string>
