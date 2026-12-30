@@ -5593,6 +5593,8 @@ def _():
         check("the settings have the switch for it, and once that is off nothing more is asked", off and offered and len(server.asked) == asked,
               (shown_on, off, offered, len(server.asked) - asked))
         check("then the card says who could plan the trip, and what that service gets to know", offered and any("start and the end of a trip" in t for t in told) and shown(found, "Turn on"), told)
+        # There are timetables again
+        server.empty = False
         tap("Turn on", 1)
         came = wait_for(JOURNEY, 40)
         shot("other-again")
@@ -7186,9 +7188,9 @@ def _():
             told = [re.fullmatch(r"\(([\d.,]+) mi\)", text) for text in says]
             return next((float(m[1]) for m in told if m), 99)
         wanted = lengths(other)[-1] / 1609.344 if other else 0
-        # The app knows no traffic when it chooses one of them by itself: that may be this one
+        # The app knows no traffic when it chooses one of them by itself: that may be this one. It tells miles with one digit behind the point
         own = next((float(m[1]) for m in (re.match(r"([\d.,]+) mi · ", n.get("text") or "") for n in found) if m), 0)
-        row_ = min(listed, key=lambda way: abs(miles(way[1]) - wanted), default=None) if other and abs(own - wanted) > 0.03 else None
+        row_ = min(listed, key=lambda way: abs(miles(way[1]) - wanted), default=None) if other and abs(own - wanted) > 0.06 else None
         asked = now()
         if row_:
             sh("input tap {} {}".format(*row_[0]))
