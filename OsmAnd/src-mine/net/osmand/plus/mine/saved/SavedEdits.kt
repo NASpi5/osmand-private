@@ -81,6 +81,13 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		if (changed == null) {
 			app.showShortToastMessage(app.getString(R.string.mine_list_exists, name))
 		} else {
+			// What was taken out of it a moment ago would come back to one of the old name
+			removed?.takeIf { it.category == list.id }?.let {
+				it.category = changed.id
+				if (colour != list.colour) {
+					it.color = colour
+				}
+			}
 			tell("a list is changed", changed)
 		}
 	}
@@ -88,6 +95,9 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 	fun delete(list: SavedList) {
 		dismiss()
 		saved.delete(list)
+		if (removed?.category == list.id) {
+			forget()
+		}
 		tell("a list is deleted")
 	}
 

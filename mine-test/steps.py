@@ -7360,6 +7360,106 @@ def _():
           and wait_gone("Museums", 20), (gone, asked))
     at_map()
 
+@step("list ways", 900, "ways-planned ways-list ways-undo ways-link ways-note ways-address", extra=True)
+def _():
+    """In and out of an open list: over the directions to one of its places, out of a list that a place's sheet had opened, and by a link from another app. What was taken out by
+    mistake can be brought back after the list is left, a note shows at once, and an address is known as saved."""
+    place, other = ".*National Gallery.*", ".*British Museum.*"
+    def signs():
+        """Where the two places have their signs, over the sheet at half height: the one is north of the other."""
+        wait_map((0, 330, 1080, 1150))
+        return all([until(lambda: screen().dot_of((LIST_GREEN,), box, radius=24), 20) for box in ((60, 330, 1020, 740), (60, 740, 1020, 1150))])
+    def save():
+        return wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in") and tap("Want to go", 2, text_only=True) \
+            and wait_gone("Save to list|Saved in", 30)
+    first = open_gallery() and save()
+    typed("british museum")
+    second = row(other) and tap_row(other) and save()
+    at_map()
+    tap_for("Menu", "All tools")
+    tap_for("Saved", "Your lists")
+    opened = tap_for("Want to go", "2 places", text_only=True)
+
+    tap_row(other)
+    wait_for(SHEET, 40, text_only=True)
+    planned = tap_for("Directions", ROUTE, 90, text_only=True)
+    time.sleep(3)
+    finger.move((400, 700, 700, 850), ms=400, hold=150)
+    time.sleep(2)
+    shot("ways-planned")
+    dump("ways-planned")
+    back(3)
+    there = wait_for(SHEET, 30, text_only=True) and find(other, text_only=True)
+    back(2)
+    again_ = wait_for("2 places", 20, text_only=True)
+    seen = signs() if on_engine() else True
+    shot("ways-list")
+    dump("ways-list")
+    check("over the directions to one of its places, whose map was moved, the list is there again with all of them", first and second and opened and planned and there and again_ and seen,
+          (first, second, opened, planned, there, again_, seen))
+
+    # A list that the sheet of a place has opened leads back to that place
+    open_gallery()
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
+    led = tap_for("Saved in Want to go", "2 places", text_only=True)
+    undone = None
+    for _ in range(2):
+        tap_for("Options for " + other, "Remove")
+        tap("Remove", 0.5, text_only=True)
+        back(0.5)
+        since = now()
+        undone = tap("Undo", 1, tries=2, text_only=True)
+        if undone or not led:
+            break
+        # Too slow for the few seconds that it stands there
+        typed("british museum")
+        row(other) and tap_row(other) and save()
+        open_gallery()
+        whole_sheet()
+        tap_for("Saved in Want to go", "2 places", text_only=True)
+    shot("ways-undo")
+    dump("ways-undo")
+    whole_sheet()
+    both = tap_for("Saved in Want to go", "2 places", text_only=True)
+    check("what was taken out of a list can be brought back after one has left it", led and undone and both, (led, undone, both))
+
+    follow("geo:51.5138,-0.0984?q=51.5138,-0.0984(St Pauls)")
+    come = wait_for("St Paul.*", 60) and wait_for(SHEET, 20, text_only=True)
+    time.sleep(2)
+    shot("ways-link")
+    found = dump("ways-link")
+    named = [n for n in shown(found, "Want to go", text_only=True) if bounds(n)[3] < 320]
+    back(3)
+    left = not find("2 places", text_only=True)
+    check("a place from another app takes the place of the open list", come and not named and left, (come, len(named), left))
+
+    open_gallery()
+    tap_for("Saved", "Saved in")
+    tap_for("Edit name and note", "Note", text_only=True)
+    at = [middle(n) for n in nodes() if n.get("class") == "android.widget.EditText"]
+    if len(at) > 1:
+        sh("input tap {} {}".format(*at[-1]))
+        time.sleep(1)
+        sh("input text Sunflowers")
+        time.sleep(1)
+        tap("Save", 2, text_only=True)
+    whole_sheet()
+    told = wait_for("Sunflowers", 15, text_only=True)
+    shot("ways-note")
+    dump("ways-note")
+    check("a new note is there at once, on the sheet that is open", len(at) > 1 and told, (len(at), told))
+
+    def address():
+        typed("48 doughty street")
+        return row("48 Doughty Street", 60) and tap_row("48 Doughty Street") and wait_for(SHEET, 40, text_only=True)
+    kept = address() and save()
+    known = address() and wait_for("Saved", 10)
+    shot("ways-address")
+    dump("ways-address")
+    check("an address is known as saved when it is looked for again", kept and known, (kept, known))
+    at_map()
+
 @step("settings", 240, "settings settings-dark settings-more settings-all")
 def _():
     """The settings used most on a page of our own, one list as in Google Maps; OsmAnd's settings are its rows."""

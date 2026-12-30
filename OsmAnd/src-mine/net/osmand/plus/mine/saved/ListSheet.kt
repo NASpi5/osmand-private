@@ -56,7 +56,8 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 	private val covered: () -> Int, private val onOpen: (FavouritePoint) -> Unit, private val onDeleted: () -> Unit) {
 
 	/** What the screen before this one had open, which went because the phone was turned. */
-	class Kept internal constructor(internal val id: String, internal val height: SheetHeight, internal val order: SavedOrder, internal val before: MapBefore.Left?)
+	class Kept internal constructor(internal val id: String, internal val height: SheetHeight, internal val order: SavedOrder, internal val before: MapBefore.Left?,
+		internal val removed: FavouritePoint?)
 
 	val state = ListState()
 	val edits = SavedEdits(activity, saved, saveSheet, ::onChanged)
@@ -108,7 +109,7 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 		scope = null
 	}
 
-	fun keep(): Kept? = id?.let { Kept(it, sheet.height, state.order, before.left) }
+	fun keep(): Kept? = id?.let { Kept(it, sheet.height, state.order, before.left, edits.removed) }
 
 	/** False if the list is no more. */
 	fun restore(kept: Kept, night: Boolean): Boolean {
@@ -120,6 +121,7 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 		// The map is where it was, or at one of the places
 		isToFit = false
 		before.restore(kept.before)
+		edits.takeOver(kept.removed)
 		return true
 	}
 
