@@ -196,7 +196,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				menuController = new AmenityMenuController(mapActivity, pointDescription, (Amenity) object);
 			} else if (object instanceof FavouritePoint point) {
 				if (pointDescription.isParking() || SpecialPointType.PARKING == point.getSpecialPointType()) {
-					menuController = new ParkingPositionMenuController(mapActivity, pointDescription, point);
+					// Mapsand: how long the car may stand there, and a note
+					menuController = new net.osmand.plus.mine.parking.ParkedCarController(mapActivity, pointDescription, point);
 				} else {
 					menuController = new FavouritePointMenuController(mapActivity, pointDescription, point, null);
 				}
@@ -226,7 +227,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				menuController = new AMapPointMenuController(mapActivity, pointDescription, (AidlMapPointWrapper) object);
 			} else if (object instanceof LatLon) {
 				if (pointDescription.isMyLocation()) {
-					menuController = new MyLocationMenuController(mapActivity, pointDescription);
+					// Mapsand: "Your location", and the nearest address
+					menuController = new net.osmand.plus.mine.location.OwnLocationController(mapActivity, pointDescription);
 				}
 			} else if (object instanceof AvoidRoadInfo) {
 				menuController = new ImpassibleRoadsMenuController(mapActivity, pointDescription, (AvoidRoadInfo) object);
@@ -254,7 +256,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 					FavouritePoint point = placeDetailsObject.getFavouritePoint();
 					if (point != null) {
 						if (pointDescription.isParking() || SpecialPointType.PARKING == point.getSpecialPointType()) {
-							menuController = new ParkingPositionMenuController(mapActivity, pointDescription, point);
+							menuController = new net.osmand.plus.mine.parking.ParkedCarController(mapActivity, pointDescription, point);
 						} else {
 							menuController = new FavouritePointMenuController(mapActivity, pointDescription, point, detailsObject.getSyntheticAmenity());
 						}

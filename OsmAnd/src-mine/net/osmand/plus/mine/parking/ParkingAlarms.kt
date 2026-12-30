@@ -34,11 +34,17 @@ internal class ParkingAlarms(private val app: OsmandApplication) {
 	fun set(until: Long, address: String) {
 		preferences.edit().clear().putLong(UNTIL, until).putString(ADDRESS, address).apply()
 		ParkingNotice(app).end()
-		renew()
+		putAll()
 	}
 
 	/** Sets them once more: the phone may have been started anew since. */
 	fun renew() {
+		if (until > 0) {
+			putAll()
+		}
+	}
+
+	private fun putAll() {
 		val manager = manager ?: return
 		val now = System.currentTimeMillis()
 		for (notice in Notice.entries) {

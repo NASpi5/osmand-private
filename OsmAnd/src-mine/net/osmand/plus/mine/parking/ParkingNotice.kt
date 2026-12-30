@@ -51,7 +51,13 @@ internal class ParkingNotice(private val app: OsmandApplication) {
 
 	companion object {
 		private const val ID = 122
-		/** The app is started for the sheet of the car. */
-		const val OPENS = "mapsand_parking"
+		private const val OPENS = "mapsand_parking"
+
+		/** Whether a tap on it has brought the app up. True once for each: the app keeps the [intent], and comes up again with it later on. */
+		fun takeTap(intent: Intent?): Boolean {
+			val isTapped = intent != null && intent.hasExtra(OPENS) && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+			intent?.removeExtra(OPENS)
+			return isTapped
+		}
 	}
 }

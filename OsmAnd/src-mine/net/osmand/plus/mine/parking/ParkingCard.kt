@@ -39,4 +39,9 @@ internal class ParkingCard(private val activity: MapActivity, private val spot: 
 		spot.write(text.trim())
 		note = spot.note
 	}
+
+	companion object {
+		/** With no more than that left one has to go. */
+		const val FEW_MINUTES = 15
+	}
 }

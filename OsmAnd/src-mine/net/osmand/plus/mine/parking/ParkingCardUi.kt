@@ -85,7 +85,7 @@ private fun Left(until: Long) {
 		val minutes = ((left + DateUtils.MINUTE_IN_MILLIS - 1) / DateUtils.MINUTE_IN_MILLIS).toInt()
 		if (!isOver) {
 			Text(stringResource(R.string.mine_parking_left, tripTime(context, minutes * 60)), style = MaterialTheme.typography.bodyMedium,
-				color = if (minutes <= FEW_MINUTES) colorResource(R.color.text_color_negative) else MaterialTheme.colorScheme.onSurfaceVariant)
+				color = if (minutes <= ParkingCard.FEW_MINUTES) colorResource(R.color.text_color_negative) else MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 	}
 }
@@ -161,5 +161,4 @@ private const val DAYS = 8
 private const val STEP = 5
 /** What the wheels show at first. */
 private const val USUAL_MINUTES = 2 * HOUR
-private const val FEW_MINUTES = 15
 private const val MOST_LETTERS = 400

@@ -6,6 +6,7 @@ import net.osmand.Location
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
+import net.osmand.data.SpecialPointType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
@@ -24,6 +25,7 @@ import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
+import net.osmand.plus.mine.parking.ParkingAlarms
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.saved.ListSheet
@@ -161,6 +163,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// The place of the phone is the same disc whatever one travels by. OsmAnd has a larger one for a car and a ring for a bicycle
 		app.settings.LOCATION_ICON.setDefaultValues(null)
 		tellNothingOfPhone()
+		// The phone has forgotten them if it was started anew
+		ParkingAlarms(app).renew()
 	}
 
 	/**
@@ -303,6 +307,23 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	fun startTo(menu: MapContextMenu) {
 		screen?.startTo(menu)
+	}
+
+	/** The car stands where the phone is, and its sheet has the place of the one that was open. */
+	fun parkHere(menu: MapContextMenu) {
+		screen?.parkHere(menu)
+	}
+
+	/** The car is no longer where it was. */
+	fun forgetCar() {
+		screen?.forgetCar()
+	}
+
+	/** Nobody has said yet where home is. */
+	val canBeHome: Boolean get() = isActive && app.favoritesHelper.getSpecialPoint(SpecialPointType.HOME) == null
+
+	fun setHome(menu: MapContextMenu) {
+		screen?.setHome(menu)
 	}
 
 	/** Where the open sheet of a place goes back to before it closes: one that came half up does not go down first. */

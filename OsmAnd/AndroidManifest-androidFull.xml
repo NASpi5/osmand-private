@@ -34,6 +34,9 @@
                 <data android:host="goo.gl" android:pathPrefix="/maps" />
             </intent-filter>
         </activity>
+
+        <!-- Mapsand: a parking time that is nearly over is told, also with the app closed (mine/parking/) -->
+        <receiver android:name="net.osmand.plus.mine.parking.ParkingReceiver" android:exported="false" />
     </application>
 
 </manifest>

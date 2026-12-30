@@ -279,7 +279,7 @@ private fun ListRow(saved: SavedIn, sheet: PlaceSheet) {
 
 /** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
 @Composable
-private fun DetailRow(@DrawableRes iconId: Int, onClick: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
+internal fun DetailRow(@DrawableRes iconId: Int, onClick: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
 	DetailRow({ Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary) }, onClick, onCopy, unfolded, text)
 
 @OptIn(ExperimentalFoundationApi::class)
