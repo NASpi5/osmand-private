@@ -12,6 +12,7 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.directions.hourAndDay
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.place.Holiday
 import net.osmand.plus.mine.place.HolidaysAround
 import net.osmand.plus.mine.place.PlaceHours
@@ -21,7 +22,6 @@ import net.osmand.plus.mine.place.isClockOurs
 import net.osmand.plus.mine.place.openNow
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.place.placeOffers
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import java.util.Calendar
 import java.util.Date
@@ -121,7 +121,7 @@ class FoundPlaces(private val app: OsmandApplication) {
 			onWay[place]?.part?.let { told[filterOf(it)] = true }
 			FoundPlace(place, name.ifEmpty { what }, if (name.isEmpty()) "" else what,
 				listOf(cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place)).filter { it.isNotEmpty() }.joinToString(" · "),
-				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
+				here?.let { distanceText(app, MapUtils.getDistance(it, place.location)) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), hours, hours?.isOpen(now), told,
 				all.filter { it !in diets }.mapTo(LinkedHashSet()) { FoundFilter(it, FilterGroup.CUISINE) }, offers.wheelchair,
 				onWay[place]?.let { aheadOnWay(app, it) }.orEmpty(), onWay[place]?.let { offWay(app, it) }.orEmpty(),

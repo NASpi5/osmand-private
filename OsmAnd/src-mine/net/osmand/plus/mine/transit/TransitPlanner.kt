@@ -22,12 +22,12 @@ import net.osmand.plus.mine.directions.MapFit
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.RouteTrouble
 import net.osmand.plus.mine.directions.TimeWindow
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import java.io.IOException
 import java.util.Date
@@ -965,7 +965,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	}
 
 	/** How far a walk is, in the units of the settings. */
-	fun distance(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), app)
+	fun distance(metres: Int): String = distanceText(app, metres)
 
 	internal fun view(): View = view.value.also { (it.parent as? ViewGroup)?.removeView(it) }
 

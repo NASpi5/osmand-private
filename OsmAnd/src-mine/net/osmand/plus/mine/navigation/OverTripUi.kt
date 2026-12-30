@@ -95,7 +95,7 @@ private fun Modifier.standingOn(line: () -> Float) = layout { measurable, constr
 @Composable
 private fun FollowPill(onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp), shape = CircleShape, color = colors.surface, shadowElevation = 6.dp) {
+	Surface(onClick = onClick, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp), shape = CircleShape, color = colors.surfaceBright, shadowElevation = 6.dp) {
 		Row(Modifier.height(48.dp).padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
 			Icon(painterResource(R.drawable.mine_ic_start), null, Modifier.size(22.dp), tint = colors.primary)
 			Text(stringResource(R.string.mine_trip_follow), Modifier.padding(start = 8.dp), color = colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -107,7 +107,7 @@ private fun FollowPill(onClick: () -> Unit) {
 @Composable
 private fun StopOrEnd(panels: NavigationPanels) {
 	val colors = MaterialTheme.colorScheme
-	Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 6.dp) {
+	Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surfaceBright, shadowElevation = 6.dp) {
 		Column {
 			val stop = panels.state.stop.orEmpty()
 			Answer(R.drawable.mine_ic_close, if (stop.isEmpty()) stringResource(R.string.mine_trip_leave_out_next) else stringResource(R.string.mine_trip_leave_out, stop),
@@ -146,7 +146,7 @@ private fun OtherWay(ahead: TripTraffic) {
 	}
 	AnimatedVisibility(offer != null || isTaken, enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
 		val colors = MaterialTheme.colorScheme
-		Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 6.dp) {
+		Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surfaceBright, shadowElevation = 6.dp) {
 			Column(Modifier.padding(16.dp)) {
 				if (saysTaken) {
 					Row(verticalAlignment = Alignment.CenterVertically) {

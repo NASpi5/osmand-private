@@ -74,7 +74,8 @@ public class UpdateLocationUtils {
 	                                                @NonNull UpdateLocationInfo info,
 	                                                @Nullable UpdateLocationViewCache cache) {
 		boolean hasToLocation = info.toLocation != null;
-		CharSequence distance = hasToLocation ? OsmAndFormatter.getFormattedDistance(info.mes[0], app) : "";
+		// Mapsand: with one digit behind the point, as all of our own texts have it
+		CharSequence distance = hasToLocation ? net.osmand.plus.mine.DistanceKt.distanceText(app, info.mes[0]) : "";
 		if (hasToLocation) {
 			Integer color = getTextColor(app, cache, info.stale, info.useCenter);
 			if (color != null) {

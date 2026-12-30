@@ -30,7 +30,7 @@ fun RouteUpperButtons(buttons: RouteButtons) {
 				LayersButton(buttons.map.hasLayer, buttons.onLayers)
 				if (state.hasSearch) {
 					Spacer(Modifier.height(8.dp))
-					RoundButton(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), 40.dp, colors.surface, colors.onSurface, buttons.onSearch)
+					RoundButton(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), 40.dp, colors.surfaceBright, colors.onSurface, buttons.onSearch)
 				}
 				Popping(state.hasCompass) {
 					NorthButton({ state.turn }, Modifier.padding(top = 8.dp), onClick = buttons.onNorth)

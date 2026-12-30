@@ -679,6 +679,10 @@ def _():
     dark = wait_map(dark=True)
     shot("map-night")
     check("dark with the phone", dark)
+    x1, y1, x2, y2 = next((bounds(n) for n in shown(nodes(), SEARCH_BAR)), (0, 0, 0, 0))
+    box = (x1, y1, min(x2, 900), y2)
+    lighter = screen().count((0x2E, 0x30, 0x34), box, near=4, step=3) if x2 else 0
+    check("on the dark map what lies on it is lighter than a sheet", lighter > 0.6 * (box[2] - x1) * (y2 - y1) > 0, (lighter, box))
     sh("cmd uimode night no")
     check("light again", wait_map(dark=False))
 
@@ -2504,6 +2508,8 @@ def _():
           shown(found, r"[\d.,]+ (yd|mi|ft)") and shown(found, r"\d+ (h|min).*") and shown(found, r".* · \d+:\d\d.*"))
     check("speed in miles an hour", shown(found, "mph"))
     check("distances in yards and miles", not metric(found), metric(found))
+    miles = [far for n in found for far in re.findall(r"[\d.,]+ mi\b", n.get("text") or "")]
+    check("miles have one digit behind the point at most", miles and not [far for far in miles if re.search(r"\.\d\d", far)], miles)
     check("the route ahead on the map", coloured(ROUTE_LINE, (0, 480, 1080, 1950)) >= 5000)
     if on_engine():
         # On the way and not before, as in Google Maps

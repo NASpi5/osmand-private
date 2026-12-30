@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteDirectionInfo
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.TurnType
 import kotlin.math.roundToInt
 
@@ -48,7 +48,7 @@ class RouteSteps(private val app: OsmandApplication) {
 			}
 		}
 		return steps.map {
-			RouteStep(it.text, it.sign, if (it.metres > 0) OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) else "",
+			RouteStep(it.text, it.sign, if (it.metres > 0) distanceText(app, it.metres) else "",
 				it.turn, it.place, it.index, it.left)
 		}
 	}

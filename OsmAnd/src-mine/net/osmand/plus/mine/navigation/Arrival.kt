@@ -19,6 +19,7 @@ import net.osmand.plus.helpers.TargetPoint
 import net.osmand.plus.mine.directions.fitNorthUp
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.directions.withRoom
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.plugins.parking.ParkingPositionPlugin
 import net.osmand.plus.settings.backend.ApplicationMode
@@ -86,7 +87,7 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 		}
 		end = at
 		told = Told(target?.onlyName.orEmpty(), trip?.let { tripTime(activity, it.seconds) }.orEmpty(),
-			trip?.let { OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) }.orEmpty(),
+			trip?.let { distanceText(app, it.metres) }.orEmpty(),
 			trip?.takeIf { it.seconds > 0 && !mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) }?.let { OsmAndFormatter.getFormattedSpeed(it.metres.toFloat() / it.seconds, app) }.orEmpty(),
 			mode.isDerivedRoutingFrom(ApplicationMode.CAR), isOwn)
 		this.night = night

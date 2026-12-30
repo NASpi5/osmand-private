@@ -18,6 +18,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.RouteSteps
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.traffic.Flow
 import net.osmand.plus.mine.traffic.Jam
 import net.osmand.plus.mine.traffic.TrafficTimes
@@ -26,7 +27,6 @@ import net.osmand.plus.routing.IRouteInformationListener
 import net.osmand.plus.routing.NextDirectionInfo
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.TurnType
 import java.util.Date
 import kotlin.math.max
@@ -159,7 +159,7 @@ class TripNotice(private val app: OsmandApplication, private val traffic: Traffi
 			// Nobody knows how far it still is
 			return Turn(app.getString(R.string.mine_notice_no_location), listOfNotNull(ahead.what, ahead.where).joinToString(" · "), about, null, ahead.turn, length, done, stops, jams)
 		}
-		val distance = OsmAndFormatter.getFormattedDistance(next.distanceTo.toFloat(), app)
+		val distance = distanceText(app, next.distanceTo)
 		return Turn("$distance · ${ahead.what}", ahead.where.orEmpty(), about, distance.takeIf { next.distanceTo >= AT_HAND_M }, ahead.turn, length, done, stops, jams)
 	}
 

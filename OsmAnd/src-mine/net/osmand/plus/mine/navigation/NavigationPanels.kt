@@ -20,6 +20,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.RouteStep
 import net.osmand.plus.mine.directions.RouteSteps
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
@@ -347,7 +348,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		return if (distances.tooFarToDisplayLanes(turn, next.distanceTo)) null else lanes
 	}
 
-	fun format(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), app)
+	fun format(metres: Int): String = distanceText(app, metres)
 
 	/** The card at the top has come to rest at one of its pages: the first is the next turn, and each of the others one after that. */
 	fun turnedTo(page: Int) {
