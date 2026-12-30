@@ -5,7 +5,8 @@ name: Search lab (private fork)
 # have nothing of Android in them. Minutes for hundreds of texts, where the emulator (mine-shots.yml) needs an hour for
 # fifty. It asks no service online: what those say is in mine-test/search/answers.json. Needs no secrets.
 # It also tries how the app reads the boards of National Rail, with trains that are made up. With "transit" it asks TfL for its
-# buses and trains as well, and looks whether the app reads the answers right.
+# buses and trains as well, and looks whether the app reads the answers right. With "tor" it only tries whether the services that the
+# app asks answer through Tor too.
 on:
   # A push to this branch tries out what is pushed there. No other workflow runs on it
   push:
@@ -24,6 +25,10 @@ on:
         description: "Also ask TfL for what leaves some stations and stops, and where it goes (about 200 questions in 20 minutes)"
         type: boolean
         default: false
+      tor:
+        description: "Nothing but this: ask each service that the app knows for something small, without Tor and through it"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +42,25 @@ env:
   OSMAND_BRANCH: r5.5
 
 jobs:
+  tor:
+    if: inputs.tor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tor
+        run: |
+          sudo apt-get update -q && sudo apt-get install -q -y tor
+          sudo systemctl start tor
+          for _ in $(seq 60); do
+            sudo journalctl -u tor@default --no-pager | grep -q "Bootstrapped 100%" && break
+            sleep 2
+          done
+          sudo journalctl -u tor@default --no-pager | grep Bootstrapped | tail -1
+      - name: Services
+        run: python3 mine-test/services/ask.py "$GITHUB_STEP_SUMMARY"
   lab:
+    if: ${{ !inputs.tor }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
