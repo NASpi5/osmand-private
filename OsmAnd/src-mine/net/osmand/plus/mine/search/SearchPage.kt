@@ -21,11 +21,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import net.osmand.PlatformUtil
 import net.osmand.StateChangedListener
+import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.Amenity
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.SpecialPointType
+import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
@@ -411,7 +413,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	 * where people write that first, it goes on before them.
 	 */
 	fun fill(result: SearchResult, text: String) {
-		val map = result.file?.file?.name.orEmpty()
+		val street = result.`object` as? Street
+		val map = (result.file ?: street?.city?.referenceFile as? BinaryMapIndexReader)?.file?.name.orEmpty()
 		if (result.objectType == ObjectType.STREET && NUMBER_FIRST.any { map.startsWith(it, ignoreCase = true) }) {
 			state.text = TextFieldValue(" " + text.trim(), TextRange(0))
 			onQueryChanged()

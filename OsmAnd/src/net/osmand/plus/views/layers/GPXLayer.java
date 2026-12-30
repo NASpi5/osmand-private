@@ -451,10 +451,7 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 				if (wpt != moved) {
 					int color = !selected ? disabledColor
 							: marker != null && marker.history ? grayColor : getPointColor(wpt, fileColor);
-					places.place(wpt.getLat(), wpt.getLon(), color,
-							PointImageUtils.getOverlayIconId(getContext(), wpt.getIconNameOrDefault()),
-							PointImageUtils.getBackgroundType(wpt.getBackgroundType()).name(),
-							textVisible ? wpt.getName() : null);
+					places.place(wpt.getLat(), wpt.getLon(), color, wpt.getIconNameOrDefault(), textVisible ? wpt.getName() : null);
 				}
 			}
 		}
@@ -1749,7 +1746,9 @@ public class GPXLayer extends OsmandMapLayer implements IContextMenuProvider, IM
 
 				boolean add = mapRenderer != null
 						? NativeUtilities.isPointInsidePolygon(waypoint.getLat(), waypoint.getLon(), touchPolygon31)
-						: tb.isLatLonNearPixel(waypoint.getLat(), waypoint.getLon(), point.x, point.y, radius);
+						: tb.isLatLonNearPixel(waypoint.getLat(), waypoint.getLon(), point.x, point.y, radius)
+						// Mapsand: the sign that the new engine draws stands on its foot, and the finger is on its head
+						|| net.osmand.plus.mine.engine.MapEngine.isOnHead(waypoint.getLat(), waypoint.getLon(), point, tb, radius);
 				if (add) {
 					result.collect(waypoint, this);
 				}

@@ -41,6 +41,9 @@ object EngineOverlays {
 	const val JOURNEY = 1
 	const val STOP_LINE = 2
 
+	/** The picture on a map marker. */
+	private const val FLAG = "special_flag"
+
 	internal var listener: Listener? = null
 
 	private val linesOf = arrayOf("", "", "")
@@ -68,7 +71,6 @@ object EngineOverlays {
 	/** What decided which saved places show, and how, when they were last handed over ([savedChanged]). */
 	private var savedShown: Boolean? = null
 	private var savedStamp = 0L
-	private var savedNames = false
 	private var savedMoving: Any? = null
 
 	/** GeoJSON for the style's source of the kinds of places chosen to show, and how many they are. */
@@ -135,6 +137,9 @@ object EngineOverlays {
 	internal var knownLeftOut = ""
 		private set
 
+	/** The name of the open place, which stands beside its pin: [EngineMarks] takes it from here each time OsmAnd's layer tells of the pin. */
+	internal var openName: String? = null
+
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
 		private set
@@ -186,16 +191,15 @@ object EngineOverlays {
 
 	/**
 	 * Whether the saved places have to be handed over again ([setSaved]): OsmAnd's layer asks each time it is
-	 * to draw. [show]: they are to show at all; [stamp]: when they last changed; [names]: with their names;
-	 * [moving]: the one that is being moved to another place, which then does not show.
+	 * to draw. [show]: they are to show at all; [stamp]: when they last changed; [moving]: the one that is being
+	 * moved to another place, which then does not show.
 	 */
-	fun savedChanged(show: Boolean, stamp: Long, names: Boolean, moving: Any?, anyway: Boolean): Boolean {
-		if (!anyway && savedShown == show && savedStamp == stamp && savedNames == names && savedMoving === moving) {
+	fun savedChanged(show: Boolean, stamp: Long, moving: Any?, anyway: Boolean): Boolean {
+		if (!anyway && savedShown == show && savedStamp == stamp && savedMoving === moving) {
 			return false
 		}
 		savedShown = show
 		savedStamp = stamp
-		savedNames = names
 		savedMoving = moving
 		return true
 	}
@@ -450,23 +454,20 @@ object EngineOverlays {
 		override fun toString(): String = out.toString()
 	}
 
-	/**
-	 * Saved places as GeoJSON features. The sign of each is OsmAnd's: a shape in a colour with an icon on it.
-	 * The name of its image says which ([EngineImages]).
-	 */
+	/** Saved places as GeoJSON features, each with a sign like those of the map's own places, but in the colour that it was given. */
 	class Saved {
 		private val out = StringBuilder()
 
 		var count = 0
 			private set
 
-		/** [icon]: the number of OsmAnd's picture for it; [shape]: the name of OsmAnd's BackgroundType. */
-		fun place(latitude: Double, longitude: Double, colour: Int, icon: Int, shape: String, name: String?) {
+		/** [picture]: the word that the pictures of the kinds of places have it under, or the name of OsmAnd's icon. */
+		fun place(latitude: Double, longitude: Double, colour: Int, picture: String?, name: String?) {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
-			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.SAVED)
-				.append(Integer.toHexString(colour)).append('/').append(icon).append('/').append(shape).append('"')
+			out.append("{\"type\":\"Feature\",\"properties\":{\"at\":\"").append(spot(latitude, longitude))
+				.append("\",\"image\":\"").append(signOf('p', colour, picture)).append('"')
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
@@ -493,12 +494,8 @@ object EngineOverlays {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
-			// poi/shape/colour/subclass/class, as EngineImages reads the name of a sign
-			val picture = icon?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
-			val hex = String.format(Locale.US, "%06x", colour and 0xFFFFFF)
-			out.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"#").append(hex)
-				.append("\",\"image\":\"").append(EngineImages.POI).append("o/").append(hex).append('/').append(picture)
-				.append('/').append(EngineImages.CHOSEN).append('"')
+			out.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"").append(hex(colour))
+				.append("\",\"image\":\"").append(signOf('o', colour, icon)).append('"')
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
@@ -530,7 +527,7 @@ object EngineOverlays {
 				out.append(',')
 			}
 			out.append("{\"type\":\"Feature\",\"properties\":{")
-			val picture = icon?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
+			val picture = word(icon)
 			if (picture.isNotEmpty()) {
 				// The style makes the name of the sign's image of it, in the colour of its signs of stations
 				out.append("\"icon\":\"").append(picture).append('"')
@@ -544,19 +541,19 @@ object EngineOverlays {
 		override fun toString(): String = out.toString()
 	}
 
-	/** OsmAnd's map markers as GeoJSON features: each a little flag, which the name of its image tells. */
+	/** OsmAnd's map markers as GeoJSON features: signs like those of saved places, with a flag on them. */
 	class Markers {
 		private val out = StringBuilder()
 
 		var count = 0
 			private set
 
-		/** [icon]: the number of OsmAnd's picture of the flag, in the colour of the marker. */
-		fun marker(latitude: Double, longitude: Double, icon: Int) {
+		fun marker(latitude: Double, longitude: Double, colour: Int) {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
-			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":\"").append(EngineImages.MARKER).append(icon)
+			out.append("{\"type\":\"Feature\",\"properties\":{\"at\":\"").append(spot(latitude, longitude))
+				.append("\",\"image\":\"").append(signOf('p', colour, FLAG))
 				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
@@ -626,8 +623,6 @@ object EngineOverlays {
 			count++
 		}
 
-		private fun word(text: String) = text.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
-
 		override fun toString(): String = out.toString()
 	}
 
@@ -653,6 +648,16 @@ object EngineOverlays {
 
 		override fun toString(): String = out.toString()
 	}
+
+	/** What a sign may be named with. */
+	private fun word(text: String?): String = text?.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.orEmpty()
+
+	/** poi/shape/colour/subclass/class, as [EngineImages] reads the name of a sign. */
+	private fun signOf(shape: Char, colour: Int, picture: String?): String =
+		EngineImages.POI + shape + '/' + hex(colour).drop(1) + '/' + word(picture) + '/' + EngineImages.CHOSEN
+
+	/** By this the signs of saved places know whether a red pin stands on them: to about a step. */
+	internal fun spot(latitude: Double, longitude: Double): String = String.format(Locale.US, "%.5f,%.5f", latitude, longitude)
 
 	/** "#rrggbb", as the style's to-color reads it. */
 	private fun hex(colour: Int): String = String.format(Locale.US, "#%06x", colour and 0xFFFFFF)

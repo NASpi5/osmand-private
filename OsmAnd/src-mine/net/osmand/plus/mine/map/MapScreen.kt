@@ -174,6 +174,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** What the open sheet is of. */
 	private var openPlace: Any? = null
 
+	/** What stands beside its pin on the map. */
+	private var nameByPin: String? = null
+
 	/** Directions from where the phone is, while the user is asked whether the app may know that. */
 	private var waitingWay: AskedWay? = null
 
@@ -726,6 +729,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		if (name != state.placeTitle) {
 			state.placeTitle = name
+		}
+		// A pin that somebody dropped has no name, only an address
+		val beside = if (isOpen && menu.pointDescription?.isLocation == false) name else null
+		if (beside != nameByPin) {
+			nameByPin = beside
+			MapEngine.namePin(beside)
+			activity.refreshMap()
 		}
 		val place = if (isOpen) menu.`object` else null
 		if (place !== openPlace) {

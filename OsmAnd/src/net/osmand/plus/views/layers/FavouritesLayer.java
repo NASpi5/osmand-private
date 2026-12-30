@@ -156,9 +156,9 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			// Mapsand: the new map engine draws the favourites with its map, so they stay on their places while
 			// fingers move it. Here they are painted over the map, a frame late. It is told when they change
 			boolean show = showFavorites && favouritesHelper.isFavoritesLoaded();
-			if (net.osmand.plus.mine.engine.MapEngine.savedChanged(show, favoritesChangedTime, textVisible,
+			if (net.osmand.plus.mine.engine.MapEngine.savedChanged(show, favoritesChangedTime,
 					contextMenuLayer.getMoveableObject(), mapActivityInvalidated || invalidated)) {
-				showOnEngine(show, textVisible);
+				showOnEngine(show);
 				invalidated = false;
 			}
 			textLayer.putData(this, cache);
@@ -192,8 +192,8 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 		mapActivityInvalidated = false;
 	}
 
-	// Mapsand: the favourites that show, with the colour, icon and shape of each, for the new map engine
-	private void showOnEngine(boolean show, boolean names) {
+	// Mapsand: the favourites that show, with the sign and the name of each, for the new map engine
+	private void showOnEngine(boolean show) {
 		net.osmand.plus.mine.engine.EngineOverlays.Saved saved = new net.osmand.plus.mine.engine.EngineOverlays.Saved();
 		if (show) {
 			for (FavoriteGroup group : getFavoriteGroups()) {
@@ -212,8 +212,8 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 							color = grayColor;
 						}
 					}
-					saved.place(point.getLatitude(), point.getLongitude(), color, point.getOverlayIconId(getContext()),
-							point.getBackgroundType().name(), names ? point.getDisplayName(getContext()) : null);
+					net.osmand.plus.mine.saved.SavedSign sign = new net.osmand.plus.mine.saved.SavedSign(getContext(), point, color);
+					saved.place(point.getLatitude(), point.getLongitude(), sign.getColour(), sign.getPicture(), sign.getName());
 				}
 			}
 		}
@@ -450,7 +450,9 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 
 			boolean add = mapRenderer != null
 					? NativeUtilities.isPointInsidePolygon(lat, lon, touchPolygon31)
-					: tb.isLatLonNearPixel(lat, lon, point.x, point.y, radius);
+					: tb.isLatLonNearPixel(lat, lon, point.x, point.y, radius)
+					// Mapsand: the sign that the new engine draws stands on its foot, and the finger is on its head
+					|| net.osmand.plus.mine.engine.MapEngine.isOnHead(lat, lon, point, tb, radius);
 			if (add) {
 				result.collect(favouritePoint, this);
 			}

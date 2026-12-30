@@ -14,11 +14,13 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import net.osmand.data.Amenity
+import net.osmand.data.FavouritePoint
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.place.PlaceGlyphs
 import net.osmand.plus.mine.place.isJustArticle
+import net.osmand.plus.mine.saved.SavedSign
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -40,6 +42,7 @@ class KindIcons(private val app: OsmandApplication) {
 		is Amenity -> if (isJustArticle(thing)) drawing(R.drawable.mine_ic_pin) else glyphs.of(thing)?.asDrawable()
 		is OnlinePlace -> glyphs.of(word(thing.kind))?.asDrawable() ?: drawing(R.drawable.mine_ic_pin)
 		is AbstractPoiType -> glyphs.of(thing.keyName)?.asDrawable()
+		is FavouritePoint -> glyphs.of(SavedSign.pictureOf(app, thing))?.asDrawable()
 		else -> if (result.objectType in SPOTS) drawing(R.drawable.mine_ic_pin) else null
 	} ?: QuickSearchListItem.getIcon(app, result)
 

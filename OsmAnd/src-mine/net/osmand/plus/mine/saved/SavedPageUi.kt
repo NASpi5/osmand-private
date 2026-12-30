@@ -182,7 +182,7 @@ private fun Places(list: SavedList, page: SavedPage) {
 	}
 	LazyColumn(Modifier.fillMaxSize()) {
 		items(state.places) { place ->
-			SavedRow({ Sign(place.iconId, place.colour) }, place.name, place.detail, place.distance, { page.open(place) }) {
+			SavedRow({ Sign(place.sign.picture, place.sign.colour) }, place.name, place.detail, place.distance, { page.open(place) }) {
 				Options(place.name, listOf(
 					R.string.mine_saved_describe to { page.state.describing = place },
 					R.string.mine_saved_move to { page.move(place) },

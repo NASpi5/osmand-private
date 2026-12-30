@@ -34,7 +34,7 @@ class SavedPlaces(private val app: OsmandApplication) {
 	private enum class Standing(val id: String, @StringRes val titleId: Int, val icon: String, val colour: Int) {
 		FAVOURITES("", R.string.mine_list_favourites, "special_heart", 0xFFDB3A6B.toInt()),
 		WANT_TO_GO("Want to go", R.string.mine_list_want_to_go, "special_flag_start", 0xFF23893F.toInt()),
-		STARRED("Starred places", R.string.mine_list_starred, "special_star", 0xFFE09B00.toInt())
+		STARRED("Starred places", R.string.mine_list_starred, "special_star", SavedSign.STAR)
 	}
 
 	private val favourites: FavouritesHelper get() = app.favoritesHelper

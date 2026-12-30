@@ -1,8 +1,6 @@
 package net.osmand.plus.mine.saved
 
 import androidx.annotation.ColorInt
-import androidx.annotation.DrawableRes
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,11 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -50,26 +45,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
+import net.osmand.plus.mine.place.PlaceGlyphs
+import net.osmand.plus.mine.place.inkOn
+import net.osmand.plus.mine.search.TintedIcon
 import net.osmand.plus.render.RenderingIcons
 
 /** The sign of a list. */
 @Composable
-internal fun ListSign(list: SavedList) = Sign(RenderingIcons.getBigIconResourceId(list.icon), list.colour)
+internal fun ListSign(list: SavedList) = Sign(list.icon, list.colour)
 
-/** The sign a saved place has on the map: white on a disc in its colour. */
+/** What a saved place has on the map, without the tip: white on a disc in its colour. [picture]: see [SavedSign]. */
 @Composable
-internal fun Sign(@DrawableRes iconId: Int, @ColorInt colour: Int, size: Dp = 36.dp) {
+internal fun Sign(picture: String, @ColorInt colour: Int, size: Dp = 36.dp) {
 	val context = LocalContext.current
-	// OsmAnd's signs come as drawables that Compose cannot all read
-	val icon = remember(iconId) {
-		if (iconId == 0) null
-		else AppCompatResources.getDrawable(context, iconId)?.mutate()?.apply { setTint(android.graphics.Color.WHITE) }
-	}
+	val icon = remember(picture) { PlaceGlyphs.of(context).of(picture)?.asDrawable() ?: RenderingIcons.getBigIcon(context, picture) }
 	Box(Modifier.size(size).background(Color(colour), CircleShape), contentAlignment = Alignment.Center) {
-		Spacer(Modifier.size(size * 0.6f).drawBehind {
-			icon?.setBounds(0, 0, this.size.width.toInt(), this.size.height.toInt())
-			icon?.draw(drawContext.canvas.nativeCanvas)
-		})
+		TintedIcon(icon, Color(inkOn(colour)), size * 0.56f)
 	}
 }
 
