@@ -76,16 +76,41 @@ class LineRoutes(
 	/** The ids of the stops of each way in their order. */
 	val ways: List<List<String>>,
 	/** The streets that the buses take. For trains they have a point for each station and no more. */
-	val lines: List<List<LatLon>>
+	val lines: List<List<LatLon>>,
+	/** What TfL calls each of the ways: "Edgware &harr; Morden via Bank". */
+	val names: List<String> = emptyList()
 ) {
 	/** By what the names of the stops are compared, see [stationKey]. */
 	val keys: Map<String, String> by lazy { stops.mapValues { stationKey(it.value.name) } }
+
+	/** The streets that a bus takes, from the first of these [places] to the last. */
+	fun streets(places: List<LatLon>): List<LatLon> {
+		if (places.size < 2) {
+			return places
+		}
+		val ends = listOf(places.first(), places.last())
+		val (line, _) = lines.map { it to LinePlaces(it).find(ends).sumOf { spot -> spot.metres } }.minByOrNull { it.second }
+			?.takeIf { it.second < OFF_LINE_M } ?: return places
+		val along = LinePlaces(line)
+		val spots = along.find(places)
+		return along.part(spots.first(), spots.last())
+	}
+
+	private companion object {
+		const val OFF_LINE_M = 300.0
+	}
 }
+
+/** How a line runs: nothing in [notices] if it does as it should. */
+class LineState(val id: String, val name: String, val mode: String, val notices: List<Notice>)
 
 /** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. */
 class Tfl(private val appKey: String?) : JourneySource {
 
-	override val stops: StopSource by lazy { TflStops(this) }
+	override val stops: StopSource get() = lineStops
+
+	/** The same with what it knows of whole lines. */
+	internal val lineStops by lazy { TflStops(this) }
 
 	override fun covers(place: LatLon): Boolean = Companion.covers(place)
 
@@ -220,8 +245,9 @@ class Tfl(private val appKey: String?) : JourneySource {
 				stops[id] = Stop(shortName(text(point, "name")).replace(OF_LINE, ""), placeOf(point), id, platform = letterOf(text(point, "stopLetter")))
 			}
 		}
-		LineRoutes(stops, objects(o.optJSONArray("orderedLineRoutes")).map { texts(it.optJSONArray("naptanIds")) },
-			texts(o.optJSONArray("lineStrings")).map { line -> parseLine(JSONArray(line).optJSONArray(0)) }.filter { it.size > 1 })
+		val ways = objects(o.optJSONArray("orderedLineRoutes"))
+		LineRoutes(stops, ways.map { texts(it.optJSONArray("naptanIds")) },
+			texts(o.optJSONArray("lineStrings")).map { line -> parseLine(JSONArray(line).optJSONArray(0)) }.filter { it.size > 1 }, ways.map { text(it, "name") })
 	}
 
 	/**
@@ -258,13 +284,19 @@ class Tfl(private val appKey: String?) : JourneySource {
 			.maxByOrNull { it.second }?.takeIf { it.second >= names.size * SAME_WAY }?.first?.path.orEmpty()
 	}
 
-	/** What is the matter with each of [lines]; nothing for one that runs as it should. */
+	/** How each of [lines] runs. */
 	@Throws(IOException::class)
-	fun states(lines: List<String>): Map<String, List<Notice>> = json {
-		val array = JSONArray(get("$BASE/Line/${lines.joinToString(",") { encoded(it) }}/Status" + key('?')))
-		objects(array).associate { line ->
+	fun states(lines: List<String>): List<LineState> = states("Line/${lines.joinToString(",") { encoded(it) }}/Status")
+
+	/** How all lines run but the buses. */
+	@Throws(IOException::class)
+	fun states(): List<LineState> = states("Line/Mode/${STATED.joinToString(",")}/Status")
+
+	private fun states(question: String): List<LineState> = json {
+		val array = JSONArray(get("$BASE/$question" + key('?')))
+		objects(array).map { line ->
 			val name = lineTitle(text(line, "name"), text(line, "modeName"))
-			text(line, "id") to objects(line.optJSONArray("lineStatuses")).mapNotNull { state ->
+			LineState(text(line, "id"), text(line, "name"), text(line, "modeName"), objects(line.optJSONArray("lineStatuses")).mapNotNull { state ->
 				val reason = text(state, "reason").replace(SPACES, " ").trim()
 				val weight = when (state.optInt("statusSeverity", GOOD_SERVICE)) {
 					in CLOSED -> Notice.Weight.SEVERE
@@ -274,15 +306,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 				}
 				// "VICTORIA LINE: Minor delays between ..."
 				weight?.let { Notice("$name: ${sentence(text(state, "statusSeverityDescription"))}", reason.substringAfter(": ").replaceFirstChar(Char::uppercaseChar), it) }
-			}.distinctBy { it.text }
+			}.distinctBy { it.text })
 		}
-	}
-
-	private fun lineTitle(name: String, mode: String): String = when (mode) {
-		Leg.BUS -> "Bus $name"
-		"tube" -> if (name.endsWith("line", ignoreCase = true)) name else "$name line"
-		"overground" -> "$name line"
-		else -> name
 	}
 
 	/** "Part Closure" is "Part closure". */
@@ -511,6 +536,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 	companion object {
 		private const val BASE = "https://api.tfl.gov.uk"
 		private val MODES = listOf("tube", "dlr", "overground", "elizabeth-line", "tram", Leg.BUS, "national-rail", "cable-car", "river-bus")
+		/** The lines of these are few enough to be looked at together. */
+		private val STATED = listOf("tube", "elizabeth-line", "overground", "dlr", "tram")
 		private const val QUICKEST = "leasttime"
 		private const val FEWEST_CHANGES = "leastinterchange"
 		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
