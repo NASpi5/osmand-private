@@ -5,17 +5,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PointF
-import android.graphics.RectF
 import androidx.core.content.ContextCompat
 import net.osmand.core.jni.TextRasterizer
 import net.osmand.plus.R
+import net.osmand.plus.mine.place.PinShape
+import net.osmand.plus.mine.place.PlaceGlyphs
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.MapTextLayer
+import kotlin.math.ceil
 
-/** What the pins of a search look like: red with the icon of the kind of place, or a small dot in a crowd. */
+/** What the pins of a search look like: red with the picture of the kind of place, or a small dot in a crowd. And the pin of the place that is open. */
 internal class PinArt(
 	private val context: Context,
 	private val density: Float,
@@ -23,8 +24,15 @@ internal class PinArt(
 	private val textScale: Float,
 ) {
 
-	val pinWidth = PIN_WIDTH_DP * density
-	val pinHeight = PIN_HEIGHT_DP * density
+	private val shape = PinShape.FOUND
+	val pinWidth = (2 * shape.radius + EDGE_DP) * density
+	val pinHeight = (shape.radius + shape.height + EDGE_DP) * density
+
+	/** How far over the place the middle of the head of its pin is. */
+	val headHeight = shape.height * density
+
+	/** From there to a name beside it. */
+	val nameGap = NAME_X_EM * NAME_SIZE_DP * density
 	val dotSize = DOT_SIZE_DP * density
 
 	/** How OsmAnd's engine writes a place's name under its pin. Not made for the new map engine, which has no use for it. */
@@ -43,8 +51,19 @@ internal class PinArt(
 
 	val dot: Bitmap by lazy { drawDot() }
 
-	/** [iconName]: OsmAnd's big map icon, or empty for a pin without one. */
-	fun pin(iconName: String): Bitmap = pins.getOrPut(iconName) { drawPin(iconName) }
+	/** [picture]: the name of one of our pictures of places, or of OsmAnd's icons for them. Empty for a pin without one. */
+	fun pin(picture: String): Bitmap = pins.getOrPut(picture) {
+		val bitmap = Bitmap.createBitmap(ceil(pinWidth).toInt(), ceil(pinHeight).toInt(), Bitmap.Config.ARGB_8888)
+		drawPin(bitmap, shape, density, picture)
+		bitmap
+	}
+
+	/** That of the one place that is open, and of the end of a route: its foot is in the middle of the lower edge of a picture of this size. */
+	fun chosen(width: Int, height: Int): Bitmap {
+		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+		drawPin(bitmap, PinShape.CHOSEN, height / CHOSEN_ROOM_DP, "")
+		return bitmap
+	}
 
 	/** A name in short lines, broken at spaces as OsmAnd's engine does. */
 	fun nameLines(name: String): List<String> {
@@ -70,41 +89,37 @@ internal class PinArt(
 			shown.size * namePaint.fontSpacing)
 	}
 
-	private fun drawPin(iconName: String): Bitmap {
-		val stroke = density
-		val bitmap = Bitmap.createBitmap(pinWidth.toInt(), pinHeight.toInt(), Bitmap.Config.ARGB_8888)
+	private fun drawPin(bitmap: Bitmap, shape: PinShape, scale: Float, picture: String) {
 		val canvas = Canvas(bitmap)
-		val center = pinWidth / 2
-		val radius = center - stroke
-		// A round head that runs straight into the tip
-		val outline = Path().apply {
-			arcTo(RectF(center - radius, stroke, center + radius, stroke + 2 * radius), 150f, 240f)
-			lineTo(center, pinHeight - stroke)
-			close()
-		}
+		canvas.translate(bitmap.width / 2f, bitmap.height - EDGE_DP / 2 * scale)
+		canvas.scale(scale, scale)
 		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 		paint.color = colorOf(R.color.mine_pin)
-		canvas.drawPath(outline, paint)
+		canvas.drawPath(shape.outline, paint)
 		paint.style = Paint.Style.STROKE
-		paint.strokeWidth = stroke
+		paint.strokeWidth = EDGE_DP
 		paint.color = colorOf(R.color.mine_pin_outline)
-		canvas.drawPath(outline, paint)
-
-		val headY = stroke + radius
-		val icon = if (iconName.isEmpty()) null else RenderingIcons.getBigIcon(context, iconName)
-		if (icon != null) {
-			val half = (radius * ICON_SCALE).toInt()
-			icon.mutate().apply {
-				setTint(Color.WHITE)
-				setBounds(center.toInt() - half, headY.toInt() - half, center.toInt() + half, headY.toInt() + half)
-				draw(canvas)
+		canvas.drawPath(shape.outline, paint)
+		paint.style = Paint.Style.FILL
+		val glyph = PlaceGlyphs.of(context).named(picture)
+		val icon = if (glyph != null || picture.isEmpty()) null else RenderingIcons.getBigIcon(context, picture)
+		when {
+			glyph != null -> {
+				paint.color = Color.WHITE
+				glyph.draw(canvas, 0f, -shape.height, shape.radius * PICTURE, paint)
 			}
-		} else {
-			paint.style = Paint.Style.FILL
-			paint.color = Color.WHITE
-			canvas.drawCircle(center, headY, radius * 0.35f, paint)
+			icon != null -> {
+				canvas.translate(0f, -shape.height)
+				canvas.scale(shape.radius * PICTURE / ICON_SIDE, shape.radius * PICTURE / ICON_SIDE)
+				icon.mutate().apply {
+					setTint(Color.WHITE)
+					setBounds(-ICON_SIDE / 2, -ICON_SIDE / 2, ICON_SIDE / 2, ICON_SIDE / 2)
+					draw(canvas)
+				}
+			}
+			// In the darker red of the edge, as the paint has it
+			else -> canvas.drawCircle(0f, -shape.height, shape.radius * NO_PICTURE, paint)
 		}
-		return bitmap
 	}
 
 	private fun drawDot(): Bitmap {
@@ -122,13 +137,22 @@ internal class PinArt(
 	private fun colorOf(id: Int): Int = ContextCompat.getColor(context, id)
 
 	private companion object {
-		const val PIN_WIDTH_DP = 32f
-		const val PIN_HEIGHT_DP = 42f
-		const val ICON_SCALE = 0.6f
+		const val EDGE_DP = 0.6f
+
+		/** The square of the picture, and the dot in place of one, by the radius of the head. */
+		const val PICTURE = 1.18f
+		const val NO_PICTURE = 0.4f
+		const val ICON_SIDE = 48
+
+		/** As high as OsmAnd's picture of this pin is, in which it stands. */
+		const val CHOSEN_ROOM_DP = 50f
 		const val DOT_SIZE_DP = 11f
 		const val DOT_EDGE_DP = 1.5f
-		/** The text size of MapTextLayer's style. */
+		/** The text size of MapTextLayer's style, and that of the new engine's. */
 		const val NAME_SIZE_DP = 13f
+
+		/** As in the style of the new engine's map ("mapsand-pin"). */
+		const val NAME_X_EM = 1.15f
 		const val NAME_MARGIN_DP = 2f
 		const val LINE_LETTERS = 20
 		const val NAME_LINES = 2

@@ -10,6 +10,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import net.osmand.PlatformUtil
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.search.PinArt
 import org.json.JSONObject
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -34,12 +35,13 @@ internal class EngineMarks(private val context: Context) {
 	private val density = context.resources.displayMetrics.density
 	private val densityDpi = context.resources.displayMetrics.densityDpi
 	private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+	private val art by lazy(LazyThreadSafetyMode.NONE) { PinArt(context, density, false, 1f) }
 
 	private var style: Style? = null
 	private var failed = false
 	private val images = HashSet<String>()
 
-	// The pin as it is before OsmAnd's scale of the map's signs
+	// The pin as it is before OsmAnd's scale of the map's signs: OsmAnd's own engine has it as a picture
 	private val pinWidth: Int
 	private val pinHeight: Int
 
@@ -189,13 +191,7 @@ internal class EngineMarks(private val context: Context) {
 	private fun pin(style: Style, width: Int, height: Int): String {
 		val name = "$IMAGES/pin/$width/$height"
 		if (images.add(name)) {
-			val pin = AppCompatResources.getDrawable(context, R.drawable.map_pin_context_menu)
-			val bitmap = Bitmap.createBitmap(width.coerceIn(1, MOST_PX), height.coerceIn(1, MOST_PX), Bitmap.Config.ARGB_8888)
-			if (pin != null) {
-				pin.setBounds(0, 0, bitmap.width, bitmap.height)
-				pin.draw(Canvas(bitmap))
-			}
-			put(style, name, bitmap)
+			put(style, name, art.chosen(width.coerceIn(1, MOST_PX), height.coerceIn(1, MOST_PX)))
 		}
 		return name
 	}

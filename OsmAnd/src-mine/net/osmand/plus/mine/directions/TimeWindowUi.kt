@@ -202,14 +202,14 @@ private fun Day(window: TimeWindow) {
 	}
 	Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 		IconButton(onClick = { window.turnDay(-1) }, enabled = window.hasBefore) {
-			Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_when_day_before), Modifier.size(24.dp),
+			Icon(painterResource(R.drawable.mine_ic_left), stringResource(R.string.mine_when_day_before), Modifier.size(24.dp),
 				tint = if (window.hasBefore) colors.onSurfaceVariant else colors.outlineVariant)
 		}
 		Box(Modifier.weight(1f).height(48.dp).clickable(onClick = window::askDay), contentAlignment = Alignment.Center) {
 			Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 		}
 		IconButton(onClick = { window.turnDay(1) }, enabled = window.hasAfter) {
-			Icon(painterResource(R.drawable.ic_arrow_forward), stringResource(R.string.mine_when_day_after), Modifier.size(24.dp),
+			Icon(painterResource(R.drawable.mine_ic_right), stringResource(R.string.mine_when_day_after), Modifier.size(24.dp),
 				tint = if (window.hasAfter) colors.onSurfaceVariant else colors.outlineVariant)
 		}
 	}

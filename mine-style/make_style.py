@@ -127,7 +127,7 @@ COLOURS = {
 MOTORWAY_SHIELD = ("2b6fc2", "1f55a0", "#ffffff")
 TRUNK_SHIELD = ("1f7a4d", "165c39", "#ffd84d")
 
-# The kinds of places, told apart by colour as in Google Maps: the round sign, the name by day and by night
+# The kinds of places, told apart by colour as in Google Maps: the sign, the name by day and by night
 KINDS = {
     "food": ("f29d38", "#b5651a", "#f6b56b"),
     "shop": ("4a8bf5", "#2c62c4", "#8fb7fa"),
@@ -179,12 +179,12 @@ LIVELY = [*EVERYDAY["food"], "shop", "grocery", "clothing_store", "butcher", "mu
 # the restaurants last, and Soho was empty until one stood in the street.
 # (name of the layer, zoom, much, dp that stay free around a sign)
 EVERYDAY_SHOW = [
-    ("poi-first", 14.4, 0.7, 16),
-    ("poi-mid", 15, 2.2, 14),
-    ("poi-low", 15.5, 5, 12),
-    ("poi-soon", 16, 14, 10),
-    ("poi-more", 16.6, 30, 8),
-    ("poi-rest", 17.5, None, 3),
+    ("poi-first", 14.4, 0.7, 14),
+    ("poi-mid", 15, 2.2, 12),
+    ("poi-low", 15.5, 5, 10),
+    ("poi-soon", 16, 14, 8),
+    ("poi-more", 16.6, 30, 6),
+    ("poi-rest", 17.5, None, 2),
 ]
 # Those that come next, and those that find no room for a sign, are dots in the colour of their kind, as in Google Maps: how many from which zoom on
 DOTS_SHOW = (15, 8, 16, 30, 17, 500)
@@ -229,8 +229,9 @@ def kinds_of_classes():
 
 
 def badge_of(kind):
-    """The sign of a kind of place as the name of its image has it: its shape and its colour."""
-    return ("s/" if kind == "transit" else "o/") + KINDS[kind][0]
+    """The sign of a kind of place as the name of its image has it: its shape and its colour. A station is a square that lies on its
+    place, the others are small pins that stand on theirs (EngineImages.place)."""
+    return ("s/" if kind == "transit" else "p/") + KINDS[kind][0]
 
 
 def one_of(key, values):
@@ -631,9 +632,12 @@ def make(night, satellite=False):
     poi_layout = {
         "icon-image": ["concat", "poi/", by_class(badge_of), "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
         "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
-        "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.15,
-        "text-justify": "left", "text-optional": True, "icon-padding": 3, "text-padding": 2,
+        "text-justify": "left", "text-optional": True, "text-padding": 2,
     }
+    square_layout = {**poi_layout, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.15, "icon-padding": 3}
+    # The name stands beside the head of the pin, which is 15.6 dp over the place, or under its foot, or over it. In ems of the text
+    pin_layout = {**poi_layout, "icon-anchor": "bottom", "icon-padding": 2,
+                  "text-variable-anchor-offset": ["left", [1.24, -1.3], "right", [-1.24, -1.3], "top", [0, 0.15], "bottom", [0, -2.4]]}
     by_side = {"text-justify": "auto"}
     poi_paint = {"text-color": by_class(name_of), "text-halo-color": colour("halo"), "text-halo-width": 1.3}
     shown = ["!", one_of("subclass", NOT_SHOWN)]
@@ -654,17 +658,16 @@ def make(night, satellite=False):
             return values[0] if len(values) == 1 else ["step", ["zoom"], *values]
         return ["<", die, ["case", lively, odds(1), odds(0.5)]]
 
-    def poi(layer_id, minzoom, *which, maxzoom=None, **more):
-        add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
-            layout={**poi_layout, **more}, paint=poi_paint)
+    def poi(layer_id, minzoom, *which, layout=square_layout, **more):
+        add(layer_id, "symbol", "poi", minzoom=minzoom, filter=["all", POINT, shown, *which], layout={**layout, **more}, paint=poi_paint)
 
     def place(layer_id, minzoom, *which, **more):
-        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, **more)
+        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, layout=pin_layout, **more)
 
     def known(layer_id, minzoom, *which):
         """What everybody knows around here, by the app: the kind of each place, OsmAnd's icon for it, and the zoom from which it shows."""
         add(layer_id, "symbol", source="mapsand-known", minzoom=minzoom, filter=["all", *which, ["<=", ["get", "from"], ["zoom"]]],
-            layout={**poi_layout, **by_side, "text-field": ["get", "name"],
+            layout={**pin_layout, **by_side, "text-field": ["get", "name"],
                     "icon-image": ["concat", "poi/", by_known_kind(badge_of), "/", ["get", "icon"], "/chosen"]},
             paint={**poi_paint, "text-color": by_known_kind(name_of)})
 
@@ -762,8 +765,8 @@ def make(night, satellite=False):
     # Summits: those that are high from further out, the rest close up.
     # In the green of the outdoors, and places to tap like the others
     peaks = ["all", POINT, one_of("class", ["peak", "volcano"]), named]
-    peak_layout = {**poi_layout,
-                   "icon-image": ["concat", "poi/o/" + KINDS["outdoors"][0] + "//", ["get", "class"]]}
+    peak_layout = {**pin_layout,
+                   "icon-image": ["concat", "poi/" + badge_of("outdoors") + "//", ["get", "class"]]}
     peak_paint = {**poi_paint, "text-color": KINDS["outdoors"][2 if night else 1]}
     high = [">=", ["coalesce", ["get", "ele"], 0], 150]
     add("poi-peak", "symbol", "mountain_peak", minzoom=15, filter=[*peaks, ["!", high]],
@@ -779,8 +782,8 @@ def make(night, satellite=False):
             which.append(["!", by_chance(EVERYDAY_SHOW[index - 1][2])])
         place(layer_id, minzoom, *everyday, *which, **{"icon-padding": room})
     # Everyday places too (CLINICS), whatever the tiles say
-    place("poi-clinic", 16.5, clinic, named, **{"icon-padding": 10})
-    room = {"icon-padding": 14}
+    place("poi-clinic", 16.5, clinic, named, **{"icon-padding": 8})
+    room = {"icon-padding": 12}
     # Hospitals, parks and sights before the everyday places, the first of each square of the map before the others. In a town that is on the phone
     # these are what hardly anybody knows: the app tells of the best-known ones
     hospital, park = ["==", ["get", "subclass"], "hospital"], ["==", ["get", "class"], "park"]
@@ -865,7 +868,7 @@ def make(night, satellite=False):
         layout={"icon-image": ["get", "image"], "icon-anchor": "bottom-left", "icon-offset": [-5.9, 0],
                 "icon-allow-overlap": True})
 
-    # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
+    # ---- The places a search found: pins with names beside them, dots in a crowd. The app says which is which ----
     # They overlap one another as the app arranged them, and the map's own names make room for them. The app
     # writes the best match last, and "source" draws them in the order written, the last on top: a
     # symbol-sort-key would make the engine draw each of up to a thousand dots by itself
@@ -873,9 +876,16 @@ def make(night, satellite=False):
     add("mapsand-pin-dot", "symbol", filter=["==", ["get", "look"], "dot"], **pins,
         layout={"icon-image": "mapsand-dot", "icon-allow-overlap": True, "symbol-z-order": "source"})
     layout, paint = text(13, "pin_name", halo=1.6)
-    add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "named"]), **pins,
+    def on_side(right, left, below):
+        """The side of its pin that a name stands on is where the app has found room for it (PinSpace)."""
+        return ["match", ["get", "look"], "right", right, "left", left, below]
+
+    add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "right", "left", "below"]), **pins,
         layout={**layout, "icon-image": ["concat", "pin/", ["get", "icon"]], "icon-anchor": "bottom",
-                "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": "top",
+                "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": on_side("left", "right", "top"),
+                # The middle of the head is 22.3 dp over the place, and its edge 12.5 beside that. In ems of the text
+                "text-offset": on_side(["literal", [1.15, -1.72]], ["literal", [-1.15, -1.72]], ["literal", [0, 0]]),
+                "text-justify": on_side("left", "right", "center"),
                 "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 

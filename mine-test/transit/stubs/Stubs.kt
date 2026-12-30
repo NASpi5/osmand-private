@@ -17,9 +17,9 @@ object R {
 	}
 
 	object drawable {
-		const val ic_action_bus_dark = 1
-		const val ic_action_subway = 2
-		const val ic_action_train = 3
-		const val ic_action_transport_tram = 4
+		const val mine_ic_bus = 1
+		const val mine_ic_metro = 2
+		const val mine_ic_train = 3
+		const val mine_ic_tram = 4
 	}
 }

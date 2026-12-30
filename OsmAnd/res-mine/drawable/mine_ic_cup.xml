@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cup on a saucer: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M4.5,4.5h12.5v7.7a4.6,4.6 0 0 1 -4.6,4.6h-3.3a4.6,4.6 0 0 1 -4.6,-4.6zM17,6.8h1.4a2.7,2.7 0 0 1 0,5.4H17M4.5,20.5h12.8"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

@@ -62,7 +62,7 @@ internal fun NewWayHead(page: SearchPage, way: NewWay) {
 			}
 		}
 		IconButton(onClick = page::turnWay, modifier = Modifier.align(Alignment.CenterVertically)) {
-			Icon(painterResource(R.drawable.ic_action_change_navigation_points), stringResource(R.string.mine_route_swap),
+			Icon(painterResource(R.drawable.mine_ic_swap), stringResource(R.string.mine_route_swap),
 				tint = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 	}
@@ -80,7 +80,7 @@ private fun Signs(way: NewWay) {
 			}
 		}
 		Box(Modifier.padding(top = (ROW - SIGN) / 2)) { StartSign(way.start?.isHere == true) }
-		Icon(painterResource(R.drawable.ic_action_marker_dark), null, Modifier.padding(top = ROW + (ROW - SIGN) / 2).size(SIGN),
+		Icon(painterResource(R.drawable.mine_ic_pin), null, Modifier.padding(top = ROW + (ROW - SIGN) / 2).size(SIGN),
 			tint = colorResource(R.color.mine_pin))
 	}
 }

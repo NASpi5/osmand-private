@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.map.MapScreenState
 import net.osmand.plus.utils.AndroidUtils
 
 /** Which of the round buttons beside the directions are on the screen. */
@@ -32,8 +33,8 @@ class RouteButtonsState {
  * The round buttons over the map of the directions, as in Google Maps: the layers and the search for a stop under the card with
  * the two ends, with the compass while the map is turned, the location on the top edge of the sheet. The map's own are away then.
  */
-class RouteButtons(private val activity: MapActivity, private val points: RoutePoints, val onLayers: () -> Unit, val onSearch: () -> Unit,
-	val onNorth: () -> Unit, val onLocation: () -> Unit) {
+class RouteButtons(private val activity: MapActivity, private val points: RoutePoints, val map: MapScreenState, val onLayers: () -> Unit,
+	val onSearch: () -> Unit, val onNorth: () -> Unit, val onLocation: () -> Unit) {
 
 	val state = RouteButtonsState()
 
@@ -79,8 +80,8 @@ class RouteButtons(private val activity: MapActivity, private val points: RouteP
 	}
 
 	private companion object {
-		const val UPPER_ROOM_DP = 124f
-		const val LOWER_ROOM_DP = 88f
-		const val COMPASS_ROOM_DP = 46f
+		const val UPPER_ROOM_DP = 128f
+		const val LOWER_ROOM_DP = 80f
+		const val COMPASS_ROOM_DP = 48f
 	}
 }

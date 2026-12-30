@@ -19,5 +19,5 @@ internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed
 		else -> R.string.mine_transit_busy_about
 	}
 	return RouteTrouble(context.getString(title), context.getString(about),
-		context.getString(R.string.mine_transit_retry), R.drawable.ic_action_refresh_dark, retry)
+		context.getString(R.string.mine_transit_retry), R.drawable.mine_ic_refresh, retry)
 }

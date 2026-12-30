@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The needle of a compass, red to the north: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M12,2.6L15.6,12H8.4z"
+		android:fillColor="#FFEA4335" />
+	<path
+		android:pathData="M12,21.4L8.4,12h7.2z"
+		android:fillColor="#FF9AA0A6" />
+</vector>

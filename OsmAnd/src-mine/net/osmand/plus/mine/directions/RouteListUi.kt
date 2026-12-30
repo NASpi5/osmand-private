@@ -71,9 +71,9 @@ fun RouteListUi(list: RouteList) {
 						if (state.steps.isNotEmpty()) {
 							Steps(list)
 						}
-						More(R.drawable.ic_action_info_outlined, stringResource(R.string.mine_way_all_details)) { list.openDetails() }
+						More(R.drawable.mine_ic_info, stringResource(R.string.mine_way_all_details)) { list.openDetails() }
 						if (state.lacksTraffic) {
-							More(R.drawable.mine_traffic, stringResource(R.string.mine_way_no_traffic), stringResource(R.string.mine_way_no_traffic_about)) { list.askForTraffic() }
+							More(R.drawable.mine_ic_traffic, stringResource(R.string.mine_way_no_traffic), stringResource(R.string.mine_way_no_traffic_about)) { list.askForTraffic() }
 						} else if (state.lines.any { it.traffic?.load != null }) {
 							Text(stringResource(R.string.mine_way_traffic_by), Modifier.padding(start = SIDE, end = SIDE, top = 4.dp), style = MaterialTheme.typography.bodySmall,
 								color = colors.onSurfaceVariant)
@@ -261,7 +261,7 @@ private fun StepRow(step: RouteStep, onClick: () -> Unit) {
 	) {
 		val turn = step.turn
 		if (turn == null) {
-			Icon(painterResource(R.drawable.ic_action_flag), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
 		} else {
 			TurnArrow(turn, colors.onSurface, 24.dp)
 		}

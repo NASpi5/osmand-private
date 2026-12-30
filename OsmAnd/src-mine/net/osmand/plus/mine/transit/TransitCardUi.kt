@@ -127,7 +127,7 @@ private fun TimeRow(planner: TransitPlanner) {
 				CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
 			} else {
 				IconButton(onClick = planner::load) {
-					Icon(painterResource(R.drawable.ic_action_refresh_dark), stringResource(R.string.mine_transit_refresh), Modifier.size(22.dp),
+					Icon(painterResource(R.drawable.mine_ic_refresh), stringResource(R.string.mine_transit_refresh), Modifier.size(22.dp),
 						tint = colors.onSurfaceVariant)
 				}
 			}
@@ -149,7 +149,7 @@ private fun DropButton(label: String, onClick: () -> Unit) {
 	Surface(onClick = onClick, shape = RoundedCornerShape(6.dp), color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
 		Row(Modifier.height(32.dp).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
 			Text(label, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-			Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_drop_down), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
 		}
 	}
 }
@@ -224,7 +224,7 @@ private fun ChoiceRow(choice: Choice, planner: TransitPlanner) {
 private fun Matter(text: String, punctuality: Punctuality) {
 	val shade = colorOf(punctuality)
 	Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(R.drawable.ic_action_alert), null, Modifier.size(14.dp), tint = shade)
+		Icon(painterResource(R.drawable.mine_ic_alert), null, Modifier.size(14.dp), tint = shade)
 		Text(text, Modifier.padding(start = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = shade)
 	}
 }
@@ -374,13 +374,13 @@ internal fun isLongName(name: String): Boolean = name.length > 14
 
 @DrawableRes
 internal fun modeIcon(mode: String): Int = when (mode) {
-	Leg.WALKING -> R.drawable.ic_action_pedestrian_dark
-	Leg.CYCLE -> R.drawable.ic_action_bicycle_dark
-	Leg.BUS, RailStops.BUS, "coach" -> R.drawable.ic_action_bus_dark
-	"tram" -> R.drawable.ic_action_transport_tram
-	"tube", "dlr" -> R.drawable.ic_action_subway
-	"river-bus" -> R.drawable.ic_action_motorboat
-	else -> R.drawable.ic_action_train
+	Leg.WALKING -> R.drawable.mine_ic_walk
+	Leg.CYCLE -> R.drawable.mine_ic_cycle
+	Leg.BUS, RailStops.BUS, "coach" -> R.drawable.mine_ic_bus
+	"tram" -> R.drawable.mine_ic_tram
+	"tube", "dlr" -> R.drawable.mine_ic_metro
+	"river-bus" -> R.drawable.mine_ic_boat
+	else -> R.drawable.mine_ic_train
 }
 
 internal val SIDE = 20.dp

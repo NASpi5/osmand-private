@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A dot in a ring: what goes on now is kept: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M12,3.4a8.6,8.6 0 1 0 0,17.2a8.6,8.6 0 1 0 0,-17.2z"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M12,8a4,4 0 1 0 0,8a4,4 0 1 0 0,-8z"
+		android:fillColor="#FF000000" />
+</vector>

@@ -22,6 +22,6 @@ fun parkedCar(app: OsmandApplication): ParkedCar? {
 		since > 0 -> app.getString(R.string.mine_car_since, timeAndDay(app, Date(since)))
 		else -> null
 	}
-	return ParkedCar(Shortcut(SpecialPointType.PARKING, app.getString(R.string.mine_car), "", R.drawable.ic_action_parking_dark, point),
+	return ParkedCar(Shortcut(SpecialPointType.PARKING, app.getString(R.string.mine_car), "", R.drawable.mine_ic_parking, point),
 		listOfNotNull(time, point.address?.ifBlank { null }).joinToString(" · "))
 }

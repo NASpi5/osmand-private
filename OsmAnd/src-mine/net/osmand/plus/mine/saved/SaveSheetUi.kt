@@ -56,7 +56,7 @@ fun SaveSheetUi(sheet: SaveSheet) {
 				Text(stringResource(if (state.point == null) R.string.mine_save_to_list else R.string.mine_saved_in),
 					Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
 				TextButton(onClick = { state.naming = true }) {
-					Icon(painterResource(R.drawable.ic_action_add), null, Modifier.size(18.dp))
+					Icon(painterResource(R.drawable.mine_ic_plus), null, Modifier.size(18.dp))
 					Spacer(Modifier.width(8.dp))
 					Text(stringResource(R.string.mine_list_new))
 				}
@@ -72,7 +72,7 @@ fun SaveSheetUi(sheet: SaveSheet) {
 					HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
 					Row(Modifier.fillMaxWidth().clickable { state.describing = true }.heightIn(min = 56.dp)
 						.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-						Icon(painterResource(R.drawable.ic_action_edit_dark), null, Modifier.padding(horizontal = 6.dp).size(24.dp),
+						Icon(painterResource(R.drawable.mine_ic_edit), null, Modifier.padding(horizontal = 6.dp).size(24.dp),
 							tint = colors.onSurfaceVariant)
 						Spacer(Modifier.width(16.dp))
 						Text(stringResource(R.string.mine_saved_describe), style = MaterialTheme.typography.bodyLarge)
@@ -109,7 +109,7 @@ private fun ListRow(list: SavedList, isIts: Boolean, onClick: () -> Unit) {
 				style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 		}
 		if (isIts) {
-			Icon(painterResource(R.drawable.ic_action_done), stringResource(R.string.mine_list_chosen), Modifier.size(24.dp),
+			Icon(painterResource(R.drawable.mine_ic_check), stringResource(R.string.mine_list_chosen), Modifier.size(24.dp),
 				tint = colors.primary)
 		}
 	}

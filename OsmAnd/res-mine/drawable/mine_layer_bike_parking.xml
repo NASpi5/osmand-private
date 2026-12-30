@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where bicycles are parked: our own drawing, for the tiles of the layers -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="56dp"
+	android:height="56dp"
+	android:viewportWidth="56"
+	android:viewportHeight="56">
+	<path
+		android:pathData="M0,0h56v56h-56z"
+		android:fillColor="#ECEFF3" />
+	<path
+		android:pathData="M0,38c8,-3 15,0 18,7c2,5 2,8 2,11h-20z"
+		android:fillColor="#C4EBCF" />
+	<path
+		android:pathData="M39,0c1,8 8,13 17,13v-13z"
+		android:fillColor="#90DAEE" />
+	<path
+		android:pathData="M-3,27L59,37"
+		android:strokeColor="#D3DAE3"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M23,-3L32,59"
+		android:strokeColor="#D3DAE3"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M-3,27L59,37"
+		android:strokeColor="#FFFFFF"
+		android:strokeWidth="3.6"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M23,-3L32,59"
+		android:strokeColor="#FFFFFF"
+		android:strokeWidth="3.6"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M28,14.5a13.5,13.5 0 1 0 0,27a13.5,13.5 0 1 0 0,-27z"
+		android:fillColor="#FFFFFF" />
+	<path
+		android:pathData="M28,16.5a11.5,11.5 0 1 0 0,23a11.5,11.5 0 1 0 0,-23z"
+		android:fillColor="#4A7FE0" />
+	<group
+		android:translateX="19.75"
+		android:translateY="19.75"
+		android:scaleX="1.1"
+		android:scaleY="1.1">
+		<path
+			android:pathData="M7.5 2c-.676-.01-.676 1.01 0 1H9v1.266l-2.803 2.334L5.22 4H5.5c.676 .01 .676-1.01 0-1h-2c-.676-.01-.676 1.01 0 1h.652L5.04 6.38C4.58 6.14 4.06 6 3.5 6 1.57 6 0 7.57 0 9.5S1.57 13 3.5 13 7 11.43 7 9.5c0-.67-.2-1.291-.529-1.824L9.29 5.33l.463 1.16C8.71 7.09 8 8.21 8 9.5c0 1.927 1.573 3.5 3.5 3.5S15 11.43 15 9.5 13.43 6 11.5 6c-.283 0-.554 .043-.818 .107L10 4.4V2.5c0-.276-.224-.5-.5-.5H7.5ZM3.5 7c.592 0 1.128 .212 1.555 .553l-1.875 1.562c-.511 .427 .128 1.194 .641 .769l1.875-1.562C5.88 8.67 6 9.07 6 9.5 6 10.89 4.89 12 3.5 12S1 10.89 1 9.5 2.11 7 3.5 7L3.5 7ZM11.5 7C12.89 7 14 8.11 14 9.5S12.89 12 11.5 12 9 10.89 9 9.5c0-.877 .447-1.642 1.125-2.088l.91 2.273c.246 .623 1.18 .25 .93-.371l-.908-2.269C11.2 7.02 11.35 7 11.5 7L11.5 7Z"
+			android:fillColor="#FFFFFF" />
+	</group>
+</vector>

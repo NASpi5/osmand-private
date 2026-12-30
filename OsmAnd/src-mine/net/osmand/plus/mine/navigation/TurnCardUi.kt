@@ -194,7 +194,7 @@ private fun CardRow(hasSign: Boolean, sign: @Composable () -> Unit, words: @Comp
 
 /** The end of the way. */
 @Composable
-private fun Flag(size: Dp) = Icon(painterResource(R.drawable.ic_action_flag), null, Modifier.size(size))
+private fun Flag(size: Dp) = Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(size))
 
 /** What comes right after the next turn: it hangs under the left end of the card. */
 @Composable

@@ -62,7 +62,7 @@ fun TransitOptionsUi(options: TransitOptions) {
 						val isChosen = ride in options.wish.rides
 						FilterChip(selected = isChosen, onClick = { options.toggle(ride) }, label = { Text(stringResource(options.titleOf(ride))) },
 							leadingIcon = {
-								Icon(painterResource(if (isChosen) R.drawable.ic_action_done else ride.icon), null, Modifier.size(FilterChipDefaults.IconSize))
+								Icon(painterResource(if (isChosen) R.drawable.mine_ic_check else ride.icon), null, Modifier.size(FilterChipDefaults.IconSize))
 							})
 					}
 				}

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ways for bicycles on it: our own drawing, for the tiles of the layers -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="56dp"
+	android:height="56dp"
+	android:viewportWidth="56"
+	android:viewportHeight="56">
+	<path
+		android:pathData="M0,0h56v56h-56z"
+		android:fillColor="#EAF3EC" />
+	<path
+		android:pathData="M0,0h22c1,9 -5,18 -22,19z"
+		android:fillColor="#BFE8CC" />
+	<path
+		android:pathData="M56,34c-10,0 -17,9 -16,22h16z"
+		android:fillColor="#BFE8CC" />
+	<path
+		android:pathData="M-3,36L59,20"
+		android:strokeColor="#D3DAE3"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M-3,36L59,20"
+		android:strokeColor="#FFFFFF"
+		android:strokeWidth="3.6"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M10,59C12,40 24,34 29,27S40,10 38,-3"
+		android:strokeColor="#0F8A4B"
+		android:strokeWidth="4"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M-3,21L1.7,22.6 M6.9,24.3L11.6,25.9 M17,26.4L21.9,26.9 M27.3,27.4L29,27.5L31.9,29.1 M36.6,31.8L40.9,34.3 M45.8,36.5L50.6,37.8"
+		android:strokeColor="#35A66C"
+		android:strokeWidth="3"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

@@ -3,11 +3,8 @@ package net.osmand.plus.mine.map
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -41,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,13 +46,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.engine.MapEngine
-import net.osmand.plus.render.RenderingIcons
 
 @Composable
 fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
@@ -140,34 +136,34 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier
-			.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp)
+			.padding(start = 12.dp, end = 12.dp, top = 8.dp)
 			.widthIn(max = 560.dp)
 			.fillMaxWidth()
-			.height(56.dp),
+			.height(BAR_HEIGHT),
 		shape = CircleShape,
 		color = colors.surface,
-		shadowElevation = 6.dp
+		shadowElevation = 3.dp
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (title == null) {
 				// Our pin where Google Maps has its logo
-				Icon(painterResource(R.drawable.mine_icon_foreground), null, Modifier.size(48.dp), tint = colors.primary)
+				Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.mine_logo), null, tint = colors.primary) }
 			} else {
-				BarButton(R.drawable.ic_arrow_back, stringResource(R.string.mine_back)) { screen.backFromTitle() }
+				BarButton(R.drawable.mine_ic_back, stringResource(R.string.mine_back)) { screen.backFromTitle() }
 			}
 			Text(
 				text = title ?: stringResource(R.string.mine_search_here),
 				modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
 				color = if (title != null) colors.onSurface else colors.onSurfaceVariant,
-				style = MaterialTheme.typography.bodyLarge,
+				style = searchStyle,
 				maxLines = 1,
 				overflow = TextOverflow.Ellipsis
 			)
 			if (title != null) {
-				BarButton(R.drawable.ic_action_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
+				BarButton(R.drawable.mine_ic_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
 				if (screen.voice.isThere) {
-					BarButton(R.drawable.ic_action_micro_dark, stringResource(R.string.mine_voice_search)) { screen.voice.listen() }
+					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.voice.listen() }
 				}
 				AccountButton { screen.openMenu() }
 			}
@@ -181,16 +177,16 @@ private fun AccountButton(onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	IconButton(onClick = onClick) {
 		Box(Modifier.size(32.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-			Icon(painterResource(R.drawable.ic_action_user), stringResource(R.string.mine_menu), Modifier.size(20.dp),
+			Icon(painterResource(R.drawable.mine_ic_person), stringResource(R.string.mine_menu), Modifier.size(20.dp),
 				tint = colors.onPrimary)
 		}
 	}
 }
 
 @Composable
-private fun BarButton(@DrawableRes iconId: Int, description: String, onClick: () -> Unit) {
+private fun BarButton(@DrawableRes iconId: Int, description: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
 	IconButton(onClick = onClick) {
-		Icon(painterResource(iconId), description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+		Icon(painterResource(iconId), description, tint = tint)
 	}
 }
 
@@ -207,7 +203,7 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 	) {
 		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
 			verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(18.dp), tint = colors.primary)
+			Icon(painterResource(R.drawable.mine_ic_search), null, Modifier.size(18.dp), tint = colors.primary)
 			Spacer(Modifier.width(8.dp))
 			Text(stringResource(if (state.searchingArea) R.string.mine_searching else R.string.mine_search_area),
 				color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -239,104 +235,33 @@ private fun Chips(screen: MapScreen) {
 	Row(
 		modifier = Modifier
 			.horizontalScroll(rememberScrollState())
-			.padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
-		horizontalArrangement = Arrangement.spacedBy(8.dp)
+			// The shadow lies within what scrolls
+			.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 3.dp),
+		horizontalArrangement = Arrangement.spacedBy(6.dp)
 	) {
 		MapCategory.entries.forEach { category ->
-			Chip(stringResource(category.titleId), RenderingIcons.getBigIconResourceId(category.iconKey)) { screen.showCategory(category) }
+			Chip(stringResource(category.titleId), category.iconId) { screen.showCategory(category) }
 		}
-		Chip(stringResource(R.string.mine_more), R.drawable.ic_overflow_menu_white) { screen.openKinds() }
+		Chip(stringResource(R.string.mine_more), R.drawable.mine_ic_more) { screen.openKinds() }
 	}
 }
 
-/** [iconId]: 0 for none. */
 @Composable
 private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, shape = CircleShape, color = colors.surface, shadowElevation = 2.dp) {
 		Row(
-			modifier = Modifier.height(36.dp).padding(horizontal = 12.dp),
+			modifier = Modifier.height(36.dp).padding(start = 10.dp, end = 16.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
-			if (iconId != 0) {
-				Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = colors.primary)
-				Spacer(Modifier.width(6.dp))
-			}
+			Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = colors.onSurface)
+			Spacer(Modifier.width(8.dp))
 			Text(title, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }
 
-@Composable
-fun MapLayersButton(state: MapScreenState, screen: MapScreen) {
-	MineTheme(state.night) {
-		Popping(state.layersVisible) {
-			Box(Modifier.padding(4.dp)) {
-				RoundButton(R.drawable.ic_action_layers, stringResource(R.string.mine_map_layers), 44.dp,
-					MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurfaceVariant,
-					onClick = { screen.openLayers() })
-			}
-		}
-	}
-}
-
-@Composable
-fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
-	MineTheme(state.night) {
-		val colors = MaterialTheme.colorScheme
-		Column(Modifier.padding(8.dp)) {
-			Popping(state.locationVisible && !screen.isListUp) {
-				val tint by animateColorAsState(
-					if (state.locationCurrent && state.followingLocation) colors.primary else colors.onSurfaceVariant,
-					label = "location")
-				Box(Modifier.padding(bottom = if (state.directionsVisible || state.routeSearchVisible) 12.dp else 0.dp)) {
-					RoundButton(
-						when {
-							!state.locationKnown -> R.drawable.ic_action_location_off
-							// A compass: the map turns with the phone
-							state.turnsWithPhone -> R.drawable.ic_action_explore
-							else -> R.drawable.ic_my_location
-						},
-						stringResource(R.string.mine_my_location), 56.dp, colors.surface, tint,
-						onClick = { screen.goToMyLocation() })
-				}
-			}
-			Popping(state.wholeRouteVisible) {
-				val tint by animateColorAsState(if (screen.isWholeTrip) colors.primary else colors.onSurfaceVariant, label = "whole route")
-				Box(Modifier.padding(bottom = if (state.routeSearchVisible) 12.dp else 0.dp)) {
-					RoundButton(R.drawable.ic_action_route_distance, stringResource(R.string.mine_trip_whole), 56.dp, colors.surface, tint, onClick = { screen.showWholeTrip() })
-				}
-			}
-			Popping(state.directionsVisible && !screen.isListUp) {
-				RoundButton(R.drawable.ic_action_gdirections_dark, stringResource(R.string.mine_directions),
-					56.dp, colors.primary, colors.onPrimary, onClick = { screen.openDirections() })
-			}
-			Popping(state.routeSearchVisible) {
-				RoundButton(R.drawable.ic_action_search_dark, stringResource(R.string.mine_way_search),
-					56.dp, colors.surface, colors.onSurfaceVariant, onClick = { screen.openRouteSearch() })
-			}
-		}
-	}
-}
-
-@Composable
-internal fun Popping(visible: Boolean, content: @Composable () -> Unit) {
-	AnimatedVisibility(
-		visible = visible,
-		enter = scaleIn(initialScale = 0.6f) + fadeIn(),
-		exit = scaleOut(targetScale = 0.6f) + fadeOut()
-	) {
-		content()
-	}
-}
-
-@Composable
-internal fun RoundButton(@DrawableRes iconId: Int, description: String, size: Dp,
-	background: Color, tint: Color, onClick: () -> Unit) {
-	Surface(onClick = onClick, modifier = Modifier.size(size), shape = CircleShape,
-		color = background, shadowElevation = 4.dp) {
-		Box(contentAlignment = Alignment.Center) {
-			Icon(painterResource(iconId), description, tint = tint)
-		}
-	}
-}
+/** Of the bar that leads to the search, and of the field that is typed into. */
+internal val BAR_HEIGHT = 48.dp
+internal val searchStyle: TextStyle
+	@Composable get() = MaterialTheme.typography.bodyLarge.copy(fontSize = 19.sp, lineHeight = 24.sp, letterSpacing = 0.sp)

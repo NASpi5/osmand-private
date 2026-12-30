@@ -92,7 +92,7 @@ internal fun NoticeCard(notice: Notice, rail: Rail?) {
 			.background(if (isWord) colors.surfaceVariant else if (isDark) Color(0xFF3A3222) else Color(0xFFFEF7E0))
 			.border(1.dp, if (isWord) colors.outlineVariant else if (isDark) Color(0xFF6B5A2B) else Color(0xFFFBD56B), shape)
 			.clickable { isWhole = !isWhole }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-			Icon(painterResource(if (isWord) R.drawable.ic_action_info_outlined else R.drawable.ic_action_alert), null, Modifier.size(18.dp), tint = shade)
+			Icon(painterResource(if (isWord) R.drawable.mine_ic_info else R.drawable.mine_ic_alert), null, Modifier.size(18.dp), tint = shade)
 			Column(Modifier.padding(start = 10.dp)) {
 				notice.title?.let {
 					Text(it, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = shade, maxLines = if (isWhole) Int.MAX_VALUE else 2,
@@ -166,7 +166,7 @@ internal fun Age(askedAt: Long, now: Long, modifier: Modifier = Modifier) {
 
 /** There is more behind it. */
 @Composable
-internal fun Forward() = Icon(painterResource(R.drawable.ic_arrow_right_16), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Forward() = Icon(painterResource(R.drawable.mine_ic_right), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** Something to read beside the line of a ride. */
 @Composable

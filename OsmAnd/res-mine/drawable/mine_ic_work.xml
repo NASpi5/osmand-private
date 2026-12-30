@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A briefcase: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M4.8,7.8h14.4a1.7,1.7 0 0 1 1.7,1.7v8.8a1.7,1.7 0 0 1 -1.7,1.7H4.8a1.7,1.7 0 0 1 -1.7,-1.7V9.5A1.7,1.7 0 0 1 4.8,7.8zM8.7,7.8V5.5a1.6,1.6 0 0 1 1.6,-1.6h3.4a1.6,1.6 0 0 1 1.6,1.6v2.3"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

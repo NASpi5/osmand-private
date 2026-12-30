@@ -240,6 +240,8 @@ internal object EngineSigns {
 	private fun readFile(app: Context): Array<List<String>> {
 		val lists = arrayOf(ArrayList<String>(), ArrayList<String>())
 		try {
+			// It has the signs of places as they were before they were pins
+			File(app.cacheDir, FILE_BEFORE).delete()
 			val file = file(app)
 			if (file.isFile) {
 				file.forEachLine { line ->
@@ -281,7 +283,8 @@ internal object EngineSigns {
 		}
 	}
 
-	private const val FILE = "mapsand-signs.txt"
+	private const val FILE = "mapsand-pins.txt"
+	private const val FILE_BEFORE = "mapsand-signs.txt"
 
 	/** How a line of the file begins: a name of the light map, a name of the dark one. Of one length. */
 	private const val LIGHT = "l "

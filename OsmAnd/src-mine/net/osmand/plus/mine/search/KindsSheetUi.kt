@@ -80,12 +80,12 @@ private fun SearchLine(sheet: KindsSheet) {
 	Surface(onClick = { sheet.type() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(52.dp), shape = CircleShape,
 		color = colors.surfaceVariant) {
 		Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_action_search_dark), null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_search), null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
 			Text(stringResource(R.string.mine_way_search), Modifier.weight(1f).padding(horizontal = 12.dp), color = colors.onSurfaceVariant,
 				style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			if (sheet.onSpeak != null) {
 				IconButton(onClick = { sheet.speak() }) {
-					Icon(painterResource(R.drawable.ic_action_micro_dark), stringResource(R.string.mine_voice_search),
+					Icon(painterResource(R.drawable.mine_ic_microphone), stringResource(R.string.mine_voice_search),
 						tint = colors.onSurfaceVariant)
 				}
 			}

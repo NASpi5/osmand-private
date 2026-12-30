@@ -220,7 +220,7 @@ private fun End(end: LegEnd, name: String, before: Leg?, after: Leg?, isHere: Bo
 	Box(modifier.fillMaxWidth().clickable(onClick = onClick).rail(before?.takeIf { it.isWalk }?.rail, after?.takeIf { it.isWalk }?.rail, knot, SIGN_ROOM)) {
 		Box(Modifier.padding(start = RAIL_X - 12.dp, top = knot - 12.dp)) {
 			if (isStart) StartSign(isHere)
-				else Icon(painterResource(R.drawable.ic_action_marker_dark), null, Modifier.size(24.dp), tint = colorResource(R.color.mine_pin))
+				else Icon(painterResource(R.drawable.mine_ic_pin), null, Modifier.size(24.dp), tint = colorResource(R.color.mine_pin))
 		}
 		Row(Modifier.padding(start = WORDS_X, end = SIDE, top = 13.dp, bottom = 13.dp)) {
 			Column(Modifier.weight(1f)) {
@@ -332,7 +332,7 @@ private fun Way(ride: Leg, rows: Rows?, index: Int, isBehind: Boolean, progress:
 				else -> stringResource(R.string.mine_transit_stops, count, time)
 			}, fontSize = 14.sp, color = colors.onSurfaceVariant)
 			if (count > 1) {
-				Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(20.dp).rotate(if (isListed) 180f else 0f),
+				Icon(painterResource(R.drawable.mine_ic_drop_down), null, Modifier.size(20.dp).rotate(if (isListed) 180f else 0f),
 					tint = colors.onSurfaceVariant)
 			}
 		}
@@ -383,9 +383,9 @@ internal fun JourneyFoot(planner: TransitPlanner) {
 	Row(Modifier.fillMaxSize().padding(end = SIDE)) {
 		Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = SIDE, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			if (planner.canSetOff(journey)) {
-				Pill(R.drawable.ic_action_start_navigation, stringResource(R.string.shared_string_control_start), filled = true, onClick = planner::setOff)
+				Pill(R.drawable.mine_ic_start, stringResource(R.string.shared_string_control_start), filled = true, onClick = planner::setOff)
 			}
-			Pill(R.drawable.ic_action_gshare_dark, stringResource(R.string.mine_share), onClick = planner::share)
+			Pill(R.drawable.mine_ic_share, stringResource(R.string.mine_share), onClick = planner::share)
 		}
 		Column(horizontalAlignment = Alignment.End) {
 			Text(lasting(journey.minutes), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1,

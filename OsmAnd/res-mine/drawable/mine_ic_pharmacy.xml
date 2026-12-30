@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cross on a sign: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M6.2,3.7h11.6a2.5,2.5 0 0 1 2.5,2.5v11.6a2.5,2.5 0 0 1 -2.5,2.5H6.2a2.5,2.5 0 0 1 -2.5,-2.5V6.2a2.5,2.5 0 0 1 2.5,-2.5z"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M12,7.9v8.2M7.9,12h8.2"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="2.3"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

@@ -631,7 +631,10 @@ object EngineOverlays {
 		override fun toString(): String = out.toString()
 	}
 
-	/** Pins as GeoJSON features. [look] is dot, pin or named; a pin written later lies over an earlier one. */
+	/**
+	 * Pins as GeoJSON features. [look] is dot or pin, or the side of the pin that its [name] stands on: right, left or below. [icon]: the
+	 * name of its picture, see [EngineImages]. A pin written later lies over an earlier one.
+	 */
 	class Pins {
 		private val out = StringBuilder()
 

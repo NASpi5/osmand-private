@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A petrol pump: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M4.7,20.5V5.4a1.9,1.9 0 0 1 1.9,-1.9h5.1a1.9,1.9 0 0 1 1.9,1.9v15.1M3.2,20.5h11.9M4.7,10.4h8.9M13.6,13.2h1.3a1.6,1.6 0 0 1 1.6,1.6v2.4a1.85,1.85 0 0 0 3.7,0V8.8L17,5.4"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

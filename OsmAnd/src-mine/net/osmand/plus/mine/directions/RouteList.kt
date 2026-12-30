@@ -59,7 +59,7 @@ class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val d
 class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
 
 /** Why there is no way to list, and what can be done about it. */
-class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.ic_action_gdirections_dark,
+class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.mine_ic_directions,
 	val act: () -> Unit)
 
 /** What the list of ways shows. */
@@ -250,7 +250,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		LOG.info("Directions: the phone has no map for the way, ${lacking.size} are missing")
 		return RouteTrouble(app.getString(if (lacking.isEmpty()) R.string.mine_way_old_maps else R.string.mine_way_no_maps),
 			if (names.isEmpty()) app.getString(R.string.route_calculation_missing_maps_desc) else app.getString(R.string.mine_way_no_maps_about, names.joinToString(", ")),
-			app.getString(R.string.mine_way_get_maps), R.drawable.ic_action_map_download) {
+			app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download) {
 			app.settings.setStopOnMissingMaps(true)
 			RequiredMapsController.showDialog(activity)
 		}
