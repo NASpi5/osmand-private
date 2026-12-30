@@ -312,7 +312,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		val before = trip
 		if (before != null && before.isLike(next)) {
 			// The sheet is brought up to date often: after a failure it asks again only now and then
-			val isDue = if (state.choices.isEmpty()) state.trouble == null || SystemClock.elapsedRealtime() - loadedAt > (if (isNone) NONE_MS else RETRY_MS) else isOld()
+			val isDue = if (state.choices.isEmpty()) state.trouble == null || SystemClock.elapsedRealtime() - loadedAt > (if (isNone && state.isTransitous) NONE_MS else RETRY_MS) else isOld()
 			if (isDue && !state.loading) {
 				load()
 			}

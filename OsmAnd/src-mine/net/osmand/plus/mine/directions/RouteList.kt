@@ -306,7 +306,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (routing.finalLocation == null || routing.isPublicTransportMode) {
 			return
 		}
-		if (!routing.isFollowingMode) {
+		if (!routing.isFollowingMode || !routing.route.isCalculated) {
 			if (!routing.route.isCalculated || online.hasTold(routing.route)) {
 				LOG.info("Directions: the maps are others now, the way is looked for anew")
 				routing.onSettingsChanged(true)

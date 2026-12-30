@@ -84,7 +84,7 @@ public class TripHelper {
 		Trip.Builder tripBuilder = new Trip.Builder();
 		updateDestination(tripBuilder);
 
-		boolean routeBeingCalculated = routingHelper.isRouteBeingCalculated();
+		boolean routeBeingCalculated = routingHelper.isRouteAwaited(); // Mapsand: a route that is kept until then goes on
 		tripBuilder.setLoading(routeBeingCalculated);
 		if (!routeBeingCalculated) {
 			setupTrip(tripBuilder, currentLocation, density);
