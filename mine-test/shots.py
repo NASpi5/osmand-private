@@ -134,6 +134,17 @@ def copy_maps():
     real = f"/data/media/0/Android/data/{PKG}/files"
     sh(f"chown {uid}:1078 {real}/*.obf; chmod 660 {real}/*.obf; ls -l {real}")
 
+def drive_again():
+    """Directions begin with the way of travelling that the last ones had. For a step that is by car, whatever the one before it was about."""
+    kept = f"/data/data/{PKG}/shared_prefs/net.osmand.settings.xml"
+    last = re.search(r'name="last_route_application_mode_backup_string">(\w+)<', sh(f"cat {kept} 2>/dev/null"))
+    if last and last[1] not in ("car", "default"):
+        say("the last directions were by", last[1])
+        stop()
+        # Into the same file: a new one would not be the app's
+        sh(f"""sed 's/\\(last_route_application_mode_backup_string">\\)[a-z_]*</\\1car</' {kept} > /data/local/tmp/kept.xml; cat /data/local/tmp/kept.xml > {kept}""")
+        launch(8)
+
 def run(step, later):
     """Does a step, and once more, from a cold start, if it failed and the later steps leave the time. Returns its
     checks."""
@@ -146,6 +157,7 @@ def run(step, later):
             stop()
             started = None
         sh("cmd uimode night no")
+        drive_again()
         try:
             step.do()
         except Exception as e:

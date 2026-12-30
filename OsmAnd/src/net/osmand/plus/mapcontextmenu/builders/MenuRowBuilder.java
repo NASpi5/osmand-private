@@ -43,12 +43,15 @@ public class MenuRowBuilder {
 	private final OsmandApplication app;
 	private final MapActivity mapActivity;
 	private final UiUtilities iconsCache;
+	// Mapsand: signs of the same hand as the rest of the sheet has
+	private final net.osmand.plus.mine.place.RowIcons rowIcons;
 	private boolean isLightContent;
 
 	public MenuRowBuilder(@NonNull MapActivity mapActivity) {
 		this.mapActivity = mapActivity;
 		this.app = mapActivity.getApp();
 		this.iconsCache = app.getUIUtilities();
+		this.rowIcons = new net.osmand.plus.mine.place.RowIcons(mapActivity);
 	}
 
 	public void setLightContent(boolean lightContent) {
@@ -229,6 +232,10 @@ public class MenuRowBuilder {
 
 	@NonNull
 	public Drawable getRowIcon(int iconId) {
+		Drawable own = rowIcons.of(iconId, isLightContent());
+		if (own != null) {
+			return own;
+		}
 		int colorId = isLightContent() ? R.color.icon_color_secondary_light : R.color.icon_color_secondary_dark;
 		return iconsCache.getIcon(iconId, colorId);
 	}
@@ -240,7 +247,8 @@ public class MenuRowBuilder {
 
 	@Nullable
 	public Drawable getRowIcon(Context ctx, String fileName) {
-		return app.getUIUtilities().getRenderingIcon(ctx, fileName, isLightContent());
+		Drawable own = rowIcons.of(fileName, isLightContent());
+		return own != null ? own : app.getUIUtilities().getRenderingIcon(ctx, fileName, isLightContent());
 	}
 
 	@ColorInt

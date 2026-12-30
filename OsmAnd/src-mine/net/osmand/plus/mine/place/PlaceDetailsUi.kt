@@ -189,7 +189,7 @@ private fun Hours(state: PlaceState) {
 	}
 	DetailRow(R.drawable.mine_ic_clock, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
 		Column {
-			Text(if (state.hasOurTime) hoursText(week.isOpen, week.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
+			Text(if (state.hasOurTime) hoursText(week.now.isOpen, week.now.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
 			week.days.first().holiday?.takeIf { state.hasOurTime && !state.weekOpen }?.let { HolidayText(it) }
 		}
 	}

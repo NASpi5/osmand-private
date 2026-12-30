@@ -110,3 +110,8 @@ fun modesInOrder(app: OsmandApplication): List<ApplicationMode> {
 	val modes = ApplicationMode.getModesForRouting(app)
 	return FIRST_MODES.filter { it in modes } + modes.filter { it !in FIRST_MODES }
 }
+
+/** What the phone itself can lead somewhere by: as the last time, but by car after public transport. */
+val MapActivity.leadingMode: ApplicationMode
+	get() = mapActions.routeMode.takeIf { !it.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT) }
+		?: modesInOrder(getApp()).firstOrNull { !it.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT) } ?: ApplicationMode.CAR

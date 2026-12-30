@@ -88,9 +88,35 @@ private class HoursLab {
 		check("one that nobody can read", null, PlaceHours.of("whenever we like", BankHolidays.of(emptyList()))?.isOpen(at(1, 12)))
 	}
 
+	/** What a sheet and a list say of now is found with few questions. It is to be what the stretches of the whole week say, at any minute of some days. */
+	private fun now() {
+		for (rules in listOf("Mo-Su 09:00-17:00", "Mo-Fr 08:30-18:15; Sa 10:00-14:00; PH off", "Mo-Su 12:00-01:00; PH off", "24/7", "24/7; PH off", "Mo-Fr 00:00-24:00",
+			"Mo-Su 12:00-15:00,18:00-23:30", "Sa 08:00-13:00", "Mo-Th 11:00-23:00; Fr,Sa 11:00-02:00; Su 12:00-22:30", "Apr-Sep Mo-Su 10:00-18:00", "Mo-Su 06:00-00:00",
+			"Mo off; Tu-Su 10:00-17:50")) {
+			val hours = hours(rules)
+			var differs = ""
+			for (day in 28..32) {
+				val spans = OpenTimes(hours, at(day, 0, 0, Calendar.DECEMBER, 2026)).spans()
+				for (minute in 0 until OpenTimes.DAY step 5) {
+					val times = OpenTimes(hours, at(day, minute / 60, minute % 60, Calendar.DECEMBER, 2026))
+					val current = spans.firstOrNull { minute >= it.first && minute < it.last }
+					val wanted = if (current == null) "opens ${spans.firstOrNull { it.first > minute }?.first}"
+						else "until ${current.last}" + if (current.last - minute >= OpenTimes.DAY || current.first <= 0 && current.last >= OpenTimes.DAY) ", all day" else ""
+					val until = times.openUntil(minute)
+					val found = if (until == null) "opens ${times.opensAfter(minute)}" else "until $until" + if (times.isAllDay(minute, until)) ", all day" else ""
+					if (found != wanted && differs.isEmpty()) {
+						differs = "December $day, minute $minute: $found, and not $wanted"
+					}
+				}
+			}
+			check("now, by the rules $rules", "", differs)
+		}
+	}
+
 	fun run(): Boolean {
 		holidays()
 		hours()
+		now()
 		println("$right right, $wrong wrong")
 		return wrong == 0
 	}
