@@ -2,11 +2,14 @@
 <!-- The pin of the app's icon without the room around it, for the search bar and the menu -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
 	android:width="18dp"
-	android:height="25.4dp"
-	android:viewportWidth="34"
-	android:viewportHeight="48">
+	android:height="25.5dp"
+	android:viewportWidth="35"
+	android:viewportHeight="49.5">
 	<path
-		android:fillColor="#FFFFFF"
+		android:fillColor="#1B6FE4"
 		android:fillType="evenOdd"
-		android:pathData="M17,0a17,17 0,0 1,17 17c0,12 -11,22 -17,31c-6,-9 -17,-19 -17,-31a17,17 0,0 1,17 -17zM17,10.5a6.5,6.5 0,1 0,0.01 0z" />
+		android:pathData="M17.5,0a17.5,17.5 0,0 1,17.5 17.5c0,12.4 -11.3,22.7 -17.5,32c-6.2,-9.3 -17.5,-19.6 -17.5,-32a17.5,17.5 0,0 1,17.5 -17.5zM17.5,10.9a6.6,6.6 0,1 0,0.01 0z" />
+	<path
+		android:fillColor="#1559BE"
+		android:pathData="M17.5,0a17.5,17.5 0,0 1,17.5 17.5c0,12.4 -11.3,22.7 -17.5,32v-25.4a6.6,6.6 0,0 0,0 -13.2z" />
 </vector>
