@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A flag: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M5.6,21V4.2c4.4,-2.2 7.2,2.2 12.8,0v9c-5.6,2.2 -8.4,-2.2 -12.8,0"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

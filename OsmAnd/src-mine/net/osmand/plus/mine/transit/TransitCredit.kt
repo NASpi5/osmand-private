@@ -55,8 +55,8 @@ internal fun TransitousOffer(title: String, side: Dp, turnOn: () -> Unit) {
 		Text(stringResource(R.string.mine_transitous_offer_about), Modifier.padding(top = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
 			color = MaterialTheme.colorScheme.onSurfaceVariant)
 		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			Pill(R.drawable.ic_action_bus_dark, stringResource(R.string.mine_transitous_turn_on), filled = true, onClick = turnOn)
-			Pill(R.drawable.ic_action_info_outlined, stringResource(R.string.mine_transitous_who)) { open(Transitous.ABOUT) }
+			Pill(R.drawable.mine_ic_bus, stringResource(R.string.mine_transitous_turn_on), filled = true, onClick = turnOn)
+			Pill(R.drawable.mine_ic_info, stringResource(R.string.mine_transitous_who)) { open(Transitous.ABOUT) }
 		}
 	}
 }
@@ -66,7 +66,7 @@ internal fun TransitousOffer(title: String, side: Dp, turnOn: () -> Unit) {
 internal fun RailOffer(side: Dp, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = side, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(R.drawable.ic_action_train), null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+		Icon(painterResource(R.drawable.mine_ic_train), null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
 		Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
 			Text(stringResource(R.string.mine_rail_offer), style = MaterialTheme.typography.bodyLarge)
 			Text(stringResource(R.string.mine_rail_offer_about), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)

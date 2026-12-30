@@ -90,7 +90,7 @@ private fun MapButton(list: FoundList) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = { list.sheet.moveTo(SheetHeight.LOW) }, shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
 		Row(Modifier.height(48.dp).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_map), null, Modifier.size(20.dp))
+			Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(20.dp))
 			Text(stringResource(R.string.mine_list_map), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
@@ -122,7 +122,7 @@ private fun Head(list: FoundList) {
 					}
 				}
 				IconButton(onClick = { list.close() }, modifier = Modifier.size(40.dp)) {
-					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear),
+					Icon(painterResource(R.drawable.mine_ic_close), stringResource(R.string.mine_clear),
 						tint = MaterialTheme.colorScheme.onSurfaceVariant)
 				}
 			}
@@ -158,7 +158,7 @@ private fun AllFilters(list: FoundList) {
 		contentColor = if (count == 0) colors.onSurfaceVariant else colors.onSecondaryContainer,
 		border = if (count == 0) BorderStroke(1.dp, colors.outlineVariant) else null) {
 		Row(Modifier.height(FilterChipDefaults.Height).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_action_filter), null, Modifier.size(18.dp))
+			Icon(painterResource(R.drawable.mine_ic_options), null, Modifier.size(18.dp))
 			if (count > 0) {
 				Text(count.toString(), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
 			}
@@ -173,7 +173,7 @@ internal fun Chip(name: String, isOn: Boolean, onClick: () -> Unit) = FilterChip
 	onClick = onClick,
 	label = { Text(name) },
 	leadingIcon = if (isOn) {
-		{ Icon(painterResource(R.drawable.ic_action_done), null, Modifier.size(FilterChipDefaults.IconSize)) }
+		{ Icon(painterResource(R.drawable.mine_ic_check), null, Modifier.size(FilterChipDefaults.IconSize)) }
 	} else null
 )
 
@@ -256,7 +256,7 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 private fun WheelchairSign(access: WheelchairAccess) {
 	val colors = MaterialTheme.colorScheme
 	val tint = if (access == WheelchairAccess.FULL) colors.primary else colors.onSurfaceVariant
-	Icon(painterResource(R.drawable.ic_action_wheelchair), stringResource(access.textId), Modifier.padding(end = 4.dp).size(16.dp).drawWithContent {
+	Icon(painterResource(R.drawable.mine_ic_wheelchair), stringResource(access.textId), Modifier.padding(end = 4.dp).size(16.dp).drawWithContent {
 		drawContent()
 		if (access == WheelchairAccess.NONE) {
 			drawLine(tint, Offset(size.width * 0.08f, size.height * 0.08f), Offset(size.width * 0.92f, size.height * 0.92f), 1.5.dp.toPx(), StrokeCap.Round)
@@ -298,7 +298,7 @@ private fun WayButton(found: FoundPlace, list: FoundList) {
 		Surface(onClick = { list.openDirections(found) }, modifier = Modifier.size(40.dp), shape = CircleShape,
 			color = colors.secondaryContainer) {
 			Box(contentAlignment = Alignment.Center) {
-				Icon(painterResource(R.drawable.ic_action_gdirections_dark),
+				Icon(painterResource(R.drawable.mine_ic_directions),
 					stringResource(R.string.mine_directions_to, found.name), Modifier.size(20.dp), tint = colors.primary)
 			}
 		}
@@ -317,7 +317,7 @@ private fun StopButton(found: FoundPlace, list: FoundList) {
 	Surface(onClick = { list.addStop(found) }, modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = description },
 		shape = CircleShape, color = colors.secondaryContainer) {
 		Row(Modifier.height(40.dp).padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_action_plus), null, Modifier.size(18.dp), tint = colors.primary)
+			Icon(painterResource(R.drawable.mine_ic_plus), null, Modifier.size(18.dp), tint = colors.primary)
 			Text(stringResource(R.string.mine_add_stop), Modifier.padding(start = 6.dp), color = colors.primary,
 				style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}

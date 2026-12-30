@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cogwheel: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M10.29,5.11L10.49,2.72A9.4,9.4 0 0 1 13.51,2.72L13.71,5.11A7.1,7.1 0 0 1 15.66,5.92L17.50,4.37A9.4,9.4 0 0 1 19.63,6.50L18.08,8.34A7.1,7.1 0 0 1 18.89,10.29L21.28,10.49A9.4,9.4 0 0 1 21.28,13.51L18.89,13.71A7.1,7.1 0 0 1 18.08,15.66L19.63,17.50A9.4,9.4 0 0 1 17.50,19.63L15.66,18.08A7.1,7.1 0 0 1 13.71,18.89L13.51,21.28A9.4,9.4 0 0 1 10.49,21.28L10.29,18.89A7.1,7.1 0 0 1 8.34,18.08L6.50,19.63A9.4,9.4 0 0 1 4.37,17.50L5.92,15.66A7.1,7.1 0 0 1 5.11,13.71L2.72,13.51A9.4,9.4 0 0 1 2.72,10.49L5.11,10.29A7.1,7.1 0 0 1 5.92,8.34L4.37,6.50A9.4,9.4 0 0 1 6.50,4.37L8.34,5.92A7.1,7.1 0 0 1 10.29,5.11z"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.8"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M12,9.1a2.9,2.9 0 1 0 0,5.8a2.9,2.9 0 1 0 0,-5.8z"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.8"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

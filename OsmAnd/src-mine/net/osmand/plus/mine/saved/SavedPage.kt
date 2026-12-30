@@ -245,9 +245,9 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 	private fun load() {
 		val favourites = app.favoritesHelper
 		state.labels = listOf(
-			SavedLabel(PointType.HOME, R.string.mine_home, R.drawable.ic_action_home_dark,
+			SavedLabel(PointType.HOME, R.string.mine_home, R.drawable.mine_ic_home,
 				favourites.getSpecialPoint(SpecialPointType.HOME)?.let { place(it, here()) }),
-			SavedLabel(PointType.WORK, R.string.mine_work, R.drawable.ic_action_work,
+			SavedLabel(PointType.WORK, R.string.mine_work, R.drawable.mine_ic_work,
 				favourites.getSpecialPoint(SpecialPointType.WORK)?.let { place(it, here()) }))
 		state.lists = saved.lists()
 		state.list?.let { before ->

@@ -929,10 +929,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private fun troubleOf(error: Throwable?): RouteTrouble = when {
 		error != null && (error !is SourceException || !error.isNothingFound) -> sourceTrouble(app, error, R.string.mine_transit_failed, ::load)
 		isWished -> RouteTrouble(app.getString(R.string.mine_transit_none), app.getString(R.string.mine_transit_none_so),
-			app.getString(R.string.mine_way_options), R.drawable.ic_action_filter) { openOptions(state.night) }
+			app.getString(R.string.mine_way_options), R.drawable.mine_ic_options) { openOptions(state.night) }
 		else -> RouteTrouble(app.getString(R.string.mine_transit_none),
 			app.getString(if (state.isTransitous) R.string.mine_transit_none_transitous else R.string.mine_transit_none_tfl),
-			app.getString(R.string.mine_transit_retry), R.drawable.ic_action_refresh_dark, ::load)
+			app.getString(R.string.mine_transit_retry), R.drawable.mine_ic_refresh, ::load)
 	}
 
 	/** How far a walk is, in the units of the settings. */

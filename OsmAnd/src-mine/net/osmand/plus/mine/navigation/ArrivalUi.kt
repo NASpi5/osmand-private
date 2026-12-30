@@ -70,7 +70,7 @@ private fun Page(arrival: Arrival, told: Arrival.Told) {
 			Column(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(vertical = 20.dp)) {
 				Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
 					Box(Modifier.size(48.dp).background(colorResource(R.color.mine_nav_banner), CircleShape), contentAlignment = Alignment.Center) {
-						Icon(painterResource(R.drawable.ic_action_flag), null, Modifier.size(26.dp), tint = colorResource(R.color.mine_nav_on_banner))
+						Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(26.dp), tint = colorResource(R.color.mine_nav_on_banner))
 					}
 					Column(Modifier.padding(start = 16.dp)) {
 						if (told.name.isNotEmpty()) {
@@ -89,14 +89,14 @@ private fun Page(arrival: Arrival, told: Arrival.Told) {
 					}
 				}
 				Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-					Pill(R.drawable.ic_action_done, stringResource(R.string.mine_arrival_done), filled = true, onClick = arrival::close)
+					Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_done), filled = true, onClick = arrival::close)
 					if (told.isByCar && !told.isOwn) {
 						if (arrival.isParked) {
-							Pill(R.drawable.ic_action_done, stringResource(R.string.mine_arrival_parked)) { }
+							Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_parked)) { }
 						} else {
-							Pill(R.drawable.ic_action_parking_dark, stringResource(R.string.mine_arrival_park), onClick = arrival::park)
+							Pill(R.drawable.mine_ic_parking, stringResource(R.string.mine_arrival_park), onClick = arrival::park)
 						}
-						Pill(R.drawable.ic_action_search_dark, stringResource(R.string.mine_arrival_car_parks), onClick = arrival::findCarPark)
+						Pill(R.drawable.mine_ic_search, stringResource(R.string.mine_arrival_car_parks), onClick = arrival::findCarPark)
 					}
 				}
 			}

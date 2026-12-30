@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pin: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M12,21.4c-3.8,-4.1 -6.9,-7.6 -6.9,-11.5a6.9,6.9 0 0 1 13.8,0c0,3.9 -3.1,7.4 -6.9,11.5z"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M12,7.7a2.1,2.1 0 1 0 0,4.2a2.1,2.1 0 1 0 0,-4.2z"
+		android:fillColor="#FF000000" />
+</vector>

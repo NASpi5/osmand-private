@@ -106,7 +106,7 @@ internal fun ListDialog(list: SavedList?, onDone: (String, Int) -> Unit, onDismi
 							.border(2.dp, if (isChosen) colors.onSurface else Color.Transparent, CircleShape)
 							.padding(4.dp).background(Color(each), CircleShape), contentAlignment = Alignment.Center) {
 							if (isChosen) {
-								Icon(painterResource(R.drawable.ic_action_done), null, Modifier.size(18.dp), tint = Color.White)
+								Icon(painterResource(R.drawable.mine_ic_check), null, Modifier.size(18.dp), tint = Color.White)
 							}
 						}
 					}

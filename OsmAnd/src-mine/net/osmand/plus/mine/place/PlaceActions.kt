@@ -122,19 +122,19 @@ class PlaceActions {
 			// On a trip a place is a stop on the way before it is another end of it, and where one is planned
 			val isStop = screen?.takesStop(menu) == true
 			if (screen != null && isStop) {
-				add(Action(R.drawable.ic_action_plus, context.getString(R.string.mine_add_stop), true) { screen.addStop(menu) })
+				add(Action(R.drawable.mine_ic_plus, context.getString(R.string.mine_add_stop), true) { screen.addStop(menu) })
 			}
-			add(Action(R.drawable.ic_action_gdirections_dark, context.getString(R.string.mine_directions), !isStop) {
+			add(Action(R.drawable.mine_ic_directions, context.getString(R.string.mine_directions), !isStop) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
 			if (screen != null && !isStop && screen.canStart) {
-				add(Action(R.drawable.ic_action_start_navigation, context.getString(R.string.shared_string_control_start),
+				add(Action(R.drawable.mine_ic_start, context.getString(R.string.shared_string_control_start),
 					isBusy = { screen.isStarting }) { screen.startTo(menu) })
 			}
 		}
 		val saved = place is FavouritePoint || (place as? PlaceDetailsObject)?.favouritePoint != null
 		add(Action(
-			if (saved) R.drawable.ic_action_bookmark_filled else R.drawable.ic_action_bookmark,
+			if (saved) R.drawable.mine_ic_bookmark_full else R.drawable.mine_ic_bookmark,
 			context.getString(if (saved) R.string.mine_saved else R.string.mine_save)) {
 			if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.savePlace(menu, nightMode) != true) {
 				menu.buttonFavoritePressed()
@@ -142,24 +142,24 @@ class PlaceActions {
 		})
 		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()
 		if (!phone.isNullOrEmpty()) {
-			add(Action(R.drawable.ic_action_call_dark, context.getString(R.string.mine_call)) { dial(context, phone) })
+			add(Action(R.drawable.mine_ic_call, context.getString(R.string.mine_call)) { dial(context, phone) })
 		}
 		val site = amenity?.site?.split(';')?.first()?.trim()
 		if (!site.isNullOrEmpty()) {
 			val url = if (site.contains("://")) site else "https://$site"
-			add(Action(R.drawable.ic_action_world_globe, context.getString(R.string.mine_website)) {
+			add(Action(R.drawable.mine_ic_globe, context.getString(R.string.mine_website)) {
 				AndroidUtils.openUrl(context, Uri.parse(url), nightMode)
 			})
 		}
-		add(Action(R.drawable.ic_action_gshare_dark, context.getString(R.string.mine_share)) {
+		add(Action(R.drawable.mine_ic_share, context.getString(R.string.mine_share)) {
 			menu.buttonSharePressed()
 		})
 		// Where the phone has no map of its own: routes there need one. While it loads, a bar shows how far it is
 		val download = menu.leftDownloadButtonController.takeIf { menu.menuController !is MapDataMenuController }
 		if (download != null && download.visible && menu.titleProgressController?.visible != true) {
-			add(Action(R.drawable.ic_action_import, context.getString(R.string.mine_download_map)) { download.buttonPressed() })
+			add(Action(R.drawable.mine_ic_download, context.getString(R.string.mine_download_map)) { download.buttonPressed() })
 		}
-		add(Action(R.drawable.ic_overflow_menu_white, context.getString(R.string.mine_more)) {
+		add(Action(R.drawable.mine_ic_more, context.getString(R.string.mine_more)) {
 			val adapter = menu.getActionsContextMenuAdapter(false)
 			menu.showAdditionalActionsFragment(adapter, menu.getContextMenuItemClickListener(adapter))
 		})

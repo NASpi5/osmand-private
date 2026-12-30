@@ -66,10 +66,10 @@ internal fun PageTitle(sheet: TransitSheet, about: String?, badge: (@Composable 
 	val start = if (sheet.isBehind) BESIDE_BACK else SIDE
 	Row(Modifier.fillMaxWidth().padding(start = if (sheet.isBehind) 6.dp else SIDE, end = SIDE - 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
 		if (sheet.isBehind) {
-			IconButton(onClick = sheet::back) { Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+			IconButton(onClick = sheet::back) { Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 		}
 		title()
-		SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
+		SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_close), sheet::close)
 	}
 	if (!about.isNullOrEmpty()) {
 		Row(Modifier.padding(start = start, end = SIDE, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

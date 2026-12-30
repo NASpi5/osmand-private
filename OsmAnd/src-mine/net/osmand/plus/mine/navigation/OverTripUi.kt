@@ -96,7 +96,7 @@ private fun FollowPill(onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp), shape = CircleShape, color = colors.surface, shadowElevation = 6.dp) {
 		Row(Modifier.height(48.dp).padding(start = 16.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.ic_action_start_navigation), null, Modifier.size(22.dp), tint = colors.primary)
+			Icon(painterResource(R.drawable.mine_ic_start), null, Modifier.size(22.dp), tint = colors.primary)
 			Text(stringResource(R.string.mine_trip_follow), Modifier.padding(start = 8.dp), color = colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 		}
 	}
@@ -109,9 +109,9 @@ private fun StopOrEnd(panels: NavigationPanels) {
 	Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 6.dp) {
 		Column {
 			val stop = panels.state.stop.orEmpty()
-			Answer(R.drawable.ic_action_remove_dark, if (stop.isEmpty()) stringResource(R.string.mine_trip_leave_out_next) else stringResource(R.string.mine_trip_leave_out, stop),
+			Answer(R.drawable.mine_ic_close, if (stop.isEmpty()) stringResource(R.string.mine_trip_leave_out_next) else stringResource(R.string.mine_trip_leave_out, stop),
 				panels::leaveOutStop)
-			Answer(R.drawable.ic_action_close, stringResource(R.string.mine_trip_end), panels::stop)
+			Answer(R.drawable.mine_ic_close, stringResource(R.string.mine_trip_end), panels::stop)
 		}
 	}
 }

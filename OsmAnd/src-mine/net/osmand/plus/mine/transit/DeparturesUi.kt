@@ -191,7 +191,7 @@ internal fun untilThen(departure: Departure, now: Long, zone: TimeZone): String 
 internal fun NoticeLine(notice: Notice, modifier: Modifier = Modifier) {
 	val shade = colorOf(if (notice.weight == Notice.Weight.SEVERE) Punctuality.LATE else Punctuality.EARLY)
 	Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(R.drawable.ic_action_alert), null, Modifier.size(16.dp), tint = shade)
+		Icon(painterResource(R.drawable.mine_ic_alert), null, Modifier.size(16.dp), tint = shade)
 		Text(notice.title ?: notice.text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = shade, maxLines = 1,
 			overflow = TextOverflow.Ellipsis)
 	}

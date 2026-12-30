@@ -75,10 +75,10 @@ private val AVOIDED = SettingsPage.AVOIDABLE.zip(listOf(R.string.mine_settings_a
 
 /** OsmAnd's screens that have a row of their own. */
 private val SCREENS = listOf(
-	Triple(R.drawable.ic_action_gdirections_dark, R.string.mine_settings_navigation, SettingsScreenType.NAVIGATION),
-	Triple(R.drawable.ic_action_settings, R.string.mine_settings_general, SettingsScreenType.GENERAL_PROFILE),
-	Triple(R.drawable.ic_action_history, R.string.mine_settings_history, SettingsScreenType.HISTORY_SETTINGS),
-	Triple(R.drawable.ic_action_folder, R.string.mine_settings_storage, SettingsScreenType.DATA_STORAGE))
+	Triple(R.drawable.mine_ic_directions, R.string.mine_settings_navigation, SettingsScreenType.NAVIGATION),
+	Triple(R.drawable.mine_ic_settings, R.string.mine_settings_general, SettingsScreenType.GENERAL_PROFILE),
+	Triple(R.drawable.mine_ic_history, R.string.mine_settings_history, SettingsScreenType.HISTORY_SETTINGS),
+	Triple(R.drawable.mine_ic_folder, R.string.mine_settings_storage, SettingsScreenType.DATA_STORAGE))
 
 @Composable
 fun SettingsPageUi(page: SettingsPage) {
@@ -115,7 +115,7 @@ private fun Settings(page: SettingsPage) {
 				Column(Modifier.systemBarsPadding()) {
 					Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
 						IconButton(onClick = page::close, modifier = Modifier.padding(start = 4.dp)) {
-							Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+							Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back),
 								tint = colors.onSurfaceVariant)
 						}
 						Text(stringResource(R.string.mine_menu_settings), Modifier.padding(start = 8.dp),
@@ -127,36 +127,36 @@ private fun Settings(page: SettingsPage) {
 						Chips(R.string.mine_settings_avoid, AVOIDED, { it in state.avoided }) {
 							page.setAvoided(it, it !in state.avoided)
 						}
-						SwitchRow(R.drawable.ic_action_volume_up, stringResource(R.string.mine_settings_voice),
+						SwitchRow(R.drawable.mine_ic_sound, stringResource(R.string.mine_settings_voice),
 							stringResource(R.string.mine_settings_voice_detail), state.voice, page::setVoice)
-						SwitchRow(R.drawable.ic_map, stringResource(R.string.mine_settings_engine),
+						SwitchRow(R.drawable.mine_ic_map, stringResource(R.string.mine_settings_engine),
 							stringResource(R.string.mine_settings_engine_detail), state.engine, page::setEngine)
-						SwitchRow(R.drawable.ic_action_photo_dark, stringResource(R.string.mine_settings_photos),
+						SwitchRow(R.drawable.mine_ic_photo, stringResource(R.string.mine_settings_photos),
 							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos)
-						SwitchRow(R.drawable.ic_action_search_dark, stringResource(R.string.mine_settings_online),
+						SwitchRow(R.drawable.mine_ic_search, stringResource(R.string.mine_settings_online),
 							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline)
 						if (state.online) {
 							ServerRow(page)
 						}
-						SwitchRow(R.drawable.ic_action_bus_dark, stringResource(R.string.mine_transitous_setting),
+						SwitchRow(R.drawable.mine_ic_bus, stringResource(R.string.mine_transitous_setting),
 							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous)
 						page.rail?.let { rail ->
-							KeyRow(R.drawable.ic_action_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
+							KeyRow(R.drawable.mine_ic_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
 						}
 						page.tomtom?.let { tomtom ->
-							KeyRow(R.drawable.mine_traffic, R.string.mine_traffic_title, wordFor(tomtom.state)) { state.editingTrafficKey = true }
+							KeyRow(R.drawable.mine_ic_traffic, R.string.mine_traffic_title, wordFor(tomtom.state)) { state.editingTrafficKey = true }
 							if (tomtom.hasKey) {
-								SwitchRow(R.drawable.ic_action_car_dark, stringResource(R.string.mine_traffic_times), stringResource(R.string.mine_traffic_times_about),
+								SwitchRow(R.drawable.mine_ic_car, stringResource(R.string.mine_traffic_times), stringResource(R.string.mine_traffic_times_about),
 									state.trafficTimes, page::setTrafficTimes)
 							}
 						}
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-						LinkRow(R.drawable.ic_action_map_download, R.string.mine_settings_maps, page::openOfflineMaps)
+						LinkRow(R.drawable.mine_ic_download, R.string.mine_settings_maps, page::openOfflineMaps)
 						for ((iconId, titleId, screen) in SCREENS) {
 							LinkRow(iconId, titleId) { page.openScreen(screen) }
 						}
 						HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-						LinkRow(R.drawable.ic_navigation_drawer, R.string.mine_settings_all) {
+						LinkRow(R.drawable.mine_ic_menu, R.string.mine_settings_all) {
 							page.openScreen(SettingsScreenType.MAIN_SETTINGS)
 						}
 						Text(state.version, Modifier.padding(16.dp), color = colors.onSurfaceVariant,

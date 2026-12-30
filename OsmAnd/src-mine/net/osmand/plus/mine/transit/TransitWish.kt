@@ -6,13 +6,13 @@ import net.osmand.plus.R
 
 /** What one can go by, as Google Maps asks for it, and what the services call that. */
 enum class Ride(@StringRes val title: Int, @DrawableRes val icon: Int, val tfl: List<String>, val transitous: List<String>) {
-	BUS(R.string.mine_transit_bus, R.drawable.ic_action_bus_dark, listOf("bus"), listOf("BUS", "COACH")),
+	BUS(R.string.mine_transit_bus, R.drawable.mine_ic_bus, listOf("bus"), listOf("BUS", "COACH")),
 
 	/** The Elizabeth line is both to those who look for it: a line of the Tube's map, and a train. */
-	METRO(R.string.mine_transit_metro, R.drawable.ic_action_subway, listOf("tube", "elizabeth-line"), listOf("SUBWAY")),
-	TRAIN(R.string.mine_transit_train, R.drawable.ic_action_train, listOf("national-rail", "overground", "elizabeth-line"),
+	METRO(R.string.mine_transit_metro, R.drawable.mine_ic_metro, listOf("tube", "elizabeth-line"), listOf("SUBWAY")),
+	TRAIN(R.string.mine_transit_train, R.drawable.mine_ic_train, listOf("national-rail", "overground", "elizabeth-line"),
 		listOf("HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "REGIONAL_RAIL", "SUBURBAN")),
-	TRAM(R.string.mine_transit_tram, R.drawable.ic_action_transport_tram, listOf("tram", "dlr"), listOf("TRAM", "FUNICULAR"))
+	TRAM(R.string.mine_transit_tram, R.drawable.mine_ic_tram, listOf("tram", "dlr"), listOf("TRAM", "FUNICULAR"))
 }
 
 /** What counts among the ways to go. */

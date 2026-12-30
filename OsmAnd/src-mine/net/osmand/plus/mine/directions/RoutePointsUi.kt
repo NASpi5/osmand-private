@@ -84,12 +84,12 @@ fun RoutePointsUi(points: RoutePoints) {
 							Between()
 						}
 						PointRow(state.end, stringResource(R.string.mine_route_change_end), points::chooseEnd) {
-							Icon(painterResource(R.drawable.ic_action_marker_dark), null, Modifier.size(24.dp),
+							Icon(painterResource(R.drawable.mine_ic_pin), null, Modifier.size(24.dp),
 								tint = colorResource(R.color.mine_pin))
 						}
 					}
 					IconButton(onClick = points::swap, modifier = Modifier.padding(horizontal = 4.dp)) {
-						Icon(painterResource(R.drawable.ic_action_change_navigation_points),
+						Icon(painterResource(R.drawable.mine_ic_swap),
 							stringResource(R.string.mine_route_swap), tint = colors.onSurfaceVariant)
 					}
 				}

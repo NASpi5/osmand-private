@@ -108,8 +108,8 @@ class TripNotice(private val app: OsmandApplication, private val traffic: Traffi
 				at = ends
 			}
 			parts += LiveNotice.Part(length - at, blue)
-			return LiveNotice(title, text, about, short, if (turn == null) art.sign(R.drawable.ic_action_flag) else art.sign(turn),
-				if (turn == null) art.picture(R.drawable.ic_action_flag, color) else art.picture(turn, color), color,
+			return LiveNotice(title, text, about, short, if (turn == null) art.sign(R.drawable.mine_ic_flag) else art.sign(turn),
+				if (turn == null) art.picture(R.drawable.mine_ic_flag, color) else art.picture(turn, color), color,
 				LiveNotice.Bar(parts.filter { it.length > 0 }, done, stops, art.mover(blue)).takeIf { length > 0 })
 		}
 	}
@@ -165,7 +165,7 @@ class TripNotice(private val app: OsmandApplication, private val traffic: Traffi
 
 	private fun opens(): PendingIntent = PendingIntent.getActivity(app, 0, Intent(app, MapActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-	private fun ends(): Notification.Action = Notification.Action.Builder(Icon.createWithResource(app, R.drawable.ic_action_close), app.getString(R.string.mine_notice_end),
+	private fun ends(): Notification.Action = Notification.Action.Builder(Icon.createWithResource(app, R.drawable.mine_ic_close), app.getString(R.string.mine_notice_end),
 		broadcast(NavigationNotification.OSMAND_STOP_NAVIGATION_SERVICE_ACTION)).build()
 
 	private fun broadcast(action: String): PendingIntent = PendingIntent.getBroadcast(app, 0, Intent(action).setPackage(app.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -183,7 +183,7 @@ class TripNotice(private val app: OsmandApplication, private val traffic: Traffi
 		NoticeChannel.TRIP.create(app)
 		val color = app.getColor(R.color.mine_nav_banner)
 		val notification = Notification.Builder(app, NoticeChannel.TRIP.id).setContentTitle(app.getString(R.string.mine_notice_there)).setContentText(app.targetPointsHelper.pointToNavigate?.onlyName)
-			.setSmallIcon(Icon.createWithBitmap(art.sign(R.drawable.ic_action_flag))).setLargeIcon(art.picture(R.drawable.ic_action_flag, color)).setColor(color)
+			.setSmallIcon(Icon.createWithBitmap(art.sign(R.drawable.mine_ic_flag))).setLargeIcon(art.picture(R.drawable.mine_ic_flag, color)).setColor(color)
 			.setContentIntent(opens()).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PUBLIC).setTimeoutAfter(THERE_MILLIS).build()
 		app.getSystemService(NotificationManager::class.java)?.notify(THERE_ID, notification)
 		LOG.info("Notification: the trip has come to its end")
