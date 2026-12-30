@@ -3,17 +3,23 @@ package net.osmand.plus.mine.place
 import android.content.Context
 import android.graphics.Rect
 import android.net.Uri
+import android.text.TextUtils
+import android.text.format.DateUtils
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.ViewTreeObserver
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
@@ -21,17 +27,20 @@ import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.data.MapObject
 import net.osmand.data.PointDescription
-import net.osmand.gpx.GPXUtilities
-import net.osmand.osm.MapPoiTypes
+import net.osmand.data.SpecialPointType
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.saved.SavedIn
+import net.osmand.plus.mine.saved.SavedList
+import net.osmand.plus.mine.saved.SavedPlaces
+import net.osmand.plus.mine.saved.savedAddress
 import net.osmand.plus.mine.search.OnlinePlaces
+import net.osmand.plus.mine.search.streetAddress
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.views.layers.PlaceDetailsObject
 import net.osmand.plus.wikipedia.WikiArticleHelper
 import java.util.Locale
 
@@ -49,6 +58,11 @@ class PlaceDetails {
 
 	private var holidays: HolidaysAround? = null
 
+	/** Where it is being found out whose holidays count, for the line with the hours. */
+	private var asked: LatLon? = null
+	private var told: Told? = null
+	private val scope = MainScope()
+
 	/** Called each time the sheet builds what is under its buttons. False for a place that keeps OsmAnd's rows alone. */
 	fun show(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean {
 		val context = bottom.context
@@ -59,12 +73,15 @@ class PlaceDetails {
 		// The sheet builds itself anew now and then: what has been loaded and opened stays. A place from online may have
 		// more to tell by now
 		val state = state?.takeIf { it.latLon == latLon && it.name == name && it.told == toldOf(place) }
-			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia, holidays ?: HolidaysAround(context.applicationContext as OsmandApplication).also { holidays = it })
+			?: PlaceState(context, place, latLon, name, wikipedia, holidaysAround(context))
 		if (state.isEmpty) {
 			return false
 		}
 		this.state = state
 		state.address = addressOf(place, menu)
+		val saved = savedOf(menu)
+		state.lists = saved?.let { listsOf(context, it) }.orEmpty()
+		state.note = saved?.takeIf { it.isSpecialPoint }?.description?.trim().orEmpty()
 		val sheet = PlaceSheet(context, menu, state, nightMode)
 		val view = ComposeView(context).apply {
 			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
@@ -80,51 +97,81 @@ class PlaceDetails {
 		return true
 	}
 
+	private fun holidaysAround(context: Context): HolidaysAround =
+		holidays ?: HolidaysAround(context.applicationContext as OsmandApplication).also { holidays = it }
+
+	/**
+	 * "Closed · Opens 10 am", for the line under a place's name, in the words of its details and of the lists. Null where the map has no
+	 * hours that can be read, and where the phone's clock is not the place's.
+	 */
+	fun hours(menu: MapContextMenu): CharSequence? {
+		val context = menu.mapActivity ?: return null
+		val place = amenityOf(menu) ?: return null
+		val at = menu.latLon ?: return null
+		val rules = place.openingHours?.ifBlank { null } ?: return null
+		if (!isClockOurs(context.applicationContext as OsmandApplication, at)) {
+			return null
+		}
+		val around = holidaysAround(context)
+		val days = around.known(at)
+		if (days == null && asked != at) {
+			// That is read from a file. The hours show meanwhile, as they are on any other day
+			asked = at
+			scope.launch {
+				withContext(Dispatchers.Default) { around.at(at) }
+				asked = null
+				if (menu.latLon == at) {
+					menu.updateMenuUI()
+				}
+			}
+		}
+		// The sheet asks each time it is filled in, and for a place that never closes each hour of a week is looked at
+		val minute = System.currentTimeMillis() / DateUtils.MINUTE_IN_MILLIS
+		return (told?.takeIf { it.rules == rules && it.days === days && it.minute == minute }
+			?: Told(rules, days, minute, PlaceHours.of(rules, days ?: BankHolidays.of(emptyList()), SunTimes(at))?.let { hoursLine(context, openNow(context, it)) })
+				.also { told = it }).text
+	}
+
+	/** The app is on the screen again. */
+	fun onResume() {
+		state?.let { it.returns++ }
+	}
+
+	/** What was said last of a place's hours. */
+	private class Told(val rules: String, val days: BankHolidays?, val minute: Long, val text: CharSequence?)
+
 	/** What is known of the place, by its keys. */
 	private fun toldOf(place: Amenity): Set<String> = place.additionalInfoKeys.toSet()
 
 	private fun amenityOf(menu: MapContextMenu): Amenity? {
 		val place = menu.`object`
 		return place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
-			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: savedWith(it) }
+			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: placeSavedWith(it) }
 	}
 
-	/** What was saved with a place that the maps on the phone do not have. */
-	private fun savedWith(point: FavouritePoint): Amenity? {
-		val saved = point.amenityExtensions
-		val kind = saved[GPXUtilities.AMENITY_PREFIX + Amenity.SUBTYPE] ?: return null
-		val types = MapPoiTypes.getDefault()
-		val place = Amenity()
-		place.type = saved[GPXUtilities.AMENITY_PREFIX + Amenity.TYPE]?.let { types.getPoiCategoryByName(it) } ?: types.otherPoiCategory
-		place.subType = kind
-		place.name = point.name
-		place.setLocation(point.latitude, point.longitude)
-		for ((key, value) in saved) {
-			val own = key.removePrefix(GPXUtilities.OSM_PREFIX)
-			if (!key.startsWith(GPXUtilities.AMENITY_PREFIX) && !key.startsWith(Amenity.COLLAPSABLE_PREFIX)) {
-				place.setAdditionalInfo(own, value)
-			}
-		}
-		saved[GPXUtilities.AMENITY_PREFIX + Amenity.OPENING_HOURS]?.let { place.setAdditionalInfo(Amenity.OPENING_HOURS, it) }
-		return place
-	}
+	/** The saved place that the sheet is of, also if it was not opened as one: a search finds the museum, and not that it is saved. */
+	fun savedOf(menu: MapContextMenu): FavouritePoint? = menu.mapActivity?.let { SavedPlaces(it.app).of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) }
 
-	/** What the user wrote about a saved place. */
-	private fun noteOf(menu: MapContextMenu): String {
-		val place = menu.`object`
-		val saved = place as? FavouritePoint ?: (place as? PlaceDetailsObject)?.favouritePoint
-		return saved?.description?.trim().orEmpty()
-	}
+	/** The lists that it is in. Home, work and the parked car are in none. */
+	private fun listsOf(context: Context, point: FavouritePoint): List<SavedIn> = SavedPlaces(context.applicationContext as OsmandApplication).listsOf(point)
 
 	/** "221B Baker Street, London NW1 6XE", or the street that OsmAnd found at the place. */
 	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS)?.ifEmpty { null }?.let { return it }
 		val found = foundStreet(menu)
+		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
+		return ownAddress(place, found, code) ?: if (code.isEmpty() || found.isEmpty() || code in found) found else "$found $code"
+	}
+
+	/**
+	 * "10 Downing Street, London": what the map says of the place itself, with the postcode if there is a [code]. Null where it has no number of a
+	 * house. The one that OsmAnd [found] is that of the nearest house, which was number 11.
+	 */
+	private fun ownAddress(place: Amenity, found: String, code: String = ""): String? {
 		val street = place.streetName?.trim().orEmpty()
 		val number = place.housenumber?.trim().orEmpty()
-		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
 		if (street.isEmpty() || number.isEmpty()) {
-			return if (code.isEmpty() || found.isEmpty() || code in found) found else "$found $code"
+			return null
 		}
 		val town = place.getCityFromTagGroups(Locale.getDefault().language)?.trim().orEmpty()
 			.ifEmpty { found.substringAfterLast(", ", "") }
@@ -134,22 +181,51 @@ class PlaceDetails {
 
 	/** The kind of place in the line under its name: nothing where the map has it only for its article. */
 	fun kind(menu: MapContextMenu): String =
-		if (amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
+		if (savedOf(menu) == null && amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
 
 	/**
-	 * The street in the line under the name of a place: the one that a place from online came with, or the one that OsmAnd
+	 * What that line has for a saved place: the sign and the name of its list, and how many more it is in, what the place is, and where. Home and work are in
+	 * no list, and have their address there. False for a place that is not saved, and for the parked car: that says since when it stands there.
+	 */
+	fun showList(line: TextView, menu: MapContextMenu): Boolean {
+		// The same line had another place before, if a tap on the map led from that one to this
+		line.setCompoundDrawablesRelative(null, null, null, null)
+		line.maxLines = Int.MAX_VALUE
+		val point = savedOf(menu)?.takeIf { it.specialPointType != SpecialPointType.PARKING } ?: return false
+		val context = line.context
+		val lists = listsOf(context, point)
+		val list = lists.firstOrNull()?.list
+		if (list == null && !point.isSpecialPoint) {
+			return false
+		}
+		val place = if (list == null) null else amenityOf(menu)
+		val where = place?.let { if (OnlinePlaces.isTown(it)) "" else onlineAddress(it).ifEmpty { streetAddress(it) }.ifEmpty { null } } ?: savedAddress(context, point)
+		line.text = listOfNotNull(list?.name?.let { if (lists.size > 1) "$it +${lists.size - 1}" else it }, place?.let(::placeKind), where)
+			.filter { it.isNotBlank() }.joinToString(" · ")
+		line.maxLines = 1
+		line.ellipsize = TextUtils.TruncateAt.END
+		val sign = list?.let { PlaceGlyphs.of(context).of(it.icon) }?.asDrawable()?.apply {
+			val side = AndroidUtils.dpToPx(context, LIST_SIGN_DP)
+			setBounds(0, 0, side, side)
+			setTint(list.colour)
+		}
+		line.setCompoundDrawablesRelative(sign, null, null, null)
+		line.compoundDrawablePadding = AndroidUtils.dpToPx(context, LIST_GAP_DP)
+		return true
+	}
+
+	/**
+	 * The street in the line under the name of a place: the one that a place from online came with, the place's own, or the one that OsmAnd
 	 * found in the phone's maps. A place whose kind stands there needs no word on a street that is still looked for,
 	 * nor on one that was not found: the Sagrada Família was a "Place of worship, No address determined".
 	 */
 	fun street(menu: MapContextMenu): String {
 		val place = menu.`object`
-		val online = (place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity)
-			?.getAdditionalInfo(OnlinePlaces.ADDRESS)?.split(", ").orEmpty()
+		val online = (place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity)?.let(::onlineAddress).orEmpty()
 		return when {
-			// The country is in the details
-			online.isNotEmpty() -> online.take(if (online.size > 2) online.size - 1 else online.size).joinToString(", ")
+			online.isNotEmpty() -> online
 			menu.typeStr.isNullOrEmpty() -> menu.streetStr.orEmpty()
-			else -> foundStreet(menu)
+			else -> foundStreet(menu).let { found -> amenityOf(menu)?.let { ownAddress(it, found) } ?: found }
 		}
 	}
 
@@ -199,13 +275,20 @@ class PlaceDetails {
 	private companion object {
 		/** More than lies behind the phone's own buttons at the foot of the screen. */
 		const val SEEN_DP = 72f
+		const val LIST_SIGN_DP = 16f
+		const val LIST_GAP_DP = 6f
 	}
 }
 
+/** The address that a place from online came with, but for the country: that is in its details. Empty for all others. */
+internal fun onlineAddress(place: Amenity): String {
+	val parts = place.getAdditionalInfo(OnlinePlaces.ADDRESS)?.split(", ").orEmpty()
+	return parts.take(if (parts.size > 2) parts.size - 1 else parts.size).joinToString(", ")
+}
+
 /** What there is to say about a place, and what of it is open. */
-class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String,
-	/** What the user wrote about it. */
-	val note: String, val wikipedia: Wikipedia, private val holidays: HolidaysAround) {
+class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String, val wikipedia: Wikipedia,
+	private val holidays: HolidaysAround) {
 
 	/** What was known of the place when its sheet was opened. */
 	val told: Set<String> = place.additionalInfoKeys.toSet()
@@ -216,11 +299,19 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	/** Whether it can be told that the place is open now. */
 	val hasOurTime: Boolean = isClockOurs(context.applicationContext as OsmandApplication, latLon)
 	var hoursRead by mutableStateOf(hours.isEmpty())
+	private var readIn = 0L
+
+	/** How often the app has come back to the screen: whether the place is open may be another matter by then. */
+	var returns by mutableIntStateOf(0)
 
 	val facts = placeFacts(context, place)
 	val phone = first(place.phone)
 	val site = first(place.site)
 	var address by mutableStateOf("")
+	/** Those that it is saved in, each with what the user wrote about it there. */
+	var lists by mutableStateOf(emptyList<SavedIn>())
+	/** The same for home and work, which are in none. */
+	var note by mutableStateOf("")
 
 	/** The sheet has been pulled up so far that some of this is on the screen. */
 	var seen by mutableStateOf(false)
@@ -248,10 +339,12 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 		facts.isEmpty() && phone.isEmpty() && site.isEmpty() && place.streetName.isNullOrBlank() &&
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS).isNullOrEmpty()
 
-	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. */
+	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. Not twice in the same minute. */
 	suspend fun readHours() {
-		if (!hoursRead) {
-			week = withContext(Dispatchers.Default) { PlaceHours.of(hours, holidays.at(latLon))?.let { openWeek(context, it) } }
+		val minute = System.currentTimeMillis() / DateUtils.MINUTE_IN_MILLIS
+		if (hours.isNotEmpty() && minute != readIn) {
+			week = withContext(Dispatchers.Default) { PlaceHours.of(hours, holidays.at(latLon), if (hasOurTime) SunTimes(latLon) else null)?.let { openWeek(context, it) } }
+			readIn = minute
 			hoursRead = true
 		}
 	}
@@ -300,6 +393,23 @@ class PlaceSheet(private val context: Context, private val menu: MapContextMenu,
 		AndroidUtils.openUrl(context, Uri.parse(if ("://" in address) address else "https://$address"), night)
 
 	fun call() = dial(context, state.phone)
+
+	/** The place's pin is in sight again. */
+	fun showOnMap() = menu.openMenuHalfScreen()
+
+	/** Not on a trip and not while a route is planned: the list would take the map from that. */
+	val takesList: Boolean = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.takesList == true
+
+	fun openList(list: SavedList) {
+		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.openList(list.id, night)
+	}
+
+	/** Another name for the saved place, and what is to be known about it in that list. */
+	fun describe(saved: SavedIn, name: String, note: String) {
+		SavedPlaces(context.applicationContext as OsmandApplication).describe(saved.point, name, note)
+		menu.mapActivity?.refreshMap()
+		menu.update(menu.latLon, saved.point.getPointDescription(context), saved.point)
+	}
 
 	fun copy(text: String) = ShareMenu.copyToClipboardWithToast(context, text, false)
 }

@@ -7,6 +7,8 @@ import net.osmand.data.LatLon
 import net.osmand.data.MapObject
 import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
+import net.osmand.plus.mine.transit.AllLines
+import net.osmand.plus.mine.transit.NamedLine
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -44,6 +46,10 @@ internal class Finds(val known: (String) -> List<KnownPlace>, val chain: (String
 	var world = emptyList<SearchResult>()
 	var worldSpots = emptyList<SearchResult>()
 
+	/** What goes by all of the text, and by the place after it, anywhere in the world, the best first: see [Photon]. It is asked where nobody else knows. */
+	var far = emptyList<FarResult>()
+	var farSpots = emptyList<FarResult>()
+
 	/** The same, if these are what a kind of places is to be near to. */
 	fun at(places: Found): Finds {
 		val all = this
@@ -59,9 +65,14 @@ internal class Finds(val known: (String) -> List<KnownPlace>, val chain: (String
 			online = all.online
 			world = all.world
 			worldSpots = all.worldSpots
+			far = all.far
+			farSpots = all.farSpots
 		}
 	}
 }
+
+/** A place far away, and how well it goes by what was typed. */
+internal class FarResult(val result: SearchResult, val match: Match)
 
 /** A town, a part of one, or a country: something to be in, and not near to. */
 internal fun isTown(result: SearchResult): Boolean = when (val place = result.`object`) {
@@ -109,6 +120,12 @@ internal fun isAirport(result: SearchResult): Boolean =
 private fun isStop(result: SearchResult): Boolean =
 	typesOf(result).filter { it != "tunnel" && it != "bridge" }.let { all -> all.isNotEmpty() && all.all { "stop" in it || "platform" in it } }
 
+/** A line of public transport is what the text says, and there is a row for that above the list. */
+internal fun isLineMeant(result: SearchResult): Boolean = result.`object` is AllLines || (result.`object` as? NamedLine)?.isMeant == true
+
+/** A tunnel, a bridge or a platform of a line has the name of that. */
+private fun isPartOfLine(result: SearchResult): Boolean = isStop(result) || typesOf(result).let { all -> all.isNotEmpty() && all.all { it == "tunnel" || it == "bridge" } }
+
 /** What a place is by the map: not that it has an article, or wifi. */
 private fun typesOf(result: SearchResult): List<String> = withoutFacts((result.`object` as? Amenity)?.subType.orEmpty().split(';'))
 
@@ -128,6 +145,9 @@ internal fun isNamedAfter(result: SearchResult): Boolean {
 	return isStop(result) || typesOf(result).let { all -> all.isNotEmpty() && all.all {
 		it in NAMED_AFTER || it.startsWith("seamark") || isOnRoad(it) || isUnknown && (it in NAMED_AFTER_IF_UNKNOWN || it.startsWith("artwork")) } }
 }
+
+/** A lift, or a way into a station: no place of its own. */
+private fun isDoor(result: SearchResult): Boolean = typesOf(result).let { all -> all.isNotEmpty() && all.all { it in DOORS } }
 
 /** What is left of something, or what was: people go to see that, but Crystal Palace is a part of London now, and Heathrow an airport. */
 private fun isPast(result: SearchResult): Boolean = (result.`object` as? OnlinePlace)?.isPast
@@ -172,6 +192,9 @@ private val NAMED_AFTER = setOf("information", "information_guidepost", "bicycle
 	"emergency_access_point", "ticket", "ticket_validator", "elevator", "toilets", "atm", "entrance", "entrance_main")
 
 private val NAMED_AFTER_IF_UNKNOWN = setOf("tunnel", "bridge", "memorial")
+
+private val DOORS = setOf("elevator", "subway_entrance", "entrance", "entrance_main")
+private val DOOR_WORDS = setOf("exit", "exits", "entrance", "entrances", "entry", "lift", "lifts", "elevator", "elevators", "gate", "door")
 
 private val RUINS = setOf("historic_ruins", "archaeological_site", "abandoned_poi")
 
@@ -229,6 +252,20 @@ internal class SearchList(private val question: Question, private val around: La
 		val isTold: Boolean get() = length > 0
 	}
 
+	private val isLine = above.any { isLineMeant(it.result) }
+
+	/** "Pub the eagle cambridge": where the pubs were to be near to is one itself, and so what all of the text is for. */
+	private val meantSpots: List<FarResult> = question.kind?.takeIf { question.isMaybeName && !question.isBeside && !question.isInside }?.let { kind ->
+		finds.farSpots.filter { it.match.fit.isSure && (it.result.`object` as OnlinePlace).isOf(kind) } }.orEmpty()
+
+	val isSpotMeant: Boolean get() = meantSpots.isNotEmpty()
+
+	/** What goes by all of the text far away, as far as that is known. */
+	private val farOnes: List<FarResult> = meantSpots.ifEmpty { finds.far }
+
+	/** There is a place far away that all of the text is for, and nobody has to guess that. */
+	private val isFarSure: Boolean = farOnes.firstOrNull()?.match?.fit?.isSure == true
+
 	/** The places of the world are asked for as it was typed. */
 	private val asTyped = NameRanking(question.name)
 
@@ -237,7 +274,7 @@ internal class SearchList(private val question: Question, private val around: La
 	 * around there, in the tiles of the map, or in the world, as the Eiffel Tower has. London's maps have a Riffel Road.
 	 */
 	private val own: Found? = finds.found?.takeUnless { news ->
-		news.corrected && (finds.tiled.isNotEmpty() && news.searched.trim() != finds.tiledName || finds.world.any {
+		news.corrected && (isFarSure || finds.tiled.isNotEmpty() && news.searched.trim() != finds.tiledName || finds.world.any {
 			!isOnPhone(it) && (isKnownAs(asTyped, it) && !isOutdone(it, news.searched) || asTyped.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH) }
 			// The same with a kind of places after it: "eiffel tower restaurant"
 			|| question.called.isNotEmpty() && finds.worldSpots.any { NameRanking(question.calledPlainly).isNamed(it) && lengthOf(it) >= TOWN_LENGTH })
@@ -249,7 +286,7 @@ internal class SearchList(private val question: Question, private val around: La
 	val isCorrected: Boolean get() = own?.corrected == true
 
 	/** The kind of places that the corrected text is a word for: "sheo shop". */
-	private val correctedKind: PlaceKind? = if (isCorrected && question.kind == null) kinds.named(searched) else null
+	private val correctedKind: PlaceKind? = if (isCorrected && question.kind == null) kinds.wanted(searched) else null
 
 	/** What a list of all that has the name is called. */
 	private val title: String get() = if (isCorrected) searched else question.name
@@ -266,12 +303,17 @@ internal class SearchList(private val question: Question, private val around: La
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
 	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
 
-	private val fitting: List<SearchResult> = finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0)
-		.filter { isWanted(it) && (it !is KnownPlace || isWhole(it)) }
+	/** The lifts of a station and its ways in and out have its name. They are of use to who asks for one, and else only in the way. */
+	private val isDoorMeant = wordsOf(question.name).any { it in DOOR_WORDS }
+
+	private fun withoutDoors(places: List<SearchResult>): List<SearchResult> = if (isDoorMeant) places else places.filterNot(::isDoor)
+
+	private val fitting: List<SearchResult> = (finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0)
+		.filter { isWanted(it) && (it !is KnownPlace || isWhole(it)) }).let { all -> withoutDoors(all).ifEmpty { all } }
 
 	/** What does not have all of the words in its name, and is only for a list that would be empty: the most likely of it first. */
-	private val others: List<SearchResult> = own?.results.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted)
-	private val likely: List<SearchResult> = own?.best.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted)
+	private val others: List<SearchResult> = withoutDoors(own?.results.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted))
+	private val likely: List<SearchResult> = withoutDoors(own?.best.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted))
 
 	/** What the text itself tells the place of: coordinates, a plus code. */
 	private val points: List<SearchResult> = own?.results.orEmpty().filter { isWanted(it) && isPoint(it) }
@@ -713,7 +755,13 @@ internal class SearchList(private val question: Question, private val around: La
 		else chainAtSpot() ?: chainByName()
 	}
 
-	private val spots: List<SearchResult> by lazy(::findSpots)
+	private val spots: List<SearchResult> by lazy { findSpots().ifEmpty(::farSpots) }
+
+	/** A street in another town that nobody here knows: "parking via toledo napoli". Of several that go by it as well each may be meant. */
+	private fun farSpots(): List<SearchResult> {
+		val first = finds.farSpots.firstOrNull()?.takeIf { !isSpotMeant } ?: return emptyList()
+		return finds.farSpots.filter { it === first || it.match.fit.isSure && it.match.compareTo(first.match) == 0 }.take(MOST_SPOTS).map { it.result }
+	}
 
 	/** "Bank station" is a station, not a bank near one. */
 	private val isCalled: Boolean by lazy { question.kind != null && called.any(NameRanking(calledName)::isNamed) }
@@ -738,6 +786,37 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/** The first of these is known, and not just any place of that name: "Paris" of the restaurants in Paris is no hairdresser. */
 	val isSpotKnown: Boolean get() = spots.firstOrNull()?.let { it.`object` is OnlinePlace || isWellKnown(it) } == true
+
+	/**
+	 * Nothing that is known here goes by all of the text: not on the phone, nor in the tiles of the map, nor at Wikipedia. Then it may be an address, or a place that few
+	 * people have heard of, anywhere in the world. A kind of places is an answer, unless it is only a guess that one is meant.
+	 */
+	val isUnknown: Boolean by lazy {
+		when {
+			points.isNotEmpty() || isLine || question.isPostcode || question.isNearMe -> false
+			question.isAddress -> finds.atSpot.isEmpty()
+			finds.online.any { (it.`object` as OnlinePlace).isPostcode } -> false
+			// "Via Toledo restaurants" and "restaurants Via Toledo" are those there
+			isManyAsked || question.kind != null && !isKindUnsure -> false
+			finds.tiled.isNotEmpty() || finds.atSpot.isNotEmpty() || chain != null || brand != null || world.any(typed::fits) -> false
+			// Another spelling is a guess as well, but one of a place that all know is a good one
+			(fitting + called).any { it.objectType != ObjectType.SUGGESTION && (!isCorrected || isNotable(it)) } -> false
+			else -> isCorrected || isSpotMeant || likely.none { ranking.answers(it) && !ranking.isOtherAddress(it) }
+		}
+	}
+
+	/** The same for where the places of a kind are to be: that has to be known before these can be looked for. */
+	val isSpotUnknown: Boolean get() = !isChoosing && !question.isAddress && !isFarSure && spots.isEmpty()
+		&& (if (question.kind != null) question.where.isNotEmpty() && !isName else isManyAsked && called.isEmpty())
+
+	/** Many of a kind are wanted, and no place that is called so. */
+	private val isManyAsked: Boolean get() = question.isManyFirst || (question.kind == null || question.isNameFirst) && question.isMany && !question.isManyAsOne
+
+	/** The kind may be no more than the first word of a name: nobody knows where the rest of the text would be. */
+	private val isKindUnsure: Boolean get() = question.isUnsure || (question.isGuess || question.isMaybeName) && question.where.isNotEmpty() && (spots.isEmpty() || isSpotOff)
+
+	/** All that was found for where it is to be is hardly what was typed: Arnos Grove for the "auronzo" of "rifugio auronzo". */
+	private val isSpotOff: Boolean get() = finds.spots?.let { it.corrected && !Misspelling(wordsOf(question.where), emptySet()).isCloseTo(wordsOf(it.searched)) } == true
 
 	/** Which of the [rows] do not have the name: those from there on. */
 	var onlineAt = 0
@@ -786,10 +865,15 @@ internal class SearchList(private val question: Question, private val around: La
 		if (question.isAddress) {
 			finds.atSpot.take(MOST_AT_ADDRESS).forEach(rows::add)
 		}
+		// "Trattoria maro firenze" is none of the restaurants around here, even if nobody knows of just that
+		if (isUnknown && (isFarSure || question.isUnsure)) {
+			farAway.forEach { rows.add(it.result) }
+		}
 		codes.forEach(rows::add)
 		ofStreet?.let(rows::add)
 		if (!isChoosing) {
 			guessedKind()?.let { rows.add(words.rowOf(it, question)) }
+			question.kind?.takeIf { question.isGuess && !question.isNameFirst && question.where.isEmpty() && isNoName }?.let { rows.add(words.rowOf(it, question)) }
 			question.kind?.takeIf { question.where.isNotEmpty() }?.let { kind ->
 				// The museums in London are not those near its airport at Stansted
 				val asked = NameRanking(question.where)
@@ -800,7 +884,9 @@ internal class SearchList(private val question: Question, private val around: La
 		lead?.let(rows::add)
 		knownEnd?.let(rows::add)
 		if (!isName) {
-			finds.nearest.forEach(rows::add)
+			if (!question.isNameFirst) {
+				finds.nearest.forEach(rows::add)
+			}
 			if (!question.isAddress) {
 				finds.atSpot.forEach(rows::add)
 			}
@@ -853,11 +939,16 @@ internal class SearchList(private val question: Question, private val around: La
 		stops.take(MOST_STOPS).forEach(rows::add)
 		own?.asTyped.orEmpty().filter(::isWanted).take(MOST_AS_TYPED).forEach(rows::add)
 		places.forEach(rows::add)
+		farAway.forEach { rows.add(it.result) }
 		// Another spelling is worth a row where nothing goes by this one
 		if (named.isEmpty() && called.isEmpty() && finds.world.none(typed::isNamed)) {
 			fitting.filter { it.objectType == ObjectType.SUGGESTION }.forEach(rows::add)
 		}
 		onlineAt = rows.all.size
+		if (question.isNameFirst && isNoName) {
+			rows.add(words.rowOf(question.kind!!, question))
+			finds.nearest.forEach(rows::add)
+		}
 		if (rows.all.isEmpty() && above.isEmpty()) {
 			likely.take(MOST_OTHERS).forEach(rows::add)
 		} else if (question.kind == null && named.isEmpty() && called.isEmpty() && finds.world.none(typed::isNamed)) {
@@ -898,25 +989,57 @@ internal class SearchList(private val question: Question, private val around: La
 			.minWithOrNull(compareBy({ isPast(it) }, { typed.distance(it) }))
 	}
 
+	/** "K2": a bus has just that number here, and what else goes by it is far away. */
+	private val busHere: SearchResult? by lazy {
+		above.map { it.result }.firstOrNull { (it.`object` as? NamedLine)?.line?.name.equals(question.name, ignoreCase = true) }
+			?.takeIf { question.where.isEmpty() && finds.online.none { place -> isNear(place.location, around, HERE_METRES) } }
+	}
+
+	/** Nothing at all goes by the text: then it may be a guess what is meant by it. */
+	private val isNoName: Boolean get() = named.isEmpty() && called.isEmpty() && world.none(typed::isNamed)
+
 	/** The way to Bank leads to the station by that name, and not to the next bank. */
 	private val knownEnd: SearchResult? by lazy { if (question.isRoute && question.kind != null && question.where.isEmpty()) best?.takeIf(::isNotable) else null }
+
+	/** Of what is far away that which may be meant: with a postcode in the text only what is there. */
+	private val farAway: List<FarResult> by lazy {
+		if (question.isAddress && finds.spot != null) farOnes.filter { isNear(it.result.location, finds.spot?.location, AREA_METRES) } else farOnes }
+
+	/** The one of these that goes best by the text. Null where several do, each of them somewhere else. */
+	private val farMeant: SearchResult? get() = farAway.firstOrNull()?.let { first ->
+		first.result.takeIf { farAway.none { it.match.isAsGoodAs(first.match) && !isNear(it.result.location, first.result.location, SAME_PLACE_METRES) } } }
 
 	/** What the search key does. [online]: how it stands with the search of a service online for the name. */
 	fun choose(online: Online): Choice {
 		points.firstOrNull()?.let { return Choice.Open(it) }
-		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing) {
+		// But nobody asks for the way to saffron where a restaurant is called so
+		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing && (question.kind.soldAt.isEmpty() || named.isEmpty())) {
 			return Choice.Open(knownEnd ?: words.rowOf(question.kind, question))
+		}
+		if (isUnknown && isFarSure && farAway.isNotEmpty()) {
+			return farMeant?.let { Choice.Open(it) } ?: Choice.None
 		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
 		// The search key takes a text that is almost a kind for it: "cof". A kind farther down is only one that OsmAnd has a word for
 		val kind = if (isName) null else whole.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }
-			?: kinds.halfSaid(question.name).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
+			?: (kinds.halfSaid(question.name) ?: kinds.mostlySaid(question.name)).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
 		val lead = lead
 		val sight = sight
 		val chain = chain
 		val offered = above.firstOrNull { it.result.`object` is KindSearch }?.result?.takeIf {
-			question.kind != null && question.where.isNotEmpty() && question.isMaybeName && !isName && named.isEmpty()
-				&& spots.none(NameRanking(question.where)::isNamed) }
+			question.kind != null && question.isMaybeName && !isName && named.isEmpty()
+				&& (question.where.isEmpty() || spots.none(NameRanking(question.where)::isNamed)) }
+		if (question.isNameFirst && isNoName) {
+			// Somebody online may know of it
+			val known = typed.onlyMatch(finds.online)
+			return when {
+				online == Online.OFFERED -> Choice.AskOnline
+				known != null -> Choice.Open(known)
+				// There are several of that name, all of them in the list
+				finds.online.any(typed::fits) -> Choice.None
+				else -> Choice.Open(words.rowOf(question.kind!!, question))
+			}
+		}
 		if (question.isAddress && finds.atSpot.isNotEmpty()) {
 			return Choice.Open(finds.atSpot[0])
 		}
@@ -948,7 +1071,7 @@ internal class SearchList(private val question: Question, private val around: La
 			// Of the kind that was meant rather than what has all of its letters somewhere, or was misspelt as well
 			kind != null && (named.all(::isFarAbroad) || guessedKind() != null) -> kind
 			chain != null -> null
-			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there
+			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there ?: busHere.takeIf { fitting.isEmpty() && online != Online.NO_CONNECTION }
 				?: typed.onlyMatch(finds.online) ?: finds.online.singleOrNull()?.takeIf { fitting.isEmpty() } ?: onlyBegun()
 				?: whole.firstOrNull { it.`object` is KindSearch }.takeIf { !isName && named.isEmpty() }
 		}
@@ -964,7 +1087,10 @@ internal class SearchList(private val question: Question, private val around: La
 			fitting.isNotEmpty() -> Choice.ShowAll(title, (whole.filter { it in fitting } + fitting).distinct().let { all ->
 				// With "tate" the two galleries, and not a jeweller called Tateossian
 				all.filter { ranking.leads(it) }.takeIf { those -> those.any(::isNotable) } ?: all })
+			// "goldenes dachel innsbruk"
+			farMeant != null && farAway[0].match.fit == Fit.MISSPELT -> Choice.Open(farAway[0].result)
 			online == Online.OFFERED && likely.none { ranking.answers(it) } -> Choice.AskOnline
+			farMeant != null && finds.online.isEmpty() -> Choice.Open(farAway[0].result)
 			// If the service was asked, the phone had no answer: what it found all the same is not for the map
 			!online.isAsked && likely.isNotEmpty() -> Choice.ShowAll(title, likely)
 			else -> Choice.None
@@ -1419,7 +1545,7 @@ internal class SearchList(private val question: Question, private val around: La
 			val row = kind?.let { words.rowOf(it, question) } ?: result
 			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
 			val isAbove = isAbove(row)
-			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row)) {
+			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row) || isLine && isPartOfLine(row)) {
 				return
 			}
 			things.add(thing)

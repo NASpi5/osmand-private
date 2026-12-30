@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.map.MapPill
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Popping
 import net.osmand.plus.mine.map.RisingSheetUi
@@ -78,21 +80,9 @@ fun FoundListUi(list: FoundList) {
 	}) { below -> Rows(list, below) }
 	MineTheme(state.night) {
 		Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-			Popping(list.isFull) { MapButton(list) }
+			Popping(list.isFull) { MapPill(list.sheet) }
 		}
 		FilterPage(list)
-	}
-}
-
-/** Over a list that has the whole screen: back to the map. */
-@Composable
-private fun MapButton(list: FoundList) {
-	val colors = MaterialTheme.colorScheme
-	Surface(onClick = { list.sheet.moveTo(SheetHeight.LOW) }, shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
-		Row(Modifier.height(48.dp).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(20.dp))
-			Text(stringResource(R.string.mine_list_map), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-		}
 	}
 }
 
@@ -231,15 +221,16 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 				if (found.ahead.isNotEmpty()) {
 					Text(whereOnWay(found), Modifier.padding(top = 2.dp), style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
-				if (found.detail.isNotEmpty() || found.wheelchair != null) {
-					Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-						found.wheelchair?.let { WheelchairSign(it) }
-						Text(found.detail, color = colors.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					}
+				if (found.kind.isNotEmpty() || found.detail.isNotEmpty() || found.wheelchair != null) {
+					About(found)
 				}
 				found.isOpen?.let { isOpen ->
 					Text(hoursText(isOpen, found.next.orEmpty()), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant,
 						style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				}
+				found.mention?.let {
+					Text(stringResource(R.string.mine_found_quote, it), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant,
+						style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
 				}
 			}
 			if (list.photos.mayHave(found)) {
@@ -251,12 +242,34 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 	}
 }
 
+/** "Coffee shop · 14 Villiers Street", and between the two how a wheelchair gets in. */
+@Composable
+private fun About(found: FoundPlace) {
+	val color = MaterialTheme.colorScheme.onSurfaceVariant
+	val style = MaterialTheme.typography.bodyMedium
+	val access = found.wheelchair
+	if (access == null) {
+		Text(listOf(found.kind, found.detail).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(top = 2.dp), color = color, style = style,
+			maxLines = 1, overflow = TextOverflow.Ellipsis)
+		return
+	}
+	Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+		if (found.kind.isNotEmpty()) {
+			Text(found.kind + " ·", Modifier.widthIn(max = 180.dp), color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		WheelchairSign(access)
+		if (found.detail.isNotEmpty()) {
+			Text("· " + found.detail, Modifier.weight(1f, fill = false), color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+	}
+}
+
 /** Blue where a wheelchair gets in, grey where it does not get everywhere, and grey with a line through it where it does not get in. */
 @Composable
 private fun WheelchairSign(access: WheelchairAccess) {
 	val colors = MaterialTheme.colorScheme
 	val tint = if (access == WheelchairAccess.FULL) colors.primary else colors.onSurfaceVariant
-	Icon(painterResource(R.drawable.mine_ic_wheelchair), stringResource(access.textId), Modifier.padding(end = 4.dp).size(16.dp).drawWithContent {
+	Icon(painterResource(R.drawable.mine_ic_wheelchair), stringResource(access.textId), Modifier.size(16.dp).drawWithContent {
 		drawContent()
 		if (access == WheelchairAccess.NONE) {
 			drawLine(tint, Offset(size.width * 0.08f, size.height * 0.08f), Offset(size.width * 0.92f, size.height * 0.92f), 1.5.dp.toPx(), StrokeCap.Round)

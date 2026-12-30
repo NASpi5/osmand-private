@@ -26,16 +26,21 @@ import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
+import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.search.KnownMaps
+import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.JourneyTrip
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
+import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.mine.transit.TransitSources
+import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
+import net.osmand.plus.resources.ResourceManager
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.settings.backend.ApplicationMode
@@ -50,6 +55,16 @@ import java.util.function.Consumer
 class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	private var screen: MapScreen? = null
+
+	/** The search page of the screen before this one, which went because the phone was turned. */
+	internal var keptSearch: SearchPage.Kept? = null
+
+	/** And the page of a line that was looked for. */
+	internal var keptLine: TransitSheet.Kept? = null
+
+	/** And the list of saved places over the map. */
+	internal var keptList: ListSheet.Kept? = null
+	internal var keptOpener: ListOpener? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
@@ -77,8 +92,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val timeWindow = TimeWindowState()
 	val plannedTimes = PlannedTimes(app, trafficTimes, askedTime)
 
+	/** Who finds a way by road where the phone has no map. */
+	val onlineWays = OnlineWays(app)
+
 	/** The ways to go for that trip. */
-	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes)
+	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes, onlineWays)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes, trafficTimes)
 
@@ -127,6 +145,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		plannedTimes.onChange = { otherRoutes.timesChanged() }
 		otherRoutes.onChange = { screen?.routesChanged() }
 		otherRoutesLayer.taps = { screen?.routeTaps }
+		app.resourceManager.addResourceListener(object : ResourceManager.ResourceListener {
+			// On the thread that has fetched a map
+			override fun onMapsIndexed() {
+				app.runInUIThread { screen?.mapsChanged() }
+			}
+		})
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
@@ -245,7 +269,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	}
 
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
-	val canStart: Boolean get() = isActive && screen?.canStart == true
+	fun canStartTo(menu: MapContextMenu): Boolean = isActive && screen?.canStartTo(menu) == true
 	val isStarting: Boolean get() = screen?.isStarting == true
 
 	fun startTo(menu: MapContextMenu) {
@@ -339,8 +363,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.isComing() == true
 
 	/** What takes that [sheet] to its place, see [SheetGlide]. */
-	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End): SheetGlide? =
-		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end) }
+	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End, step: Runnable?): SheetGlide? =
+		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end, step) }
 
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0
@@ -349,6 +373,17 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	fun openTransit(page: TransitPage, night: Boolean) {
 		screen?.takeIf { isActive }?.openTransit(page, night)
 	}
+
+	/** All of a line of London, by what TfL calls it. [around]: where one looks at it from. False if there is none of that name. */
+	fun openLine(id: String, around: LatLon, night: Boolean): Boolean = screen?.takeIf { isActive }?.openLine(id, around, night) == true
+
+	/** Opens one of the lists of saved places over the map, by OsmAnd's name for its group, from the sheet of a place in it. */
+	fun openList(id: String, night: Boolean) {
+		screen?.takeIf { isActive }?.openList(id, night)
+	}
+
+	/** Whether the map has the room for that. */
+	val takesList: Boolean get() = screen?.takesList == true
 
 	/** Asks for the key that National Rail tells of its trains for. */
 	fun askRailKey() {

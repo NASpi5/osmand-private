@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Upstream has British words for these too, and those would win over ours in ../values. -->
+<resources>
+	<string name="poi_butcher">Butcher;meat market;meats;butchers;butchery</string>
+	<string name="poi_greengrocer">Greengrocer;greengrocery;vegetables</string>
+	<string name="poi_seafood">Fishmonger;seafood store;fish market</string>
+	<string name="poi_alcohol">Off-licence;liquor store;liquor;liquors;liquor shop;off licence</string>
+	<string name="poi_newsagent">Newsagent;newsagency;newsagents;newspaper stand</string>
+</resources>

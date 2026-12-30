@@ -17,6 +17,7 @@ import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mine.directions.leadingMode
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.RouteCalculationParams
@@ -30,7 +31,7 @@ import net.osmand.plus.widgets.FlowLayout
 import java.lang.ref.WeakReference
 
 /**
- * How long it takes to the place whose sheet is open, as Google Maps says it: by the mode that directions begin with. It
+ * How long it takes to the place whose sheet is open, as Google Maps says it: by the mode of the last directions. It
  * stands after the distance. The phone's native router works it out a moment after the sheet has opened, and gives it up
  * when the sheet goes or a trip needs a route itself. By car it is as long as the [traffic] has it, once that is known.
  * Only for the UI thread.
@@ -51,7 +52,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 	}
 
 	/** The line of the sheet that is open. */
-	private class Line(val all: View, val icon: ImageView, val text: TextView, val menu: MapContextMenu)
+	private class Line(val all: View, val dot: TextView, val icon: ImageView, val text: TextView, val menu: MapContextMenu)
 
 	private val app = activity.getApp()
 	private val routing = app.routingHelper
@@ -83,6 +84,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		val line = line?.takeIf { it.all.parent === row && it.menu === menu } ?: newLine(row, menu) ?: return
 		this.line = line
 		val grey = ColorUtilities.getSecondaryTextColor(app, night)
+		line.dot.setTextColor(grey)
 		line.text.setTextColor(grey)
 		line.icon.imageTintList = ColorStateList.valueOf(grey)
 		update()
@@ -96,7 +98,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 			app.locationProvider.addLocationListener(firstFix)
 		}
 		val to = line.menu.latLon
-		val mode = activity.mapActions.routeMode
+		val mode = activity.leadingMode
 		if (from == null || to == null || !line.menu.displayDistanceDirection() || !isUseful(from, to, mode)
 			|| routing.isFollowingMode || routing.isRoutePlanningMode) {
 			line.all.visibility = View.GONE
@@ -132,7 +134,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 	private fun ask() {
 		val to = asked ?: return
 		val from = app.locationProvider.lastKnownLocation
-		val mode = activity.mapActions.routeMode
+		val mode = activity.leadingMode
 		if (from == null) {
 			// It has just become too old to count
 			asked = null
@@ -152,7 +154,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		underWay = true
 		val asking = ++round
 		val began = SystemClock.elapsedRealtime()
-		routing.calculateAside(params) { route: RouteCalculationResult? ->
+		routing.calculateAside(params, false) { route: RouteCalculationResult? ->
 			val took = SystemClock.elapsedRealtime() - began
 			val givenUp = params.calculationProgress.isCancelled
 			app.runInUIThread {
@@ -209,19 +211,17 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		val dp = { size: Float -> AndroidUtils.dpToPx(context, size) }
 		val icon = ImageView(context)
 		val text = TextView(context).apply { textSize = TEXT_SP }
+		val dot = TextView(context).apply { setText("·") }
 		val all = LinearLayout(context).apply {
 			orientation = LinearLayout.HORIZONTAL
 			gravity = Gravity.CENTER_VERTICAL
 			visibility = View.GONE
-			addView(TextView(context).apply {
-				setText("•")
-				setTextColor(context.getColor(R.color.icon_color_default_light))
-			})
-			addView(icon, LinearLayout.LayoutParams(dp(ICON_DP), dp(ICON_DP)).apply { marginStart = dp(8f) })
+			addView(dot)
+			addView(icon, LinearLayout.LayoutParams(dp(ICON_DP), dp(ICON_DP)).apply { marginStart = dp(4f) })
 			addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 				.apply { marginStart = dp(4f) })
 		}
-		row.addView(all, row.indexOfChild(distance) + 1, FlowLayout.LayoutParams(dp(8f), dp(6f)))
+		row.addView(all, row.indexOfChild(distance) + 1, FlowLayout.LayoutParams(dp(4f), dp(6f)))
 		all.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
 			override fun onViewAttachedToWindow(view: View) = Unit
 
@@ -233,7 +233,7 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 				}
 			}
 		})
-		return Line(all, icon, text, menu)
+		return Line(all, dot, icon, text, menu)
 	}
 
 	/** Not for a place across the street, nor for one that nobody goes to that way. */
@@ -243,7 +243,6 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		}
 		val metres = from.distanceTo(Location("", to.latitude, to.longitude))
 		return metres > LEAST_METRES && metres < when {
-			mode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT) -> 0f
 			mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) -> MOST_METRES_ON_FOOT
 			mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) -> MOST_METRES_BY_BICYCLE
 			else -> MOST_METRES

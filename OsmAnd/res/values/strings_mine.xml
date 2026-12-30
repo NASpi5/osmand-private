@@ -48,9 +48,12 @@
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
 	<string name="mine_settings_engine_detail" translatable="false">Smoother. Turn it off for OsmAnd\'s own map</string>
 	<string name="mine_settings_photos" translatable="false">Photos of places</string>
-	<string name="mine_settings_photos_detail" translatable="false">On the sheet of a place, with a few words on it, and small ones in the list of places found. They are from Wikipedia, which learns which places those were when you pull up the sheet or see the list.</string>
+	<string name="mine_settings_photos_detail" translatable="false">From Wikipedia, with a few words on the place</string>
+	<string name="mine_settings_photos_sent" translatable="false">Wikipedia learns which places you pull up the sheet of, and which you see in a list.</string>
+	<string name="mine_settings_sent" translatable="false">What is sent</string>
 	<string name="mine_settings_online" translatable="false">Online search</string>
-	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. Where you have no offline map, shops, cafés and the like come out of the same tiles as the map: their server learns which part of the map that was, not what you typed. OpenStreetMap is asked only when you tap “Search online”, press search and nothing else has that name, or open a place that is not in your offline maps.</string>
+	<string name="mine_settings_online_detail" translatable="false">Finds what is not in your offline maps</string>
+	<string name="mine_settings_online_sent" translatable="false">As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. What neither your offline maps nor Wikipedia know, such as an address in another country, goes to Photon, a search server that komoot runs on the data of OpenStreetMap, together with the middle of the map, rounded to some ten kilometres. Where you have no offline map, shops, cafés and the like come out of the same tiles as the map: their server learns which part of the map that was, not what you typed. OpenStreetMap itself is asked only when you tap “Search online”, press search and nothing else has that name, or open a place that is not in your offline maps.</string>
 	<string name="mine_settings_online_server" translatable="false">Search server</string>
 	<string name="mine_settings_online_server_about" translatable="false">Online search asks this server for places. It can be any that works like Nominatim, OpenStreetMap\'s own. Leave it empty for that one.</string>
 	<string name="mine_settings_online_server_address" translatable="false">Address</string>
@@ -63,8 +66,20 @@
 	<string name="mine_osm_attribution" translatable="false">Map data © OpenStreetMap contributors</string>
 	<string name="mine_save" translatable="false">Save</string>
 	<string name="mine_saved" translatable="false">Saved</string>
+	<string name="mine_place_in_list" translatable="false">Saved in %1$s</string>
 	<string name="mine_saved_lists" translatable="false">Your lists</string>
 	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
+	<string name="mine_list_hidden" translatable="false">hidden</string>
+	<string name="mine_saved_search" translatable="false">Search saved places</string>
+	<string name="mine_saved_in_view" translatable="false">On this map</string>
+	<string name="mine_saved_list" translatable="false">List</string>
+	<string name="mine_saved_any_list" translatable="false">All lists</string>
+	<string name="mine_saved_kind" translatable="false">Kind of place</string>
+	<string name="mine_saved_any_kind" translatable="false">All kinds</string>
+	<string name="mine_saved_none_fits" translatable="false">No saved place fits</string>
+	<string name="mine_saved_show_all" translatable="false">Show all</string>
+	<string name="mine_saved_on_map" translatable="false">Saved places on the map</string>
+	<string name="mine_saved_off_map" translatable="false">Turn it on to see your lists there again, but for those that you have hidden</string>
 	<string name="mine_saved_manage" translatable="false">Manage saved places</string>
 	<string name="mine_saved_manage_detail" translatable="false">Folders, imports, icons, many places at once</string>
 	<string name="mine_saved_nearest" translatable="false">Nearest</string>
@@ -83,6 +98,10 @@
 	<string name="mine_save_to_list" translatable="false">Save to list</string>
 	<string name="mine_saved_in" translatable="false">Saved in</string>
 	<string name="mine_saved_to" translatable="false">Saved to %1$s</string>
+	<plurals name="mine_saved_in_lists" translatable="false">
+		<item quantity="one">Saved in %d list</item>
+		<item quantity="other">Saved in %d lists</item>
+	</plurals>
 	<string name="mine_moved_to" translatable="false">Moved to %1$s</string>
 	<string name="mine_removed_from" translatable="false">Removed from %1$s</string>
 	<string name="mine_save_failed" translatable="false">Not saved to %1$s</string>
@@ -91,10 +110,9 @@
 	<string name="mine_list_starred" translatable="false">Starred places</string>
 	<string name="mine_list_new" translatable="false">New list</string>
 	<string name="mine_list_create" translatable="false">Create</string>
-	<string name="mine_list_chosen" translatable="false">In this list</string>
 	<string name="mine_list_empty" translatable="false">No places in this list yet. Open a place on the map, tap Save, and choose the list.</string>
 	<string name="mine_list_exists" translatable="false">There is a list called %1$s already</string>
-	<string name="mine_list_view" translatable="false">View on the map</string>
+	<string name="mine_list_places" translatable="false">Places in this list</string>
 	<string name="mine_list_show" translatable="false">Show on the map</string>
 	<string name="mine_list_hide" translatable="false">Hide on the map</string>
 	<string name="mine_list_share" translatable="false">Share list</string>
@@ -173,7 +191,8 @@
 	<string name="mine_way_not_found" translatable="false">No way found</string>
 	<string name="mine_way_no_maps" translatable="false">The phone has no map for this trip</string>
 	<string name="mine_way_old_maps" translatable="false">The maps on the phone are too old for this trip</string>
-	<string name="mine_way_no_maps_about" translatable="false">The way is worked out on the phone itself, with the maps that are saved there. This trip needs: %1$s.</string>
+	<string name="mine_way_no_maps_about" translatable="false">The phone works the way out itself, and for this trip it needs the maps of %1$s.</string>
+	<string name="mine_names_and_more" translatable="false">%1$s and %2$d more</string>
 	<string name="mine_way_get_maps" translatable="false">Download maps</string>
 	<string name="mine_way_no_start" translatable="false">Your location is not known</string>
 	<string name="mine_way_no_start_about" translatable="false">Choose where the trip begins, or wait until the phone knows where it is.</string>
@@ -215,6 +234,10 @@
 	<string name="mine_step_back" translatable="false">Make a U-turn</string>
 	<string name="mine_step_on" translatable="false">Continue</string>
 	<string name="mine_step_roundabout" translatable="false">At the roundabout, take the %1$s exit</string>
+	<string name="mine_step_exit" translatable="false">Take exit %1$s</string>
+	<string name="mine_step_exit_sign" translatable="false">Exit %1$s</string>
+	<string name="mine_step_ferry" translatable="false">Take the ferry</string>
+	<string name="mine_step_ferry_named" translatable="false">Take the ferry %1$s</string>
 	<string name="mine_step_arrive" translatable="false">Arrive at your destination</string>
 	<string name="mine_step_arrive_at" translatable="false">Arrive at %1$s</string>
 	<string name="mine_step_destination" translatable="false">Destination</string>
@@ -326,6 +349,9 @@
 	<string name="mine_way_from" translatable="false">From %1$s</string>
 	<string name="mine_way_from_nowhere" translatable="false">Nothing found for “%1$s”: from your location</string>
 	<string name="mine_voice_search" translatable="false">Search by voice</string>
+	<string name="mine_sold_at_two" translatable="false">%1$s and %2$s</string>
+	<string name="mine_sold_at_more" translatable="false">%1$s, %2$s and more</string>
+	<string name="mine_found_quote" translatable="false">“%1$s”</string>
 	<string name="mine_kind_near_me" translatable="false">%1$s near me</string>
 	<string name="mine_kind_near" translatable="false">%1$s near %2$s</string>
 	<string name="mine_kind_in" translatable="false">%1$s in %2$s</string>
@@ -412,6 +438,28 @@
 	<string name="mine_way_traffic_by" translatable="false">Traffic: TomTom</string>
 	<string name="mine_way_no_traffic" translatable="false">See times with the traffic</string>
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
+	<!-- Ways that a server finds where the phone finds none: mine.ways.OnlineWays -->
+	<string name="mine_ways_find" translatable="false">Find it online</string>
+	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
+	<string name="mine_ways_maps_about" translatable="false">Without a connection the phone needs the maps of %1$s.</string>
+	<string name="mine_ways_no_connection" translatable="false">No connection</string>
+	<string name="mine_ways_no_connection_about" translatable="false">The phone finds no way itself, and the server that finds it online cannot be reached.</string>
+	<string name="mine_ways_no_answer" translatable="false">The server is busy</string>
+	<string name="mine_ways_no_answer_about" translatable="false">The phone finds no way itself, and the server that finds it online has too much to do. Try again in a minute.</string>
+	<string name="mine_ways_none" translatable="false">No way found</string>
+	<string name="mine_ways_none_about" translatable="false">Neither the phone nor the server online knows a way there.</string>
+	<string name="mine_ways_too_far" translatable="false">Too far for one trip</string>
+	<string name="mine_ways_too_far_about" translatable="false">The phone finds no way itself, and the server online plans trips of up to %1$s in a straight line.</string>
+	<string name="mine_ways_not_understood" translatable="false">No way found online</string>
+	<string name="mine_ways_not_understood_about" translatable="false">The phone finds no way itself, and what the server answered could not be read.</string>
+	<string name="mine_ways_by" translatable="false">Way: Valhalla at FOSSGIS, © OpenStreetMap contributors</string>
+	<string name="mine_ways_get_maps" translatable="false">Download the maps for this way</string>
+	<string name="mine_ways_get_maps_about" translatable="false">With %1$s the phone finds a new way without a connection</string>
+	<string name="mine_ways_setting" translatable="false">Ways beyond the phone\'s maps</string>
+	<string name="mine_ways_setting_about" translatable="false">Asks a free server where the phone finds no way itself</string>
+	<string name="mine_ways_sent" translatable="false">The server belongs to FOSSGIS, the German OpenStreetMap association. For a trip that the phone finds no way for it gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. On the way it is asked again when you leave the route.</string>
+	<string name="mine_way_tolls" translatable="false">Tolls</string>
+	<string name="mine_way_ferry" translatable="false">Ferry</string>
 	<string name="mine_way_less" translatable="false">%1$s less</string>
 	<string name="mine_way_usually_light" translatable="false">Usually light traffic</string>
 	<string name="mine_way_usually_some" translatable="false">Usually some traffic, +%1$s</string>
@@ -464,6 +512,7 @@
 	<string name="mine_engine_trial_over" translatable="false">Trial drive over. The location is the phone\'s again.</string>
 	<string name="mine_engine_missing" translatable="false">No connection. This part of the map is not on the phone.</string>
 	<string name="mine_engine_failed" translatable="false">The new map engine did not start, so it is off. You can turn it on again under Layers.</string>
+	<string name="mine_engine_failed_once" translatable="false">The new map engine did not start. The app tries it again at its next start, or at once if you turn it on under Layers.</string>
 	<string name="mine_menu_areas" translatable="false">Save map area</string>
 	<string name="mine_areas_title" translatable="false">Map areas kept on the phone</string>
 	<string name="mine_areas_about" translatable="false">Keeps the part of the map now on the screen, down to its streets, for when there is no connection. Search and directions without a connection need the offline maps as well.</string>
@@ -506,6 +555,7 @@
 	<string name="mine_transit_only_by" translatable="false">Only by</string>
 	<string name="mine_transit_bus" translatable="false">Bus</string>
 	<string name="mine_transit_tube" translatable="false">Tube</string>
+	<string name="mine_transit_overground" translatable="false">Overground</string>
 	<string name="mine_transit_metro" translatable="false">Metro</string>
 	<string name="mine_transit_train" translatable="false">Train</string>
 	<string name="mine_transit_tram" translatable="false">Tram and light rail</string>
@@ -536,6 +586,13 @@
 	<string name="mine_transit_stops" translatable="false">%1$d stops · %2$s</string>
 	<string name="mine_transit_walk" translatable="false">Walk %1$s</string>
 	<string name="mine_transit_walk_far" translatable="false">Walk %1$s (%2$s)</string>
+	<string name="mine_transit_drive" translatable="false">Car or taxi %1$s</string>
+	<string name="mine_transit_drive_far" translatable="false">Car or taxi %1$s (%2$s)</string>
+	<string name="mine_transit_driven_start" translatable="false">Nothing was found that stops within walking distance of the start. The way to the first stop is by car or taxi.</string>
+	<string name="mine_transit_driven_end" translatable="false">Nothing was found that stops within walking distance of the destination. The way from the last stop is by car or taxi.</string>
+	<string name="mine_transit_driven_both" translatable="false">Nothing was found that stops within walking distance of the start and of the destination. The ways to the first stop and from the last one are by car or taxi.</string>
+	<string name="mine_transit_driven_some" translatable="false">Some of these are hours faster, with a car or taxi for part of the way.</string>
+	<string name="mine_transit_driven_wished" translatable="false">Other options may find a stop nearer by.</string>
 	<string name="mine_transit_all_journeys" translatable="false">All journeys</string>
 	<string name="mine_transit_in_min" translatable="false">in %1$d min</string>
 	<string name="mine_transit_next" translatable="false">Then %1$s</string>
@@ -564,7 +621,8 @@
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
-	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times from Transitous. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code.</string>
+	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times, from Transitous</string>
+	<string name="mine_transitous_sent" translatable="false">Transitous is a free service run by volunteers. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days.</string>
 	<string name="mine_departures" translatable="false">Departures</string>
 	<string name="mine_departures_loading" translatable="false">Loading departures</string>
 	<string name="mine_departures_failed" translatable="false">Departures unavailable</string>
@@ -599,6 +657,7 @@
 	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
 	<string name="mine_follow_leave_in" translatable="false">Leave in %1$s</string>
 	<string name="mine_follow_walk_to" translatable="false">Walk to %1$s</string>
+	<string name="mine_follow_drive_to" translatable="false">Car or taxi to %1$s</string>
 	<string name="mine_follow_change" translatable="false">Change to %1$s</string>
 	<string name="mine_follow_take" translatable="false">Take %1$s</string>
 	<string name="mine_follow_take_to" translatable="false">Take %1$s to %2$s</string>
@@ -653,5 +712,14 @@
 	<string name="mine_rail_offer_about" translatable="false">With a free key from National Rail</string>
 	<string name="mine_more_lines" translatable="false">+%1$d more</string>
 	<string name="mine_due" translatable="false">Due</string>
+	<string name="mine_line_good" translatable="false">Good service</string>
+	<string name="mine_line_stations" translatable="false">Stations</string>
+	<string name="mine_line_stops" translatable="false">Stops</string>
+	<string name="mine_line_to" translatable="false">To %1$s</string>
+	<string name="mine_line_via" translatable="false">via %1$s</string>
+	<string name="mine_line_open" translatable="false">Show all of the line</string>
+	<string name="mine_line_more" translatable="false">More departures</string>
+	<string name="mine_lines_state" translatable="false">Tube and train status</string>
+	<string name="mine_lines_state_about" translatable="false">Tube, Overground, Elizabeth line, DLR and trams</string>
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>
 </resources>

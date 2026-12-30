@@ -1,6 +1,5 @@
 package net.osmand.plus.mine.transit
 
-import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -75,7 +74,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 		Surface(Modifier.onSizeChanged { planner.resized() }, color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth()) {
 				if (state.isOffered) {
-					// Nobody plans trips there yet
+					// Nobody plans trips there while that is switched off
 					TransitousOffer(stringResource(R.string.mine_transitous_offer), SIDE, planner::turnOnTransitous)
 					Text(stringResource(R.string.mine_transitous_without), Modifier.padding(start = SIDE, end = SIDE, bottom = 16.dp), style = MaterialTheme.typography.titleSmall)
 					return@Column
@@ -87,10 +86,9 @@ fun TransitCardUi(planner: TransitPlanner) {
 					return@Column
 				}
 				TimeRow(planner)
-				if (state.choices.any { it.journey.isUnsure }) {
-					val isChangeUnsure = state.choices.any { it.journey.isChangeUnsure }
-					Text(stringResource(if (isChangeUnsure) R.string.mine_transit_unsure_changes else R.string.mine_transit_unsure), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp),
-						style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				words(state.choices.map { it.journey }, planner.options.wish).takeIf { it.isNotEmpty() }?.let { words ->
+					Text(words.map { stringResource(it) }.joinToString(" "), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium,
+						color = colors.onSurfaceVariant)
 				}
 				val trouble = state.trouble
 				when {
@@ -107,6 +105,23 @@ fun TransitCardUi(planner: TransitPlanner) {
 			}
 		}
 	}
+}
+
+/** What there is to say of all of them: that nobody knows whether they are without steps, or that there is a part which one does not walk. */
+private fun words(journeys: List<Journey>, wish: TransitWish): List<Int> {
+	val ends = journeys.flatMap { it.driven }.toSet()
+	val isAll = ends.isNotEmpty() && journeys.all { it.driven.isNotEmpty() }
+	return listOfNotNull(
+		if (journeys.any { it.isChangeUnsure }) R.string.mine_transit_unsure_changes else if (journeys.any { it.isUnsure }) R.string.mine_transit_unsure else null,
+		when {
+			ends.isEmpty() -> null
+			!isAll -> R.string.mine_transit_driven_some
+			ends.size > 1 -> R.string.mine_transit_driven_both
+			TripEnd.START in ends -> R.string.mine_transit_driven_start
+			else -> R.string.mine_transit_driven_end
+		},
+		// By other means there may be one that stops nearer
+		R.string.mine_transit_driven_wished.takeIf { isAll && wish.rides.isNotEmpty() })
 }
 
 /** Who found the journeys, and who tells where their trains are. */
@@ -196,7 +211,7 @@ private fun ChoiceRow(choice: Choice, planner: TransitPlanner) {
 		}
 		Column(Modifier.padding(start = BESIDE_X, end = SIDE, top = 13.dp, bottom = 14.dp)) {
 			Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-				Text(hours(journey), Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text(hours(LocalContext.current, journey, state.now), Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				journey.fare?.let { Text(it, Modifier.padding(start = 12.dp), fontSize = 14.sp, maxLines = 1, color = colors.onSurfaceVariant) }
 			}
 			LineStrip(journey, Modifier.padding(top = 6.dp))
@@ -227,15 +242,6 @@ private fun Matter(text: String, punctuality: Punctuality) {
 		Icon(painterResource(R.drawable.mine_ic_alert), null, Modifier.size(14.dp), tint = shade)
 		Text(text, Modifier.padding(start = 4.dp), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = shade)
 	}
-}
-
-/** "11:02 – 11:34", and which day that is if it is not today. */
-@Composable
-private fun hours(journey: Journey): String {
-	val hours = "${clockAt(journey.start)} – ${clockAt(journey.end)}"
-	val start = journey.start.at.time
-	return if (DateUtils.isToday(start)) hours
-		else "$hours (${DateUtils.formatDateTime(LocalContext.current, start, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)})"
 }
 
 /** The next that one can still catch, if it is about now that one wants to go. */
@@ -376,6 +382,7 @@ internal fun isLongName(name: String): Boolean = name.length > 14
 internal fun modeIcon(mode: String): Int = when (mode) {
 	Leg.WALKING -> R.drawable.mine_ic_walk
 	Leg.CYCLE -> R.drawable.mine_ic_cycle
+	Leg.DRIVE -> R.drawable.mine_ic_car
 	Leg.BUS, RailStops.BUS, "coach" -> R.drawable.mine_ic_bus
 	"tram" -> R.drawable.mine_ic_tram
 	"tube", "dlr" -> R.drawable.mine_ic_metro

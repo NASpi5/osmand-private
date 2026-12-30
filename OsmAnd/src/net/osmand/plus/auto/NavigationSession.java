@@ -1037,7 +1037,7 @@ public class NavigationSession extends Session implements NavigationListener, Os
 						destinations = Collections.singletonList(destination);
 					}
 					TravelEstimate lastStepTravelEstimate = tripHelper.getLastStepTravelEstimate();
-					navigationScreen.updateTrip(true, routingHelper.isRouteBeingCalculated(),
+					navigationScreen.updateTrip(true, routingHelper.isRouteAwaited(), // Mapsand: as TripHelper has it
 							false/*routingHelper.isRouteWasFinished()*/,
 							destinations, trip.getSteps(), destinationTravelEstimate,
 							lastStepTravelEstimate != null ? lastStepTravelEstimate.getRemainingDistance() : null,

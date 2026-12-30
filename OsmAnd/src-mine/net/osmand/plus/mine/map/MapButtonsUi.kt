@@ -64,7 +64,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 			Popping(state.wholeRouteVisible) {
 				val tint by animateColorAsState(if (screen.isWholeTrip) colors.primary else colors.onSurface, label = "whole route")
 				Box(Modifier.padding(bottom = if (state.routeSearchVisible) 12.dp else 0.dp)) {
-					RoundButton(R.drawable.mine_ic_route, stringResource(R.string.mine_trip_whole), ON_TRIP, colors.surface, tint, onClick = { screen.showWholeTrip() })
+					RoundButton(R.drawable.mine_ic_route, stringResource(R.string.mine_trip_whole), ON_TRIP, colors.surfaceBright, tint, onClick = { screen.showWholeTrip() })
 				}
 			}
 			Popping(state.directionsVisible && !screen.isListUp) {
@@ -73,7 +73,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 				}
 			}
 			Popping(state.routeSearchVisible) {
-				RoundButton(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), ON_TRIP, colors.surface, colors.onSurface,
+				RoundButton(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), ON_TRIP, colors.surfaceBright, colors.onSurface,
 					onClick = { screen.openRouteSearch() })
 			}
 		}
@@ -84,7 +84,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 @Composable
 internal fun LayersButton(isOn: Boolean, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	RoundButton(R.drawable.mine_ic_layers, stringResource(R.string.mine_map_layers), DISC, if (isOn) colors.secondaryContainer else colors.surface,
+	RoundButton(R.drawable.mine_ic_layers, stringResource(R.string.mine_map_layers), DISC, if (isOn) colors.secondaryContainer else colors.surfaceBright,
 		if (isOn) colors.primary else colors.onSurface, onClick = onClick)
 }
 
@@ -92,7 +92,7 @@ internal fun LayersButton(isOn: Boolean, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NorthButton(turn: () -> Float, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-	Surface(modifier.size(DISC), shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+	Surface(modifier.size(DISC), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceBright, shadowElevation = 2.dp) {
 		Box(Modifier.clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
 			Icon(painterResource(R.drawable.mine_ic_north), stringResource(R.string.map_widget_compass), Modifier.graphicsLayer { rotationZ = turn() },
 				tint = Color.Unspecified)
@@ -104,14 +104,14 @@ internal fun NorthButton(turn: () -> Float, modifier: Modifier = Modifier, onLon
 @Composable
 internal fun LocationButton(location: MapLocation, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	val background by animateColorAsState(if (location == MapLocation.TURNING) colors.secondaryContainer else colors.surface, label = "location")
+	val background by animateColorAsState(if (location == MapLocation.TURNING) colors.secondaryContainer else colors.surfaceBright, label = "location")
 	MapButton(stringResource(R.string.mine_my_location), SQUARE, SQUARE_SHAPE, background, onClick) {
 		Crossfade(location, label = "location sign") { shown ->
 			Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
 				when (shown) {
 					MapLocation.UNKNOWN -> Icon(painterResource(R.drawable.mine_ic_cross_hair), null, tint = colors.onSurfaceVariant)
-					MapLocation.PAST -> LocationDot(colors.onSurfaceVariant, colors.surface)
-					MapLocation.AWAY -> LocationDot(colors.primary, colors.surface)
+					MapLocation.PAST -> LocationDot(colors.onSurfaceVariant, colors.surfaceBright)
+					MapLocation.AWAY -> LocationDot(colors.primary, colors.surfaceBright)
 					MapLocation.HERE -> Icon(painterResource(R.drawable.mine_ic_compass), null, tint = colors.onSurface)
 					MapLocation.TURNING -> Icon(painterResource(R.drawable.mine_ic_compass_full), null, tint = colors.primary)
 				}

@@ -2,6 +2,7 @@ package net.osmand.plus.mine.transit
 
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.min
 
 /** What is known by now of one of the rides that a journey was planned with. */
 internal class RideNews(
@@ -23,7 +24,7 @@ internal class RideNews(
 
 /**
  * The parts of a journey at the times that are known of its rides by now. What comes after a late ride is later too, as far as it waits for one: a walk
- * does and so does the Tube, but not the next train.
+ * does and so does the Tube, but not the next train. Whoever is driven to that has some minutes in hand at the station, and may need them.
  *
  * [news]: what is known of each part, null for a walk and where nothing is. [from]: the part that is under way; those before it are as they were.
  * [ready]: when one is at the end of that, if it is a walk, and [begun]: when it began, 0 if that was with the end of the part before it. [frequent]: what
@@ -45,7 +46,11 @@ internal fun List<Leg>.asOf(news: List<RideNews?>, from: Int = 0, ready: Long? =
 		val next = when {
 			index < from -> leg
 			known != null -> ride(leg, known, isMissed = index > from && known.isTimed && there > known.departure.at.time + SPARE_MS)
-			leg.isWalk -> if (index == from && ready != null) leg.between(if (begun > 0) Date(begun) else if (there > 0) Date(there) else leg.from.at, Date(ready)) else leg.moved(later)
+			leg.isWalk -> when {
+				index == from && ready != null -> leg.between(if (begun > 0) Date(begun) else if (there > 0) Date(there) else leg.from.at, Date(ready))
+				later > 0 && index > from && this[index - 1].isDriven -> leg.between(Date(there), Date(max(leg.to.at.time, there + leg.leastAfter(this[index - 1]))))
+				else -> leg.moved(later)
+			}
 			index == from -> leg
 			// With one that leaves before the planned one there is one before the planned one here too
 			waits <= SPARE_MS -> if (isAnother && later < 0 && leg.mode in frequent) leg.moved(later) else leg
@@ -108,10 +113,22 @@ private fun Leg.moved(by: Long): Leg = if (by == 0L) this else Leg(mode, lineId,
 
 private fun Leg.between(begin: Date, end: Date): Leg = Leg(mode, lineId, lineName, color, towards, direction, from.atTime(minOf(begin, end)), to.atTime(end), stops, metres, path, notices, company)
 
+/**
+ * How long that takes in milliseconds if there is no time to lose. Who is driven to a station has five minutes for the few steps to the train, as a rule, and can wait for it there or come later.
+ * [before]: the part before it.
+ */
+internal fun Leg.leastAfter(before: Leg?): Long {
+	val lasts = to.at.time - from.at.time
+	return if (isWalk && !isDriven && before?.isDriven == true && metres > 0) min(lasts, (metres / SLOW_WALK).toLong()) else lasts
+}
+
 private fun Leg.missed(): Leg = Leg(mode, lineId, lineName, color, towards, direction, from, to, stops, metres, path, notices, company, run, isCancelled, isMissed = true)
 
 /** So late one is still there in time: the times are in whole minutes. */
 private const val SPARE_MS = 60_000L
+
+/** Of somebody who takes their time on foot, in metres a millisecond. */
+internal const val SLOW_WALK = 0.0009
 
 /** Whoever misses one of these in London takes the next, a few minutes later. */
 internal val FREQUENT = setOf(Leg.BUS, "tube", "dlr", "overground", "elizabeth-line", "tram", "cable-car")

@@ -63,7 +63,7 @@ class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom
 
 	/** Whether the map shows more than it does by itself. */
 	val isAnyOn: Boolean
-		get() = transport.isShowAnyTransport || app.routeLayersHelper.isCycleRoutesEnabled
+		get() = transport.isShowAnyTransport || app.routeLayersHelper.isCycleRoutesEnabled || app.poiFilters.isPoiFilterSelected(BIKE_PARKING)
 			|| MapEngine.isOn(activity) && (MapEngine.isSatellite(activity) || Traffic.isOn(activity))
 
 	fun open(night: Boolean) {
@@ -113,6 +113,7 @@ class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom
 		Traffic.setOn(activity, on)
 		state.traffic = on
 		MapEngine.trafficChanged()
+		activity.refreshMap()
 	}
 
 	/** Asks for another key. */

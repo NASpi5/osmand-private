@@ -1,9 +1,5 @@
 package net.osmand.plus.mine.navigation
 
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PointF
-import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,16 +45,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -72,17 +64,15 @@ import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.RouteStep
 import net.osmand.plus.mine.map.MineTheme
-import net.osmand.plus.views.TurnPathHelper
 import net.osmand.router.TurnType
 
 /** How often what the trip's screen says is looked at anew. */
 private const val REFRESH_MILLIS = 500L
 
-/** Size of OsmAnd's turn arrows before scaling. */
-private const val ARROW_UNITS = 72f
+/** From this size on the number of a roundabout's exit can be read in its arrow. */
+private val NUMBERED = 40.dp
 
 private const val LANE_DP = 32
-private const val DIM_LANE_ALPHA = 0.4f
 
 private val CARD_CORNER = 16.dp
 
@@ -206,28 +196,20 @@ private fun SecondTurn(then: NavigationState.Then) =
 		}
 	}
 
-/** The arrow of a turn, as OsmAnd draws it: over the map on a trip, and in the list of a route's steps. */
+/** The arrow of a turn: over the map on a trip, and in the list of a route's steps. A large one of a roundabout has the number of the exit. */
 @Composable
 fun TurnArrow(turn: TurnType, color: Color, size: Dp) {
-	val arrow = remember(turn) {
-		Path().also {
-			TurnPathHelper.calcTurnPath(it, Path(), turn, null, PointF(), false, false, true, false)
-		}.asComposePath()
-	}
+	val shape = remember(turn) { TurnShape(turn) }
 	Canvas(Modifier.size(size)) {
-		scale(this.size.width / ARROW_UNITS, this.size.height / ARROW_UNITS, Offset.Zero) {
-			drawPath(arrow, color)
-		}
+		drawIntoCanvas { shape.draw(it.nativeCanvas, 0f, 0f, this.size.width, color.toArgb(), size >= NUMBERED) }
 	}
 }
 
-/** Lanes under the turn, as on a road sign: the ones to take bright, the others dim. */
+/** Lanes under the turn, as they are painted on the road: the ones to take bright, the others faint. */
 @Composable
 private fun LaneStrip(lanes: IntArray, leftSide: Boolean) {
-	val color = colorResource(R.color.mine_nav_on_banner)
-	val slot = with(LocalDensity.current) { LANE_DP.dp.toPx() }
-	val paths = remember(lanes, leftSide, slot) { lanePaths(lanes, slot, leftSide) }
-	val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+	val color = colorResource(R.color.mine_nav_on_banner).toArgb()
+	val shapes = remember(lanes, leftSide) { lanes.map { LaneShape(it, leftSide) } }
 	Row(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -236,50 +218,7 @@ private fun LaneStrip(lanes: IntArray, leftSide: Boolean) {
 		horizontalArrangement = Arrangement.Center
 	) {
 		Canvas(Modifier.width((LANE_DP * lanes.size).dp).height(LANE_DP.dp)) {
-			drawIntoCanvas { canvas ->
-				for (lane in paths) {
-					paint.color = (if (lane.bright) color else color.copy(alpha = DIM_LANE_ALPHA)).toArgb()
-					canvas.nativeCanvas.drawPath(lane.path, paint)
-				}
-			}
+			drawIntoCanvas { canvas -> shapes.forEachIndexed { index, lane -> lane.draw(canvas.nativeCanvas, index * size.height, size.height, color) } }
 		}
 	}
-}
-
-private class LanePath(val path: Path, val bright: Boolean)
-
-/** OsmAnd's lane arrows, each lane centred in its slot. Combined lanes (straight and right) get all their arrows. */
-private fun lanePaths(lanes: IntArray, slot: Float, leftSide: Boolean): List<LanePath> {
-	val result = ArrayList<LanePath>()
-	lanes.forEachIndexed { index, lane ->
-		val active = (lane and 1) == 1
-		val first = TurnType.getPrimaryTurn(lane)
-		val second = TurnType.getSecondaryTurn(lane)
-		val third = TurnType.getTertiaryTurn(lane)
-		val parts = ArrayList<LanePath>()
-		if (third > 0) {
-			TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.THIRD_TURN, slot, leftSide, true)
-				?.let { parts.add(LanePath(it, false)) }
-		}
-		if (second > 0) {
-			TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.SECOND_TURN, slot, leftSide, true)
-				?.let { parts.add(LanePath(it, false)) }
-		}
-		TurnPathHelper.getPathFromTurnType(first, second, third, TurnPathHelper.FIRST_TURN, slot, leftSide, true)
-			?.let { parts.add(LanePath(it, active)) }
-		if (parts.isEmpty()) {
-			return@forEachIndexed
-		}
-		val bounds = RectF()
-		val partBounds = RectF()
-		parts.forEachIndexed { i, part ->
-			part.path.computeBounds(partBounds, true)
-			if (i == 0) bounds.set(partBounds) else bounds.union(partBounds)
-		}
-		val dx = index * slot + (slot - bounds.width()) / 2 - bounds.left
-		val dy = (slot - bounds.height()) / 2 - bounds.top
-		parts.forEach { it.path.offset(dx, dy) }
-		result.addAll(parts)
-	}
-	return result
 }

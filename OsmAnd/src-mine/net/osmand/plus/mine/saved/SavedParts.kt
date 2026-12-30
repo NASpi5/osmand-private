@@ -1,6 +1,6 @@
 package net.osmand.plus.mine.saved
 
-import androidx.annotation.ColorInt
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -8,16 +8,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,33 +41,36 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
 import net.osmand.plus.mine.place.PlaceGlyphs
+import net.osmand.plus.mine.place.hoursText
 import net.osmand.plus.mine.place.inkOn
 import net.osmand.plus.mine.search.TintedIcon
+import net.osmand.plus.mine.timeToAct
 import net.osmand.plus.render.RenderingIcons
 
-/** The sign of a list. */
+/** The sign of a list: what its places have on the map, without the tip. */
 @Composable
-internal fun ListSign(list: SavedList) = Sign(list.icon, list.colour)
-
-/** What a saved place has on the map, without the tip: white on a disc in its colour. [picture]: see [SavedSign]. */
-@Composable
-internal fun Sign(picture: String, @ColorInt colour: Int, size: Dp = 36.dp) {
+internal fun ListSign(list: SavedList) {
 	val context = LocalContext.current
-	val icon = remember(picture) { PlaceGlyphs.of(context).of(picture)?.asDrawable() ?: RenderingIcons.getBigIcon(context, picture) }
-	Box(Modifier.size(size).background(Color(colour), CircleShape), contentAlignment = Alignment.Center) {
-		TintedIcon(icon, Color(inkOn(colour)), size * 0.56f)
+	val icon = remember(list.icon) { PlaceGlyphs.of(context).of(list.icon)?.asDrawable() ?: RenderingIcons.getBigIcon(context, list.icon) }
+	Box(Modifier.size(36.dp).background(Color(list.colour), CircleShape), contentAlignment = Alignment.Center) {
+		TintedIcon(icon, Color(inkOn(list.colour)), 20.dp)
 	}
 }
 
@@ -145,3 +155,116 @@ internal fun PlaceDialog(point: FavouritePoint, onDone: (String, String) -> Unit
 		containerColor = MaterialTheme.colorScheme.surface
 	)
 }
+
+/** The row of a saved place: its name, what it is, how far and where, whether it is open, and the note on it. */
+@Composable
+internal fun SavedTexts(place: SavedPlace, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	val type = MaterialTheme.typography
+	val found = place.known?.found
+	Column(modifier) {
+		Text(place.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		val about = place.about
+		if (about.isNotEmpty()) {
+			Text(about, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		found?.isOpen?.let { isOpen ->
+			Text(hoursText(isOpen, found.next.orEmpty()), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium,
+				maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		if (place.note.isNotEmpty()) {
+			Text(place.note, Modifier.padding(top = 6.dp), style = type.bodyMedium, maxLines = NOTE_LINES, overflow = TextOverflow.Ellipsis)
+		}
+	}
+}
+
+/** What can be done with a saved place. */
+internal fun placeOptions(place: SavedPlace, edits: SavedEdits, night: Boolean): List<Pair<Int, () -> Unit>> = listOf(
+	R.string.mine_saved_describe to { edits.askDescription(place.point) },
+	R.string.mine_saved_move to { edits.move(place.point, night) },
+	R.string.mine_saved_remove to { edits.remove(place.point) })
+
+/** The three dots at the end of a row, and the menu they open. [about]: the name of what it is for. */
+@Composable
+internal fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
+	if (options.isEmpty()) {
+		return
+	}
+	// Another row may come to stand in this place
+	var open by remember(about) { mutableStateOf(false) }
+	Box {
+		IconButton(onClick = { open = true }) {
+			Icon(painterResource(R.drawable.mine_ic_more_down), stringResource(R.string.mine_options_for, about),
+				tint = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surface) {
+			options.forEach { (titleId, run) ->
+				DropdownMenuItem(text = { Text(stringResource(titleId)) }, onClick = {
+					open = false
+					run()
+				})
+			}
+		}
+	}
+}
+
+/** For a while after a place was removed: the way to have it back. */
+@Composable
+internal fun Removed(edits: SavedEdits, night: Boolean, modifier: Modifier) {
+	val point = edits.removed ?: return
+	val colors = MaterialTheme.colorScheme
+	val context = LocalContext.current
+	LaunchedEffect(point) {
+		delay(timeToAct(context, UNDO_MILLIS))
+		if (edits.removed === point) {
+			edits.forget()
+		}
+	}
+	Surface(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(8.dp), color = colors.inverseSurface,
+		contentColor = colors.inverseOnSurface, shadowElevation = 4.dp) {
+		Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+			Text(stringResource(R.string.mine_saved_removed), Modifier.weight(1f).padding(vertical = 14.dp),
+				style = MaterialTheme.typography.bodyMedium)
+			TextButton(onClick = edits::undo) {
+				// The blue around it is made for the other ground
+				Text(stringResource(R.string.mine_undo), color = colorResource(if (night) R.color.mine_accent_light else R.color.mine_accent_dark))
+			}
+		}
+	}
+}
+
+/** What is asked before a list or a place is changed. */
+@Composable
+internal fun SavedDialogs(edits: SavedEdits) {
+	if (edits.isNaming) {
+		ListDialog(null, edits::create, edits::dismiss)
+	}
+	edits.changing?.let { list ->
+		ListDialog(list, { name, colour -> edits.change(list, name, colour) }, edits::dismiss)
+	}
+	edits.describing?.let { point ->
+		PlaceDialog(point, { name, note -> edits.describe(point, name, note) }, edits::dismiss)
+	}
+	edits.deleting?.let { list ->
+		AlertDialog(
+			onDismissRequest = edits::dismiss,
+			title = { Text(stringResource(R.string.mine_list_delete_ask, list.name)) },
+			text = {
+				if (list.points.isNotEmpty()) {
+					Text(pluralStringResource(R.plurals.mine_list_delete_places, list.points.size, list.points.size))
+				}
+			},
+			confirmButton = { DialogButton(R.string.mine_list_delete) { edits.delete(list) } },
+			dismissButton = { DialogButton(R.string.shared_string_cancel, edits::dismiss) },
+			containerColor = MaterialTheme.colorScheme.surface
+		)
+	}
+}
+
+@Composable
+private fun DialogButton(@StringRes titleId: Int, onClick: () -> Unit) {
+	TextButton(onClick = onClick) { Text(stringResource(titleId)) }
+}
+
+private const val UNDO_MILLIS = 7000L
+private const val NOTE_LINES = 3

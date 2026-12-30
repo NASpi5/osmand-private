@@ -336,8 +336,12 @@ internal class EngineImages(private val context: Context) {
 		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
 		const val TRACK = "track/"
+		val TRACK_ENDS = setOf("start", "finish", "both").mapTo(HashSet()) { TRACK + it }
 		const val TOWN = "town/"
 		const val STEP = "step/"
+
+		/** What our own layers have for whatever is on the map: a pin without a sign, the point of a turn, and the dots of another way on foot. */
+		val COMMON = setOf(PIN, DOT, TURN_HEAD, STEP + "#9ba0a6/#ffffff")
 		const val TIME = "time/"
 
 		/** The side of its place that the bubble with a time lies on. */

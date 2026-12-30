@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ActivityCompat
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
@@ -58,18 +59,22 @@ import net.osmand.plus.mine.search.VoiceSearch
 import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
+import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.settings.SettingsPage
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.FollowSheet
+import net.osmand.plus.mine.transit.TflLines
+import net.osmand.plus.mine.transit.TransitLine
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.controllers.CompassModeWidgetDialogController
 import net.osmand.plus.settings.enums.CompassVisibility
+import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.views.controls.MapHudLayout
 import net.osmand.plus.views.controls.maphudbuttons.CompassButton
@@ -85,6 +90,7 @@ import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
 import net.osmand.util.MapUtils
 import java.util.function.Consumer
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
@@ -97,25 +103,33 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, plugin.wikipedia, ::openFound, ::findWayTo,
 		{ addStop(it.location, describe(it)) }, ::clearSearch)
-	private val placeKinds = PlaceKinds { app.resources.openRawResource(R.raw.mine_kinds) }
+	private val placeKinds = PlaceKinds({ app.resources.openRawResource(R.raw.mine_kinds) }, { app.resources.openRawResource(R.raw.mine_things) })
+		.also { thread(name = "Kinds of places", block = it::prepare) }
 	private val mapCover = MapCover(app)
 	private val tilePlaces = TilePlaces(app, mapCover)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
+	private val lines = TflLines { app.resources.openRawResource(R.raw.mine_lines).bufferedReader() }
+	private val quickStart = QuickStart(activity)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
-		ShortcutDrives(app, plugin.trafficTimes), ::findWay)
+		ShortcutDrives(app, plugin.trafficTimes), lines, quickStart, ::findWay, ::showLine)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
 	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
 	private val saveSheet = SaveSheet(activity, savedPlaces)
-	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, { topBar.height }) { point ->
-		searchPage.open("", state.night, point)
-	}
+	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, placeKinds, { list, removed ->
+		openList(list.id, state.night, null)
+		listSheet.edits.takeOver(removed)
+	}) { point -> searchPage.open("", state.night, point) }
+	private val listSheet = ListSheet(activity, savedPlaces, saveSheet, lastFix, plugin.wikipedia, { if (state.barVisible) state.barFoot else 0 }, ::openSaved, ::openLists)
+
+	/** The place whose sheet has led to the open list of saved ones. Null where that was the page of all lists. */
+	private var listOpener: ListOpener? = null
 	private val settingsPage = SettingsPage(activity)
-	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }, { savedPage.open(state.night) },
+	private val menuCard = MenuCard(activity, { areasSheet.open(state.night) }, ::openLists,
 		{ settingsPage.open(state.night) }) {
 		click(R.id.map_menu_button)
 	}
@@ -124,12 +138,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix, mapFit) {
 		choosePoint(PointType.START)
 	}
-	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit,
+	private val transitSheet = TransitSheet(activity, plugin.transitSources, lines, plugin.transitLayer, mapFit, transit,
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
-	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
-	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes), transit, plugin.askedTime)
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes, plugin.onlineWays), transit, plugin.askedTime)
 	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
@@ -138,7 +152,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val locationNotice = LocationNotice(activity)
 
 	/** One sheet of OsmAnd's becomes the next. */
-	val sheetSwap = SheetSwap(activity) { higher(foundList.edge(it), followSheet.edge(it)) }
+	val sheetSwap = SheetSwap(activity, ::edgeOfOurs)
 
 	private val phoneTurn = PhoneTurn(activity)
 	private val tidyMap = TidyMap(activity, sheetRise)
@@ -148,7 +162,6 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		placeTime.trafficChanged(route)
 		searchPage.drives.trafficChanged(route)
 	}
-	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
@@ -176,6 +189,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** What stands beside its pin on the map. */
 	private var nameByPin: String? = null
+	private var isPlaceOpen = false
 
 	/** Directions from where the phone is, while the user is asked whether the app may know that. */
 	private var waitingWay: AskedWay? = null
@@ -210,11 +224,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		foundList.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		followSheet.fade(hudContainer.alpha, visibility != View.VISIBLE)
+		listSheet.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		followOnBack.isEnabled = followSheet.isRaised
 		tripOnBack.isEnabled = navigation.hasBack || arrival.isShown
 		rideOnSheet()
 		namePlace()
-		transitSheet.follow()
+		transitSheet.follow(state.night)
 		directions.follow()
 		routePoints.follow()
 		routeButtons.follow()
@@ -239,10 +254,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val routeTaps = RouteTaps(activity, object : RouteTaps.Screen {
 		override val hasDirections: Boolean get() = wholeRoute || activity.mapRouteInfoMenu.isVisible
 		override val isCovered: Boolean get() = transitSheet.isOpen
+		override val hasLine: Boolean get() = transitSheet.isOverMap
 		override val isPlanning: Boolean get() = tidyMap.isPlanning && activity.pointToNavigate != null
 		override fun openBeside(open: () -> Boolean): Boolean = tidyMap.openBeside(open)
 		override fun onNothing() {
-			if (!showRouteSheet() && !showWholeRoute()) {
+			if (hasLine) {
+				transitSheet.sheet.moveTo(SheetHeight.LOW)
+			} else if (!showRouteSheet() && !showWholeRoute()) {
 				activity.mapRouteInfoMenu.hide()
 			}
 		}
@@ -262,6 +280,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	// The page of the journey that somebody is on is up, over what there is to do next
 	private val followOnBack = object : OnBackPressedCallback(false) {
 		override fun handleOnBackPressed() = followSheet.makeRoom()
+	}
+
+	private val listOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() {
+			if (!listSheet.stepDown()) {
+				leaveList()
+			}
+		}
 	}
 
 	// On a trip there is something over the map, or on it, that goes before the trip does; at its end it is the page about it
@@ -287,10 +313,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val index = parent.indexOfChild(hudContainer) + 1
 		followSheet.attach(parent, index)
 		foundList.attach(parent, index + 1)
-		parent.addView(topBar, index + 2, FrameLayout.LayoutParams(
+		listSheet.attach(parent, index + 2)
+		parent.addView(topBar, index + 3, FrameLayout.LayoutParams(
 			ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-		navigation.attach(parent, index + 3)
-		arrival.attach(parent, index + 5)
+		navigation.attach(parent, index + 4)
+		arrival.attach(parent, index + 6)
 		routeButtons.attach()
 		routePoints.attach()
 		layersSheet.attach(parent)
@@ -311,6 +338,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			arrival.show(state.night)
 		}
 		activity.onBackPressedDispatcher.addCallback(activity, followOnBack)
+		activity.onBackPressedDispatcher.addCallback(activity, listOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, tripOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, pageOnBack)
@@ -318,6 +346,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.onPage = ::onJourneyPage
 		transit.onRun = { openTransit(it, transit.state.night) }
 		transit.onSetOff = ::onSetOff
+		transitSheet.onSearchAgain = { searchPage.reopen(state.night) }
 		routePoints.edgeOver = transitSheet::edge
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
@@ -325,6 +354,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		lastFix.attach()
 		mapSearch.attach()
+		// Also a place that was found takes the map from the list
+		mapSearch.onChange = ::closeList
+		mapSearch.isUnderList = listSheet::isOpen
 		searchPage.attach()
 		plugin.trafficTimes.addListener(onTraffic)
 		// The file has them at once, the maps after some seconds, which may as well begin when the first picture is there
@@ -340,21 +372,41 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.mapLayers.mapControlsLayer
 			.addCustomMapButton(roundButtons, false, false, false, true)
 		hideIdleCompass()
+		// The one under the other
+		plugin.keptLine?.let { transitSheet.restore(it, app.daynightHelper.isNightMode(ThemeUsageContext.MAP)) }
+		plugin.keptLine = null
+		plugin.keptList?.let {
+			if (listSheet.restore(it, app.daynightHelper.isNightMode(ThemeUsageContext.MAP))) {
+				listOpener = plugin.keptOpener
+			}
+		}
+		plugin.keptList = null
+		plugin.keptOpener = null
+		plugin.keptSearch?.let(searchPage::restore)
+		plugin.keptSearch = null
 	}
 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
 	fun onResume() {
 		placeTime.update()
 		searchPage.onResume()
+		listSheet.renew()
 	}
 
 	fun detach() {
-		if (!activity.isChangingConfigurations) {
+		if (activity.isChangingConfigurations) {
+			plugin.keptSearch = searchPage.keep()
+			plugin.keptLine = transitSheet.keep()
+			plugin.keptList = listSheet.keep()
+			plugin.keptOpener = listOpener
+		} else {
 			timeWindow.close()
 		}
 		// The questions for a key go with the screen
 		plugin.tomtom.endTrial()
 		plugin.transitSources.rail.endTrial()
+		// It would stay beside the next pin without a name: the map knows it longer than this screen lives
+		MapEngine.namePin(null)
 		phoneTurn.detach()
 		mapFit.detach()
 		plugin.trafficTimes.removeListener(onTraffic)
@@ -374,6 +426,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		followSheet.detach()
 		navigation.detach()
 		followOnBack.remove()
+		listOnBack.remove()
 		tripOnBack.remove()
 		clearOnBack.remove()
 		pageOnBack.remove()
@@ -382,6 +435,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		searchPage.detach()
 		mapSearch.detach()
 		foundList.detach()
+		listSheet.detach()
 		lastFix.detach()
 	}
 
@@ -394,6 +448,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val directionsPart: QuadRect? get() = mapFit.part
 
 	fun routesChanged() = routeList.refresh()
+
+	fun mapsChanged() = routeList.mapsCame()
 
 	/** How long it takes to the place whose sheet is open, after how far it is. */
 	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) {
@@ -423,6 +479,104 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
+
+	fun openLine(id: String, around: LatLon, night: Boolean): Boolean = transitSheet.openLine(id, around, night)
+
+	/** A line of public transport that was looked for, or null for all of them. */
+	private fun showLine(line: TransitLine?) {
+		activity.contextMenu.close()
+		transitSheet.search(line, lastFix.origin(), state.night)
+	}
+
+	/** All lists of saved places, on a page of their own. */
+	private fun openLists() {
+		closeList()
+		savedPage.open(state.night)
+	}
+
+	/** One of them, from the sheet of a place in it: that is there again when the list is left. */
+	fun openList(id: String, night: Boolean) {
+		val menu = activity.contextMenu
+		if (listSheet.id == id) {
+			// It lies under the place
+			listSheet.raise()
+			menu.close()
+		} else {
+			val place = if (menu.isVisible) OpenPlace.of(menu, activity.mapView.zoom, sheetRise) else null
+			openList(id, night, place?.let { ListOpener(it, listSheet.id, listOpener) })
+		}
+	}
+
+	/**
+	 * Nothing else is over the map then. [opener]: what the list was opened from, null for the page of all of them. What was looked for and has led
+	 * to that place is there again with it.
+	 */
+	private fun openList(id: String, night: Boolean, opener: ListOpener?) {
+		if (opener == null) clearSearch() else activity.contextMenu.close()
+		// The page of a line, or that of a ride of the journey under way
+		transitSheet.leave()
+		// Back would lead to OsmAnd's list of favourites, if a place was shown from there
+		MapActivity.clearPrevActivityIntent()
+		if (listSheet.open(id, night)) {
+			listOpener = opener
+			showBars()
+		}
+	}
+
+	/** A tap on the map may have taken all away that is over it. */
+	private fun showBars() {
+		if (hudContainer.visibility != View.VISIBLE) {
+			activity.showMapControls()
+		}
+	}
+
+	/** Whether the map has the room for one: a route that is planned or followed needs it. */
+	val takesList: Boolean get() = app.routingHelper.run { !isFollowingMode && !isRoutePlanningMode && !isPauseNavigation }
+
+	private fun closeList() {
+		listOpener = null
+		listOnBack.isEnabled = false
+		listSheet.close()
+	}
+
+	/** Out of the open list, to where it was opened from. */
+	private fun leaveList() {
+		val opener = listOpener
+		val removed = listSheet.edits.removed
+		closeList()
+		showBars()
+		if (opener == null) {
+			savedPage.open(state.night, removed)
+			return
+		}
+		// The place may be one of another list
+		if (opener.id != null && listSheet.open(opener.id, state.night)) {
+			listOpener = opener.before
+			listSheet.edits.takeOver(removed)
+		} else if (removed != null) {
+			state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo) {
+				listSheet.edits.takeOver(removed)
+				listSheet.edits.undo()
+				activity.contextMenu.updateMenuUI()
+			}
+		}
+		opener.place.show(activity, sheetRise)
+		// Else what is under it takes the map for free, and goes where it was before
+		activity.supportFragmentManager.executePendingTransactions()
+	}
+
+	/** A place of the open list: the map goes there, and comes back with the list. */
+	private fun openSaved(place: FavouritePoint) {
+		val at = LatLon(place.latitude, place.longitude)
+		val menu = activity.contextMenu
+		val layers = activity.mapLayers
+		sheetRise.open {
+			menu.setMapCenter(at)
+			menu.setCenterMarker(true)
+			menu.setMapZoom(maxOf(activity.mapView.zoom, PLACE_ZOOM))
+			layers.contextMenuLayer.showContextMenu(at, layers.favouritesLayer.getObjectName(place), place, layers.favouritesLayer)
+		}
+	}
 
 	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
@@ -503,8 +657,17 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val journey = plugin.journeyTrip
 		if (following) {
 			// By car, by bicycle or on foot from now on
-			journey.end()
+			journey.giveWay()
 		}
+		if (state.searchTitle != null && transitSheet.isOverMap) {
+			transitSheet.leave()
+		}
+		if (listSheet.isOpen && (!active || transitSheet.isOverMap || following)) {
+			closeList()
+		}
+		state.isBeside = tidyMap.isBeside
+		// The directions to one of its places are not about it
+		state.listTitle = if (routing.isRoutePlanningMode) null else listSheet.title
 
 		val alongRoute = following && mapSearch.isOnTrip
 		showNavigation(active && following && !routeDialog, alongRoute, button.isNight)
@@ -522,19 +685,22 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& visibility.shouldShowTopButtons(isSheetHalf() || isPlaceCovered)
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
-		// The map without a sheet of OsmAnd's
-		val isBare = state.barVisible && bottomShown
-		state.layersVisible = isBare || state.barVisible && isSheetLow() && !isPlaceCovered
+		// The map without a sheet of OsmAnd's, and without a line of public transport that was looked for
+		val isBare = state.barVisible && bottomShown && !transitSheet.isOverMap
+		state.isBare = isBare
+		state.layersVisible = isBare || state.barVisible && (isSheetLow() && !isPlaceCovered || isSheetHalf() && transitSheet.isOverMap)
 		showLayer()
 		showCompass(active && !routeDialog && !arrival.isShown && !visibility.shouldHideCompass())
 		// Not over what was looked for, which has filters of its own in the list
-		state.chipsVisible = isBare && state.searchTitle == null && !journey.isOn
+		state.chipsVisible = isBare && state.searchTitle == null && !journey.isOn && !listSheet.isOpen
 		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
 		// as in Google Maps. OsmAnd takes its own away with any sheet
 		// On a trip the map is there as a rule, and brought back by a button of its own
 		state.locationVisible = active && !routeDialog && !arrival.isShown && (!following || alongRoute)
 				&& visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown
+		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown && !transitSheet.isOverMap
+				// The way back to the directions, which OsmAnd has put away for a road that is to be avoided
+				&& (!listSheet.isOpen || routing.isRoutePlanningMode)
 		val isHere = app.mapViewTrackingUtilities.isMapLinkedToLocation
 		// The map turns with the phone only while it is at the location, and not on a route
 		if (routing.isFollowingMode || routing.isRoutePlanningMode) {
@@ -557,11 +723,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.routeSearchVisible = active && following && !routeDialog && !alongRoute && routing.isRouteCalculated
 				&& !activity.contextMenu.isVisible
 		state.wholeRouteVisible = state.routeSearchVisible
-		val hasRoom = state.searchTitle != null
+		// A page of OsmAnd's over all of it, its settings for example, has the way back for itself
+		val hasPage = activity.supportFragmentManager.backStackEntryCount > 0
+		val hasRoom = state.searchTitle != null && !listSheet.isOpen && !hasPage
 				&& (isBare || alongRoute && !routeDialog && !activity.contextMenu.isVisible)
 		clearOnBack.isEnabled = hasRoom
-		// The directions to one of the places found have the map to themselves
-		val pinsAway = routeDialog || routing.isRoutePlanningMode || following && !alongRoute
+		// The directions to one of the places found have the map to themselves, and so has a list of saved ones
+		val pinsAway = routeDialog || routing.isRoutePlanningMode || following && !alongRoute || listSheet.isOpen
 		if (plugin.searchPins.isAway != pinsAway) {
 			plugin.searchPins.isAway = pinsAway
 			// The pins of this round may be drawn already
@@ -571,11 +739,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode || transitSheet.isOpen || journey.isOn)
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.TRIP, following && routing.appMode.isDerivedRoutingFrom(ApplicationMode.CAR))
 		quickStart.follow()
-		tidyMap.follow(isBare && activity.supportFragmentManager.backStackEntryCount == 0)
+		tidyMap.follow(isBare && !hasPage && !quickStart.isWaiting)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
 		mapSearch.follow(hasRoom)
-		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routeDialog, state.night)
+		val hasListRoom = isBare && !hasPage && !routing.isRoutePlanningMode && !transitSheet.isOpen
+		listOnBack.isEnabled = listSheet.isOpen && hasListRoom
+		listSheet.follow(hasListRoom, state.night)
+		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen && !listSheet.isOpen, !routing.isRoutePlanningMode && !routing.isFollowingMode && !routeDialog, state.night)
 
 		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible || state.compassVisible)
@@ -594,7 +765,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Whether the map shows more than it does by itself. Not looked at with every picture of the map. */
 	private fun showLayer() {
 		val now = SystemClock.uptimeMillis()
-		if (now >= layersKnownUntil) {
+		if (now >= layersKnownUntil || layersSheet.state.open) {
 			layersKnownUntil = now + LAYERS_MILLIS
 			state.hasLayer = layersSheet.isAnyOn
 		}
@@ -655,7 +826,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** How high that is, or the one of ours that lies over it: in OsmAnd's words. 0 without one. */
-	private fun sheetState(): Int = transitSheet.menuState?.takeIf { isPlaceCovered } ?: if (sheet() != null) activity.contextMenu.currentMenuState else 0
+	private fun sheetState(): Int = transitSheet.menuState?.takeIf { isPlaceCovered || transitSheet.isOverMap }
+		?: if (sheet() != null) activity.contextMenu.currentMenuState else 0
 
 	/** True while a place's sheet shows no more than its name, kind and buttons: its low state. */
 	private fun isSheetLow(): Boolean = sheetState() == MenuState.HEADER_ONLY
@@ -671,6 +843,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	 */
 	private fun rideOnSheet() {
 		val sheet = sheet()
+		// On a screen on its side our sheets leave the strip free that the buttons are in
+		val isBeside = (hudContainer.width + AndroidUtils.dpToPx(activity, RisingSheet.WIDEST_DP)) / 2 < roundButtons.left
 		val height = sheetState()
 		if (height != sheetHeight) {
 			// What update() shows goes by how high the sheet is, and OsmAnd calls it with a frame of its map: a
@@ -683,10 +857,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			sheet.getLocationInWindow(spot)
 			spot[1]
 		} else {
-			higher(higher(foundList.edge(spot), followSheet.edge(spot)), navigation.edge(spot))
+			higher(if (isBeside) null else edgeOfOurs(spot), navigation.edge(spot))
 		}
 		// One that comes up over the other takes them along once it is the higher one
-		val top = higher(under, transitSheet.edge(spot))
+		val top = higher(under, if (isBeside) null else transitSheet.edge(spot))
 		if (top != null) {
 			hud.getLocationInWindow(spot)
 			shift = minOf(0, top - (spot[1] + roundButtons.bottom)).toFloat()
@@ -711,6 +885,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	/** Where the sheet begins that one of our lists is in, or the journey under way. */
+	private fun edgeOfOurs(spot: IntArray): Int? = higher(higher(foundList.edge(spot), followSheet.edge(spot)), listSheet.edge(spot))
+
 	/** Of two edges of sheets, in pixels from the top; null for one that is away. */
 	private fun higher(one: Int?, other: Int?): Int? = if (one == null || other != null && other < one) other else one
 
@@ -723,6 +900,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val isOpen = menu.isActive && menu.isVisible
 		val name = when {
 			isOpen -> menu.titleStr?.ifBlank { null }
+			transitSheet.isOverMap -> transitSheet.title
 			// The bar goes with the name in it, and comes back so when the directions there are left
 			app.routingHelper.isRoutePlanningMode -> state.placeTitle
 			else -> null
@@ -736,6 +914,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			nameByPin = beside
 			MapEngine.namePin(beside)
 			activity.refreshMap()
+		}
+		if (isOpen != isPlaceOpen) {
+			isPlaceOpen = isOpen
+			if (isOpen) {
+				mapSearch.onPlaceOpened()
+			}
 		}
 		val place = if (isOpen) menu.`object` else null
 		if (place !== openPlace) {
@@ -808,6 +992,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun goToMyLocation() {
 		foundList.makeRoom()
 		followSheet.makeRoom()
+		listSheet.makeRoom()
 		if (transitSheet.isOpen && !isPlaceCovered) {
 			transitSheet.sheet.moveTo(SheetHeight.LOW)
 		}
@@ -905,15 +1090,20 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun placeClosed() = tidyMap.placeClosed()
 
-	/** Whether a place that is to be shown waits for the directions to make room for it. */
-	fun makeRoomForPlace(): Boolean = tidyMap.makeRoom().also { isWaiting ->
-		if (isWaiting) {
-			leaveWholeRoute()
+	/** Whether a place that is to be shown waits for the directions to make room for it. An open list goes: that is not one of its places. */
+	fun makeRoomForPlace(): Boolean {
+		if (tidyMap.isPlaceComing) {
+			closeList()
+		}
+		return tidyMap.makeRoom().also { isWaiting ->
+			if (isWaiting) {
+				leaveWholeRoute()
+			}
 		}
 	}
 
 	/** Whether the sheet of a place has a button that begins the trip there. */
-	val canStart: Boolean get() = quickStart.isPossible
+	fun canStartTo(menu: MapContextMenu): Boolean = quickStart.isPossible(menu.latLon)
 
 	/** The trip begins once its route is there. */
 	val isStarting: Boolean get() = quickStart.isWaiting
@@ -939,8 +1129,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			choosePoint(if (app.routingHelper.isPublicTransportMode) PointType.TARGET else PointType.INTERMEDIATE)
 			return
 		}
+		if (listSheet.isOpen) {
+			// Its name is not what one looks for
+			searchPage.open("", state.night)
+			return
+		}
 		// The street that OsmAnd found beside a dropped pin is not the name of anything
-		val place = state.placeTitle?.takeIf { activity.contextMenu.`object` != null }
+		val place = state.placeTitle?.takeIf { transitSheet.isOverMap || activity.contextMenu.`object` != null }
 		searchPage.open(state.searchTitle ?: place.orEmpty(), state.night)
 	}
 
@@ -951,6 +1146,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		when {
 			transitSheet.isOpen -> transitSheet.back()
 			tidyMap.isBeside -> menu.close()
+			listSheet.isOpen -> if (menu.isVisible) menu.close() else leaveList()
 			// A place of those found: the list has the others
 			state.searchTitle != null && menu.isVisible -> menu.close()
 			state.searchTitle != null -> openSearch()
@@ -967,11 +1163,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun searchArea() = mapSearch.searchArea()
 
-	/** The list of the places found leaves no more of the map than the search bar. */
-	val isListFull: Boolean get() = foundList.isFull
+	/** The list of the places found, or of saved ones, leaves no more of the map than the search bar. */
+	val isListFull: Boolean get() = foundList.isFull || listSheet.isFull
 
-	/** Between the search bar and the list there is room for some pins, and for the button of the layers. */
-	val isListUp: Boolean get() = foundList.isInTheWay
+	/** Between the search bar and the list there is room for some pins, and for the button of the layers. That of saved places is lower at half height. */
+	val isListUp: Boolean get() = foundList.isInTheWay || listSheet.isFull
 
 	/** A place of the list: the map goes there, and comes back with the list. */
 	private fun openFound(place: Amenity) {
@@ -1092,6 +1288,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			return
 		}
 		clearOnBack.isEnabled = false
+		if (transitSheet.isOverMap) {
+			transitSheet.close()
+		}
 		activity.contextMenu.close()
 		mapSearch.clear()
 	}
@@ -1102,6 +1301,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openKinds() = kindsSheet.open(state.night)
 
 	private fun openConfigureMap() {
+		// It would lie over that
+		transitSheet.leave()
 		MapActivity.clearPrevActivityIntent()
 		activity.dashboard.setDashboardVisibility(true, DashboardType.CONFIGURE_MAP,
 			AndroidUtils.getCenterViewCoordinates(layersButton))
@@ -1143,6 +1344,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		/** What the pin at the destination needs beyond the margin that OsmAnd leaves around a route. */
 		const val PIN_ROOM_DP = 14f
 		const val RIDE_MILLIS = 200L
+		/** The map goes at least so near to a place that is opened from a list. */
+		const val PLACE_ZOOM = 17
 		/** A place that is so near to a point of the route is that point, and one of its name if it is so near. */
 		const val SAME_PLACE_METRES = 15.0
 		const val SAME_NAME_METRES = 300.0

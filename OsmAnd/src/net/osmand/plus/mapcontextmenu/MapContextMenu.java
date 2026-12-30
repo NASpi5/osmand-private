@@ -1458,7 +1458,15 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 
 	public boolean displayDistanceDirection() {
 		MenuController menuController = getMenuController();
-		return menuController != null && menuController.displayDistanceDirection();
+		// Mapsand: while nobody knows where the phone is OsmAnd counts from the middle of the map, which is where the place has just been put
+		return menuController != null && menuController.displayDistanceDirection() && isPhoneSomewhere();
+	}
+
+	// Mapsand: it has been located, now or some time ago
+	private boolean isPhoneSomewhere() {
+		MapActivity mapActivity = getMapActivity();
+		net.osmand.plus.OsmAndLocationProvider locations = mapActivity == null ? null : mapActivity.getApp().getLocationProvider();
+		return locations != null && (locations.getLastKnownLocation() != null || locations.getLastStaleKnownLocation() != null);
 	}
 
 	public void getFormattedAltitude(@NonNull OnResultCallback<String> callback) {

@@ -24,7 +24,8 @@ import net.osmand.util.MapUtils
  * engine also has a ring with the name of the stop where one gets on or off, and the name of the line on each ride.
  *
  * While the page of one bus or train is open, that is on the map in its place, from end to end: what lies behind the stop that one
- * looks from is pale. With neither of them there it is the journey that somebody is on, with what is still ahead of it.
+ * looks from is pale. A line that has its page open is there with all its ways and stations. With none of them there it is the journey that
+ * somebody is on, with what is still ahead of it.
  */
 class TransitLayer(context: Context) : OsmandMapLayer(context) {
 
@@ -46,7 +47,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	private var journey: Journey? = null
 	private var followed: Followed? = null
 
-	/** What tells the bus or the train that is shown from any other, and from itself with more of its way known. */
+	/** What tells the bus, the train or the line that is shown from any other, and from itself with more of its way known. */
 	private var run: String? = null
 	private var runDrawn: Drawing? = null
 	private var changed = false
@@ -82,9 +83,20 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 	/** One bus or train of that [line] on its way; null for the journey again. */
 	fun showRun(shown: Run?, line: LineAtStop?, night: Boolean) {
 		val key = if (shown == null || line == null) null else "${line.key}/$night/${shown.own}/${shown.stops.size}/${shown.path.size}/${shown.path.firstOrNull()}/${shown.stops.last().name}"
+		showOnce(key) { if (shown == null || line == null) null else drawingOf(shown, line, night) }
+	}
+
+	/** All of a line, as far as its page knows it. */
+	internal fun showLine(page: LinePage, night: Boolean) {
+		val ways = page.ways
+		val key = if (ways == null) null else "${page.line.id}/$night/${page.paths.size}/${page.paths.sumOf { it.size }}/${page.station?.name}/${if (page.line.isBus) page.way?.stops?.last()?.id else null}"
+		showOnce(key) { ways?.let { drawingOf(page, it) } }
+	}
+
+	private fun showOnce(key: String?, drawing: () -> Drawing?) {
 		if (run != key) {
 			run = key
-			runDrawn = if (shown == null || line == null) null else drawingOf(shown, line, night)
+			runDrawn = drawing()
 			redraw()
 		}
 	}
@@ -105,7 +117,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val passed = legs[followed.index].takeIf { !it.isWalk }?.stops.orEmpty().dropLast(1).mapNotNull { it.place }
 		return Drawing("${ahead.size} legs ahead",
 			legs.take(followed.index).filter { !it.isWalk && it.path.size > 1 }.map { Part(it.path, pale(it.color, followed.night), false) }
-				+ (ahead.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) },
+				+ (ahead.filter { it.isWalk } + rides).map(::partOf),
 			passed.map { Spot(it, null, true) } + spotsOf(rides, named), badgesOf(rides), followed.goal)
 	}
 
@@ -116,8 +128,11 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val named = HashSet<String>()
 		return Drawing("${journey.legs.size} legs",
 			// Walks first, so rides cover them where they meet
-			(legs.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) }, spotsOf(rides, named), badgesOf(rides))
+			(legs.filter { it.isWalk } + rides).map(::partOf), spotsOf(rides, named), badgesOf(rides))
 	}
+
+	/** By car it is a road like any other, and no path of dots. */
+	private fun partOf(leg: Leg) = Part(leg.path, leg.color, leg.isWalk && !leg.isDriven)
 
 	/** Where one gets on and off. */
 	private fun spotsOf(rides: List<Leg>, named: MutableSet<String>): List<Spot> =
@@ -142,6 +157,22 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		return Drawing("${run.stops.size} stops", listOf(Part(behind, pale(line.color, night), false), Part(ahead, line.color, false))
 			.filter { MapUtils.getDistance(it.path.first(), it.path.last()) > 0 || it.path.size > 2 },
 			spots, listOf(Badge(middleOf(ahead), line.color, shortLineName(line.name, line.mode))))
+	}
+
+	/** Its stations are small, but for the ends and the one that one looks at. Of a bus the stops are there that it has the way that is chosen: those across the road lie beside them. */
+	private fun drawingOf(page: LinePage, ways: LineWays): Drawing {
+		val shown = if (page.line.isBus) listOfNotNull(page.way) else ways.all
+		val named = shown.flatMap { listOf(it.stops.first(), it.stops.last()) } + shown.flatMap { it.stops }.filter { stop -> page.station?.let { ways.isAt(stop, it) } == true }
+		val names = named.map { stationKey(it.name) }.toSet()
+		val spots = shown.flatMap { it.stops }.distinctBy { if (page.line.isBus) it.id else stationKey(it.name) }.mapNotNull { stop ->
+			val isNamed = stationKey(stop.name) in names
+			stop.place?.let { Spot(it, stop.name.takeIf { isNamed }, !isNamed) }
+		}
+		val color = page.asked.color
+		val lengths = page.paths.map { path -> path.zipWithNext { a, b -> MapUtils.getDistance(a, b) }.sum() }
+		val badges = page.paths.zip(lengths).sortedByDescending { it.second }.take(MOST_BADGES).filter { it.second >= (lengths.maxOrNull() ?: 0.0) * LONG_PART && it.second > 0 }
+			.map { (path, _) -> Badge(middleOf(path), color, page.asked.shortName) }
+		return Drawing("${spots.size} stations of a line", page.paths.map { Part(it, color, false) }, spots, badges)
 	}
 
 	override fun onPrepareBufferImage(canvas: Canvas, tileBox: RotatedTileBox, settings: DrawSettings) {
@@ -275,6 +306,9 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		const val PALE = 0.6f
 		/** The land on the map at night. */
 		const val DARK_GROUND = -0xded5cd
+		/** So many parts of a line have its name on them, and only such as are not much shorter than the longest. */
+		const val MOST_BADGES = 3
+		const val LONG_PART = 0.4
 		const val WALK_WIDTH_DP = 4.0
 		const val WALK_DOT_DP = 2.0
 		const val WALK_GAP_DP = 6.0

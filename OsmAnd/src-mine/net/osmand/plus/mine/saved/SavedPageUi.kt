@@ -1,11 +1,8 @@
 package net.osmand.plus.mine.saved
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,60 +11,49 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 
-private const val UNDO_MILLIS = 7000L
-
-/** The whole screen: the lists, or the places of one of them. Back goes one step up. */
+/** The whole screen. */
 @Composable
 fun SavedPageUi(page: SavedPage) {
 	val state = page.state
 	if (!state.open) {
 		return
 	}
-	Dialog(onDismissRequest = page::back,
+	Dialog(onDismissRequest = page::leave,
 		properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
 		// The window is the page's own: dark icons in its status bar by day, light ones by night
 		val view = LocalView.current
@@ -78,32 +64,35 @@ fun SavedPageUi(page: SavedPage) {
 		MineTheme(state.night) {
 			val colors = MaterialTheme.colorScheme
 			Surface(Modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {
-				Box(Modifier.systemBarsPadding()) {
+				Box(Modifier.systemBarsPadding().imePadding()) {
 					Column {
-						val list = state.list
-						TopBar(list, page)
-						if (list == null) Lists(page) else Places(list, page)
+						TopBar(page)
+						if (state.lists.any { it.points.isNotEmpty() }) {
+							SavedField(page)
+						}
+						if (state.wish.isEmpty || state.found == null) {
+							Lists(page)
+						} else {
+							FoundSaved(page)
+						}
 					}
-					Removed(page, Modifier.align(Alignment.BottomCenter))
+					Removed(page.edits, state.night, Modifier.align(Alignment.BottomCenter))
 				}
 			}
-			Dialogs(page)
+			SavedDialogs(page.edits)
 		}
 	}
 }
 
 @Composable
-private fun TopBar(list: SavedList?, page: SavedPage) {
+private fun TopBar(page: SavedPage) {
 	Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-		IconButton(onClick = page::back, modifier = Modifier.padding(start = 4.dp)) {
+		IconButton(onClick = page::leave, modifier = Modifier.padding(start = 4.dp)) {
 			Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back),
 				tint = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
-		Text(list?.name ?: stringResource(R.string.mine_saved), Modifier.padding(start = 8.dp).weight(1f),
+		Text(stringResource(R.string.mine_saved), Modifier.padding(start = 8.dp).weight(1f),
 			style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-		if (list != null) {
-			Options(list.name, listOptions(list, page))
-		}
 	}
 }
 
@@ -116,11 +105,11 @@ private fun Lists(page: SavedPage) {
 			val title = stringResource(label.titleId)
 			val place = label.place
 			SavedRow({ LabelIcon(label.iconId) }, title,
-				place?.detail?.ifEmpty { place.name } ?: stringResource(R.string.mine_set_location),
+				place?.let { it.note.lineSequence().first().ifEmpty { it.address }.ifEmpty { it.name } } ?: stringResource(R.string.mine_set_location),
 				place?.distance.orEmpty(), { page.open(label) }) {
 				if (place != null) {
 					Options(title, listOf(R.string.mine_saved_change_location to { page.set(label) },
-						R.string.mine_saved_remove to { page.remove(place.point) }))
+						R.string.mine_saved_remove to { page.edits.remove(place.point) }))
 				}
 			}
 		}
@@ -129,19 +118,22 @@ private fun Lists(page: SavedPage) {
 			Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 				Text(stringResource(R.string.mine_saved_lists), Modifier.weight(1f),
 					style = MaterialTheme.typography.titleMedium)
-				TextButton(onClick = { page.state.naming = true }) {
+				TextButton(onClick = page.edits::askName) {
 					Icon(painterResource(R.drawable.mine_ic_plus), null, Modifier.size(18.dp))
 					Spacer(Modifier.width(8.dp))
 					Text(stringResource(R.string.mine_list_new))
 				}
 			}
 		}
+		if (state.lists.any { it.points.isNotEmpty() }) {
+			item { OnMap(state.areShown, page.edits::showAny) }
+		}
 		items(state.lists) { list ->
 			val count = pluralStringResource(R.plurals.mine_saved_places, list.points.size, list.points.size)
 			SavedRow({ ListSign(list) }, list.name,
 				if (list.isShown) count else count + " · " + stringResource(R.string.mine_saved_hidden), "",
 				{ page.open(list) }) {
-				Options(list.name, listOptions(list, page))
+				Options(list.name, listOptions(list, page.edits, state.areShown))
 			}
 		}
 		item {
@@ -152,66 +144,35 @@ private fun Lists(page: SavedPage) {
 	}
 }
 
-/** What can be done with a list. The three that are always there keep their names, and stay. */
-private fun listOptions(list: SavedList, page: SavedPage): List<Pair<Int, () -> Unit>> = buildList {
+/** All of them on the map or none. Google Maps shows every list again after that, also those that were hidden. */
+@Composable
+private fun OnMap(isOn: Boolean, onChange: (Boolean) -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Row(Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { LabelIcon(R.drawable.mine_ic_map, false) }
+		Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+			Text(stringResource(R.string.mine_saved_on_map), style = MaterialTheme.typography.bodyLarge)
+			if (!isOn) {
+				Text(stringResource(R.string.mine_saved_off_map), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+			}
+		}
+		// The whole row is the switch
+		Switch(checked = isOn, onCheckedChange = null)
+	}
+}
+
+/** What can be done with a list. The three that are always there keep their names, and stay. [areShown]: saved places are on the map at all. */
+private fun listOptions(list: SavedList, edits: SavedEdits, areShown: Boolean): List<Pair<Int, () -> Unit>> = buildList {
 	if (list.points.isNotEmpty()) {
-		add(R.string.mine_list_view to { page.showOnMap(list) })
-		add((if (list.isShown) R.string.mine_list_hide else R.string.mine_list_show) to { page.show(list, !list.isShown) })
-		add(R.string.mine_list_share to { page.share(list) })
+		if (areShown) {
+			add((if (list.isShown) R.string.mine_list_hide else R.string.mine_list_show) to { edits.show(list, !list.isShown) })
+		}
+		add(R.string.mine_list_share to { edits.share(list) })
 	}
 	if (list.isOwn) {
-		add(R.string.mine_list_edit to { page.state.changing = list })
-		add(R.string.mine_list_delete to { page.state.deleting = list })
-	}
-}
-
-@Composable
-private fun Places(list: SavedList, page: SavedPage) {
-	val state = page.state
-	val colors = MaterialTheme.colorScheme
-	if (list.points.isEmpty()) {
-		Text(stringResource(R.string.mine_list_empty), Modifier.padding(24.dp), color = colors.onSurfaceVariant)
-		return
-	}
-	Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-		horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-		SavedOrder.entries.forEach { order ->
-			FilterChip(selected = state.order == order, onClick = { page.sort(order) },
-				label = { Text(stringResource(order.titleId)) })
-		}
-	}
-	LazyColumn(Modifier.fillMaxSize()) {
-		items(state.places) { place ->
-			SavedRow({ Sign(place.sign.picture, place.sign.colour) }, place.name, place.detail, place.distance, { page.open(place) }) {
-				Options(place.name, listOf(
-					R.string.mine_saved_describe to { page.state.describing = place },
-					R.string.mine_saved_move to { page.move(place) },
-					R.string.mine_saved_remove to { page.remove(place.point) }))
-			}
-		}
-	}
-}
-
-/** The three dots at the end of a row, and the menu they open. [about]: the name of what it is for. */
-@Composable
-private fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
-	if (options.isEmpty()) {
-		return
-	}
-	var open by remember { mutableStateOf(false) }
-	Box {
-		IconButton(onClick = { open = true }) {
-			Icon(painterResource(R.drawable.mine_ic_more_down), stringResource(R.string.mine_options_for, about),
-				tint = MaterialTheme.colorScheme.onSurfaceVariant)
-		}
-		DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surface) {
-			options.forEach { (titleId, run) ->
-				DropdownMenuItem(text = { Text(stringResource(titleId)) }, onClick = {
-					open = false
-					run()
-				})
-			}
-		}
+		add(R.string.mine_list_edit to { edits.askChange(list) })
+		add(R.string.mine_list_delete to { edits.askDelete(list) })
 	}
 }
 
@@ -250,62 +211,4 @@ private fun SavedRow(sign: @Composable () -> Unit, title: String, detail: String
 		}
 		end()
 	}
-}
-
-/** For a while after a place was removed: the way to have it back. */
-@Composable
-private fun Removed(page: SavedPage, modifier: Modifier) {
-	val point = page.state.removed ?: return
-	val colors = MaterialTheme.colorScheme
-	LaunchedEffect(point) {
-		delay(UNDO_MILLIS)
-		if (page.state.removed === point) {
-			page.state.removed = null
-		}
-	}
-	Surface(modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(8.dp), color = colors.inverseSurface,
-		contentColor = colors.inverseOnSurface, shadowElevation = 4.dp) {
-		Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Text(stringResource(R.string.mine_saved_removed), Modifier.weight(1f).padding(vertical = 14.dp),
-				style = MaterialTheme.typography.bodyMedium)
-			TextButton(onClick = page::undo) {
-				// The page's own blue is made for the other ground
-				Text(stringResource(R.string.mine_undo),
-					color = colorResource(if (page.state.night) R.color.mine_accent_light else R.color.mine_accent_dark))
-			}
-		}
-	}
-}
-
-@Composable
-private fun Dialogs(page: SavedPage) {
-	val state = page.state
-	if (state.naming) {
-		ListDialog(null, page::create, page::dismissDialog)
-	}
-	state.changing?.let { list ->
-		ListDialog(list, { name, colour -> page.change(list, name, colour) }, page::dismissDialog)
-	}
-	state.describing?.let { place ->
-		PlaceDialog(place.point, { name, note -> page.describe(place, name, note) }, page::dismissDialog)
-	}
-	state.deleting?.let { list ->
-		AlertDialog(
-			onDismissRequest = page::dismissDialog,
-			title = { Text(stringResource(R.string.mine_list_delete_ask, list.name)) },
-			text = {
-				if (list.points.isNotEmpty()) {
-					Text(pluralStringResource(R.plurals.mine_list_delete_places, list.points.size, list.points.size))
-				}
-			},
-			confirmButton = { DialogButton(R.string.mine_list_delete) { page.delete(list) } },
-			dismissButton = { DialogButton(R.string.shared_string_cancel, page::dismissDialog) },
-			containerColor = MaterialTheme.colorScheme.surface
-		)
-	}
-}
-
-@Composable
-private fun DialogButton(@StringRes titleId: Int, onClick: () -> Unit) {
-	TextButton(onClick = onClick) { Text(stringResource(titleId)) }
 }

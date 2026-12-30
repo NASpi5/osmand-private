@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteDirectionInfo
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.TurnType
 import kotlin.math.roundToInt
 
@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
  */
 class RouteStep(val text: String, val sign: String, val distance: String, val turn: TurnType?, val place: LatLon, val index: Int, val left: Int)
 
-/** What there is to do at the next turn, and into which road or towards what. [turn] is null at the end of the way. */
+/** What there is to do at the next turn, and into which road and towards what. [turn] is null at the end of the way. */
 class StepAhead(val what: String, val where: String?, val turn: TurnType?)
 
 /**
@@ -33,34 +33,43 @@ class RouteSteps(private val app: OsmandApplication) {
 		for ((index, direction) in turns.withIndex()) {
 			val from = places.getOrNull(direction.routePointOffset) ?: continue
 			val place = LatLon(from.latitude, from.longitude)
-			val turn = direction.turnType ?: TurnType.straight()
+			val told = Told(route, direction)
 			val left = route.getDistanceFromPoint(direction.routePointOffset)
-			if (index == turns.lastIndex && direction.distance == 0) {
-				steps.add(Draft(arrive(destination), destination.ifEmpty { app.getString(R.string.mine_step_destination) }, null, place, 0, index, left))
+			if (isEnd(direction, route)) {
+				steps.add(Draft(arrive(destination), nameOf(destination), null, place, 0, index, left))
 			} else if (steps.isEmpty()) {
-				val text = head(route, direction)
-				steps.add(Draft(text, roadOf(direction) ?: text, TurnType.straight(), place, direction.distance, index, left))
-			} else if (turn.isSkipToSpeak) {
+				val text = head(route, direction, told.road)
+				steps.add(Draft(text, told.road ?: text, TurnType.straight(), place, direction.distance, index, left))
+			} else if (told.turn.isSkipToSpeak) {
 				// A bend that needs no word is part of the step before it, as in OsmAnd's own list
 				steps.last().metres += direction.distance
 			} else {
-				steps.add(Draft(words(turn, direction), roadOf(direction) ?: towards(direction) ?: whatOf(turn), turn, place, direction.distance, index, left))
+				steps.add(Draft(told.words, told.sign, told.turn, place, direction.distance, index, left))
 			}
 		}
 		return steps.map {
-			RouteStep(it.text, it.sign, if (it.metres > 0) OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) else "",
+			RouteStep(it.text, it.sign, if (it.metres > 0) distanceText(app, it.metres) else "",
 				it.turn, it.place, it.index, it.left)
 		}
 	}
 
 	/** One of the turns of the [route] in a few words. [destination]: its name, or empty. */
 	fun ahead(direction: RouteDirectionInfo, route: RouteCalculationResult, destination: String): StepAhead {
-		if (direction === route.immutableAllDirections.lastOrNull() && direction.distance == 0) {
+		if (isEnd(direction, route)) {
 			return StepAhead(app.getString(R.string.mine_step_destination), destination.ifEmpty { null }, null)
 		}
-		val turn = direction.turnType ?: TurnType.straight()
-		return StepAhead(whatOf(turn), roadOf(direction) ?: towards(direction), turn)
+		val told = Told(route, direction)
+		return StepAhead(told.what, told.where, told.turn)
 	}
+
+	/** What a road sign would say there: "Exit 32 · M18, The NORTH". [destination]: its name, or empty. */
+	fun sign(direction: RouteDirectionInfo, route: RouteCalculationResult, destination: String): String =
+		if (isEnd(direction, route)) nameOf(destination) else Told(route, direction).sign
+
+	private fun isEnd(direction: RouteDirectionInfo, route: RouteCalculationResult): Boolean =
+		direction.distance == 0 && direction === route.immutableAllDirections.lastOrNull()
+
+	private fun nameOf(destination: String): String = destination.ifEmpty { app.getString(R.string.mine_step_destination) }
 
 	private class Draft(val text: String, val sign: String, val turn: TurnType?, val place: LatLon, var metres: Int, val index: Int, val left: Int)
 
@@ -69,7 +78,7 @@ class RouteSteps(private val app: OsmandApplication) {
 		else app.getString(R.string.mine_step_arrive_at, destination)
 
 	/** The first step: which way to set off. */
-	private fun head(route: RouteCalculationResult, direction: RouteDirectionInfo): String {
+	private fun head(route: RouteCalculationResult, direction: RouteDirectionInfo, road: String?): String {
 		val places = route.immutableAllLocations
 		val from = places[direction.routePointOffset]
 		// The first places of a route may lie within a stride of each other
@@ -77,25 +86,59 @@ class RouteSteps(private val app: OsmandApplication) {
 			.firstOrNull { from.distanceTo(it) > HEADING_METRES } ?: places.last()
 		val eighth = ((from.bearingTo(to) + 360f) % 360f / 45f).roundToInt() % 8
 		val heading = app.getString(R.string.mine_step_head, app.resources.getStringArray(R.array.mine_headings)[eighth])
-		val road = roadOf(direction) ?: return heading
-		return app.getString(R.string.mine_step_along, heading, road)
+		return if (road == null) heading else app.getString(R.string.mine_step_along, heading, road)
 	}
 
-	private fun words(turn: TurnType, direction: RouteDirectionInfo): String {
-		val what = whatOf(turn)
-		val road = roadOf(direction)
-		val towards = towards(direction)
-		return when {
-			road != null -> app.getString(R.string.mine_step_onto, what, road)
-			towards != null -> app.getString(R.string.mine_step_towards, what, towards)
-			else -> what
+	/** One of the turns, as somebody beside the driver would tell it. */
+	private inner class Told(route: RouteCalculationResult, direction: RouteDirectionInfo) {
+
+		val turn: TurnType = direction.turnType ?: TurnType.straight()
+
+		/** Off a motorway or the like. On a roundabout the exits are counted. */
+		private val isExit = direction.exitInfo?.isEmpty == false && !turn.isRoundAbout
+		private val exit = if (isExit) listed(direction.exitInfo?.ref) else null
+
+		/** What stands on the sign: the numbers of the roads that it leads to, then the places. */
+		private val towards = listOfNotNull(listed(direction.destinationRef), listed(direction.destinationName)).joinToString(", ").ifEmpty { null }
+
+		/** The name of the road and its number, whichever there is. */
+		val road: String? = roadOf(direction)
+
+		private val isFerry = route.immutableAllSegments.getOrNull(direction.routePointOffset)?.getObject()?.route == "ferry"
+
+		/** To which side it is the arrow says. */
+		val what: String = when {
+			isFerry -> if (road == null) app.getString(R.string.mine_step_ferry) else app.getString(R.string.mine_step_ferry_named, road)
+			turn.isRoundAbout -> app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut))
+			exit != null -> app.getString(R.string.mine_step_exit, exit)
+			else -> app.getString(wordsOf(turn))
 		}
+
+		/** Nothing where [what] says it all. */
+		val where: String? = if (isFerry) null else listOfNotNull(road, towards).joinToString(" · ").ifEmpty { null }
+
+		val sign: String get() = listOfNotNull(exit?.let { app.getString(R.string.mine_step_exit_sign, it) }, where).joinToString(" · ").ifEmpty { what }
+
+		val words: String get() {
+			val onto = if (road == null || isFerry) what else app.getString(R.string.mine_step_onto, what, road)
+			// Where a road parts in two, both can have the same name
+			val isFork = turn.value == TurnType.KL || turn.value == TurnType.KR
+			return if (towards == null || isFerry || road != null && !isFork) onto else app.getString(R.string.mine_step_towards, onto, towards)
+		}
+
+		private fun roadOf(direction: RouteDirectionInfo): String? {
+			val name = listed(direction.streetName)
+			// At an exit that is the road which one leaves
+			val number = if (isExit) null else listed(direction.ref)
+			return when {
+				isExit && towards != null -> null
+				name == null || number == null || number == name -> name ?: number
+				else -> "$name ($number)"
+			}
+		}
+
+		private fun listed(names: String?): String? = names?.replace(";", ", ")?.ifEmpty { null }
 	}
-
-	private fun whatOf(turn: TurnType): String =
-		if (turn.isRoundAbout) app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut)) else app.getString(wordsOf(turn))
-
-	private fun towards(direction: RouteDirectionInfo): String? = direction.destinationName?.replace(";", ", ")?.ifEmpty { null }
 
 	@StringRes
 	private fun wordsOf(turn: TurnType): Int = when (turn.value) {
@@ -109,17 +152,6 @@ class RouteSteps(private val app: OsmandApplication) {
 		TurnType.KR -> R.string.mine_step_keep_right
 		TurnType.TU, TurnType.TRU -> R.string.mine_step_back
 		else -> R.string.mine_step_on
-	}
-
-	/** The name of the road and its number, whichever there is. */
-	private fun roadOf(direction: RouteDirectionInfo): String? {
-		val name = direction.streetName?.replace(";", ", ").orEmpty()
-		val number = direction.ref?.replace(";", ", ").orEmpty()
-		return when {
-			name.isEmpty() -> number.ifEmpty { null }
-			number.isEmpty() || number == name -> name
-			else -> "$name ($number)"
-		}
 	}
 
 	/** "2nd", as a roundabout has its exits counted. */

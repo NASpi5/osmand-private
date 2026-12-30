@@ -7,7 +7,7 @@
 	android:layout_height="match_parent"
 	android:background="@color/color_transparent">
 
-	<net.osmand.plus.mapcontextmenu.InterceptorLinearLayout
+	<net.osmand.plus.mine.place.SheetLayout
 		android:id="@+id/main_view"
 		android:layout_width="match_parent"
 		android:layout_height="match_parent"
@@ -561,9 +561,9 @@
 
 		</FrameLayout>
 
-	</net.osmand.plus.mapcontextmenu.InterceptorLinearLayout>
+	</net.osmand.plus.mine.place.SheetLayout>
 
-	<LinearLayout
+	<net.osmand.plus.mine.place.SheetBar
 		android:id="@+id/modes_layout_toolbar"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
@@ -583,7 +583,7 @@
 			android:scaleType="fitXY"
 			app:srcCompat="@drawable/bg_contextmenu_shadow" />
 
-	</LinearLayout>
+	</net.osmand.plus.mine.place.SheetBar>
 
 	<LinearLayout
 		android:id="@+id/control_buttons"

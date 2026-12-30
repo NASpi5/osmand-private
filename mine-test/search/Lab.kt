@@ -57,6 +57,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 				line[0] == '*' -> if (part == 1) eachKind()
 				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
 				line[0] == '~' -> if (part == parts) leaveOut(line.drop(1).trim())
+				line[0] == '%' -> if (part == parts && (only.isEmpty() || only in section)) host.tellThings(::say)
 				only.isNotEmpty() && only.split(',').none { it.trim().lowercase() in "$section | $line".lowercase() } -> Unit
 				count++ % parts != part - 1 -> Unit
 				line[0] == '!' -> readOdd(line.drop(1).trim())
@@ -261,7 +262,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 
 	/**
 	 * "museums | British Museum | ~Benjamin Franklin House": what is to be in view of the list, with the key that is pressed and in the end, or,
-	 * with a "~" before it, only in the end.
+	 * with a "~" before it, only in the end. With a "!" before it, it is not to be there.
 	 */
 	private fun look(line: String) {
 		val parts = line.split(" | ").map { it.trim() }
@@ -270,15 +271,17 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			rows.take(IN_VIEW).none { Regex(name, RegexOption.IGNORE_CASE).matches(host.words.titleOf(it)) } }
 		val foreseen = outcome?.foreseen.orEmpty()
 		val rows = outcome?.rows.orEmpty()
-		val (later, names) = parts.drop(1).partition { it[0] == '~' }
+		val (others, wanted) = parts.drop(1).partition { it[0] == '!' }
+		val (later, names) = wanted.partition { it[0] == '~' }
 		val (atOnce, inTheEnd) = missing(foreseen, names) to missing(rows, names + later.map { it.drop(1) })
-		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty()
+		val tooMany = others.map { it.drop(1) } - missing(rows, others.map { it.drop(1) }).toSet()
+		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty() && tooMany.isEmpty()
 		all++
 		if (isRight) good++ else wrong.add(parts[0])
 		if (!isRight) {
 			explain(parts[0], outcome)
 		}
-		say("${if (isRight) "ok   " else "WRONG"} ${parts[0]}  in view" + (if (isRight) "" else ", but not with the key: $atOnce, not in the end: $inTheEnd") +
+		say("${if (isRight) "ok   " else "WRONG"} ${parts[0]}  in view" + (if (isRight) "" else ", but not with the key: $atOnce, not in the end: $inTheEnd, though not wanted: $tooMany") +
 			"; the key takes ${outcome?.foreseenMicros} microseconds")
 		say("      with the key: ${tell(foreseen.take(IN_VIEW))}")
 		say("      ${tell(rows.take(IN_VIEW))}")
@@ -307,6 +310,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		return when {
 			sent == null -> Taken("no end", "")
 			sent.isAskedOnline -> Taken("online", "")
+			choice is Choice.Open && isLineMeant(choice.result) -> Taken("line", host.words.titleOf(choice.result))
 			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Taken("list", host.words.titleOf(choice.result))
 			choice is Choice.Open -> host.words.titleOf(choice.result).let { title ->
 				host.wayOf(text, title)?.let { Taken("way", it, choice.result) } ?: Taken("place", title, choice.result) }
@@ -377,7 +381,8 @@ fun main(args: Array<String>) {
 	val answers = OnlineAnswers(File(here, "answers.json"))
 	val labMaps = LabMaps(maps, listOf(File(res, "values/phrases.xml"), File(res, "values-en-rGB/phrases.xml")))
 	val host = LabHost(labMaps,
-		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), answers)
+		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), File(repo, "OsmAnd/res-mine/raw/mine_things.txt"),
+		File(repo, "OsmAnd/res-mine/raw/mine_lines.txt"), answers)
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }

@@ -12,6 +12,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.map.MapBefore
 import net.osmand.plus.mine.map.MapCategory
 import net.osmand.plus.mine.map.MapScreenState
 import net.osmand.plus.poi.PoiUIFilter
@@ -20,7 +21,6 @@ import net.osmand.util.MapUtils
 import java.io.IOException
 import java.util.Calendar
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * The search that is shown on the map: pins for the places found by name, or for those of one type, and a list of them
@@ -77,9 +77,12 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	// that follows the location, a double tap, a tap with two fingers
 	private val movedByHand: () -> Unit = { offer() }
 
+	/** A list of saved places lies over what was found, and moves the map for itself. */
+	var isUnderList: () -> Boolean = { false }
+
 	private fun offer() {
-		if (isOnTrip && app.mapViewTrackingUtilities.isMapLinkedToLocation) {
-			// The trip moves it
+		if (isUnderList() || isOnTrip && app.mapViewTrackingUtilities.isMapLinkedToLocation) {
+			// Or the trip moves it
 			return
 		}
 		if (isOnMap && SystemClock.uptimeMillis() > settledAt
@@ -96,8 +99,13 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	/** Where the map was when a place of the list was opened. */
-	private var left: Left? = null
+	private val before = MapBefore(activity) { !isUnderList() }
+
+	/** The offer to search the part of the map that was in view when a place of the list was opened: that had been moved by then. */
+	private var wasAreaOffered = false
+
+	/** Called when something else is looked for, and when what was looked for goes. */
+	var onChange: () -> Unit = {}
 
 	// A chip's places are there in no time, as a rule: no word about searching then
 	private val showSearching = Runnable { state.searchingArea = true }
@@ -217,27 +225,19 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
+	/** The sheet of a place opens, and the map moves to that by itself: no other part of it is looked at. */
+	fun onPlaceOpened() = waitForMap()
+
 	/** A place of the list is opened, and the map goes there. */
 	fun leave(place: Amenity) {
-		left = Left(mapView.rotatedTileBox, state.areaOffered, place.location)
+		wasAreaOffered = state.areaOffered
+		before.leave()
 	}
 
-	/**
-	 * Called as the map's controls come and go. [hasRoom]: nothing but the search is on the map. With the list the part of the
-	 * map is there again that it is about, as in Google Maps, unless a finger has moved the map on from the place.
-	 */
-	fun follow(hasRoom: Boolean) {
-		val from = left ?: return
-		if (!hasRoom) {
-			from.isOver = true
-		} else if (from.isOver) {
-			left = null
-			if (from.isAtPlace(mapView.currentRotatedTileBox)) {
-				waitForMap()
-				state.areaOffered = from.isAreaOffered
-				from.box.run { mapView.animatedDraggingThread.startMoving(latitude, longitude, zoom, zoomFloatPart.toFloat()) }
-			}
-		}
+	/** Called as the map's controls come and go. [hasRoom]: nothing but the search is on the map. */
+	fun follow(hasRoom: Boolean) = before.follow(hasRoom) {
+		waitForMap()
+		state.areaOffered = wasAreaOffered
 	}
 
 	/** After how many of its stops a trip comes to that place. */
@@ -245,12 +245,14 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	/** Repeats the search in the part of the map that is in view. */
 	fun searchArea() {
+		// The map does not go back to where it was before
+		before.forget()
 		val box = mapView.rotatedTileBox
 		val type = type
 		val text = query
 		if (type != null) {
 			startAreaSearch()
-			findType(type, box) { places ->
+			findType(type, box, from = box.centerLatLon) { places ->
 				if (places.none { box.containsLatLon(it.location) }) {
 					fitPins()
 				}
@@ -267,12 +269,14 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
-		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, onShown: (List<Amenity>) -> Unit) {
-		typeFinder.find(type, box, least, counts = counts) { places, isUnsure ->
+		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, from: LatLon = around ?: lastFix.origin(),
+		onShown: (List<Amenity>) -> Unit) {
+		val kind = (type as? KindFilter)?.kind
+		typeFinder.find(type, box, least, counts = counts, from = from) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
-			// The museums that everybody goes to, but the nearest petrol station
-			list.show(places, byDistance = isNearest || (type as? KindFilter)?.kind?.isByFame != true, around) {
+			// The museums that everybody goes to, but the nearest petrol station. For meat a butcher before the supermarket at the corner
+			list.show(places, byDistance = kind?.isMixed != true && (isNearest || kind?.isByFame != true), around, kind = kind) {
 				if (places.isEmpty()) {
 					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
 				} else {
@@ -337,6 +341,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	fun clear() {
 		drop()
 		list.clear()
+		onChange()
 		state.searchTitle = null
 		showFewIcons(false)
 		if (isOnTrip) {
@@ -373,6 +378,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun begin(title: String, wishes: Set<Wish>) {
+		onChange()
 		if (routeSearch.isOnTrip) {
 			isOnTrip = true
 			val tracking = app.mapViewTrackingUtilities
@@ -387,7 +393,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun drop() {
-		left = null
+		before.forget()
 		finder.cancel()
 		typeFinder.cancel()
 		routeSearch.cancel()
@@ -409,22 +415,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	/**
-	 * The part of the map that the list is about, or that was looked at since ([isAreaOffered]), and the [place] of the list
-	 * that the map has gone to. [isOver]: that is on the map now.
-	 */
-	private class Left(val box: RotatedTileBox, val isAreaOffered: Boolean, private val place: LatLon) {
-		var isOver = false
-
-		/** The sheet of the place has put it in the middle between the edges. */
-		fun isAtPlace(now: RotatedTileBox): Boolean =
-			abs(now.getPixXFromLatLon(place.latitude, place.longitude) - now.centerPixelX) < now.pixWidth * ASIDE
-	}
-
 	private companion object {
 		val LOG = PlatformUtil.getLog(MapSearch::class.java)
-		/** So far from the middle, in screens, the map was moved by hand. */
-		const val ASIDE = 0.08f
 		const val FIT_MILLIS = 2000L
 		const val QUICK_MILLIS = 600L
 		const val AREA_ZOOM = 14

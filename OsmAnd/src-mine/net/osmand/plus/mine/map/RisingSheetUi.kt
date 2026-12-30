@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -39,11 +41,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import net.osmand.plus.R
 import kotlin.math.roundToInt
 
 /**
@@ -64,7 +68,10 @@ fun RisingSheetUi(sheet: RisingSheet, night: Boolean, low: Dp, above: Dp = 0.dp,
 	val highest = maxOf(insets.getTop(density) + with(density) { above.roundToPx() }, covered)
 	var room by remember { mutableIntStateOf(0) }
 	val scope = rememberCoroutineScope()
-	SideEffect { sheet.scope = scope }
+	SideEffect {
+		sheet.scope = scope
+		sheet.density = density.density
+	}
 	LaunchedEffect(room, lowest, highest) {
 		if (room > 0) {
 			sheet.measure(room.toFloat(), lowest.toFloat(), highest.toFloat())
@@ -119,6 +126,18 @@ fun SheetButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn:
 	}
 }
 
+/** Over a list that has the whole screen: back to the map. */
+@Composable
+fun MapPill(sheet: RisingSheet) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = { sheet.moveTo(SheetHeight.LOW) }, shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
+		Row(Modifier.height(48.dp).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+			Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(20.dp))
+			Text(stringResource(R.string.mine_list_map), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+		}
+	}
+}
+
 /** A finger can take the sheet by it. */
 @Composable
 fun SheetHandle(modifier: Modifier = Modifier) =
@@ -130,5 +149,4 @@ fun ModalSheetHandle() = SheetHandle(Modifier.padding(bottom = 10.dp))
 
 /** All sheets are rounded like that: those of Material by themselves. */
 val SHEET_CORNER = 28.dp
-/** On a screen on its side there is map to both sides of it. */
-private val WIDEST = 640.dp
+private val WIDEST = RisingSheet.WIDEST_DP.dp

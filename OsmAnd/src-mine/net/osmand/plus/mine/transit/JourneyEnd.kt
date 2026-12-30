@@ -6,8 +6,12 @@ package net.osmand.plus.mine.transit
  */
 internal class JourneyEnd(journey: Journey, private val frequent: Set<String>) {
 
+	/** It can be begun some hours ahead. Until then it is no sign of anything where somebody is, or that they do nothing about a train that is cancelled. */
+	private val startsAt = journey.start.at.time
+	private val plannedEnd = journey.end.at.time
+
 	/** When one is there, as that was known when there last was something else to do. */
-	private var endsAt = journey.end.at.time
+	private var endsAt = plannedEnd
 
 	/** Since when one is there, and since when something stands in the way; 0 if not. */
 	private var thereAt = 0L
@@ -18,14 +22,15 @@ internal class JourneyEnd(journey: Journey, private val frequent: Set<String>) {
 		val doing = progress.doing
 		thereAt = if (doing != Doing.THERE) 0 else if (thereAt == 0L) now else thereAt
 		// Whoever still sits in the first train has not given up because of the second one
-		val isAtHand = hitch != null && (hitch.first == Hitch.ASTRAY || (doing == Doing.WALK || doing == Doing.WAIT) && (ride == null || hitch.second <= ride))
+		val isAtHand = hitch != null && now >= startsAt
+				&& (hitch.first == Hitch.ASTRAY || (doing == Doing.WALK || doing == Doing.WAIT) && (ride == null || hitch.second <= ride))
 		wrongAt = if (!isAtHand) 0 else if (wrongAt == 0L) now else wrongAt
 		// As long as somebody does not walk on, or lets one bus after the other go, all that is ahead moves along with the clock
 		val isMoving = doing == Doing.WALK || doing == Doing.WAIT && journey.legs[progress.index].mode in frequent
 		if (isNew || !isMoving) {
 			endsAt = journey.end.at.time
 		}
-		return thereAt > 0 && now - thereAt > THERE_MS || wrongAt > 0 && now - wrongAt > GIVEN_UP_MS || now > endsAt + FORGOTTEN_MS
+		return thereAt > 0 && now - thereAt > THERE_MS || wrongAt > 0 && now - wrongAt > GIVEN_UP_MS || now > maxOf(endsAt, plannedEnd) + FORGOTTEN_MS
 	}
 
 	private companion object {

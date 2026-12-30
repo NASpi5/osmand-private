@@ -141,6 +141,12 @@ jobs:
         run: |
           java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.FollowLab > out/trips.txt 2>&1 || { echo "::error::a trip is not followed as wanted"; tail -80 out/trips.txt; exit 1; }
           tail -1 out/trips.txt
+      # The ways of lines that are made up, put in order for the page of a line
+      - name: Ways of a line
+        if: matrix.part == 2
+        run: |
+          java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.WaysLabKt > out/ways.txt 2>&1 || { echo "::error::the ways of a line are not as wanted"; tail -40 out/ways.txt; exit 1; }
+          tail -1 out/ways.txt
       # What TomTom would say of a way by car, laid over ours
       - name: Traffic
         if: matrix.part == 2
@@ -152,6 +158,12 @@ jobs:
         if: matrix.part == 3
         run: |
           bash android/mine-test/roads/build.sh jars roads.jar
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.engine.LettersLabKt > out/letters.txt 2>&1 || { echo "::error::the files of letters are not as wanted"; tail -30 out/letters.txt; exit 1; }
+          cat out/letters.txt
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.map.SheetLabKt > out/sheets.txt 2>&1 || { echo "::error::a sheet does not go where it is to"; tail -60 out/sheets.txt; exit 1; }
+          tail -1 out/sheets.txt
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.ways.OnlineWaysLabKt android/mine-test > out/online.txt 2>&1 || { echo "::error::a way that a server tells is not read as wanted"; grep -B2 -A2 -E "WRONG|Exception" out/online.txt | head -80; exit 1; }
+          tail -1 out/online.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.HoursLabKt > out/hours.txt 2>&1 || { echo "::error::the hours on holidays are not as wanted"; tail -60 out/hours.txt; exit 1; }
           tail -1 out/hours.txt
           java -Xmx3g -cp "roads.jar:jars/*" net.osmand.plus.mine.directions.RoadsLabKt maps > out/roads.txt 2> out/roads-log.txt || { echo "::error::the roads along a way are not found as wanted"; tail -80 out/roads.txt; tail -40 out/roads-log.txt; exit 1; }

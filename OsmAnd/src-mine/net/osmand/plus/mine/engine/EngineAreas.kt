@@ -467,7 +467,8 @@ internal object EngineAreas {
 	private fun savingStyle(app: OsmandApplication): ByteArray? = try {
 		val style = JSONObject(app.resources.openRawResource(R.raw.mapsand_light).bufferedReader().use { it.readText() })
 		val sources = JSONObject().put(TILES_SOURCE, style.getJSONObject("sources").getJSONObject(TILES_SOURCE))
-		val address = style.optString("glyphs")
+		// The phone's own letters are on the phone already
+		val address = if (PhoneLetters.areThere) "" else style.optString("glyphs")
 		if (address.contains(FONT) && address.contains(RANGE)) {
 			var number = 0
 			for (font in fontsOf(style)) {

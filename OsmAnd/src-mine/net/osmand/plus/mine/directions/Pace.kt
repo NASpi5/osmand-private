@@ -62,6 +62,9 @@ class Pace private constructor(private val metresPerSecond: Double, private val 
 		private const val WALKED_UP = 7.92
 		private const val RIDDEN_UP = 8.2
 
+		/** On the flat, in metres a second. */
+		fun onFlat(isRidden: Boolean): Double = if (isRidden) RIDDEN else WALKED
+
 		/** Null for all who are neither on foot nor on a bicycle. [own]: the speed that the user has set in OsmAnd's settings, if any. */
 		@JvmStatic
 		fun of(router: GeneralRouter, own: Float?): Pace? = when (router.profile) {

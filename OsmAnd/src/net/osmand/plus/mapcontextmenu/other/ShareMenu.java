@@ -212,6 +212,13 @@ public class ShareMenu extends BaseMenuController {
 			builder.append(geoUrl).append("\n").append(urlLink);
 		}
 		sms = builder.toString();
+		// Mapsand: its name, its address and one link that shows it in any browser, in place of a geo link and one to OsmAnd's site
+		if (latLon != null && net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class) != null) {
+			boolean hasAddress = !app.getString(R.string.no_address_found).equals(address);
+			net.osmand.plus.mine.place.PlaceToShare shared = new net.osmand.plus.mine.place.PlaceToShare(title, hasAddress ? address : null, latLon);
+			urlLink = shared.getLink();
+			sms = shared.getText();
+		}
 
 		coordinates = CoordinateFormatFormatter.formatPrimary(app, latLon.getLatitude(), latLon.getLongitude(), false);
 	}

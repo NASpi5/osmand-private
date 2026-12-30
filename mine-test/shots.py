@@ -6,10 +6,13 @@ step that failed is done once more if there is time: the emulator draws in softw
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
 import collections, os, pathlib, sys, threading, time, traceback
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
-from journeys import BY, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
+from far import DRIVEN, FORT, FarServer, metres, road
+from photon import PhotonServer
+from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
 from traffic import TrafficServer, lengths, together
 
@@ -70,6 +73,10 @@ def step(name, seconds, shots, always=False, extra=False):
     """A step: about how long it takes (measured in run 48969763466), which decides whether an earlier one can be done
     again, and the screenshots it must take. always: each emulator needs it. extra: only when asked for by name."""
     def register(f):
+        # The later one would write over the pictures of the earlier
+        twice = {s for each in steps for s in each.shots} & set(shots.split())
+        if twice:
+            sys.exit(f"step {name} has pictures of another step: " + ", ".join(sorted(twice)))
         steps.append(Step(name, seconds, shots.split(), f, always, extra))
         return f
     return register
@@ -181,6 +188,9 @@ def run(step, later):
                     (OUT / f"failed-{step.name.replace(' ', '-')}-1-{name}.png").write_bytes(picture.read_bytes())
             say("once more:", step.name)
     return list(results)
+
+# Of what nobody here knows the search asks this one, and not komoot's
+photon = PhotonServer()
 
 exec((pathlib.Path(__file__).parent / "steps.py").read_text())
 

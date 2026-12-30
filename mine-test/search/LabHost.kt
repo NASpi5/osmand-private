@@ -4,6 +4,9 @@ import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.LatLon
 import net.osmand.data.Street
+import net.osmand.plus.mine.transit.AllLines
+import net.osmand.plus.mine.transit.NamedLine
+import net.osmand.plus.mine.transit.TflLines
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
@@ -37,12 +40,13 @@ internal class Outcome(
 )
 
 /** Runs the searches of the app on a computer, one after the other, from wherever the phone is said to be. */
-internal class LabHost(private val maps: LabMaps, kindsFile: File, private val answers: OnlineAnswers) : SearchHost {
+internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: File, linesFile: File, private val answers: OnlineAnswers) : SearchHost {
 
 	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
-	override val kinds = PlaceKinds { kindsFile.inputStream() }
+	override val kinds = PlaceKinds({ kindsFile.inputStream() }, { thingsFile.inputStream() })
+	private val lines = TflLines { linesFile.bufferedReader() }
 	private val search = PlaceSearch(kinds, maps.known::nearly) { block -> thread.execute(block) }
 
 	var here = LabMaps.HERE
@@ -52,6 +56,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	override val words = LabWords()
 	override val services = OnlineSearch(android.content.Context(), answers)
 	override val world = WorldPlaces(answers, maps::covers)
+	override val photon = Photon(android.content.Context(), answers)
 	override val isChoosing: Boolean get() = false
 	override var above = emptyList<RowAbove>()
 
@@ -125,10 +130,15 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
 	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
 		val question = ways.read(text)
-		above = rowsAbove(question).map { RowAbove(words.titleOf(it), it) } + listOfNotNull(recent?.let(::toRecent)
-			?.takeIf { question.name.isNotEmpty() && NameRanking(question.name).fits(it.title) })
+		val areLines = !question.isRoute && !question.isNearMe && isLondon()
+		val named = if (areLines) lines.of(text) else emptyList()
+		val meant = (if (areLines && lines.areAllMeant(text)) listOf(toRow(AllLines, "Tube and train status")) else emptyList()) + named.filter { it.isMeant }.map(::toRow)
+		above = (meant + rowsAbove(question) + named.filter { !it.isMeant }.map(::toRow)).map { RowAbove(words.titleOf(it), it) } +
+			listOfNotNull(recent?.let(::toRecent)?.takeIf { question.name.isNotEmpty() && NameRanking(question.name).fits(it.title) })
 		val own = ownPlace(question.name)
-		if (submitted && question.kind != null && question.where.isEmpty() && !question.isRoute) {
+		if (submitted && meant.isNotEmpty()) {
+			carryOut(Choice.Open(meant.first()), question.wishes)
+		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute) {
 			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
 		} else if (submitted && own != null && (question.from.isEmpty() || ways.isStartKnown(question, true))) {
 			carryOut(Choice.Open(own), question.wishes)
@@ -144,6 +154,17 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 			}
 			typed.start()
 		}
+	}
+
+	/** As the app has it: see Tfl.covers. */
+	private fun isLondon(): Boolean = here.latitude in 51.2..51.8 && here.longitude in -1.05..0.45
+
+	private fun toRow(line: NamedLine): SearchResult = toRow(line, line.line.title)
+
+	private fun toRow(thing: Any, title: String): SearchResult = SearchResult().apply {
+		objectType = ObjectType.POI_TYPE
+		`object` = thing
+		localeName = title
 	}
 
 	private fun foresee(typed: TypedSearch) {
@@ -184,6 +205,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		.filter { it.`object` is Street && words.titleOf(it).equals(street, ignoreCase = true) && MapUtils.getDistance(it.location, here) <= STREET_METRES }
 		.flatMap { MissingHouse.numbersOf(it) }
 
+	/** Where one gets each of the things that people want to have: see [LabThings]. */
+	fun tellThings(say: (String) -> Unit) = reader.submit { LabThings(kinds.allThings, maps).tell(say) }.get()
+
 	fun named(name: String): List<Amenity> = reader.submit(Callable { maps.named(name, here) }).get()
 
 	fun close() = listOf(thread, asker, reader).forEach { it.shutdownNow() }
@@ -223,11 +247,18 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 
 	override fun around(isNearMe: Boolean): LatLon = here
 
+	override val middle: LatLon get() = here
+
 	override fun language(): String = "en"
 
 	override fun isCurrent(search: TypedSearch): Boolean = current === search
 
-	override fun post(block: () -> Unit) = thread.execute(block)
+	/** What still comes in once all is over is nobody's concern. */
+	override fun post(block: () -> Unit) {
+		if (!thread.isShutdown) {
+			thread.execute(block)
+		}
+	}
 
 	override fun ask(question: () -> Unit) = asker.execute(question)
 
@@ -319,6 +350,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, private val a
 		fun detailOf(result: SearchResult): String {
 			val what = when (val thing = result.`object`) {
 				is KindSearch -> return "kind"
+				is NamedLine, is AllLines -> return "line"
 				is Chain -> return "chain of ${thing.places.size}"
 				is OnlinePlace -> if (thing.isPostcode) "postcode" else "world: ${thing.detail}"
 				is Amenity -> thing.subType.orEmpty()

@@ -3,7 +3,10 @@ package net.osmand.plus.mine.search
 import androidx.annotation.WorkerThread
 import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
+import net.osmand.data.LatLon
+import net.osmand.data.SpecialPointType
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.search.history.HistoryEntry
 import net.osmand.plus.search.listitems.QuickSearchListItem
@@ -30,7 +33,8 @@ class Recent(
 /**
  * What was looked for before. OsmAnd's history can have a place three times: as it was found ("National Gallery"), as it
  * was tapped ("Art gallery National Gallery"), and as a route went there ("Destination"). Google Maps has it once, by
- * its name, with what and where it is. The words of searches for more than one place stand between the places.
+ * its name, with what and where it is. The words of searches for more than one place stand between the places. Home, work and the parked
+ * car have cards of their own, and are no rows as well once a way has gone there.
  */
 class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces, private val searches: RecentSearches,
 	private val texts: RowTexts) {
@@ -65,6 +69,7 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		val all = if (forRoute) history.getHistoryResults(null, true, false)
 			else history.getHistoryResults(HistorySource.SEARCH, false, false)
 		val rows = ArrayList<Recent>()
+		val own = SpecialPointType.values().mapNotNull { app.favoritesHelper.getSpecialPoint(it) }.map { LatLon(it.latitude, it.longitude) }
 		for (result in all) {
 			if (rows.size == most) {
 				break
@@ -74,6 +79,9 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 				read(result)
 			} catch (e: RuntimeException) {
 				LOG.error("A place of the history cannot be read", e)
+				continue
+			}
+			if (own.any { isOwn(recent, it) }) {
 				continue
 			}
 			val before = rows.indexOfFirst { isSame(it, recent) }
@@ -113,12 +121,25 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		// Made for this row alone: who takes the place has its name as well
 		place?.name = name
 		val told = online.find(entry)
-		return Recent(result, name, detail(kind.takeIf { it != name }, told?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time,
+		return Recent(result, name, detail(kind.takeIf { it != name }, told?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: inOrder(item.address)), time,
 			number = (place?.wikidata ?: told?.wikidata)?.ifEmpty { null })
+	}
+
+	/** OsmAnd writes "London, Downing Street 10" there. */
+	private fun inOrder(address: String?): String? {
+		val parts = address?.split(", ") ?: return null
+		val (street, number) = HOUSE.matchEntire(parts.last())?.destructured ?: return address
+		return listOfNotNull("$number $street", parts.first().takeIf { parts.size > 1 }).joinToString(", ")
 	}
 
 	private fun detail(vararg parts: String?): String =
 		parts.filter { !it.isNullOrBlank() }.distinct().joinToString(" · ")
+
+	/** What the cards call it, at the very spot. What somebody has looked for at their home by its address is not meant. */
+	private fun isOwn(recent: Recent, at: LatLon): Boolean = recent.name in cards
+		&& recent.result.location.let { it != null && MapUtils.getDistance(it, at) <= OWN_METRES }
+
+	private val cards = setOf(R.string.mine_home, R.string.mine_work, R.string.mine_car).map { app.getString(it) }
 
 	private fun isSame(a: Recent, b: Recent): Boolean {
 		val here = a.result.location ?: return false
@@ -139,5 +160,8 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		val LOG = PlatformUtil.getLog(RecentPlaces::class.java)
 		const val MOST = 30
 		const val SAME_METRES = 200.0
+		const val OWN_METRES = 20.0
+		/** "Downing Street 10", "Baker Street 221B", "Trafalgar Square 60-61". */
+		val HOUSE = Regex("""(\D+) (\d+\w?(?:[-–/]\d+\w?)?)""")
 	}
 }

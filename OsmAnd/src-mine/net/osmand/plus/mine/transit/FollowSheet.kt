@@ -1,24 +1,22 @@
 package net.osmand.plus.mine.transit
 
 import android.os.SystemClock
-import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
 import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.fitBetween
 import net.osmand.plus.mine.directions.withRoom
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.MapFingers
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
+import net.osmand.plus.mine.map.SheetView
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 
 /**
@@ -32,7 +30,8 @@ import net.osmand.util.MapUtils
 class FollowSheet(private val activity: MapActivity, internal val trip: JourneyTrip, private val sources: TransitSources, private val layer: TransitLayer,
 	private val lastFix: LastFix, private val covered: () -> Int, private val onRun: (RunPage) -> Unit) {
 
-	val sheet = RisingSheet { view.visibility = View.GONE }
+	private val view = SheetView(activity) { FollowSheetUi(this) }
+	val sheet: RisingSheet get() = view.sheet
 	var night by mutableStateOf(false)
 		private set
 
@@ -45,11 +44,6 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 	private var movedAt = 0L
 	private val fingers = MapFingers(activity) { movedAt = SystemClock.uptimeMillis() }
 
-	private val view: ComposeView = ComposeView(activity).apply {
-		visibility = View.GONE
-		setContent { FollowSheetUi(this@FollowSheet) }
-	}
-
 	/** It covers more of the map than its foot. */
 	val isRaised: Boolean get() = sheet.isShown && sheet.height != SheetHeight.LOW
 
@@ -60,7 +54,7 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 	}
 
 	fun attach(parent: ViewGroup, index: Int) {
-		parent.addView(view, index, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+		view.attach(parent, index)
 		activity.mapView.addTouchListener(fingers)
 		trip.onStep = {
 			isToLook = true
@@ -73,14 +67,7 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 		trip.onStep = {}
 	}
 
-	/** Where in the window its upper edge is, for the buttons that stand on it. Null while it is away. */
-	fun edge(spot: IntArray): Int? {
-		if (view.visibility != View.VISIBLE || view.height == 0) {
-			return null
-		}
-		view.getLocationInWindow(spot)
-		return spot[1] + minOf(sheet.edge, view.height.toFloat()).toInt()
-	}
+	fun edge(spot: IntArray): Int? = view.edge(spot)
 
 	/** Called as the map's controls come and go. [hasRoom]: nothing else is over the map. [isAlone]: nor is there another way to go on it. */
 	fun follow(hasRoom: Boolean, isAlone: Boolean, night: Boolean) {
@@ -91,28 +78,13 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 			sheet.hide()
 			return
 		}
-		if (!sheet.isShown) {
-			view.visibility = View.VISIBLE
-			sheet.show()
-		}
+		view.show()
 		if (isToLook) {
 			look(step)
 		}
 	}
 
-	/** A tap on the map takes all that is over it away, and the next one brings it back: so it does with this. */
-	fun fade(alpha: Float, isAway: Boolean) {
-		if (view.visibility == View.GONE) {
-			return
-		}
-		val visibility = if (isAway) View.INVISIBLE else View.VISIBLE
-		if (view.visibility != visibility) {
-			view.visibility = visibility
-		}
-		if (view.alpha != alpha) {
-			view.alpha = alpha
-		}
-	}
+	fun fade(alpha: Float, isAway: Boolean) = view.fade(alpha, isAway)
 
 	/** Something else is to be seen on the map: it goes down to what there is to do now. */
 	fun makeRoom() {
@@ -182,7 +154,7 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 		onRun(RunPage(of.source, of.line, departure, others, ride))
 	}
 
-	internal fun distance(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), activity.app)
+	internal fun distance(metres: Int): String = distanceText(activity.app, metres)
 
 	private companion object {
 		/** So long after somebody has moved the map it stays where it is. */

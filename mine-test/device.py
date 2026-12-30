@@ -1,6 +1,7 @@
 """The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
 import json, math, re, shlex, struct, subprocess, time, urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 
 PKG = "net.osmand.mapsand"
 
@@ -33,7 +34,16 @@ def until(test, seconds, every=1.0):
 
 ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
 
+# How often that was on the screen since the app was started last
+unanswered = 0
+
+def is_stuck():
+    """Android says again and again that the app does not respond: it waits for a window that is there no more, puts the dialog up anew every five seconds,
+    and the taps of a step go there. Only a new start ends that."""
+    return unanswered > 3
+
 def nodes(answer=True):
+    global unanswered
     # A dump fails ("null root node", "could not get idle state") while the app's UI thread is busy, which says
     # nothing about the screen. It then leaves the last dump in place, which shows an old screen
     for _ in range(6):
@@ -57,6 +67,7 @@ def nodes(answer=True):
             if n.get("text", "").lower() == "wait":
                 x, y = middle(n)
                 sh(f"input tap {x} {y}")
+                unanswered += 1
                 say("ANR dialog answered with Wait")
                 time.sleep(3)
                 return nodes(False)
@@ -69,12 +80,19 @@ def middle(node):
     x1, y1, x2, y2 = bounds(node)
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+# The buttons under the first place on the search page. Everywhere else these words mean that the sheet of a place or of the directions
+# is open: on that page they are only seen by who asks for them just like this
+WAY_THERE, START_THERE = "(?:Directions)", "(?:Start)"
+
 def shown(found, pattern, text_only=False):
     """The nodes on the screen whose text or description is the pattern. text_only: a button that shows the
     words, not an icon described by them (the map's own Directions)."""
     rx = re.compile(pattern, re.I)
     result = []
+    others = () if pattern in (WAY_THERE, START_THERE) or not any(n.get("class") == "android.widget.EditText" for n in found) else ("Directions", "Start")
     for n in found:
+        if n.get("text") in others:
+            continue
         if rx.fullmatch(n.get("text", "")) or not text_only and rx.fullmatch(n.get("content-desc", "")):
             x1, y1, x2, y2 = bounds(n)
             if x2 > x1 and y2 > y1:
@@ -103,10 +121,15 @@ def wait_gone(pattern, seconds=60):
 
 # Input
 
+# Where the system's own bar begins, with the phone upright. What a page has below it is in the dump, and nobody can see or tap it
+SCREEN_FOOT = 2337
+
 def tap(pattern, wait=2.0, tries=3, text_only=False):
     for _ in range(tries):
         p = find(pattern, text_only)
-        if p:
+        if p and p[1] >= SCREEN_FOOT:
+            say("OUT OF VIEW:", pattern, p)
+        elif p:
             sh(f"input tap {p[0]} {p[1]}")
             time.sleep(wait)
             return True
@@ -124,6 +147,18 @@ def tap_for(pattern, expected, seconds=20, tries=3, text_only=False):
             return True
         say("no", expected, "after a tap on", pattern)
     return False
+
+@contextmanager
+def time_to_act(seconds):
+    """Android's own setting for who needs more time: what goes by itself after some seconds stays as long as that. A look at the screen takes most of them here."""
+    names = ("accessibility_interactive_ui_timeout_ms", "accessibility_non_interactive_ui_timeout_ms")
+    for name in names:
+        sh(f"settings put secure {name} {seconds * 1000}")
+    try:
+        yield
+    finally:
+        for name in names:
+            sh(f"settings delete secure {name}")
 
 def back(wait=1.5):
     sh("input keyevent 4")
@@ -358,9 +393,9 @@ def launch(wait=8):
     time.sleep(wait)
 
 def stop():
-    """Ends the app at once. Not in the first seconds of a start with the new map engine, though: a start that is
-    cut off there counts against the engine, and the app draws OsmAnd's own map from then on (MapEngine.read).
-    The engine says when it has got through its start, five seconds after its first frame."""
+    """Ends the app at once. Not in the first seconds of a start with the new map engine, though: up to v5.5.0-246 a
+    start that was cut off there counted against the engine, and the app drew OsmAnd's own map from then on. The
+    engine says when it has got through its start, five seconds after its first frame, and writes it down then."""
     def through():
         said = logged(r"\(\s*(\d+)\): .*Map engine: (attached|started well|off the screen in good order|turned off)",
                       asked)
@@ -369,8 +404,11 @@ def stop():
         # An engine that got through its start once is not on trial again while its app lives: a new screen of
         # the same app attaches, and says no more
         return bool(logged(rf"\(\s*{said[-1][1]}\): .*Map engine: started well", first))
+    global unanswered
+    unanswered = 0
     if asked and not until(through, 25):
         say("the new map engine has not said that it started well")
+    time.sleep(1)
     sh(f"am force-stop {PKG}")
 
 def view(link):

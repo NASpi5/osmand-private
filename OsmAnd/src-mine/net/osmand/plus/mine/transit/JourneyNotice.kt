@@ -124,7 +124,7 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 		}
 		for (index in progress.index..legs.lastIndex) {
 			val length = lasts(index) - if (index == progress.index) now else 0
-			val color = if (legs[index].isWalk) app.getColor(R.color.mine_accent_dark) else legs[index].color
+			val color = if (legs[index].isWalk && !legs[index].isDriven) app.getColor(R.color.mine_accent_dark) else legs[index].color
 			if (length > 0) {
 				// The phone has room for some ten of them
 				val last = parts.lastOrNull()?.takeIf { parts.size > 1 && (it.color == color || parts.size == MOST_PARTS) }

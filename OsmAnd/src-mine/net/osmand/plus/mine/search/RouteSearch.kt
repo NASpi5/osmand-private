@@ -8,8 +8,8 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.settings.backend.ApplicationMode
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import kotlin.concurrent.thread
 import kotlin.math.cos
@@ -20,12 +20,12 @@ class PlaceOnWay(val place: Amenity, val ahead: Int, val off: Int, val part: Tri
 
 /** "3 mi ahead". */
 internal fun aheadOnWay(app: OsmandApplication, found: PlaceOnWay): String =
-	app.getString(R.string.mine_way_ahead, OsmAndFormatter.getFormattedDistance(found.ahead.toFloat(), app))
+	app.getString(R.string.mine_way_ahead, distanceText(app, found.ahead))
 
 /** "200 yd off your route". */
 internal fun offWay(app: OsmandApplication, found: PlaceOnWay): String =
 	if (found.off <= BY_ROUTE_METRES) app.getString(R.string.mine_way_on)
-	else app.getString(R.string.mine_way_off, OsmAndFormatter.getFormattedDistance(found.off.toFloat(), app))
+	else app.getString(R.string.mine_way_off, distanceText(app, found.off))
 
 /** The other side of a road, or the forecourt beside it. */
 private const val BY_ROUTE_METRES = 60
@@ -86,10 +86,20 @@ class RouteSearch(private val app: OsmandApplication) {
 	/** Whether there is a route to look along, of a trip that is planned or under way. */
 	val hasRoute: Boolean get() = app.routingHelper.let { (it.isRoutePlanningMode || it.isFollowingMode) && it.isRouteCalculated }
 
-	/** Calls [onFound] on the UI thread with the places of the kind along the route, in their order. */
-	fun ofKind(kind: PlaceKind, onFound: (List<PlaceOnWay>) -> Unit) = find(onFound) { search, way, reach ->
-		val filter = KindFilter(kind, app)
-		app.resourceManager.amenitySearcher.searchAmenitiesOnThePath(way.points, reach.toDouble(), filter, filter.wrapResultMatcher(search))
+	/** Calls [onFound] on the UI thread with the places of the kind along the route, in their order: those that only may have it if there are no others. */
+	fun ofKind(kind: PlaceKind, onFound: (List<PlaceOnWay>) -> Unit) {
+		val farthest = reaches().last()
+		// Those that only may have it, as close to the route as there are enough of them
+		var doubtful = emptyList<Amenity>()
+		find(onFound) { search, way, reach ->
+			val filter = KindFilter(kind, app)
+			val places = app.resourceManager.amenitySearcher.searchAmenitiesOnThePath(way.points, reach.toDouble(), filter, filter.wrapResultMatcher(search))
+			if (doubtful.size < ENOUGH) {
+				doubtful = places
+			}
+			val sure = if (kind.isMixed) places.filter { kind.rankOf(it) != PlaceKind.MAYBE } else places
+			if (sure.isEmpty() && reach == farthest) doubtful else sure
+		}
 	}
 
 	/** The same with the places of a name: "Tesco". */

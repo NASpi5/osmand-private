@@ -4,8 +4,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.OnBackPressedCallback
 import net.osmand.PlatformUtil
-import net.osmand.data.LatLon
-import net.osmand.data.PointDescription
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.place.SheetRise
@@ -24,15 +22,12 @@ import net.osmand.plus.settings.backend.OsmandSettings
  */
 class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRise) {
 
-	/** A place whose sheet was open, and how near the map was to it. [isRaised]: the sheet had come half up by itself. */
-	private class Place(val location: LatLon, val description: PointDescription?, val found: Any?, val zoom: Int, val isRaised: Boolean)
-
 	private val app = activity.getApp()
 	private val routing = app.routingHelper
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** The place that the directions were opened from. */
-	private var origin: Place? = null
+	private var origin: OpenPlace? = null
 
 	/** A place that OsmAnd was told to show waits until the directions are gone. */
 	private var isPlaceWaiting = false
@@ -83,9 +78,7 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 
 	/** Directions to the place whose sheet is open, by what [open] does. */
 	fun openDirections(menu: MapContextMenu, open: () -> Unit) {
-		val place = menu.latLon?.let {
-			Place(it, menu.pointDescription, menu.`object`, app.osmandMap.mapView.zoom, sheetRise.isRaised)
-		}
+		val place = OpenPlace.of(menu, app.osmandMap.mapView.zoom, sheetRise)
 		isBeside = false
 		// These are directions to this place alone. OsmAnd asks whether the stops of the ones before are to stay
 		if (!isOnTrip && hasPoints) {
@@ -159,13 +152,16 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		activity.supportFragmentManager.executePendingTransactions()
 	}
 
+	/** OsmAnd is about to show a place, that of a link for one. */
+	val isPlaceComing: Boolean
+		get() = app.settings.run { settingsAPI.contains(globalPreferences, OsmandSettings.MAP_LAT_TO_SHOW) }
+
 	/**
-	 * OsmAnd is about to show a place, that of a link for one. Directions that are open make room for it, as in Google Maps:
-	 * OsmAnd leaves their sheet up and only moves the map under it. True if there are any: the place comes once they are gone.
+	 * Directions that are open make room for such a place, as in Google Maps: OsmAnd leaves their sheet up and only moves the
+	 * map under it. True if there are any: the place comes once they are gone.
 	 */
 	fun makeRoom(): Boolean {
-		val settings = app.settings
-		if (!isPlanning || !settings.settingsAPI.contains(settings.globalPreferences, OsmandSettings.MAP_LAT_TO_SHOW)) {
+		if (!isPlanning || !isPlaceComing) {
 			return false
 		}
 		LOG.info("Tidy map: the directions make room for a place")
@@ -263,20 +259,12 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		}
 	}
 
-	private fun show(place: Place) {
-		val menu = activity.contextMenu
-		if (activity.isFinishing || activity.isDestroyed || menu.isVisible) {
+	private fun show(place: OpenPlace) {
+		if (activity.isFinishing || activity.isDestroyed || activity.contextMenu.isVisible) {
 			return
 		}
 		LOG.info("Tidy map: back to the place that the directions led to")
-		menu.setMapCenter(place.location)
-		menu.setCenterMarker(true)
-		menu.setMapZoom(place.zoom)
-		if (place.isRaised) {
-			sheetRise.open { menu.show(place.location, place.description, place.found) }
-		} else {
-			menu.show(place.location, place.description, place.found)
-		}
+		place.show(activity, sheetRise)
 	}
 
 	private companion object {

@@ -46,12 +46,12 @@ import java.util.Date
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-/** What goes down the side of a page beside the words: the line that one rides on in its colour, or the dots of a walk. [isPale]: that part lies behind. */
-internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false)
+/** What goes down the side of a page beside the words: the line that one rides on in its colour, the dots of a walk, or a thin line where one [isDriven]. [isPale]: that part lies behind. */
+internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false, val isDriven: Boolean = false)
 
 internal val Leg.rail: Rail get() = rail(false)
 
-internal fun Leg.rail(isPale: Boolean): Rail = Rail(color, isWalk, isPale)
+internal fun Leg.rail(isPale: Boolean): Rail = Rail(color, isWalk, isPale, isDriven)
 
 /** A stop that one passes: small and in grey, a light dot on the line. */
 @Composable
@@ -65,6 +65,27 @@ internal fun StopOnTheWay(rail: Rail, name: String, time: String?, punctuality: 
 				Text(it, Modifier.padding(start = 12.dp), fontSize = 14.sp, maxLines = 1,
 					color = if (punctuality == Punctuality.PLANNED) colors.onSurfaceVariant else colorOf(punctuality))
 			}
+		}
+	}
+}
+
+/** A stop that one can look at: a tap opens it. [isStrong]: one of the ends of the line, or the stop that counts. At the end of its row is [time]. */
+@Composable
+internal fun RailStop(stop: Stop, color: Int, above: Rail?, below: Rail?, isStrong: Boolean, onClick: () -> Unit, time: @Composable () -> Unit = {}) {
+	val colors = MaterialTheme.colorScheme
+	val isPale = (above ?: below)?.isPale == true
+	Box(Modifier.fillMaxWidth().heightIn(min = STOP_HEIGHT).clickable(enabled = stop.place != null, onClickLabel = stringResource(R.string.mine_run_stop_open), onClick = onClick)
+		.rail(above, below, STOP_HEIGHT / 2)) {
+		if (isStrong) {
+			EndDot(color, STOP_HEIGHT / 2)
+		} else {
+			Box(Modifier.offset(RAIL_X - 4.dp, STOP_HEIGHT / 2 - 4.dp).size(8.dp).background(Color.White.copy(alpha = 0.8f), CircleShape))
+		}
+		Row(Modifier.padding(start = WORDS_X, end = SIDE, top = 9.dp, bottom = 9.dp)) {
+			Text(stop.name, Modifier.weight(1f), fontSize = if (isStrong) 16.sp else 15.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+				fontWeight = if (isStrong && !isPale) FontWeight.Medium else null, color = if (isPale) colors.onSurfaceVariant else colors.onSurface,
+				textDecoration = if (stop.isCancelled) TextDecoration.LineThrough else null)
+			time()
 		}
 	}
 }
@@ -132,12 +153,13 @@ internal fun Standing(departure: Departure, planned: Date?, modifier: Modifier =
 
 /** When it leaves, in large, and under that when it should have, and in how many minutes that is. */
 @Composable
-internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier, hasLeft: Boolean = false) {
+internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier, hasLeft: Boolean = false, day: String? = null) {
 	val colors = MaterialTheme.colorScheme
 	Column(modifier, horizontalAlignment = Alignment.End) {
 		Text(clockAt(departure.at, zone), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1,
 			color = if (departure.isCancelled || hasLeft) colors.onSurfaceVariant else colorOf(departure.punctuality),
 			textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
+		day?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, color = colors.onSurfaceVariant) }
 		if (departure.isHeld) {
 			// That is when it was to leave. Nobody knows when it does
 			return@Column
@@ -202,6 +224,13 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 		drawLine(if (rail.isPale) lerp(color, surface, PALE) else color, Offset(x, from), Offset(x, to), RIDE_WIDTH.toPx())
 		return
 	}
+	if (rail.isDriven) {
+		val color = Color(rail.color)
+		if (to > from) {
+			drawLine(if (rail.isPale) lerp(color, surface, PALE) else color, Offset(x, from), Offset(x, to), DRIVE_WIDTH.toPx())
+		}
+		return
+	}
 	val count = ((to - from) / 14.dp.toPx()).roundToInt()
 	for (dot in 0 until count) {
 		val y = from + (dot + 0.5f) * (to - from) / count
@@ -213,6 +242,9 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 internal val RAIL_X = 32.dp
 internal val WORDS_X = 64.dp
 internal val RIDE_WIDTH = 18.dp
+private val DRIVE_WIDTH = 6.dp
+/** A stop with a name of one line, from one dot to the next. */
+internal val STOP_HEIGHT = 40.dp
 private const val DARK = 0.02f
 /** So much of its colour the line loses where it lies behind. */
 private const val PALE = 0.6f

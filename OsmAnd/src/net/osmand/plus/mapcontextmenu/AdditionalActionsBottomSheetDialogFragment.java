@@ -89,7 +89,9 @@ public class AdditionalActionsBottomSheetDialogFragment extends BottomSheetDialo
 
 				View menuItem = inflate(R.layout.grid_menu_item);
 				if (item.getIcon() != ContextMenuItem.INVALID_ID) {
-					((ImageView) menuItem.findViewById(R.id.icon)).setImageDrawable(getContentIcon(item.getIcon()));
+					// Mapsand: signs of the same hand as the place's sheet has
+					android.graphics.drawable.Drawable own = new net.osmand.plus.mine.place.RowIcons(mainView.getContext()).of(item.getIcon(), !nightMode);
+					((ImageView) menuItem.findViewById(R.id.icon)).setImageDrawable(own != null ? own : getContentIcon(item.getIcon()));
 				}
 				((TextView) menuItem.findViewById(R.id.title)).setText(item.getTitle());
 				if (item.isClickable()) {

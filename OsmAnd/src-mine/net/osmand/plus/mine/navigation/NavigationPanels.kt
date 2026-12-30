@@ -20,11 +20,11 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.RouteStep
 import net.osmand.plus.mine.directions.RouteSteps
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
 import net.osmand.plus.mine.traffic.TrafficTimes
-import net.osmand.plus.routing.CurrentStreetName
 import net.osmand.plus.routing.NextDirectionInfo
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteDirectionInfo
@@ -146,20 +146,20 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		tellPlace()
 	}
 
-	/** Where in the window the upper edge of the sheet is, for the buttons that stand on it. Null while it is away. */
+	/** Where in the window the upper edge of the sheet is, or of the card that asks something over it, for the buttons that stand on it. Null while it is away. */
 	fun edge(spot: IntArray): Int? {
 		if (tripPanel.visibility != View.VISIBLE || !sheet.isShown || tripPanel.height == 0) {
 			return null
 		}
 		tripPanel.getLocationInWindow(spot)
-		return spot[1] + minOf(sheet.edge, tripPanel.height.toFloat()).toInt()
+		return spot[1] + minOf(sheet.edge, tripPanel.height.toFloat()).toInt() - answerHeight
 	}
 
 	private fun freeRows(): IntRange {
 		turnPanel.getLocationInWindow(spot)
 		val top = spot[1] + turnPanel.height
-		// As the sheet will be, not as it is on its way there
-		val low = sheet.stopOf(SheetHeight.LOW).toInt() - answerHeight
+		// As the sheet will be, not as it is on its way there, and over the pill that leads back: the phone would be under that
+		val low = sheet.stopOf(SheetHeight.LOW).toInt() - answerHeight - AndroidUtils.dpToPx(activity, FOLLOW_DP)
 		return if (low > top) top..low else 0..activity.mapView.currentRotatedTileBox.pixHeight
 	}
 
@@ -183,8 +183,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		if (next != null && direction != null) {
 			state.turn = direction.turnType
 			state.distance = if (next.distanceTo > 0) format(next.distanceTo) else ""
-			state.street = CurrentStreetName(next, true).text.orEmpty()
-				.ifEmpty { direction.getDescriptionRoutePart(activity, true).orEmpty() }
+			state.street = steps.sign(direction, route, app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty())
 		} else {
 			state.turn = null
 			state.distance = ""
@@ -349,7 +348,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		return if (distances.tooFarToDisplayLanes(turn, next.distanceTo)) null else lanes
 	}
 
-	fun format(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), app)
+	fun format(metres: Int): String = distanceText(app, metres)
 
 	/** The card at the top has come to rest at one of its pages: the first is the next turn, and each of the others one after that. */
 	fun turnedTo(page: Int) {
@@ -446,6 +445,8 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(NavigationPanels::class.java)
+		/** How high the pill "Follow again" is, with what is free under it. */
+		const val FOLLOW_DP = 64f
 		/** A second turn is told with the first one if it comes so soon after it, by car also if it is no further than that. */
 		const val SOON_SECONDS = 60f
 		const val SOON_METRES = 500

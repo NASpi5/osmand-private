@@ -63,6 +63,15 @@ public class MapRouteCalculationProgressListener implements RouteCalculationProg
 					&& !settings.FORCE_PRIVATE_ACCESS_ROUTING_ASKED.getModeValue(routingProfile)) {
 				settings.setPrivateAccessRoutingAsked();
 				OsmandPreference<Boolean> allowPrivate = settings.getAllowPrivatePreference(routingProfile);
+				// Mapsand: whoever goes to a place on a private road may use that road. Google Maps asks nobody, and here the question came
+				// at each trip there. It counts until that trip is over (MapActions.stopNavigationWithoutConfirm)
+				if (net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class) != null) {
+					if (!allowPrivate.getModeValue(routingProfile)) {
+						settings.setAllowPrivateAccessAllModes(true);
+						routingHelper.onSettingsChanged(null, true);
+					}
+					return;
+				}
 				if (!allowPrivate.getModeValue(routingProfile)) {
 					AlertDialog.Builder dlg = new AlertDialog.Builder(activity);
 					dlg.setMessage(R.string.private_access_routing_req);

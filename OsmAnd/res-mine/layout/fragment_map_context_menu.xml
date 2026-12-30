@@ -39,7 +39,6 @@
 					android:layout_width="0dp"
 					android:layout_height="wrap_content"
 					android:layout_marginTop="10dp"
-					android:layout_marginEnd="@dimen/context_menu_padding_margin_default"
 					android:layout_weight="1"
 					android:orientation="vertical">
 
@@ -90,16 +89,11 @@
 
 				</FrameLayout>
 
-				<androidx.appcompat.widget.AppCompatImageView
-					android:id="@+id/mine_place_close"
-					android:layout_width="40dp"
-					android:layout_height="40dp"
-					android:layout_marginTop="4dp"
-					android:background="@drawable/mine_round_button"
-					android:contentDescription="@string/mine_close"
-					android:scaleType="center"
-					app:srcCompat="@drawable/ic_action_close"
-					app:tint="?android:textColorSecondary" />
+				<FrameLayout
+					android:id="@+id/mine_place_buttons"
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:layout_marginEnd="-8dp" />
 
 			</LinearLayout>
 
@@ -198,7 +192,7 @@
 						android:id="@+id/additional_info_row"
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
-						app:horizontalItemsSpacing="@dimen/content_padding_half"
+						app:horizontalItemsSpacing="4dp"
 						app:verticalItemsSpacing="@dimen/content_padding_small_half">
 
 						<net.osmand.plus.widgets.TextViewEx
@@ -241,8 +235,8 @@
 							android:id="@+id/info_compass_separator"
 							android:layout_width="wrap_content"
 							android:layout_height="wrap_content"
-							android:text="•"
-							android:textColor="@color/icon_color_default_light"
+							android:text="·"
+							android:textColor="?android:textColorSecondary"
 							android:visibility="gone"
 							tools:visibility="visible" />
 
@@ -258,6 +252,7 @@
 								android:layout_height="@dimen/directionIconSize"
 								android:layout_gravity="center_vertical"
 								android:layout_marginTop="1sp"
+								android:visibility="gone"
 								tools:src="@drawable/ic_direction_arrow" />
 
 							<TextView
@@ -265,7 +260,6 @@
 								android:layout_width="wrap_content"
 								android:layout_height="wrap_content"
 								android:layout_gravity="center_vertical"
-								android:layout_marginStart="2dp"
 								android:textSize="@dimen/default_desc_text_size"
 								tools:text="100500 km"
 								tools:textColor="?android:textColorSecondary" />
@@ -276,8 +270,8 @@
 							android:id="@+id/info_altitude_separator"
 							android:layout_width="wrap_content"
 							android:layout_height="wrap_content"
-							android:text="•"
-							android:textColor="@color/icon_color_default_light"
+							android:text="·"
+							android:textColor="?android:textColorSecondary"
 							android:visibility="gone"
 							tools:visibility="visible" />
 
@@ -585,58 +579,69 @@
 
 	</FrameLayout>
 
-	<com.google.android.material.appbar.AppBarLayout
+	<!-- The name once more, small, over a page that is read (mine.place.SheetLook). The sheet is dragged by it as well: a Toolbar kept each touch -->
+	<FrameLayout
 		android:id="@+id/context_menu_toolbar_container"
 		android:layout_width="match_parent"
-		android:layout_height="wrap_content"
+		android:layout_height="60dp"
 		android:alpha="0">
 
-		<androidx.appcompat.widget.Toolbar xmlns:app="http://schemas.android.com/apk/res-auto"
-			android:id="@+id/context_menu_toolbar"
-			android:layout_width="fill_parent"
-			android:layout_height="@dimen/dashboard_map_toolbar"
-			android:background="?attr/card_and_list_background_basic"
-			app:contentInsetEnd="0dp"
-			app:contentInsetLeft="4dp"
-			app:contentInsetRight="0dp"
-			app:contentInsetStart="4dp">
+		<View
+			android:id="@+id/mine_place_bar_ground"
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:background="?attr/bg_map_context_menu" />
 
-			<LinearLayout
-				android:layout_width="match_parent"
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:gravity="center_vertical"
+			android:orientation="horizontal"
+			android:paddingStart="@dimen/context_menu_padding_margin_default"
+			android:paddingEnd="8dp">
+
+			<androidx.appcompat.widget.AppCompatImageView
+				android:id="@+id/context_menu_toolbar_back"
+				android:layout_width="@dimen/list_item_height"
+				android:layout_height="match_parent"
+				android:contentDescription="@string/shared_string_collapse"
+				android:visibility="gone"
+				app:srcCompat="@drawable/ic_arrow_back" />
+
+			<TextView
+				android:id="@+id/context_menu_toolbar_text"
+				android:layout_width="0dp"
 				android:layout_height="wrap_content"
-				android:gravity="center_vertical|start"
-				android:orientation="horizontal">
+				android:layout_weight="1"
+				android:ellipsize="end"
+				android:fontFamily="sans-serif-medium"
+				android:maxLines="1"
+				android:textColor="?android:textColorPrimary"
+				android:textSize="18sp"
+				tools:text="National Gallery" />
 
-				<androidx.appcompat.widget.AppCompatImageView
-					android:id="@+id/context_menu_toolbar_back"
-					android:layout_width="@dimen/list_item_height"
-					android:layout_height="match_parent"
-					android:background="?attr/selectableItemBackgroundBorderless"
-					android:contentDescription="@string/shared_string_collapse"
-					android:scaleType="center"
-					app:tint="?android:textColorPrimary"
-					app:srcCompat="@drawable/ic_arrow_back"
-					tools:visibility="visible" />
+			<FrameLayout
+				android:id="@+id/mine_place_bar_buttons"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content" />
 
-				<TextView
-					android:id="@+id/context_menu_toolbar_text"
-					android:layout_width="wrap_content"
-					android:layout_height="wrap_content"
-					android:ellipsize="end"
-					android:lines="1"
-					android:maxLines="1"
-					android:scaleType="center"
-					android:singleLine="true"
-					android:textColor="?android:textColorPrimary"
-					android:textSize="@dimen/abc_text_size_large_material"
-					tools:text="Toolbar"
-					tools:visibility="visible" />
+		</LinearLayout>
 
-			</LinearLayout>
+		<View
+			android:id="@+id/mine_place_bar_line"
+			android:layout_width="match_parent"
+			android:layout_height="1dp"
+			android:layout_gravity="bottom" />
 
-		</androidx.appcompat.widget.Toolbar>
+	</FrameLayout>
 
-	</com.google.android.material.appbar.AppBarLayout>
+	<!-- The row of buttons once more, while that of the sheet is out of sight -->
+	<FrameLayout
+		android:id="@+id/mine_place_foot"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom"
+		android:visibility="invisible" />
 
 	<FrameLayout
 		android:id="@+id/context_menu_fab_container"

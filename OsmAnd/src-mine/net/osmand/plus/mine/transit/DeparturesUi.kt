@@ -38,15 +38,18 @@ import kotlinx.coroutines.flow.first
 import net.osmand.plus.R
 import java.util.TimeZone
 
-/** The lines of a station or stop, in badges of their colours, under its name. */
+/** The lines of a station or stop, in badges of their colours, under its name. [opens]: what a tap on one does, null if that is nothing. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LinesRow(lines: List<StopLine>, resized: () -> Unit) {
+internal fun LinesRow(lines: List<StopLine>, opens: (StopLine) -> (() -> Unit)?, resized: () -> Unit) {
 	Box(Modifier.fillMaxWidth().onResize(resized)) {
 		if (lines.isNotEmpty()) {
 			FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
 				verticalArrangement = Arrangement.spacedBy(6.dp)) {
-				lines.take(MAX_LINES).forEach { LineBadge(it.shortName, it.color) }
+				lines.take(MAX_LINES).forEach { line ->
+					val open = opens(line)
+					Box(if (open == null) Modifier else Modifier.clickable(onClickLabel = stringResource(R.string.mine_line_open), onClick = open)) { LineBadge(line.shortName, line.color) }
+				}
 				if (lines.size > MAX_LINES) {
 					Text(stringResource(R.string.mine_more_lines, lines.size - MAX_LINES), Modifier.align(Alignment.CenterVertically),
 						style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -117,13 +120,15 @@ private fun Told(departures: Departures, state: PlaceBoard, source: StopSource, 
 		NoticeLine(notice, Modifier.fillMaxWidth().clickable { departures.openAll(state, night) }.padding(horizontal = SHEET_SIDE, vertical = 8.dp))
 	}
 	val rows = board?.rows.orEmpty().map { it to it.departures.due(state.now) }.filter { it.second.isNotEmpty() }.sortedBy { it.second.first().at }
+	// What was told has left meanwhile
+	val isUnknown = board == null || rows.isEmpty() && state.now - state.toldAt > source.restMillis * 2
 	when {
-		board == null && !state.hasFailed -> Row(Modifier.padding(horizontal = SHEET_SIDE, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+		isUnknown && !state.hasFailed -> Row(Modifier.padding(horizontal = SHEET_SIDE, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 			CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
 			Spacer(Modifier.width(12.dp))
 			Text(stringResource(R.string.mine_departures_loading), style = MaterialTheme.typography.bodyMedium)
 		}
-		board == null -> Note(stringResource(R.string.mine_departures_failed), SHEET_SIDE)
+		isUnknown -> Note(stringResource(R.string.mine_departures_failed), SHEET_SIDE)
 		rows.isEmpty() -> Note(stringResource(R.string.mine_departures_none), SHEET_SIDE)
 		else -> {
 			rows.take(MAX_ROWS).forEach { (row, due) ->

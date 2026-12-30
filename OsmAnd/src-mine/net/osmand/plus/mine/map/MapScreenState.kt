@@ -24,6 +24,8 @@ class MapScreenState {
 	var night by mutableStateOf(false)
 	var barVisible by mutableStateOf(false)
 	var layersVisible by mutableStateOf(false)
+	/** No sheet lies on the map. */
+	var isBare by mutableStateOf(false)
 	/** The map shows more than it does by itself: lines, traffic, pictures from above. */
 	var hasLayer by mutableStateOf(false)
 	/** While the map is not north up, or leans back: how far it is turned. */
@@ -46,6 +48,12 @@ class MapScreenState {
 
 	/** The name of the place whose sheet is open. */
 	var placeTitle by mutableStateOf<String?>(null)
+
+	/** That sheet is there in place of the one of the directions. */
+	var isBeside by mutableStateOf(false)
+
+	/** That of the list of saved places which is over the map. */
+	var listTitle by mutableStateOf<String?>(null)
 
 	// The search on the map
 	var searchTitle by mutableStateOf<String?>(null)

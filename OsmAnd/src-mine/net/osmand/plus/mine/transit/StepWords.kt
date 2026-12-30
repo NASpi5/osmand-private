@@ -5,7 +5,7 @@ import androidx.annotation.DrawableRes
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.tripTime
-import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.plus.mine.distanceText
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -43,8 +43,9 @@ internal class StepWords(private val app: OsmandApplication) {
 			Doing.WALK -> {
 				val left = max(1, minutes(leg.to.at.time - now))
 				val isChange = next != null && journey.legs.getOrNull(index - 1)?.isWalk == false && stationKey(leg.from.name) == stationKey(leg.to.name)
-				Words(if (next != null && isChange) context.getString(R.string.mine_follow_change, taken(next)) else context.getString(R.string.mine_follow_walk_to, next?.from?.name ?: to),
-					listOfNotNull(progress.metres.takeIf { it > 0 }?.let { OsmAndFormatter.getFormattedDistance(it.toFloat(), app) }, tripTime(context, left * 60), next?.let(::leaving)).joinToString(DOT),
+				Words(if (next != null && isChange) context.getString(R.string.mine_follow_change, taken(next))
+						else context.getString(if (leg.isDriven) R.string.mine_follow_drive_to else R.string.mine_follow_walk_to, next?.from?.name ?: to),
+					listOfNotNull(progress.metres.takeIf { it > 0 }?.let { distanceText(app, it) }, tripTime(context, left * 60), next?.let(::leaving)).joinToString(DOT),
 					short(left), modeIcon(leg.mode))
 			}
 			Doing.WAIT -> {

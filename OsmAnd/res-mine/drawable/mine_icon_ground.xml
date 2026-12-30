@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the pin of the app's icon stands on: a piece of a map with water, a park and two roads -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="108dp"
+	android:height="108dp"
+	android:viewportWidth="108"
+	android:viewportHeight="108">
+	<path
+		android:fillColor="#F1EFE9"
+		android:pathData="M0,0h108v108h-108z" />
+	<path
+		android:fillColor="#B9E3BE"
+		android:pathData="M62,0h46v62c-12,-1 -22,-5 -29,-13c-9,-10 -15,-27 -17,-49z" />
+	<path
+		android:fillColor="#9FD0F4"
+		android:pathData="M0,50c15,2 24,9 30,20c6,12 14,17 27,20c9,2 14,8 17,18h-74z" />
+	<path
+		android:fillColor="#FBD36B"
+		android:pathData="M-4,30l116,42v8.5l-116,-42z" />
+	<path
+		android:fillColor="#FFFFFF"
+		android:pathData="M34,-4h7l34,116h-7z" />
+</vector>

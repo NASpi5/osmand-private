@@ -154,8 +154,8 @@ internal class EngineHost private constructor(
 	private val transport = TransportLinesMenu(app)
 	private val images = EngineImages(context)
 
-	/** The pictures of times that the style of now has. */
-	private val timesDrawn = HashSet<String>()
+	/** The pictures that the style of now had from us before the map was told of what stands there with them. */
+	private val drawnFirst = HashSet<String>()
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
 	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
@@ -182,7 +182,11 @@ internal class EngineHost private constructor(
 	init {
 		// The first style has them as the last run of the app left them
 		KnownSigns(app).restore()
+		PhoneLetters.begin(app)
 	}
+
+	/** How often a style has waited for the first letters of the phone's own font. */
+	private var lettersAwaited = 0
 
 	private var styleText: String? = readStyle(night)
 
@@ -524,6 +528,39 @@ internal class EngineHost private constructor(
 		LOG.warn("Map engine: the map did not load: $message")
 	}
 
+	/** The side of a picture that is on no map, and how often signs have waited for the map to rest. */
+	private var spareSide = 1
+	private var signsWaited = 0
+	private var laidOutAt = -SIGNS_AGAIN_MILLIS
+
+	/**
+	 * Signs came after a tile had asked for them. The first tile that asks for one waits for it, but may be gone from a map that moves before it comes.
+	 * The next with the same need does not wait: the engine takes the sign for missing by then, and places had names without their signs for as long
+	 * as that tile was there. So the tiles are laid out anew once the map rests, which the engine does when a picture has changed its size.
+	 */
+	private val layOutAnew = object : Runnable {
+		override fun run() {
+			val style = map?.style
+			if (style == null || destroyed) {
+				return
+			}
+			// Never under a finger. A map that follows a trip hardly ever rests: then it is done after a while, but not over and over
+			val now = SystemClock.uptimeMillis()
+			val isMoving = gliding || now - steppedAt < SIGNS_MILLIS
+			if (movedByHand || isMoving && (++signsWaited < SIGNS_TRIES || now - laidOutAt < SIGNS_AGAIN_MILLIS)) {
+				handler.postDelayed(this, SIGNS_MILLIS)
+				return
+			}
+			signsWaited = 0
+			laidOutAt = now
+			spareSide = 3 - spareSide
+			style.addImage(SPARE, spare())
+			LOG.info("Map engine: its tiles are laid out anew, for signs that came after they had asked")
+		}
+	}
+
+	private fun spare() = Bitmap.createBitmap(spareSide, spareSide, Bitmap.Config.ARGB_8888)
+
 	private val imageMissing = MapView.OnStyleImageMissingListener { name ->
 		val style = map?.style
 		if (style != null && !destroyed) {
@@ -531,6 +568,8 @@ internal class EngineHost private constructor(
 				val began = System.nanoTime()
 				images.draw(name)?.let {
 					style.addImage(name, it)
+					handler.removeCallbacks(layOutAnew)
+					handler.postDelayed(layOutAnew, SIGNS_MILLIS)
 					// The next style that is loaded has it before a tile asks
 					EngineSigns.onAsked(app, name)
 					EngineImages.told(name)?.let { what -> LOG.info("Map engine: draws $what") }
@@ -1852,9 +1891,19 @@ internal class EngineHost private constructor(
 	}
 
 	private fun loadStyle(map: MapLibreMap) {
+		if (PhoneLetters.isBeingMade && !PhoneLetters.areThere && lettersAwaited < LETTERS_TRIES) {
+			// The first start after the app was installed: in a moment the map can be written in them
+			lettersAwaited++
+			handler.postDelayed({
+				if (!destroyed) {
+					loadStyle(map)
+				}
+			}, LETTERS_MILLIS)
+			return
+		}
 		val forNight = night
 		val forSatellite = satellite
-		val text = styleText ?: readStyle(forNight)
+		val text = PhoneLetters.into(styleText ?: readStyle(forNight))
 		styleText = null
 		placeLayers = emptyArray()
 		detailLayers = emptyList()
@@ -1886,6 +1935,11 @@ internal class EngineHost private constructor(
 		}
 		placeLayers = places.toTypedArray()
 		detailLayers = details
+		// The signs this style asked for in earlier days are drawn for it before its tiles ask
+		EngineSigns.onStyle(app, style, forNight || forSatellite)
+		style.addImage(SPARE, spare())
+		drawnFirst.clear()
+		drawFirst(EngineImages.COMMON)
 		// What our layers had on the map before this style, or before this engine
 		onLines()
 		onJourney()
@@ -1897,7 +1951,6 @@ internal class EngineHost private constructor(
 		onTracks()
 		onTrackPoints()
 		onOutline()
-		timesDrawn.clear()
 		onTimes()
 		onKnown()
 		onPins()
@@ -1910,12 +1963,11 @@ internal class EngineHost private constructor(
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
 		marks.addTo(style)
-		// The signs this style asked for in earlier days are drawn for it before its tiles ask
-		EngineSigns.onStyle(app, style, forNight || forSatellite)
 		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forSatellite) "satellite" else if (forNight) "dark" else "light"}, "
 				+ "${layers.size} layers, "
-				+ "${places.size} of places, after ${sinceCreated()} ms")
+				+ "${places.size} of places, after ${sinceCreated()} ms"
+				+ (if (PhoneLetters.areThere) ", in the phone's own letters" else ""))
 	}
 
 	override fun onLines() {
@@ -1924,6 +1976,7 @@ internal class EngineHost private constructor(
 
 	override fun onJourney() {
 		val source = source(JOURNEY_SOURCE) ?: return
+		drawFirst(EngineOverlays.journeyPictures)
 		source.setGeoJson(EngineOverlays.journey)
 		LOG.info("Map engine: signs of a journey on the map, ${EngineOverlays.journeyCount}")
 	}
@@ -1934,16 +1987,20 @@ internal class EngineHost private constructor(
 
 	override fun onSaved() {
 		val source = source(SAVED_SOURCE) ?: return
+		drawFirst(EngineOverlays.savedPictures)
 		source.setGeoJson(EngineOverlays.saved)
 		LOG.info("Map engine: saved places on the map, ${EngineOverlays.savedCount}")
 	}
 
 	override fun onPins() {
-		source(PINS_SOURCE)?.setGeoJson(EngineOverlays.pins)
+		val source = source(PINS_SOURCE) ?: return
+		drawFirst(EngineOverlays.pinsPictures)
+		source.setGeoJson(EngineOverlays.pins)
 	}
 
 	override fun onPois() {
 		val source = source(POIS_SOURCE) ?: return
+		drawFirst(EngineOverlays.poisPictures)
 		source.setGeoJson(EngineOverlays.pois)
 		LOG.info("Map engine: places of the chosen kinds on the map, ${EngineOverlays.poisCount}")
 	}
@@ -1957,18 +2014,23 @@ internal class EngineHost private constructor(
 
 	override fun onMarkers() {
 		val source = source(MARKERS_SOURCE) ?: return
+		drawFirst(EngineOverlays.markersPictures)
 		source.setGeoJson(EngineOverlays.markers)
 		LOG.info("Map engine: markers on the map, ${EngineOverlays.markersCount}")
 	}
 
 	override fun onTracks() {
 		val source = source(TRACKS_SOURCE) ?: return
+		if (EngineOverlays.tracksCount > 0) {
+			drawFirst(EngineImages.TRACK_ENDS)
+		}
 		source.setGeoJson(EngineOverlays.tracks)
 		LOG.info("Map engine: tracks on the map, ${EngineOverlays.tracksCount} lines")
 	}
 
 	override fun onTrackPoints() {
 		val source = source(TRACK_POINTS_SOURCE) ?: return
+		drawFirst(EngineOverlays.trackPointsPictures)
 		source.setGeoJson(EngineOverlays.trackPoints)
 		LOG.info("Map engine: places along tracks on the map, ${EngineOverlays.trackPointsCount}")
 	}
@@ -1979,21 +2041,29 @@ internal class EngineHost private constructor(
 
 	override fun onTimes() {
 		val source = source(TIMES_SOURCE) ?: return
-		drawTimes()
+		drawFirst(EngineOverlays.timesPictures)
 		source.setGeoJson(EngineOverlays.times)
 		LOG.info("Map engine: times of ways on the map, ${EngineOverlays.timesCount}")
 	}
 
 	/**
-	 * The bubbles have their pictures before the map is told of them. One that is asked for only as the map comes to draw it takes some frames to get there, which
-	 * a map that stands still does not draw: the bubbles kept the times of before.
+	 * What our own layers put on the map has its pictures before the map is told of it. One that is asked for only as the map comes to draw it takes some frames to
+	 * get there. A map that stands still does not draw these: the bubbles kept the times of before. And one that flies to what was searched for had
+	 * the names of the places and no pins, see [layOutAnew].
 	 */
-	private fun drawTimes() {
+	private fun drawFirst(names: Set<String>) {
 		val style = map?.style ?: return
-		for (name in EngineOverlays.timesPictures) {
-			if (timesDrawn.add(name)) {
-				images.draw(name)?.let { style.addImage(name, it) }
+		val drawn = HashMap<String, Bitmap>()
+		for (name in names) {
+			if (drawnFirst.add(name)) {
+				images.draw(name)?.let {
+					drawn[name] = it
+					EngineSigns.onAsked(app, name)
+				}
 			}
+		}
+		if (drawn.isNotEmpty()) {
+			style.addImages(drawn)
 		}
 	}
 
@@ -2027,6 +2097,8 @@ internal class EngineHost private constructor(
 		if (!destroyed) {
 			colourAttribution()
 			traffic.onSetting()
+			// The layers button tells whether anything is on
+			tileView.refreshMap()
 		}
 	}
 
@@ -2220,7 +2292,7 @@ internal class EngineHost private constructor(
 	 * The place of the map's own that shows nearest to a spot on the screen, within a fingertip: a sign with
 	 * or without a name (a car park, a cash machine), or the name of a town, a part of one, a country or a lake.
 	 */
-	fun placeAt(tapped: PointF): TilePlace? {
+	fun placeAt(tapped: PointF): TappedPlace? {
 		val map = map
 		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
 			return null
@@ -2229,16 +2301,21 @@ internal class EngineHost private constructor(
 		val point = toScreen(tapped.x, tapped.y)
 		val reach = TAP_REACH_DP * density
 		val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+		var isUnder = true
 		val features = try {
 			// What is drawn under the finger itself goes before what is only near: the name of a sign that was
 			// tapped, not the suburb whose name starts beside it
-			map.queryRenderedFeatures(point, *placeLayers).ifEmpty { map.queryRenderedFeatures(area, *placeLayers) }
+			map.queryRenderedFeatures(point, *placeLayers).ifEmpty {
+				isUnder = false
+				map.queryRenderedFeatures(area, *placeLayers)
+			}
 		} catch (e: RuntimeException) {
 			LOG.warn("Map engine: could not ask the map what is at a tap", e)
 			return null
 		}
 		var nearest: TilePlace? = null
 		var nearestDistance = Float.MAX_VALUE
+		var isOnName = false
 		for (feature in features) {
 			val at = feature.geometry() as? Point ?: continue
 			if (abs(at.latitude()) > 90.0) {
@@ -2248,9 +2325,12 @@ internal class EngineHost private constructor(
 			// The sign of a place stands over it, on its foot: the finger is on the head
 			val aside = onScreen.x - point.x
 			val under = onScreen.y - point.y
-			val distance = min(hypot(aside, under), hypot(aside, under - PinShape.SIGN.height * density))
+			val overHead = under - PinShape.SIGN.height * density
+			val distance = min(hypot(aside, under), hypot(aside, overHead))
 			if (distance < nearestDistance) {
 				nearestDistance = distance
+				// The room that a sign keeps free around itself counts as under the finger as well. Its name is in the line of its middle
+				isOnName = isUnder && distance > PinShape.SIGN.radius * density && min(abs(under), abs(overHead)) < NAME_DP * density
 				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation
 				val number = feature.id()
 				val id = number?.toLongOrNull() ?: number?.toDoubleOrNull()?.toLong() ?: 0L
@@ -2259,7 +2339,7 @@ internal class EngineHost private constructor(
 					textOf(feature, "name:latin").orEmpty(), textOf(feature, "name_en").orEmpty(), at.latitude(), at.longitude())
 			}
 		}
-		return nearest
+		return nearest?.let { TappedPlace(it, if (isOnName) 0f else nearestDistance) }
 	}
 
 	private fun textOf(feature: Feature, key: String): String? = try {
@@ -2456,6 +2536,9 @@ internal class EngineHost private constructor(
 
 		private const val TAP_REACH_DP = 14f
 
+		/** Half the height of a name of two lines. */
+		private const val NAME_DP = 14f
+
 		/**
 		 * Two fingers: a pinch begins when their distance has changed by so many dp, and under a turn that
 		 * began first by so many. A turn under a pinch that began first begins after so many degrees.
@@ -2468,6 +2551,10 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** So often, and so long each time, the first map after the app was installed waits for its letters. */
+		private const val LETTERS_TRIES = 16
+		private const val LETTERS_MILLIS = 50L
 
 		/** A glide this fast shows, in pixels a second; and the engine moved its map itself within this time. */
 		private const val GLIDE_SHOWS = 150f
@@ -2525,6 +2612,12 @@ internal class EngineHost private constructor(
 
 		/** A start that the app is still alive after for this long has worked. */
 		private const val SURVIVED_MILLIS = 5000L
+
+		/** So long after the last sign that was asked for, on a map that rests or has moved by itself for so many times that; and the picture for it. */
+		private const val SIGNS_MILLIS = 1000L
+		private const val SIGNS_TRIES = 8
+		private const val SIGNS_AGAIN_MILLIS = 120_000L
+		private const val SPARE = "mapsand-spare"
 
 		/** How far the map leans back while it follows a trip, in degrees, and how long it takes to. */
 		private const val TRIP_LEAN = 48.0

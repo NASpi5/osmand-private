@@ -208,8 +208,11 @@ public class RequiredMapsController implements IDialogController, DownloadEvents
 	}
 
 	public void onDownloadButtonClicked(@NonNull MapActivity mapActivity) {
-		mapActivity.getMapActions().stopNavigationWithoutConfirm();
-		mapActivity.getMapRouteInfoMenu().resetRouteCalculation();
+		// Mapsand: the trip stays, and once the maps are there the way is looked for anew (mine.directions.RouteList)
+		if (net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class) == null) {
+			mapActivity.getMapActions().stopNavigationWithoutConfirm();
+			mapActivity.getMapRouteInfoMenu().resetRouteCalculation();
+		}
 
 		List<IndexItem> indexes = new ArrayList<>();
 		for (DownloadItem item : itemsSelectionHelper.getSelectedItems()) {

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Where a [RisingSheet] comes to rest: at the foot of the screen, at half of it, or under the search bar. */
 enum class SheetHeight { LOW, HALF, FULL }
@@ -62,11 +63,17 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 	/** Runs its movements, from the composition that it is in. */
 	var scope: CoroutineScope? = null
 
+	/** Pixels to a dp. */
+	var density = 1f
+
 	private var room = 0f
 	private var low = 0f
 	private var half = 0f
 	private var full = 0f
 	private var glide: Job? = null
+
+	/** Where a finger took it. NaN while none has it. */
+	private var start = Float.NaN
 
 	private val stop: Float
 		get() = if (!isShown) room else stopOf(height)
@@ -129,28 +136,28 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 		}
 		glide?.cancel()
 		val before = top
+		if (start.isNaN()) {
+			start = before
+		}
 		top = (before + by).coerceIn(full, low)
 		return top - before
 	}
 
-	/** The finger has let go at that speed, in pixels a second: it goes where it was thrown, or to the nearest place. */
+	/** The finger has let go at that speed, in pixels a second: it goes where it was thrown, on or back. As OsmAnd's sheets do, see [SheetStops]. */
 	fun release(speed: Float) {
 		if (!isShown) {
 			return
 		}
-		val aim = top + speed * THROW_SECONDS
-		val reachable = SheetHeight.entries.filter {
-			when {
-				speed < -THROW_LEAST -> stopOf(it) <= top
-				speed > THROW_LEAST -> stopOf(it) >= top
-				else -> true
-			}
-		}
-		height = reachable.minByOrNull { abs(stopOf(it) - aim) } ?: height
+		val stops = SheetStops(full.roundToInt(), half.roundToInt(), low.roundToInt(), end = full.roundToInt(), room = room.roundToInt(), head = 0, bar = 0,
+			isFull = height == SheetHeight.FULL, isClosable = false)
+		val goal = stops.next(if (start.isNaN()) top else start, top, speed, SheetStops.THROW_LEAST_DP * density)
+		start = Float.NaN
+		height = SheetHeight.entries.minByOrNull { abs(stopOf(it) - (goal ?: stops.lowest)) } ?: height
 		glide(speed)
 	}
 
-	private fun glide(speed: Float = 0f) {
+	/** [speed]: that of the finger that let it go. Null: none did, and it is there sooner. */
+	private fun glide(speed: Float? = null) {
 		glide?.cancel()
 		val scope = scope
 		if (scope == null || room == 0f) {
@@ -159,7 +166,7 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 		val target = stop
 		glide = scope.launch {
 			if (top != target) {
-				animate(top, target, speed, spring(stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+				animate(top, target, speed ?: 0f, spring(stiffness = if (speed == null) BY_ITSELF else Spring.StiffnessMediumLow)) { value, _ ->
 					// Thrown hard, it would go past the bar and come back
 					top = value.coerceIn(full, room)
 				}
@@ -183,6 +190,7 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 			val reached = SheetHeight.entries.firstOrNull { abs(top - stopOf(it)) < 1f }
 			if (reached != null) {
 				height = reached
+				start = Float.NaN
 				return Velocity.Zero
 			}
 			release(available.y)
@@ -194,8 +202,10 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 		/** Of the height of the screen, what it covers at half. */
 		const val HALF_SHARE = 0.5f
 
-		// A finger that lets go at a speed sends it as far as it would go in this time
-		private const val THROW_SECONDS = 0.15f
-		private const val THROW_LEAST = 300f
+		/** On a screen on its side there is map to both sides of it. */
+		const val WIDEST_DP = 640f
+
+		// A third of a second, and half a second after a finger: the same as OsmAnd's two sheets take, see SheetGlide
+		private const val BY_ITSELF = 900f
 	}
 }

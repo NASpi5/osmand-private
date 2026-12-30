@@ -44,6 +44,7 @@ GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
 # Pictures from above, for the satellite map: Esri's World Imagery, which asks for no key
 IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 IMAGERY_ZOOMS = (0, 19)
+# The app writes them in the phone's own font once it has made its letters (PhoneLetters.kt), and what is bold here in its medium weight
 REGULAR = ["Noto Sans Regular"]
 BOLD = ["Noto Sans Bold"]
 ITALIC = ["Noto Sans Italic"]
@@ -587,8 +588,9 @@ def make(night, satellite=False):
     for part, route in parts:
         footsteps("mapsand-route" + part + "-foot", route["source"], "foot", ["get", "colour"])
     # The arrows at the turns of the route, white on its line: a line through the turn, and a head where it
-    # ends, turned the way the route goes on (EngineRoute.showTurns)
-    turns = {"source": "mapsand-turns"}
+    # ends, turned the way the route goes on (EngineRoute.showTurns). From near by only: where the map shows all
+    # of a way in a town one of them reaches the next, and the route is a white line with a blue edge
+    turns = {"source": "mapsand-turns", "minzoom": 14}
     add("mapsand-turn", "line", filter=["==", ["get", "kind"], "turn"], **turns, layout=round_line,
         paint={"line-color": "#ffffff", "line-width": widths(8, 1.4, 12, 2.2, 16, 3, 20, 4.8)})
     add("mapsand-turn-head", "symbol", filter=["==", ["get", "kind"], "head"], **turns,
@@ -838,15 +840,19 @@ def make(night, satellite=False):
     # go by the order of the tile, which is the tiles' own order of importance, as the styles of OpenMapTiles
     # have it
     by_rank = {"symbol-sort-key": ["get", "rank"]}
-    # A part of a town makes room for a sign that stands in its middle, if there is some beside it
-    aside = {"text-letter-spacing": 0.06, "text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 1.3,
+    # The parts of a town are in small capitals set wide, as in Google Maps, so that they are read as areas and not as one more place. Such a
+    # name makes room for a sign that stands in its middle, if there is some beside it
+    aside = {"text-variable-anchor": ["center", "top", "bottom", "left", "right"], "text-radial-offset": 1.3,
              "text-padding": ["step", ["zoom"], 16, 12, 6, 14, 2]}
-    places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter", "hamlet", "isolated_dwelling"]),
+    part_of_town = {"text-transform": "uppercase", "text-letter-spacing": 0.1, **aside}
+    places("place-neighbourhood", one_of("class", ["neighbourhood", "quarter"]),
+           13, 17, ["interpolate", ["linear"], ["zoom"], 13, 9.5, 16, 11], "text_suburb", BOLD, **part_of_town)
+    places("place-hamlet", one_of("class", ["hamlet", "isolated_dwelling"]),
            13, 17, ["interpolate", ["linear"], ["zoom"], 13, 11, 16, 13], "text_suburb", **aside)
     places("place-suburb", ["==", ["get", "class"], "suburb"], 10.5, 16,
-           ["interpolate", ["linear"], ["zoom"], 11, 11.5, 15, 15], "text_suburb", BOLD, **aside)
+           ["interpolate", ["linear"], ["zoom"], 11, 9.5, 15, 12], "text_suburb", BOLD, **part_of_town)
     places("place-village", ["==", ["get", "class"], "village"], 10, 16,
-           ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 15], "text_town")
+           ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 14], "text_town")
     # The tiles rank a place within its square of the map, by its kind first: the Tower of London came after a clinic there. The app writes the
     # best known first. The engine gives the places of one tile their room, and then those of the next: so the few that all the world knows are a
     # layer of their own, or at the edge of a tile a theatre of one would stand where the British Museum of the other should
@@ -855,16 +861,16 @@ def make(night, satellite=False):
     # Where metro and railway have a station each under one name, a few steps apart, one of the two is enough until the map is close
     poi("poi-stations", 14, one_of("class", STATIONS), named, **{"text-size": 12.5, "text-font": BOLD, **by_side, "icon-padding": 12})
     towns("place-town", ["==", ["get", "class"], "town"], 7, 15,
-          ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town")
+          ["interpolate", ["linear"], ["zoom"], 7, 11, 10, 12, 13, 15], "text_town")
     places("place-state", one_of("class", ["state", "province"]), 4, 8, 11.5, "text_country",
            **{"text-transform": "uppercase", "text-letter-spacing": 0.12}, **by_rank)
     # Westminster is a city like London: the tiles rank from 1 to 10 what is known the world over, and the others from there on. Those have the
     # letters of a town. And a large name lies over what stands in the middle of its city, so it goes once the screen is within that
     city, great = ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 12]
     towns("place-city-lesser", ["all", city, ["!", great]], 5, 15,
-          ["interpolate", ["linear"], ["zoom"], 6, 11.5, 12, 16], "text_town", BOLD)
+          ["interpolate", ["linear"], ["zoom"], 6, 11.5, 10, 14, 12, 15.5], "text_town", BOLD)
     towns("place-city", ["all", city, great], 3, 13.3,
-          ["interpolate", ["linear"], ["zoom"], 4, 12, 8, 16, 12, 22], "text_city", BOLD, **by_rank)
+          ["interpolate", ["linear"], ["zoom"], 4, 12, 6, 14, 9, 17, 11, 22], "text_city", BOLD, **by_rank)
     places("place-country", ["==", ["get", "class"], "country"], 1, 8,
            ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 16], "text_country", BOLD,
            **{"text-letter-spacing": 0.08}, **by_rank)
@@ -876,8 +882,9 @@ def make(night, satellite=False):
     # room for them. The places along a track are drawn as they are, and under them. OsmAnd's map markers are such pins too ----
     layout, paint = text(12, "text_major")
     small = {"icon-image": ["get", "image"], "icon-allow-overlap": True, "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.6, 12, 1]}
-    for places_of in ("mapsand-track-points", "mapsand-saved"):
-        add(places_of, "symbol", source=places_of, minzoom=5,
+    # Those of a list can be in London, New York and Tokyo, and are to be seen together
+    for places_of, least in (("mapsand-track-points", 5), ("mapsand-saved", 0)):
+        add(places_of, "symbol", source=places_of, minzoom=least,
             layout={**pin_layout, **layout, **small, "text-field": ["step", ["zoom"], "", 11, ["coalesce", ["get", "name"], ""]]},
             paint=paint)
     add("mapsand-marker", "symbol", source="mapsand-markers", minzoom=2, layout={"icon-anchor": "bottom", **small})

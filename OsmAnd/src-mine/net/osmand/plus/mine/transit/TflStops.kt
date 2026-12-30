@@ -4,6 +4,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.util.MapUtils
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -26,7 +27,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 	private val posts = Kept<String>(20)
 	private val routes = Kept<LineRoutes>(8)
 	private val timetables = Kept<List<Map<String, Double>>>(8)
-	private val tracks = Kept<List<LatLon>>(8)
+	private val tracks = Kept<List<LatLon>>(12)
 
 	/** What a train says that it goes to, if it calls at the end of a ride: by the ride's line and its two stops. */
 	private val calling = Kept<Set<String>>(40)
@@ -67,7 +68,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		tell(board.copy(notices = noticesOf(statedOf(lines), stops.map { it.id }, before)))
 	}
 
-	/** The stations named like the place (an interchange has one per network), or the bus stop at it. */
+	/** The stations named like the place (an interchange has one per network), or the bus stop or the pier at it. */
 	private fun stopsFor(place: BoardPlace): List<StopPoint> {
 		if (place.isRail) {
 			val stations = near(place.latLon, Tfl.STATIONS, STATION_RADIUS_M)
@@ -84,6 +85,12 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 			val stops = near(place.latLon, Tfl.BUS_STOPS, if (post != null || place.stopId != null) NAMED_RADIUS_M else BUS_STOP_RADIUS_M)
 			val id = place.stopId ?: post?.answer()
 			(stops.firstOrNull { it.id == id } ?: stops.firstOrNull { it.distance <= BUS_STOP_RADIUS_M })?.let { return listOf(it) }
+		}
+		if (place.isPier) {
+			val piers = near(place.latLon, Tfl.PIERS, STATION_RADIUS_M)
+			val wanted = words(place.name) - PIER
+			return listOfNotNull(piers.firstOrNull { it.id == place.stopId } ?: piers.firstOrNull { pier -> (words(pier.name) - PIER).any { it in wanted } }
+				?: piers.firstOrNull { it.distance <= NEAREST_M })
 		}
 		return emptyList()
 	}
@@ -322,7 +329,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		val places = stops.mapNotNull { it.place }
 		val isBus = fit.chain.first().first.isBus
 		return Run(stops, fit.own - fit.start, if (isUnderWay) next - fit.start else null, if (isUnderWay) due?.whereabouts else null,
-			if (isBus) streets(fit.routes, places) else places, isWhole = fit.hasEnd || isBus)
+			if (isBus) fit.routes.streets(places) else places, isWhole = fit.hasEnd || isBus)
 	}
 
 	/** When it is at each stop of the way: never earlier than at the one before. */
@@ -378,19 +385,6 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		return run.copy(stops = stops)
 	}
 
-	/** The streets that a bus takes, from the first of these stops to the last. */
-	private fun streets(routes: LineRoutes, places: List<LatLon>): List<LatLon> {
-		if (places.size < 2) {
-			return places
-		}
-		val ends = listOf(places.first(), places.last())
-		val (line, _) = routes.lines.map { it to LinePlaces(it).find(ends).sumOf { spot -> spot.metres } }.minByOrNull { it.second }
-			?.takeIf { it.second < OFF_LINE_M } ?: return places
-		val along = LinePlaces(line)
-		val spots = along.find(places)
-		return along.part(spots.first(), spots.last())
-	}
-
 	/** Empty as long as they are not known. */
 	private fun track(run: Run, mode: String, line: String, at: Date, before: () -> Unit): List<LatLon> {
 		val from = run.stops.first().id ?: return emptyList()
@@ -404,8 +398,67 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		.ifEmpty { lines.filter { it.mode == Leg.BUS } }.map { it.id }.take(MOST_STATED)
 
 	private fun noticesOf(lines: List<String>, stops: List<String>, before: () -> Unit): List<Notice> {
-		val ofLines = if (lines.isEmpty()) emptyList() else asked(states, "lines/${lines.joinToString(",")}", emptyList(), before) { tfl.states(lines).values.flatten() }
+		val ofLines = if (lines.isEmpty()) emptyList() else asked(states, "lines/${lines.joinToString(",")}", emptyList(), before) { tfl.states(lines).flatMap { it.notices } }
 		return (ofLines + asked(states, "stops/${stops.joinToString(",")}", emptyList(), before) { tfl.disruptions(stops) }).sortedByDescending { it.weight }
+	}
+
+	/** All the ways that a line takes, in both directions. */
+	@Throws(IOException::class)
+	fun ways(line: StopLine): LineWays {
+		var failure: IOException? = null
+		val both = listOf(INBOUND, OUTBOUND).mapNotNull { way ->
+			try {
+				routes.get("${line.id}/$way") { tfl.routes(line.id, way) }
+			} catch (e: SourceException) {
+				if (e.isBusy || e.code >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
+					throw e
+				}
+				// A bus that goes round in a circle has only one
+				failure = e
+				null
+			}
+		}
+		if (both.all { it.ways.isEmpty() }) {
+			throw failure ?: IOException("No ways of ${line.id}")
+		}
+		return LineWays(both, line.mode == Leg.BUS)
+	}
+
+	/** What that line has next at those stops: a row for each place that it goes to from there, in an order that stays. */
+	@Throws(IOException::class)
+	fun due(line: StopLine, stops: List<Stop>): List<BoardRow> {
+		val points = stops.mapNotNull { stop -> stop.id?.let { StopPoint(it, stop.name, stop.platform, "", 0.0, listOf(line), stop.place) } }
+		val due = points.map { asking.submit(Callable { tfl.arrivals(line.id, it.id, null) }) }
+		val timed = points.map { stop -> if (line.id !in Tfl.TIMETABLED) emptyList() else listOf(line to asking.submit(Callable { tfl.timetabled(stop.id, line.id) })) }
+		return merged(points.flatMapIndexed { i, stop -> rows(stop, due[i].answer(), timed[i]) }).sortedWith(compareBy({ it.line.direction.orEmpty() }, { it.line.towards.orEmpty() }))
+	}
+
+	/** How the line runs; null if TfL does not say. */
+	fun stateOf(line: String): List<Notice>? = "lines/$line".let { key ->
+		states.find(key) ?: try {
+			tfl.states(listOf(line)).flatMap { it.notices }.also { states.put(key, it) }
+		} catch (e: IOException) {
+			null
+		}
+	}
+
+	/** How all lines run but the buses. */
+	@Throws(IOException::class)
+	fun states(): List<LineState> = tfl.states()
+
+	/** The tracks of one of the ways of a line of trains: empty if TfL has none, and null if it cannot be asked just now. */
+	fun track(line: StopLine, way: LineWay): List<LatLon>? {
+		val from = way.stops.first().id ?: return emptyList()
+		val to = way.stops.last().id ?: return emptyList()
+		val names = way.stops.map { stationKey(it.name) }.toSet()
+		val key = "${line.id}/$from/$to/${names.hashCode()}"
+		return tracks.find(key) ?: try {
+			tfl.track(line.id, line.mode, from, to, names, Date()).also { tracks.put(key, it) }
+		} catch (e: SourceException) {
+			if (e.isPassing) null else emptyList<LatLon>().also { tracks.put(key, it) }
+		} catch (e: IOException) {
+			null
+		}
 	}
 
 	/** What is good to know besides: [without] it the rest is good enough. A line of which TfL has none is not asked for again. */
@@ -416,7 +469,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 			ask().also { kept.put(key, it) }
 		} catch (e: SourceException) {
 			LOG.info("Public transport: ${e.message} for ${key.substringBeforeLast('/')}")
-			if (e.isBusy) without else without.also { kept.put(key, it) }
+			if (e.isPassing) without else without.also { kept.put(key, it) }
 		} catch (e: IOException) {
 			without
 		}
@@ -441,12 +494,12 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		private const val HALT_S = 30.0
 		private const val AT_ONCE = 3
 		private const val MOST_STATED = 20
-		private const val OFF_LINE_M = 300.0
 		private const val STATION_RADIUS_M = 300
 		private const val NEAREST_M = 120.0
 		private const val BUS_STOP_RADIUS_M = 60
 		private const val NAMED_RADIUS_M = 150
 		private const val MAX_STATIONS = 3
+		private const val PIER = "pier"
 		private val MODE_ORDER = listOf("tube", "elizabeth-line", "overground", "dlr", "tram", "national-rail", "river-bus", "cable-car", Leg.BUS, "coach")
 
 		/** Trains before buses, as on Google's sheet; buses by number, night buses after the others. */

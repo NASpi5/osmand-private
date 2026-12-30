@@ -112,7 +112,7 @@ class Departures {
 			tag = LINES_TAG
 			setContent {
 				MineTheme(nightMode) {
-					LinesRow(state.board?.lines.orEmpty().ifEmpty { offline }) { if (isShown) menu.updateLayout() }
+					LinesRow(state.board?.lines.orEmpty().ifEmpty { offline }, { opens(state, it, nightMode) }) { if (isShown) menu.updateLayout() }
 				}
 			}
 		}
@@ -209,6 +209,20 @@ class Departures {
 		plugin?.openTransit(if (row.source.knowsRun(row.line, next)) RunPage(row.source, row.line, next, row.departures) else boardPage(state, state.source ?: row.source, row.line.name), night)
 	}
 
+	/** What a tap on one of the lines of that place leads to: all of it, or where there is no page of it what it has next there. Null if there is neither. */
+	private fun opens(state: PlaceBoard, line: StopLine, night: Boolean): (() -> Unit)? {
+		val plugin = plugin ?: return null
+		val hasPage = line.mode in TflLines.MODES
+		val source = state.source?.takeIf { state.board?.rows.orEmpty().any { it.line.name == line.shortName } }
+		return if (!hasPage && source == null) null else {
+			{
+				if (!(hasPage && plugin.openLine(line.id, state.place.latLon, night)) && source != null) {
+					plugin.openTransit(boardPage(state, source, line.shortName), night)
+				}
+			}
+		}
+	}
+
 	/** All that leaves there. */
 	internal fun openAll(state: PlaceBoard, night: Boolean) {
 		plugin?.openTransit(boardPage(state, state.source ?: return, null), night)
@@ -241,13 +255,14 @@ class Departures {
 			else -> own.any { it in RAIL_TYPES }
 		}
 		val isBus = subType.contains("bus") || own.any { it == TransportStopType.BUS || it == TransportStopType.TROLLEYBUS }
-		if (!isRail && !isBus) {
+		val isPier = !isRail && !isBus && Tfl.covers(latLon) && (subType == PIER || own.any { it == TransportStopType.FERRY })
+		if (!isRail && !isBus && !isPier) {
 			return null
 		}
 		val title = menu.titleStr.orEmpty()
 		// "Trafalgar Square / Charing Cross Station (48121)": the number is on the post, and TfL knows the stop by it
 		val code = CODE.find(title)?.takeIf { isBus && Tfl.covers(latLon) }
-		return BoardPlace(latLon, if (code == null) title else title.removeRange(code.range).trim(), isRail, isBus, code = code?.groupValues?.get(1))
+		return BoardPlace(latLon, if (code == null) title else title.removeRange(code.range).trim(), isRail, isBus, code = code?.groupValues?.get(1), isPier = isPier)
 	}
 
 	private companion object {
@@ -259,6 +274,7 @@ class Departures {
 		const val REOPEN_MS = 90_000L
 
 		const val STATION = "public_transport_station"
+		const val PIER = "ferry_terminal"
 		val RAIL_SUBTYPES = setOf("railway_station", "subway_station", "subway_entrance", "tram_stop", "railway_halt", "light_rail_station", "station",
 			"halt")
 		val RAIL_TYPES = setOf(TransportStopType.SUBWAY, TransportStopType.TRAIN, TransportStopType.RAILWAY,

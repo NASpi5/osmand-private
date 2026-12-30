@@ -7,6 +7,9 @@
 	<color name="mine_on_accent_dark">#072B60</color>
 	<color name="mine_surface_light">#FFFFFF</color>
 	<color name="mine_surface_dark">#1F2023</color>
+	<!-- What lies on the map by itself, the search bar and the round buttons: on the dark map they would be lost in the colour of a sheet -->
+	<color name="mine_surface_bright_light">#FFFFFF</color>
+	<color name="mine_surface_bright_dark">#2E3034</color>
 	<color name="mine_on_surface_light">#1F1F1F</color>
 	<color name="mine_on_surface_dark">#E3E3E3</color>
 	<color name="mine_on_surface_variant_light">#5E6267</color>

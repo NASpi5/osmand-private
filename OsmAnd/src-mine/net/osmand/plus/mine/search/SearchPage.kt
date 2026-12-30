@@ -33,10 +33,17 @@ import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
 import net.osmand.plus.mine.clientNameFor
 import net.osmand.plus.mine.directions.AskedWay
+import net.osmand.plus.mine.directions.QuickStart
+import net.osmand.plus.mine.directions.leadingMode
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.SheetRise
+import net.osmand.plus.mine.place.isNumberFirst
 import net.osmand.plus.mine.place.placeKind
+import net.osmand.plus.mine.transit.AllLines
+import net.osmand.plus.mine.transit.NamedLine
+import net.osmand.plus.mine.transit.TflLines
+import net.osmand.plus.mine.transit.TransitLine
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
@@ -50,10 +57,13 @@ import net.osmand.plus.search.history.SearchHistoryHelper
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.HistorySource
+import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -129,10 +139,10 @@ class WayStart(val title: String, val isKnown: Boolean)
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
 	val point: FavouritePoint?)
 
-/** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
+/** The full-screen search page: what the user types, what that finds, and what a tap on it does. [onLine]: opens the page of a line of public transport; null for that of all lines. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
-	internal val drives: ShortcutDrives, private val onDirections: (AskedWay) -> Unit) {
+	internal val drives: ShortcutDrives, lines: TflLines, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -146,11 +156,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val ways = Ways(questions)
 	private val links = PastedLink(activity)
 	internal val texts = RowTexts(app, lastFix)
-	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
+	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines)
 	private val kindIcons = KindIcons(app)
 	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers, cover::has)
+	internal val photon = Photon(activity, answers)
 	private val onlinePlaces = OnlinePlaces(app)
 	private val whole = WholePlace(activity)
 	private val details = OnlineDetails(activity, services, onlinePlaces, whole, cover, ::language)
@@ -204,6 +215,20 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val historyChanged = StateChangedListener<HistorySource> {
 		if (app.searchHistoryHelper.getHistoryEntries(false).isEmpty()) {
 			recentSearches.clear()
+		}
+		handler.removeCallbacks(readPast)
+		handler.postDelayed(readPast, PAST_MILLIS)
+	}
+
+	/**
+	 * What was looked for before, as it was read last: the list of the page as such, and that for a point of a route. Read again once
+	 * something has changed there, and not only when the page opens: rows that move under a finger are tapped by mistake.
+	 */
+	private val past = ConcurrentHashMap<Boolean, List<Recent>>()
+
+	private val readPast = Runnable {
+		if (!state.open) {
+			Thread { listOf(false, true).forEach { past[it] = recentPlaces.list(it) } }.start()
 		}
 	}
 
@@ -291,6 +316,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		view.requestFocus()
 		takeKeys()
 		state.open = true
+		// The last one that comes is asked first, and the page of a line may lie under this one
+		closeOnBack.remove()
+		activity.onBackPressedDispatcher.addCallback(activity, closeOnBack)
 		closeOnBack.isEnabled = true
 		if (point != null) {
 			LOG.info("Search page: opened for a point of a route, $point")
@@ -306,6 +334,20 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.travels = modes
 		state.travel = activity.mapActions.routeMode.let { if (it in modes) it else modes.firstOrNull() }
 		open("", night, null, NewWay())
+	}
+
+	/** What the page is about, for the screen that comes once the phone is turned. */
+	class Kept(internal val text: String, internal val point: PointType?, internal val way: NewWay?, internal val travel: ApplicationMode?)
+
+	/** Null if it is not there. */
+	fun keep(): Kept? = if (state.open) Kept(query.trim(), state.routePoint, state.newWay, state.travel) else null
+
+	fun restore(kept: Kept) {
+		if (kept.way != null) {
+			state.travels = modesInOrder(app)
+			state.travel = kept.travel
+		}
+		open(kept.text, app.daynightHelper.isNightMode(ThemeUsageContext.MAP), kept.point, kept.way)
 	}
 
 	/** One of the ends is to be typed. What is there already stands in the field, and what is typed takes its place. */
@@ -347,6 +389,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val to = end.at ?: app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) }
 		if (to == null) {
 			app.showShortToastMessage(R.string.mine_way_no_start)
+			// The page may have made room for the map, and what was chosen there stays
+			open("", state.night, null, NewWay(start))
+			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
 		close()
@@ -415,7 +460,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun fill(result: SearchResult, text: String) {
 		val street = result.`object` as? Street
 		val map = (result.file ?: street?.city?.referenceFile as? BinaryMapIndexReader)?.file?.name.orEmpty()
-		if (result.objectType == ObjectType.STREET && NUMBER_FIRST.any { map.startsWith(it, ignoreCase = true) }) {
+		if (result.objectType == ObjectType.STREET && isNumberFirst(map)) {
 			state.text = TextFieldValue(" " + text.trim(), TextRange(0))
 			onQueryChanged()
 		} else {
@@ -531,7 +576,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** What does not wait for the search. */
 	private fun showAbove(question: Question) {
-		state.quick = quickRows.read(question, state.recents, if (state.choosing == null) ownPlaces else emptyList(), isChoosing)
+		state.quick = quickRows.read(if (state.isOnTrip) "" else query, question, state.recents, if (state.choosing == null) ownPlaces else emptyList(), isChoosing)
 		state.start = if (question.from.isEmpty() || !question.isRoute || !ways.isStartKnown(question, false)) null
 			else WayStart(ways.startOf(question)?.let(::titleOf) ?: question.from, ways.startOf(question) != null)
 	}
@@ -579,9 +624,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val shortcut = state.quick.firstNotNullOfOrNull { row ->
 			row.shortcut?.takeIf { row.text.title.equals(question.name, ignoreCase = true) }
 		}
+		val line = state.quick.firstNotNullOfOrNull { row -> row.result.takeIf { isLineMeant(it) } }
 		when {
+			line != null -> open(line)
 			// "Coffee": there is nothing to find out before the map shows it. But the way to Bank leads to a station
-			kind != null && question.where.isEmpty() && !isChoosing && !question.isRoute ->
+			kind != null && question.where.isEmpty() && !question.isMaybeName && !isChoosing && !question.isRoute ->
 				open(quickRows.search(kind, question.isNearMe, question.wishes))
 			// "King's Cross to work": it has to be known where the way begins
 			shortcut != null && (question.from.isEmpty() || ways.isStartKnown(question, true)) -> open(shortcut)
@@ -605,6 +652,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || pointAsked != null
+
+	/** Home or work is being set, which is not to be left to a guess. */
+	val isOwnChosen: Boolean get() = state.choosing != null || state.routePoint == PointType.HOME || state.routePoint == PointType.WORK
 
 	/** The point of a route that the next place tapped becomes. For a new way none is being typed at first: it is the one that is missing. */
 	private val pointAsked: PointType? get() = state.routePoint ?: state.newWay?.missing
@@ -721,6 +771,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		when (val thing = result.`object`) {
 			is KindSearch -> return open(thing)
+			is NamedLine -> return openLine(thing.line)
+			is AllLines -> return openLine(null)
 			is PlaceLink -> return follow(thing)
 		}
 		when (result.objectType) {
@@ -754,6 +806,19 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		recentSearches.add(search.title)
 		mapSearch.show(search)
 	}
+
+	/** Its page comes up from the foot of the map, and Back leads from there to the words as they were. Null: that of all lines. */
+	private fun openLine(line: TransitLine?) {
+		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
+		close()
+		mapSearch.clear()
+		line?.let { recentSearches.add(it.title) }
+		LOG.info("Search page: a line is opened, ${line?.id ?: "all of them"}")
+		onLine(line)
+	}
+
+	/** The row for how all lines run, where there are any. Not while a place is being chosen, nor on a trip. */
+	fun rowOfLines(): QuickRow? = if (isChoosing || state.isOnTrip || state.newWay != null || !quickRows.areLinesHere) null else quickRows.rowOfAll()
 
 	fun isPlace(result: SearchResult): Boolean =
 		result.location != null && result.objectType?.hasLocation() == true
@@ -876,14 +941,79 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return true
 	}
 
-	private fun openPlace(result: SearchResult) {
-		if (findWay(result.location, titleOf(result))) {
+	/**
+	 * Whether the first place of the list has the way there right under it, as in Google Maps. That is for a place that one travels to: for none round the corner and
+	 * none at the other end of the country, and not for a town or a street without a number.
+	 */
+	fun offersWay(result: SearchResult): Boolean {
+		if (isChoosing || state.isOnTrip || result.location == null || read(query).isRoute) {
+			return false
+		}
+		val isPlace = when (val place = result.`object`) {
+			is OnlinePlace -> !place.isArea && !place.isStreet
+			is Amenity -> !isTown(place) && !place.isRouteTrack
+			is HistoryEntry -> isTravelledTo(place, titleOf(result))
+			is FavouritePoint -> true
+			else -> result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET_INTERSECTION || result.objectType == ObjectType.LOCATION
+		}
+		return isPlace && lastFix.get()?.let { MapUtils.getDistance(it, result.location) in WAY_METRES } == true
+	}
+
+	/** The same for one that was looked for before. Of a street or a town the history has no more than that it is an address, and its name. */
+	private fun isTravelledTo(entry: HistoryEntry, name: String): Boolean {
+		val kept = onlinePlaces.find(entry)
+		return if (kept != null) !OnlinePlaces.isTown(kept) else !entry.name.isAddress || name.any(Char::isDigit)
+	}
+
+	/** Whether a trip there can begin at once: it goes by the way to travel that is set, and by car one knows what that is. */
+	fun offersStart(result: SearchResult): Boolean = activity.leadingMode.isDerivedRoutingFrom(ApplicationMode.CAR) && quickStart.isPossible(result.location)
+
+	/** The way to the place of that row, without its sheet. */
+	fun openWay(result: SearchResult) {
+		LOG.info("Search page: the way to the first place is asked for")
+		leaveFor(result) { at, name -> onDirections(AskedWay(at, name)) }
+	}
+
+	/** The trip there begins with that one tap. */
+	fun startWay(result: SearchResult) {
+		LOG.info("Search page: the trip to the first place begins")
+		leaveFor(result, quickStart::start)
+	}
+
+	/** The page makes room for what [go] shows, and so does the sheet of another place that was open under it. */
+	private fun leaveFor(result: SearchResult, go: (LatLon, PointDescription) -> Unit) {
+		close()
+		mapSearch.clear()
+		activity.contextMenu.close()
+		go(result.location, PointDescription(PointDescription.POINT_TYPE_POI, titleOf(result)))
+		noteDown(result)
+	}
+
+	/** It was looked for, so it is among the places before, with all that a tap on its row would have told of it there. */
+	private fun noteDown(result: SearchResult) {
+		val at = result.location
+		val place = result.`object`
+		if ((place as? FavouritePoint)?.specialPointType != null) {
+			// Home and work have cards of their own
 			return
 		}
-		when (val place = result.`object`) {
-			is OnlinePlace -> return openOnlinePlace(place)
-			is Amenity -> if (result is KnownPlace) return openKnownPlace(place)
+		if (place is Amenity && result is KnownPlace) {
+			withAll(place, ::noteDown)
+			return
 		}
+		val told = when {
+			place !is OnlinePlace -> tell(result)
+			place.isPostcode -> Told(null, describePostcode(place), null)
+			else -> onlinePlaces.open(place).let { Told(it, shared.describe(it), it) }
+		}
+		app.searchHistoryHelper.addNewItemToHistory(at.latitude, at.longitude, told.description, HistorySource.SEARCH,
+			if (place is OnlinePlace) told.place else SearchHistoryHelper.createHistoryObject(told.place, result))
+	}
+
+	/** What is known of a found [place], and what its sheet calls it. [kept]: that again, if it is one from online which the history had. */
+	private class Told(val place: Any?, val description: PointDescription, val kept: Amenity?)
+
+	private fun tell(result: SearchResult): Told {
 		val told = QuickSearchListItem.getPointDescriptionObject(app, result)
 		// Oxford Street has an article, and that has pictures
 		val article = result.spatialResult?.unitedObject?.syntheticAmenity?.takeIf {
@@ -892,42 +1022,56 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
 		val place = known ?: article ?: told.second
-		val description = when {
+		return Told(place, when {
 			place is Amenity && !place.isRouteTrack && place !== article -> shared.describe(place)
 			result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET -> addressOf(result, told.first)
 			else -> told.first
+		}, known)
+	}
+
+	private fun openPlace(result: SearchResult) {
+		if (findWay(result.location, titleOf(result))) {
+			return
 		}
+		when (val place = result.`object`) {
+			is OnlinePlace -> return openOnlinePlace(place)
+			is Amenity -> if (result is KnownPlace) {
+				close()
+				mapSearch.clear()
+				return withAll(place, ::openPlace)
+			}
+		}
+		val told = tell(result)
+		val place = told.place
 		close()
 		mapSearch.clear()
-		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, description,
+		showPlace(result.location, told.kept?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, told.description,
 			SearchHistoryHelper.createHistoryObject(place, result))
-		if (known != null) {
-			details.complete(known)
+		if (told.kept != null) {
+			details.complete(told.kept)
 		} else if (place is Amenity && isTown(place)) {
 			whole.zoomOf(place)?.let { details.round(place, placeKind(place), it) }
 		}
 	}
 
 	/** Of a well-known place no more is in memory than its row tells. The rest is on its map. */
-	private fun openKnownPlace(place: Amenity) {
-		close()
-		mapSearch.clear()
-		Thread({
-			val all = shared.complete(place)
-			app.runInUIThread { openPlace(host.toResult(all)) }
-		}, "Known place").start()
-	}
+	private fun withAll(place: Amenity, then: (SearchResult) -> Unit) = Thread({
+		val all = shared.complete(place)
+		app.runInUIThread { then(host.toResult(all)) }
+	}, "Known place").start()
 
 	/** As its row says it: OsmAnd calls 48 Doughty Street "Doughty Street (Camden Town) 48". */
 	private fun addressOf(result: SearchResult, told: PointDescription): PointDescription = texts.describe(result).let { said ->
 		PointDescription(PointDescription.POINT_TYPE_ADDRESS, said.detail.ifEmpty { null }, said.title).apply { iconName = told.iconName }
 	}
 
+	private fun describePostcode(place: OnlinePlace) = PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name)
+
 	/**
 	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
 	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name. A sight that Wikipedia
-	 * has named opens at once with what it is, and gets its address and its hours, and a town the line around it, as soon as
-	 * OpenStreetMap has told them.
+	 * has named, or a hotel that [Photon] has found, opens at once with what it is, and gets its address and its hours, and a
+	 * town the line around it, as soon as OpenStreetMap has told them.
 	 */
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
@@ -938,12 +1082,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			app.runInUIThread {
 				when {
 					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)
-					place.isPostcode ->
-						showPlace(at, place.zoom, PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), null)
+					place.isPostcode -> showPlace(at, place.zoom, describePostcode(place), null)
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
-			if (known == null && place.isFromWikipedia) {
+			if (known == null && place.hasMore) {
 				details.find(place)
 			}
 		}, "Online place").start()
@@ -1097,6 +1240,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun remove(recent: Recent) {
 		state.removing = null
+		past.clear()
 		state.recents = state.recents - recent
 		state.history = state.history?.mapNotNull { days -> PastDays(days.title, days.all - recent).takeIf { it.all.isNotEmpty() } }
 		Thread {
@@ -1130,8 +1274,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well
 		val forRoute = pointAsked != null
+		past[forRoute]?.let { state.recents = it }
 		Thread {
 			val recents = recentPlaces.list(forRoute)
+			past[forRoute] = recents
 			onlinePlaces.keep(app.searchHistoryHelper.getHistoryEntries(true))
 			app.runInUIThread {
 				state.recents = recents
@@ -1144,10 +1290,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private val LOG = PlatformUtil.getLog(SearchPage::class.java)
 		private const val TYPING_MILLIS = 120L
 		private const val EXIT_MILLIS = 250L
+		private const val PAST_MILLIS = 500L
 		private const val PLACE_ZOOM = 16
+		/** So far away is a place that one travels to and need not first look up how. */
+		private val WAY_METRES = 1000.0..100_000.0
 		/** By their titles in mine_kinds.txt. */
 		private val FIRST_KINDS = listOf("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
-		/** How the names of the maps begin where the number of a house goes before its street. */
-		private val NUMBER_FIRST = listOf("gb_", "ireland_", "isle-of-man_", "us_", "canada_", "australia", "new-zealand_", "france_", "luxembourg_")
 	}
 }

@@ -2,6 +2,7 @@ package net.osmand.plus.mine.place
 
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
+import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
@@ -38,6 +39,7 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 		}
 		val shown = menu.`object`
 		val place = shown as? Amenity ?: (shown as? BaseDetailsObject)?.syntheticAmenity
+			?: (shown as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: placeSavedWith(it) }
 		val isHalf = place != null && !activity.app.routingHelper.isFollowingMode && hasMore(place)
 		if (menu.menuController === before) {
 			// The sheet of the place before has become that of this one

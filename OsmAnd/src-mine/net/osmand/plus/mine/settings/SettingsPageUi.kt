@@ -75,7 +75,7 @@ private val AVOIDED = SettingsPage.AVOIDABLE.zip(listOf(R.string.mine_settings_a
 
 /** OsmAnd's screens that have a row of their own. */
 private val SCREENS = listOf(
-	Triple(R.drawable.mine_ic_directions, R.string.mine_settings_navigation, SettingsScreenType.NAVIGATION),
+	Triple(R.drawable.mine_ic_directions_line, R.string.mine_settings_navigation, SettingsScreenType.NAVIGATION),
 	Triple(R.drawable.mine_ic_settings, R.string.mine_settings_general, SettingsScreenType.GENERAL_PROFILE),
 	Triple(R.drawable.mine_ic_history, R.string.mine_settings_history, SettingsScreenType.HISTORY_SETTINGS),
 	Triple(R.drawable.mine_ic_folder, R.string.mine_settings_storage, SettingsScreenType.DATA_STORAGE))
@@ -132,14 +132,16 @@ private fun Settings(page: SettingsPage) {
 						SwitchRow(R.drawable.mine_ic_map, stringResource(R.string.mine_settings_engine),
 							stringResource(R.string.mine_settings_engine_detail), state.engine, page::setEngine)
 						SwitchRow(R.drawable.mine_ic_photo, stringResource(R.string.mine_settings_photos),
-							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos)
+							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos, R.string.mine_settings_photos_sent)
 						SwitchRow(R.drawable.mine_ic_search, stringResource(R.string.mine_settings_online),
-							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline)
+							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline, R.string.mine_settings_online_sent)
 						if (state.online) {
 							ServerRow(page)
 						}
 						SwitchRow(R.drawable.mine_ic_bus, stringResource(R.string.mine_transitous_setting),
-							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous)
+							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous, R.string.mine_transitous_sent)
+						SwitchRow(R.drawable.mine_ic_directions_line, stringResource(R.string.mine_ways_setting), stringResource(R.string.mine_ways_setting_about), state.onlineWays,
+							page::setOnlineWays, R.string.mine_ways_sent)
 						page.rail?.let { rail ->
 							KeyRow(R.drawable.mine_ic_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
 						}
@@ -182,9 +184,11 @@ private fun <T> Chips(@StringRes titleId: Int, choices: List<Pair<T, Int>>, isOn
 	}
 }
 
+/** [sentId]: who gets to know what while it is on. That stands there as long as it is off, and else behind a tap. */
 @Composable
-private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, on: Boolean, set: (Boolean) -> Unit) {
+private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, on: Boolean, set: (Boolean) -> Unit, @StringRes sentId: Int? = null) {
 	val colors = MaterialTheme.colorScheme
+	var isTold by remember { mutableStateOf(!on) }
 	Row(
 		modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).heightIn(min = 64.dp)
 			.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -195,6 +199,12 @@ private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, o
 		Column(Modifier.weight(1f)) {
 			Text(title, style = MaterialTheme.typography.bodyLarge)
 			Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+			if (sentId != null && isTold) {
+				Text(stringResource(sentId), Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+			} else if (sentId != null) {
+				Text(stringResource(R.string.mine_settings_sent), Modifier.clickable { isTold = true }.padding(vertical = 6.dp), color = colors.primary,
+					style = MaterialTheme.typography.labelLarge)
+			}
 		}
 		Spacer(Modifier.width(16.dp))
 		// The whole row is the switch

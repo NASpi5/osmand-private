@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -58,16 +60,24 @@ import net.osmand.plus.mine.engine.MapEngine
 fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 	val base = if (night) darkColorScheme() else lightColorScheme()
 	val surface = colorResource(if (night) R.color.mine_surface_dark else R.color.mine_surface_light)
+	val soft = colorResource(if (night) R.color.mine_surface_variant_dark else R.color.mine_surface_variant_light)
+	val grey = colorResource(if (night) R.color.mine_on_surface_variant_dark else R.color.mine_on_surface_variant_light)
 	MaterialTheme(
 		colorScheme = base.copy(
 			primary = colorResource(if (night) R.color.mine_accent_dark else R.color.mine_accent_light),
 			onPrimary = colorResource(if (night) R.color.mine_on_accent_dark else R.color.mine_on_accent_light),
 			surface = surface,
 			onSurface = colorResource(if (night) R.color.mine_on_surface_dark else R.color.mine_on_surface_light),
-			onSurfaceVariant = colorResource(
-				if (night) R.color.mine_on_surface_variant_dark else R.color.mine_on_surface_variant_light),
-			surfaceVariant = colorResource(
-				if (night) R.color.mine_surface_variant_dark else R.color.mine_surface_variant_light),
+			onSurfaceVariant = grey,
+			surfaceVariant = soft,
+			surfaceBright = colorResource(if (night) R.color.mine_surface_bright_dark else R.color.mine_surface_bright_light),
+			// Of its own the ground of a dialog and the track of a switch have some lilac in them
+			surfaceContainerLowest = surface,
+			surfaceContainerLow = surface,
+			surfaceContainer = surface,
+			surfaceContainerHigh = surface,
+			surfaceContainerHighest = soft,
+			outline = grey,
 			outlineVariant = colorResource(if (night) R.color.mine_outline_dark else R.color.mine_outline_light),
 			secondaryContainer = colorResource(
 				if (night) R.color.mine_accent_soft_dark else R.color.mine_accent_soft_light),
@@ -75,6 +85,7 @@ fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 				if (night) R.color.mine_accent_dark else R.color.mine_accent_light),
 			surfaceTint = surface
 		),
+		typography = LETTERS,
 		content = content
 	)
 }
@@ -98,12 +109,21 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					}
 				}
 				AnimatedVisibility(
-					visible = state.layersVisible && !screen.isListFull && (state.areaOffered || state.searchingArea),
+					visible = state.isBare && state.listTitle == null && !screen.isListFull && (state.areaOffered || state.searchingArea),
 					modifier = Modifier.align(Alignment.CenterHorizontally),
 					enter = fadeIn() + slideInVertically { -it / 2 },
 					exit = fadeOut()
 				) {
 					AreaPill(state, screen)
+				}
+				// A trip that was begun from the search page: no sheet says that its way is still looked for
+				AnimatedVisibility(
+					visible = state.isBare && screen.isStarting,
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					enter = fadeIn(),
+					exit = fadeOut()
+				) {
+					StartingPill()
 				}
 				AnimatedContent(
 					targetState = state.notice,
@@ -132,7 +152,8 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 @Composable
 private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	val colors = MaterialTheme.colorScheme
-	val title = state.searchTitle ?: state.placeTitle
+	// Beside the directions a place has nothing to do with what had led to those
+	val title = if (state.isBeside) state.placeTitle else state.listTitle ?: state.searchTitle ?: state.placeTitle
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier
@@ -141,13 +162,12 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 			.fillMaxWidth()
 			.height(BAR_HEIGHT),
 		shape = CircleShape,
-		color = colors.surface,
+		color = colors.surfaceBright,
 		shadowElevation = 3.dp
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (title == null) {
-				// Our pin where Google Maps has its logo
-				Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.mine_logo), null, tint = colors.primary) }
+				Logo(Modifier.size(44.dp))
 			} else {
 				BarButton(R.drawable.mine_ic_back, stringResource(R.string.mine_back)) { screen.backFromTitle() }
 			}
@@ -168,6 +188,15 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				AccountButton { screen.openMenu() }
 			}
 		}
+	}
+}
+
+/** Our pin where Google Maps has its logo: that of the app's icon in its two blues, and at night in one that is light enough. */
+@Composable
+internal fun Logo(modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Box(modifier, contentAlignment = Alignment.Center) {
+		Icon(painterResource(R.drawable.mine_logo), null, tint = if (colors.surface.luminance() < 0.5f) colors.primary else Color.Unspecified)
 	}
 }
 
@@ -198,7 +227,7 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 		modifier = Modifier.padding(vertical = 6.dp),
 		enabled = !state.searchingArea,
 		shape = CircleShape,
-		color = colors.surface,
+		color = colors.surfaceBright,
 		shadowElevation = 4.dp
 	) {
 		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
@@ -207,6 +236,18 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 			Spacer(Modifier.width(8.dp))
 			Text(stringResource(if (state.searchingArea) R.string.mine_searching else R.string.mine_search_area),
 				color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+		}
+	}
+}
+
+@Composable
+private fun StartingPill() {
+	val colors = MaterialTheme.colorScheme
+	Surface(Modifier.padding(vertical = 6.dp), shape = CircleShape, color = colors.surfaceBright, shadowElevation = 4.dp) {
+		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+			CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+			Spacer(Modifier.width(10.dp))
+			Text(stringResource(R.string.mine_rerouting), color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }
@@ -249,7 +290,7 @@ private fun Chips(screen: MapScreen) {
 @Composable
 private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, shape = CircleShape, color = colors.surface, shadowElevation = 2.dp) {
+	Surface(onClick = onClick, shape = CircleShape, color = colors.surfaceBright, shadowElevation = 2.dp) {
 		Row(
 			modifier = Modifier.height(36.dp).padding(start = 10.dp, end = 16.dp),
 			verticalAlignment = Alignment.CenterVertically

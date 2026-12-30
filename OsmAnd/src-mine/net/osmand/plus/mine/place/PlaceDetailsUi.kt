@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +56,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.saved.PlaceDialog
+import net.osmand.plus.mine.saved.SavedIn
+import net.osmand.plus.mine.saved.SavedList
+import net.osmand.plus.mine.search.TintedIcon
 
 private val PHOTO_HEIGHT = 176.dp
 private val PHOTO_SHAPE = RoundedCornerShape(12.dp)
@@ -62,7 +70,7 @@ private const val FEW_LINES = 3
 @Composable
 fun PlaceDetailsUi(sheet: PlaceSheet) {
 	val state = sheet.state
-	LaunchedEffect(Unit) { state.readHours() }
+	LaunchedEffect(state.returns) { state.readHours() }
 	LaunchedEffect(state.seen) {
 		if (state.seen) {
 			state.load()
@@ -99,11 +107,12 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 		if (state.text.isNotEmpty()) {
 			About(sheet)
 		}
+		state.lists.forEach { ListRow(it, sheet) }
 		if (state.note.isNotEmpty()) {
 			DetailRow(R.drawable.mine_ic_note, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
 		}
 		if (state.address.isNotEmpty()) {
-			DetailRow(R.drawable.mine_ic_pin, { sheet.copy(state.address) }, { sheet.copy(state.address) }) {
+			DetailRow(R.drawable.mine_ic_pin, sheet::showOnMap, { sheet.copy(state.address) }) {
 				Text(state.address)
 			}
 		}
@@ -183,13 +192,13 @@ private fun About(sheet: PlaceSheet) {
 private fun Hours(state: PlaceState) {
 	val week = state.week
 	if (week == null) {
-		// The rules themselves where OsmAnd cannot read them: "sunrise-sunset"
-		DetailRow(R.drawable.mine_ic_clock) { Text(if (state.hoursRead) state.hours else "") }
+		// The rules themselves where they cannot be read, or are nothing but words: "by appointment"
+		DetailRow(R.drawable.mine_ic_clock) { Text(if (state.hoursRead) state.hours.removeSurrounding("\"") else "") }
 		return
 	}
 	DetailRow(R.drawable.mine_ic_clock, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
 		Column {
-			Text(if (state.hasOurTime) hoursText(week.isOpen, week.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
+			Text(if (state.hasOurTime) hoursText(week.now.isOpen, week.now.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
 			week.days.first().holiday?.takeIf { state.hasOurTime && !state.weekOpen }?.let { HolidayText(it) }
 		}
 	}
@@ -205,6 +214,7 @@ private fun Hours(state: PlaceState) {
 					}
 				}
 			}
+			week.remarks.forEach { Text(it, Modifier.padding(vertical = 5.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
 		}
 	}
 }
@@ -231,15 +241,60 @@ private fun Facts(facts: List<PlaceFact>) {
 	}
 }
 
+/** The sign of a list of saved places, in the list's own colour as on the map. */
+@Composable
+private fun ListSign(list: SavedList) {
+	val context = LocalContext.current
+	TintedIcon(remember(list.icon) { PlaceGlyphs.of(context).of(list.icon)?.asDrawable() }, Color(list.colour), 24.dp)
+}
+
+/** One of the lists that the place is in, with what was written about it there. A tap opens the list. */
+@Composable
+private fun ListRow(saved: SavedIn, sheet: PlaceSheet) {
+	var isWriting by remember { mutableStateOf(false) }
+	val list = saved.list
+	val note = saved.note
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.weight(1f)) {
+			DetailRow({ ListSign(list) }, if (sheet.takesList) ({ sheet.openList(list) }) else null, if (note.isEmpty()) null else ({ sheet.copy(note) })) {
+				Column {
+					Text(stringResource(R.string.mine_place_in_list, list.name))
+					if (note.isNotEmpty()) {
+						Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
+				}
+			}
+		}
+		IconButton(onClick = { isWriting = true }, Modifier.padding(end = 4.dp)) {
+			Icon(painterResource(R.drawable.mine_ic_edit), stringResource(R.string.mine_saved_describe), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+	}
+	if (isWriting) {
+		PlaceDialog(saved.point, { name, words ->
+			isWriting = false
+			sheet.describe(saved, name, words)
+		}) { isWriting = false }
+	}
+}
+
 /** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
+@Composable
+private fun DetailRow(@DrawableRes iconId: Int, onClick: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
+	DetailRow({ Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary) }, onClick, onCopy, unfolded, text)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy: (() -> Unit)? = null,
-	unfolded: Boolean? = null, text: @Composable () -> Unit) {
+private fun DetailRow(sign: @Composable () -> Unit, onClick: (() -> Unit)?, onCopy: (() -> Unit)?, unfolded: Boolean? = null, text: @Composable () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = onCopy, onClick = onClick).heightIn(min = 52.dp)
+	// What a tap does nothing on does not answer to one either
+	val touch = when {
+		onClick != null -> Modifier.combinedClickable(onLongClick = onCopy, onClick = onClick)
+		onCopy != null -> Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onCopy, onClick = {})
+		else -> Modifier
+	}
+	Row(Modifier.fillMaxWidth().then(touch).heightIn(min = 52.dp)
 		.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = colors.primary)
+		sign()
 		Spacer(Modifier.width(24.dp))
 		Box(Modifier.weight(1f)) { text() }
 		if (unfolded != null) {

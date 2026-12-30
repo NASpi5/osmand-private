@@ -27,7 +27,11 @@ enum class RouteWish(@StringRes val title: Int) {
 data class TransitWish(
 	/** To go by these and nothing else; by whatever there is if none is chosen. */
 	val rides: Set<Ride> = emptySet(),
-	val route: RouteWish = RouteWish.BEST
+	val route: RouteWish = RouteWish.BEST,
+	/** Only from stops that one can walk to: others are no answer, however far away these are. */
+	val isOnFoot: Boolean = false,
+	/** Somebody drives at these ends of the trip, as is known from before: there is no need to ask whether one can go without. */
+	val driven: Set<TripEnd> = emptySet()
 ) {
 	val isNone: Boolean get() = rides.isEmpty() && route == RouteWish.BEST
 }

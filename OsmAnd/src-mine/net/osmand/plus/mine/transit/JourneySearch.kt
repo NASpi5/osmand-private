@@ -10,9 +10,10 @@ import kotlin.math.max
  *
  * No service tells the last connection of a day. It is among the journeys that are there by four in the morning after it, but the night buses go until then and
  * would be all of them. So the trains are asked for first, and what goes later than the last of them after that. [now]: what has left before is of no use.
+ * [isWanted]: somebody still waits for them.
  */
 internal class JourneySearch(private val source: JourneySource, private val from: LatLon, private val to: LatLon, private val time: TripTime, private val wish: TransitWish,
-	private val now: Long = System.currentTimeMillis()) {
+	private val now: Long = System.currentTimeMillis(), private val isWanted: () -> Boolean = { true }) {
 
 	private var count = 0
 	private var isByTrain = false
@@ -20,12 +21,13 @@ internal class JourneySearch(private val source: JourneySource, private val from
 	@Throws(IOException::class)
 	fun first(): List<Journey> {
 		if (!time.isLast) {
-			return source.journeys(from, to, time, wish)
+			return source.journeys(from, to, time, wish, isWanted)
 		}
 		// Whoever has said what to go by gets the last one by that
 		if (wish.rides.isEmpty()) {
 			val trains = try {
-				connections(source.journeys(from, to, time, wish.copy(rides = Ride.entries.toSet() - Ride.BUS)))
+				// A bus may go where the trains are too far away
+				connections(source.journeys(from, to, time, wish.copy(rides = Ride.entries.toSet() - Ride.BUS, isOnFoot = true), isWanted))
 			} catch (e: SourceException) {
 				if (!e.isNothingFound) {
 					throw e
@@ -37,7 +39,7 @@ internal class JourneySearch(private val source: JourneySource, private val from
 				return trains
 			}
 		}
-		val all = source.journeys(from, to, time, wish)
+		val all = source.journeys(from, to, time, wish, isWanted)
 		return connections(all).ifEmpty { all }
 	}
 
@@ -47,7 +49,7 @@ internal class JourneySearch(private val source: JourneySource, private val from
 		val number = count++
 		return when {
 			!time.isLast -> source.others(from, to, time, wish, known, number)
-			isByTrain && number == 0 -> connections(source.journeys(from, to, time, wish))
+			isByTrain && number == 0 -> connections(source.journeys(from, to, time, wish, isWanted))
 			else -> null
 		}
 	}

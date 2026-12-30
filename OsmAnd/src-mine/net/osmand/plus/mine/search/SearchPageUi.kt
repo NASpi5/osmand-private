@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.search
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -77,13 +78,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.timeColor
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.BAR_HEIGHT
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.map.searchStyle
+import net.osmand.plus.mine.transit.LineTitle
+import net.osmand.plus.mine.transit.NamedLine
+import net.osmand.plus.mine.transit.TransitLine
+import net.osmand.plus.mine.transit.modeIcon
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -235,6 +242,7 @@ private fun Suggestions(page: SearchPage) {
 	val shortcuts = if (routePoint == PointType.HOME || routePoint == PointType.WORK) emptyList() else state.shortcuts
 	val isPoint = routePoint != null && state.choosing == null
 	val myLocation = remember(state.open, routePoint) { page.offersMyLocation() }
+	val lines = remember(state.open, page.isChoosing) { page.rowOfLines() }
 	// What is chosen is a place: a type of places looked at before is none
 	val recents = remember(state.recents, page.isChoosing) {
 		if (page.isChoosing) state.recents.filter { page.isPlace(it.result) } else state.recents
@@ -260,7 +268,7 @@ private fun Suggestions(page: SearchPage) {
 		if (onWay.isNotEmpty()) {
 			item {
 				Row(
-					modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+					modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = SIGNS, end = 16.dp, top = 4.dp, bottom = 4.dp),
 					horizontalArrangement = Arrangement.spacedBy(8.dp)
 				) {
 					onWay.forEach { kind -> AssistChip(onClick = { page.setText(kind.title) }, label = { Text(kind.title) }) }
@@ -280,6 +288,7 @@ private fun Suggestions(page: SearchPage) {
 		if (state.isHistoryRead && recents.size <= FEW_RECENTS) {
 			items(page.firstKinds()) { ResultRow(it.result, page, it.text) }
 		}
+		lines?.let { row -> item { ResultRow(row.result, page, row.text, row.icon) } }
 		if (routePoint == null && state.newWay == null) {
 			item {
 				ActionRow(R.drawable.mine_ic_list, stringResource(R.string.mine_more_search_options)) {
@@ -292,7 +301,7 @@ private fun Suggestions(page: SearchPage) {
 
 /** Over rows that belong together. */
 @Composable
-internal fun RowsHead(text: String) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+internal fun RowsHead(text: String) = Text(text, Modifier.padding(start = SIGNS, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
 	style = MaterialTheme.typography.titleSmall)
 
 @Composable
@@ -304,12 +313,12 @@ internal fun RecentRow(recent: Recent, page: SearchPage) =
 private fun CarCard(car: ParkedCar, page: SearchPage) {
 	val colors = MaterialTheme.colorScheme
 	Column {
-		Row(Modifier.fillMaxWidth().clickable { page.go(car.shortcut) }.heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp),
+		Row(Modifier.fillMaxWidth().clickable { page.go(car.shortcut) }.heightIn(min = 72.dp).padding(start = SIGNS, end = 4.dp),
 			verticalAlignment = Alignment.CenterVertically) {
-			Box(Modifier.size(36.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+			Box(Modifier.size(SIGN).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
 				Icon(painterResource(car.shortcut.iconId), null, Modifier.size(20.dp), tint = colors.onPrimary)
 			}
-			Column(Modifier.weight(1f).padding(start = 24.dp)) {
+			Column(Modifier.weight(1f).padding(start = AFTER_SIGN)) {
 				Text(car.shortcut.title, style = MaterialTheme.typography.bodyLarge)
 				if (car.text.isNotEmpty()) {
 					Text(car.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -358,13 +367,13 @@ private fun ShortcutCard(shortcut: Shortcut, page: SearchPage, modifier: Modifie
 				onLongClickLabel = if (hasSheet) stringResource(R.string.mine_shortcut_place) else null,
 				onLongClick = if (hasSheet) ({ page.open(shortcut) }) else null,
 				onClick = { page.go(shortcut) })
-			.padding(start = 14.dp, end = 10.dp),
+			.padding(start = SIGNS, end = 10.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
-		Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+		Box(Modifier.size(SIGN).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
 			Icon(painterResource(shortcut.iconId), null, Modifier.size(20.dp), tint = colors.primary)
 		}
-		Column(Modifier.padding(start = 12.dp)) {
+		Column(Modifier.padding(start = AFTER_SIGN)) {
 			Text(shortcut.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			val line = time ?: address
 			if (line.isNotEmpty()) {
@@ -389,22 +398,32 @@ private fun Results(page: SearchPage) {
 	}
 	val searched = state.corrected ?: state.text.text
 	val typed = remember(searched) { wordsOf(searched) }
+	// The row on top, if it is a place: one that was found, or one from before
+	val lead = remember(state.results, state.quick, state.chain) {
+		val first = if (state.quick.isNotEmpty()) state.quick.first().result
+			else state.results.firstOrNull()?.takeIf { state.onlineAt > 0 && (state.chain == null || state.chainAt > 0) }
+		first?.takeIf(page::offersWay)
+	}
 	LazyColumn(Modifier.fillMaxSize(), list) {
 		state.start?.let { start -> item { StartRow(start) } }
 		items(state.quick) { row ->
-			ResultRow(row.result, page, row.text, row.icon, typed) {
-				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
+			val named = row.result.`object` as? NamedLine
+			if (named != null) LineRow(named.line, row.text.detail) { page.open(row.result) }
+			else WithWay(row.result, page, row.result === lead) {
+				ResultRow(row.result, page, row.text, row.icon, typed) {
+					if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
+				}
 			}
 		}
 		state.corrected?.let { corrected -> item { Corrected(corrected.trim(), state.text.text.trim(), page::searchAsTyped) } }
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
 		val first = if (state.chain == null) emptyList() else named.take(state.chainAt)
-		items(first) { ResultRow(it, page, typed = typed) }
+		items(first) { PlaceRow(it, page, typed, it === lead) }
 		state.chain?.let { chain ->
 			item { ResultRow(ResultText(chain.title, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
 		}
-		items(named.drop(first.size)) { ResultRow(it, page, typed = typed) }
+		items(named.drop(first.size)) { PlaceRow(it, page, typed, it === lead) }
 		// Right under the places it is about
 		if (page.showsWorldPlaces()) {
 			item { Note(stringResource(R.string.mine_world_credit)) }
@@ -425,7 +444,7 @@ private fun Results(page: SearchPage) {
 		items(state.results.drop(named.size)) { ResultRow(it, page, typed = typed) }
 		if (state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
-				Column(Modifier.padding(16.dp)) {
+				Column(Modifier.padding(horizontal = SIGNS, vertical = 16.dp)) {
 					Text(stringResource(R.string.mine_nothing_found), style = MaterialTheme.typography.bodyLarge)
 					Text(stringResource(R.string.mine_nothing_found_try), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
 						style = MaterialTheme.typography.bodyMedium)
@@ -442,10 +461,33 @@ private fun Results(page: SearchPage) {
 	}
 }
 
+@Composable
+private fun PlaceRow(result: SearchResult, page: SearchPage, typed: List<String>, isLead: Boolean) =
+	WithWay(result, page, isLead) { ResultRow(result, page, typed = typed) }
+
+/** The [row] of a place. [isLead]: it is the first of all, and one gets there from right under it, or sets out at once. */
+@Composable
+private fun WithWay(result: SearchResult, page: SearchPage, isLead: Boolean, row: @Composable () -> Unit) {
+	Column {
+		row()
+		if (isLead) {
+			// More is found while a finger is on its way. A trip begins without a question, and it should not be one to the place that has just come first
+			val since = remember(result.location, result.localeName) { SystemClock.uptimeMillis() }
+			fun isSeen() = SystemClock.uptimeMillis() - since > SEEN_MILLIS
+			Row(Modifier.padding(start = SIGNS + SIGN + AFTER_SIGN, end = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				Pill(R.drawable.mine_ic_directions, stringResource(R.string.mine_directions)) { if (isSeen()) page.openWay(result) }
+				if (page.offersStart(result)) {
+					Pill(R.drawable.mine_ic_start, stringResource(R.string.shared_string_control_start)) { if (isSeen()) page.startWay(result) }
+				}
+			}
+		}
+	}
+}
+
 /** The places are those of a name that is spelled nearly as what was typed. A tap finds what is spelled just like that. */
 @Composable
 private fun Corrected(name: String, typed: String, onAsTyped: () -> Unit) {
-	Column(Modifier.fillMaxWidth().clickable(onClick = onAsTyped).padding(horizontal = 16.dp, vertical = 8.dp)) {
+	Column(Modifier.fillMaxWidth().clickable(onClick = onAsTyped).padding(horizontal = SIGNS, vertical = 8.dp)) {
 		Text(stringResource(R.string.mine_results_for, name), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		Text(stringResource(R.string.mine_results_instead, typed), Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.primary,
 			style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -470,7 +512,7 @@ private fun StartRow(start: WayStart) {
 @Composable
 private fun Note(text: String) {
 	Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-		modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+		modifier = Modifier.padding(horizontal = SIGNS, vertical = 12.dp))
 }
 
 @Composable
@@ -487,6 +529,23 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 		Spacer(Modifier.width(12.dp))
 		Text(title, color = colors.primary, style = MaterialTheme.typography.titleSmall, maxLines = 2,
 			overflow = TextOverflow.Ellipsis)
+	}
+}
+
+/** A line of public transport in the colours that it has at its stations. */
+@Composable
+private fun LineRow(line: TransitLine, about: String, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+			Box(Modifier.size(SIGN).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+				Icon(painterResource(modeIcon(line.mode)), null, Modifier.size(20.dp), tint = colors.primary)
+			}
+		}
+		Column(Modifier.weight(1f).padding(start = 12.dp)) {
+			LineTitle(line, 16.sp)
+			Text(about, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
 	}
 }
 
@@ -520,7 +579,7 @@ private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() ->
 		verticalAlignment = Alignment.CenterVertically
 	) {
 		Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-			Box(Modifier.size(36.dp).background(if (isTinted) colors.secondaryContainer else colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) { icon() }
+			Box(Modifier.size(SIGN).background(if (isTinted) colors.secondaryContainer else colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) { icon() }
 			if (text.distance.isNotEmpty()) {
 				Text(text.distance, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
 					maxLines = 1, modifier = Modifier.padding(top = 2.dp))
@@ -568,6 +627,11 @@ private fun marked(title: String, typed: List<String>): AnnotatedString = buildA
 private fun ResultIcon(result: SearchResult, page: SearchPage) = TintedIcon(remember(result) { page.icon(result) },
 	MaterialTheme.colorScheme.run { if (isStation(result)) primary else onSurfaceVariant }, 20.dp)
 
+/** Down the whole page the discs begin at one line, and so do the words after them. */
+private val SIGNS = 22.dp
+private val SIGN = 36.dp
+private val AFTER_SIGN = 18.dp
+
 /** What is said when the search online came to nothing. */
 private val OUTCOMES = mapOf(
 	Online.NOTHING to R.string.mine_online_nothing,
@@ -580,5 +644,7 @@ private const val SOME_RECENTS = 10
 private const val FEW_RECENTS = 3
 private const val APOSTROPHES = "'’ʼ"
 private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
+/** Since the first place of the list is another one: until then a finger may have been on its way to what was there before. */
+private const val SEEN_MILLIS = 500L
 private const val FOCUS_TRIES = 5
 private const val FOCUS_CHECK_MS = 120L

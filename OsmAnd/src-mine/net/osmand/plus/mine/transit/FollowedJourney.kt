@@ -266,8 +266,8 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 			// Out of sight it goes on as it did. At the end of the last one nobody sees one arrive: that is taken for granted some time after it, so its end stays where it is
 			return if (then == null) now + ((1 - progress.share) * lasts).toLong() else if (progress.index == last) then else max(then, now)
 		}
-		// Whoever planned it knows best how fast one walks there
-		val pace = if (leg.metres > 0) (leg.metres.toDouble() / lasts).coerceIn(SLOW, FAST) else PACE
+		// Whoever planned it knows best how fast one walks there, or drives
+		val pace = if (leg.metres == 0) PACE else (leg.metres.toDouble() / lasts).let { if (leg.isDriven) it else it.coerceIn(SLOW_WALK, FAST) }
 		return now + (progress.metres / pace).toLong()
 	}
 
@@ -294,7 +294,6 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 		const val LEAST_WALK_MS = 60_000L
 		/** Of somebody on foot, in metres a millisecond. */
 		const val PACE = 0.0012
-		const val SLOW = 0.0009
 		const val FAST = 0.0016
 	}
 }
