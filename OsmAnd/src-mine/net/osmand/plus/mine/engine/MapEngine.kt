@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.drawable.Drawable
 import android.view.MotionEvent
+import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.graphics.ColorUtils
 import gnu.trove.list.array.TIntArrayList
@@ -34,7 +35,7 @@ import kotlin.math.hypot
  *
  * The engine's map lies in a view of its own under OsmAnd's layers ([EngineHost]). OsmAnd's picture of where
  * the map is and the engine's camera are kept the same in both directions. OsmAnd's own renderer stays in
- * the app: with the engine off, or after a start it did not get through, the map is drawn as before.
+ * the app: with the engine off, or after a start that it did not get through, the map is drawn as before.
  *
  * On the main thread, but for [isOn], [transitToRead] and [readTransit].
  */
@@ -47,6 +48,8 @@ object MapEngine {
 	// switch was turned, and the engine would stay off where it was tried then and turned off again
 	private const val KEY_ON = "draws"
 	private const val KEY_STARTING = "starting"
+	private const val KEY_SINCE = "starting_since"
+	private const val KEY_FAILED = "failed"
 	private const val KEY_SATELLITE = "satellite"
 
 	/** On from the first start. Its switch in the layers sheet goes back to OsmAnd's own renderer. */
@@ -63,8 +66,9 @@ object MapEngine {
 	@Volatile
 	private var state = UNKNOWN
 
-	/** The engine was turned off because the app did not live through its last start: to be said once. */
-	private var failedToStart = false
+	/** The engine is off because the app did not live through its last start: what is to be said of it, once. Else 0. */
+	@StringRes
+	private var failure = 0
 
 	/**
 	 * The engine has drawn its map for some seconds in this run of the app. A map screen that is made anew
@@ -98,15 +102,33 @@ object MapEngine {
 			val preferences = preferences(context)
 			var on = preferences.getBoolean(KEY_ON, ON_AT_FIRST)
 			if (on && preferences.getBoolean(KEY_STARTING, false)) {
-				// The app died while the engine started. Not again: OsmAnd's renderer draws the map
-				preferences.edit().putBoolean(KEY_ON, false).remove(KEY_STARTING).commit()
-				on = false
-				failedToStart = true
-				LOG.warn("Map engine: off, the app did not get through its last start")
+				on = isForgiven(context, preferences)
 			}
 			state = if (on) ON else OFF
 		}
 		return state
+	}
+
+	/**
+	 * The app died while the engine started. If that came from outside, the engine has nothing to do with it. Else OsmAnd's renderer draws the map
+	 * in this run, and the engine is tried again in the next: only a second time in a row turns it off.
+	 */
+	private fun isForgiven(context: Context, preferences: SharedPreferences): Boolean {
+		val edit = preferences.edit().remove(KEY_STARTING)
+		val isForgiven = LastEnd(context).isFromOutside(preferences.getLong(KEY_SINCE, 0))
+		if (isForgiven) {
+			LOG.info("Map engine: the app was ended from outside in its last start")
+		} else if (preferences.getBoolean(KEY_FAILED, false)) {
+			edit.putBoolean(KEY_ON, false).remove(KEY_FAILED)
+			failure = R.string.mine_engine_failed
+			LOG.warn("Map engine: off, the app did not get through its last two starts")
+		} else {
+			edit.putBoolean(KEY_FAILED, true)
+			failure = R.string.mine_engine_failed_once
+			LOG.warn("Map engine: off for this run, the app did not get through its last start")
+		}
+		edit.commit()
+		return isForgiven
 	}
 
 	/**
@@ -123,9 +145,9 @@ object MapEngine {
 				hosts.remove(container)
 				existing.destroy()
 			}
-			if (failedToStart) {
-				failedToStart = false
-				app.showToastMessage(R.string.mine_engine_failed)
+			if (failure != 0) {
+				app.showToastMessage(failure)
+				failure = 0
 			}
 			return false
 		}
@@ -134,7 +156,7 @@ object MapEngine {
 			return true
 		}
 		hosts.remove(container)
-		// Kept until the map has been on the screen for a while: a start that kills the app is not tried twice
+		// Kept until the map has been on the screen for a while: a start that kills the app is not tried again and again
 		starting(app)
 		val host = try {
 			EngineHost.create(container, tileView)
@@ -205,7 +227,7 @@ object MapEngine {
 		if (proven) {
 			return false
 		}
-		preferences(context).edit().putBoolean(KEY_STARTING, true).commit()
+		preferences(context).edit().putBoolean(KEY_STARTING, true).putLong(KEY_SINCE, System.currentTimeMillis()).commit()
 		return true
 	}
 
@@ -219,7 +241,11 @@ object MapEngine {
 		}
 		val preferences = preferences(context)
 		if (preferences.getBoolean(KEY_STARTING, false)) {
-			preferences.edit().remove(KEY_STARTING).apply()
+			val edit = preferences.edit().remove(KEY_STARTING)
+			if (well) {
+				edit.remove(KEY_FAILED)
+			}
+			edit.apply()
 			LOG.info("Map engine: " + if (well) "started well" else "off the screen in good order")
 		}
 	}

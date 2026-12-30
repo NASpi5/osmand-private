@@ -503,7 +503,7 @@ def _():
                          r"\d+ px beside it off by ([\d.]+) px", since)
     check("its map is where OsmAnd has the map",
           camera and float(camera[-1][3]) <= 3 and float(camera[-1][4]) <= 3, camera and camera[-1][0])
-    trouble = engine_said(r"(did not start|the map did not load|no picture|off, the app did not|could not|does not).*",
+    trouble = engine_said(r"(did not start|the map did not load|no picture|off[^,]*, the app did not|could not|does not).*",
                           since)
     check("no trouble in its log", not trouble, trouble and trouble[-1][0])
     # The dot is the engine's own: OsmAnd tells it where the phone is
@@ -552,6 +552,45 @@ def _():
     tap("My location", 4)
     wait_map()
 
+@step("cut short", 420, "cut-short", extra=True)
+def _():
+    """A start of the app that is ended from outside is not held against the new map engine: it draws the map at the next one. A start in which the app dies
+    leaves the map to OsmAnd's renderer for one run, and then the engine is tried again. Only the second death in a row turns it off."""
+    def cut(end):
+        """Starts the app, and ends it in that way while the engine still starts. True if that was in time."""
+        sh(f"am force-stop {PKG}")
+        since = now()
+        launch(0)
+        begun = until(lambda: engine_said("attached", since), 60, every=0.3)
+        sh(end.format(sh(f"pidof {PKG}").strip()))
+        return bool(begun) and not engine_said("started well", since)
+    def start():
+        """What the engine says of the start after that."""
+        global started, launched
+        started, launched = now(), time.time()
+        launch(6)
+        wait_for(SEARCH_BAR, 60)
+        said = until(lambda: engine_said("(attached|off for this run|off,)", started), 30)
+        return said and said[-1][1]
+    dies = "kill -9 {}"
+    try:
+        fresh()
+        until(lambda: engine_said("started well", started), 60)
+        check("a start that is ended from outside is not held against the engine", cut(f"am force-stop {PKG}") and start() == "attached")
+        until(lambda: engine_said("started well", started), 60)
+        time.sleep(2)
+        check("one that the app does not live through leaves the map to OsmAnd's for a run", cut(dies) and start() == "off for this run")
+        wait_map(seconds=120)
+        shot("cut-short")
+        sh(f"am force-stop {PKG}")
+        check("and then the engine is tried again", start() == "attached" and until(lambda: engine_said("started well", started), 60))
+        time.sleep(2)
+        check("a second one in a row turns it off", cut(dies) and start() == "off for this run" and cut(dies) and start() == "off,")
+    finally:
+        sh(f"am force-stop {PKG}")
+        sh(f"rm -f /data/data/{PKG}/shared_prefs/mapsand_engine.xml")
+        fresh()
+
 @step("old engine", 150, "old-engine-switch old-engine-map", extra=True)
 def _():
     """The switch in the layers sheet goes back to OsmAnd's own renderer: at once, and for the starts after. Asked
@@ -580,7 +619,7 @@ def _():
     drawn = wait_map()
     shot("old-engine-map")
     dump("old-engine-map")
-    said = engine_said("(attached|off, the app did not).*", started)
+    said = engine_said("(attached|off[^,]*, the app did not).*", started)
     check("OsmAnd's own map is drawn after a new start, and the new engine stays off", drawn and not said,
           said and said[-1][0])
 
