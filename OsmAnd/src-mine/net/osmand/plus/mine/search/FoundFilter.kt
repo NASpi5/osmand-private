@@ -36,4 +36,8 @@ class FoundDemand(filters: Collection<FoundFilter>) {
 		}
 		return if (isSure) true else null
 	}
+
+	/** How much of it a place surely has. */
+	fun known(has: (FoundFilter) -> Boolean?): Int =
+		others.count { has(it) == true } + if (cuisines.any { has(it) == true }) 1 else 0
 }

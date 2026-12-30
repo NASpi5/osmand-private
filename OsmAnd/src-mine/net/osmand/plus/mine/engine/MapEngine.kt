@@ -20,10 +20,12 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.place.PinShape
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.views.MapViewWithLayers
 import net.osmand.plus.views.OsmandMapTileView
 import net.osmand.plus.views.layers.RouteActionPoint
+import kotlin.math.hypot
 
 /**
  * The new map engine: MapLibre draws the map on the graphics chip from vector tiles (OpenFreeMap's, which
@@ -353,12 +355,31 @@ object MapEngine {
 	}
 
 	/**
+	 * Whether a finger is on the head of the sign that this engine has at a place: the sign stands on its foot there, and OsmAnd's layers
+	 * look only around the foot. [reach]: how far from the middle of the head it may be, in pixels. Never on OsmAnd's own map.
+	 */
+	@JvmStatic
+	fun isOnHead(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, reach: Float): Boolean {
+		val host = current ?: return false
+		val x = box.getPixXFromLatLon(latitude, longitude)
+		val y = box.getPixYFromLatLon(latitude, longitude)
+		val foot = host.onScreen(x, y) ?: PointF(x, y)
+		val tap = host.onScreen(tapped.x, tapped.y) ?: tapped
+		return hypot(tap.x - foot.x, tap.y - foot.y + PinShape.SIGN.height * box.density) <= reach
+	}
+
+	/**
 	 * OsmAnd's layer of the open place's pin tells where it would paint the pin now, [width] by [height]
 	 * pixels, and the engine draws it with its map ([EngineMarks]). False if it does not: the layer paints it.
 	 */
 	@JvmStatic
 	fun showPin(latitude: Double, longitude: Double, width: Int, height: Int): Boolean =
 		current?.showPin(latitude, longitude, width, height) ?: false
+
+	/** What stands beside that pin, from OsmAnd's next drawing on. Null: nothing. */
+	fun namePin(name: String?) {
+		EngineOverlays.openName = name
+	}
 
 	/**
 	 * OsmAnd's layer of a route's ends tells what it would paint now: where the route starts, if not where the
@@ -388,8 +409,8 @@ object MapEngine {
 	 * time it is to draw: [EngineOverlays.savedChanged].
 	 */
 	@JvmStatic
-	fun savedChanged(show: Boolean, stamp: Long, names: Boolean, moving: Any?, anyway: Boolean): Boolean =
-		EngineOverlays.savedChanged(show, stamp, names, moving, anyway)
+	fun savedChanged(show: Boolean, stamp: Long, moving: Any?, anyway: Boolean): Boolean =
+		EngineOverlays.savedChanged(show, stamp, moving, anyway)
 
 	/**
 	 * The saved places that are to show. The engine draws them with its map, each with OsmAnd's sign for it:

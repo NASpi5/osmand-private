@@ -14,9 +14,9 @@ import net.osmand.plus.mine.search.PinArt
 import org.json.JSONObject
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import java.util.TreeSet
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
  * PointNavigationLayer.onDraw), and say so at each of their drawings. Here that is gathered, and the engine is
  * told when the layers have all drawn, if it has changed. A route ends at a red pin, the pin of a place, and
  * starts at a white dot with a dark ring, as the stops on it do with their numbers: not at OsmAnd's flags.
+ * Beside a pin is the name of its place, and the small sign that the place may have of its own is gone under it.
  */
 internal class EngineMarks(private val context: Context) {
 
@@ -58,25 +59,15 @@ internal class EngineMarks(private val context: Context) {
 	private var told = ""
 	private var toldKinds = 0
 
-	/** A style has loaded: the marks go into it, over all else. They show at OsmAnd's next drawing. */
+	/** Where red pins stand: as asked for, and as the layers with small signs know it. */
+	private val pinned = TreeSet<String>()
+	private var cleared = emptySet<String>()
+
+	/** A style has loaded, which has a layer for the marks. They show at OsmAnd's next drawing. */
 	fun addTo(style: Style) {
 		forget()
-		if (failed) {
-			return
-		}
-		try {
-			style.addSource(GeoJsonSource(SOURCE))
-			style.addLayer(SymbolLayer(LAYER, SOURCE).withProperties(
-				PropertyFactory.iconImage(Expression.get(ICON)),
-				PropertyFactory.iconAnchor(Expression.get(ANCHOR)),
-				// They show whatever is under them, and the map's own names make room for them
-				PropertyFactory.iconAllowOverlap(true),
-				PropertyFactory.symbolSortKey(Expression.get(ORDER))))
+		if (!failed) {
 			this.style = style
-		} catch (e: Throwable) {
-			// OsmAnd goes on painting them over the map
-			failed = true
-			LOG.error("Map engine: does not draw the pin of a place and the ends of a route", e)
 		}
 	}
 
@@ -89,6 +80,8 @@ internal class EngineMarks(private val context: Context) {
 		kinds = 0
 		told = ""
 		toldKinds = 0
+		pinned.clear()
+		cleared = emptySet()
 	}
 
 	/**
@@ -98,7 +91,7 @@ internal class EngineMarks(private val context: Context) {
 	fun showPin(latitude: Double, longitude: Double, width: Int, height: Int): Boolean {
 		val style = style ?: return false
 		return try {
-			add(latitude, longitude, pin(style, width, height), BOTTOM, ORDER_PIN, KIND_PIN)
+			add(latitude, longitude, pin(style, width, height), BOTTOM, ORDER_PIN, KIND_PIN, EngineOverlays.openName)
 			true
 		} catch (e: RuntimeException) {
 			give(e)
@@ -123,7 +116,7 @@ internal class EngineMarks(private val context: Context) {
 			}
 			if (end != null) {
 				add(end.latitude, end.longitude, pin(style, (pinWidth * scale).toInt(), (pinHeight * scale).toInt()),
-					BOTTOM, ORDER_END, KIND_END)
+					BOTTOM, ORDER_END, KIND_END, end.originalPointDescription?.takeIf { !it.isLocation }?.name)
 			}
 			true
 		} catch (e: RuntimeException) {
@@ -135,9 +128,11 @@ internal class EngineMarks(private val context: Context) {
 	fun drawn() {
 		val now = asked.toString()
 		val nowKinds = kinds
+		val nowPinned = pinned.toSet()
 		asked.setLength(0)
 		count = 0
 		kinds = 0
+		pinned.clear()
 		if (now == told) {
 			return
 		}
@@ -146,6 +141,10 @@ internal class EngineMarks(private val context: Context) {
 			val source = style.getSourceAs<GeoJsonSource>(SOURCE) ?: return
 			source.setGeoJson(EngineOverlays.collection(now))
 			told = now
+			if (nowPinned != cleared) {
+				cleared = nowPinned
+				clearUnderPins(style)
+			}
 		} catch (e: RuntimeException) {
 			give(e)
 			return
@@ -175,15 +174,30 @@ internal class EngineMarks(private val context: Context) {
 		return false
 	}
 
-	private fun add(latitude: Double, longitude: Double, image: String, anchor: String, order: Int, kind: Int) {
+	/** A place that has a small sign of its own, a saved one or a marker, shows none where a red pin stands on it. */
+	private fun clearUnderPins(style: Style) {
+		val others = cleared.map { Expression.neq(Expression.get(AT), Expression.literal(it)) }
+		val rule = if (others.isEmpty()) Expression.literal(true) else Expression.all(*others.toTypedArray())
+		for (layer in SMALL_SIGNS) {
+			style.getLayerAs<SymbolLayer>(layer)?.setFilter(rule)
+		}
+	}
+
+	private fun add(latitude: Double, longitude: Double, image: String, anchor: String, order: Int, kind: Int, name: String? = null) {
 		if (count++ > 0) {
 			asked.append(',')
 		}
 		kinds = kinds or (1 shl kind)
+		if (kind == KIND_PIN || kind == KIND_END) {
+			pinned.add(EngineOverlays.spot(latitude, longitude))
+		}
 		asked.append("{\"type\":\"Feature\",\"properties\":{\"").append(ICON).append("\":").append(JSONObject.quote(image))
 			.append(",\"").append(ANCHOR).append("\":\"").append(anchor)
 			.append("\",\"").append(ORDER).append("\":").append(order)
-			.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
+		if (!name.isNullOrBlank()) {
+			asked.append(",\"").append(NAME).append("\":").append(JSONObject.quote(name))
+		}
+		asked.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 			.append(longitude).append(',').append(latitude).append("]}}")
 	}
 
@@ -231,10 +245,14 @@ internal class EngineMarks(private val context: Context) {
 		val LOG = PlatformUtil.getLog(EngineMarks::class.java)
 
 		const val SOURCE = "mapsand-marks"
-		const val LAYER = "mapsand-marks"
 		const val IMAGES = "mapsand-mark"
 
-		/** What a mark has for the style: its image, where on the image the place is, and what lies over what. */
+		/** The layers whose places have small signs, and what these places tell of where they are. */
+		val SMALL_SIGNS = arrayOf("mapsand-saved", "mapsand-marker", "mapsand-track-points")
+		const val AT = "at"
+
+		/** What a mark has for the style: its image, its name, where on the image the place is, and what lies over what. */
+		const val NAME = "name"
 		const val ICON = "icon"
 		const val ANCHOR = "anchor"
 		const val ORDER = "order"

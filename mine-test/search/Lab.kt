@@ -2,7 +2,6 @@ package net.osmand.plus.mine.search
 
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
-import net.osmand.plus.mine.transit.NamedLine
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -308,7 +307,6 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		return when {
 			sent == null -> Taken("no end", "")
 			sent.isAskedOnline -> Taken("online", "")
-			choice is Choice.Open && choice.result.`object` is NamedLine -> Taken("line", host.words.titleOf(choice.result))
 			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Taken("list", host.words.titleOf(choice.result))
 			choice is Choice.Open -> host.words.titleOf(choice.result).let { title ->
 				host.wayOf(text, title)?.let { Taken("way", it, choice.result) } ?: Taken("place", title, choice.result) }
@@ -379,7 +377,7 @@ fun main(args: Array<String>) {
 	val answers = OnlineAnswers(File(here, "answers.json"))
 	val labMaps = LabMaps(maps, listOf(File(res, "values/phrases.xml"), File(res, "values-en-rGB/phrases.xml")))
 	val host = LabHost(labMaps,
-		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), File(repo, "OsmAnd/res-mine/raw/mine_lines.txt"), answers)
+		File(repo, "OsmAnd/res-mine/raw/mine_kinds.txt"), answers)
 	out.mkdirs()
 	val results = File(out, "results.txt").apply { delete() }
 	val (part, parts) = args.getOrElse(4) { "1/1" }.split('/').map { it.toInt() }

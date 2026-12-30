@@ -9,24 +9,22 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
-import net.osmand.data.BackgroundType
-import net.osmand.plus.R
 import net.osmand.plus.mine.directions.TimeArt
 import net.osmand.plus.mine.place.PinShape
 import net.osmand.plus.mine.place.PlaceGlyphs
+import net.osmand.plus.mine.place.inkOn
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.mine.transit.LineArt
 import net.osmand.plus.render.RenderingIcons
-import net.osmand.plus.views.PointImageUtils
 import kotlin.math.roundToInt
 
 /**
  * The images the map style asks for by name, drawn when it first needs each: the signs of places with the pictures
  * of their kinds on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
- * and dots of a search, the signs of saved places, the flags of map markers, the bubbles with the times of the
+ * and dots of a search, the ends of tracks, the rings beside the names of towns, the bubbles with the times of the
  * ways to go, the dots of those that are walked, the names of the lines of a journey. The names say what to draw, colours included;
- * mine-style/make_style.py writes them, [EngineOverlays.Saved] those of saved places, [EngineOverlays.Markers]
- * those of markers, [EngineOverlays.Times] those of times and [EngineOverlays.Signs] those of lines.
+ * mine-style/make_style.py writes them, [EngineOverlays.Saved] and [EngineOverlays.Markers] those of the signs of saved places
+ * and markers, [EngineOverlays.Times] those of times and [EngineOverlays.Signs] those of lines.
  */
 internal class EngineImages(private val context: Context) {
 
@@ -43,9 +41,8 @@ internal class EngineImages(private val context: Context) {
 			name == DOT -> pinArt.dot
 			name == TURN_HEAD -> turnHead()
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
-			name.startsWith(SAVED) -> saved(name.split('/'))
-			name.startsWith(MARKER) -> flag(name.substring(MARKER.length))
 			name.startsWith(TRACK) -> trackEnd(name.substring(TRACK.length))
+			name.startsWith(TOWN) -> town(name.split('/'))
 			name.startsWith(STEP) -> step(name.split('/'))
 			name.startsWith(TIME) -> time(name.split('/', limit = 4))
 			name.startsWith(LINE) -> line(name.split('/', limit = 3))
@@ -98,7 +95,7 @@ internal class EngineImages(private val context: Context) {
 			paint.color = colour
 			sign(canvas, PLACE_DP / 2 - PLACE_EDGE_DP, parts[1] == "s", paint)
 		}
-		paint.color = Color.WHITE
+		paint.color = inkOn(colour)
 		picture(parts[3], parts[4], canvas, if (isPin) PIN_PICTURE_DP else PLACE_PICTURE_DP, paint)
 		return bitmap
 	}
@@ -118,7 +115,7 @@ internal class EngineImages(private val context: Context) {
 				// Android's pictures take whole numbers for their bounds
 				canvas.scale(side / ICON_SIDE, side / ICON_SIDE)
 				icon.mutate().apply {
-					setTint(Color.WHITE)
+					setTint(paint.color)
 					setBounds(-ICON_SIDE / 2, -ICON_SIDE / 2, ICON_SIDE / 2, ICON_SIDE / 2)
 					draw(canvas)
 				}
@@ -184,30 +181,59 @@ internal class EngineImages(private val context: Context) {
 		return null
 	}
 
-	/**
-	 * saved/colour/icon/shape: the sign of a saved place as OsmAnd's own map draws it, with its shadow. The
-	 * colour has its opacity in front, the icon is the number of OsmAnd's picture, the shape the name of its
-	 * BackgroundType.
-	 */
-	private fun saved(parts: List<String>): Bitmap? {
-		if (parts.size != 4) {
-			return null
+	/** track/which: where a track starts, a triangle on green, and where it ends, a square on red. If that is one place it has both, side by side. */
+	private fun trackEnd(which: String): Bitmap? {
+		val colours = when (which) {
+			"start" -> listOf(TRACK_START)
+			"finish" -> listOf(TRACK_FINISH)
+			"both" -> listOf(TRACK_START, TRACK_FINISH)
+			else -> return null
 		}
-		val colour = parts[1].toLong(16).toInt()
-		val icon = parts[2].toInt()
-		val shape = BackgroundType.valueOf(parts[3])
-		return PointImageUtils.getOrCreate(context, colour, true, false, icon, shape).getBigMergedBitmap(1f, false)
+		val side = TRACK_END_DP
+		val step = side - 2 * TRACK_END_EDGE_DP
+		val width = side + step * (colours.size - 1)
+		val bitmap = Bitmap.createBitmap((width * density).roundToInt(), (side * density).roundToInt(), Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		canvas.scale(density, density)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		paint.color = Color.WHITE
+		canvas.drawRoundRect(0f, 0f, width, side, side / 2, side / 2, paint)
+		for ((index, colour) in colours.withIndex()) {
+			canvas.save()
+			canvas.translate(side / 2 + index * step, side / 2)
+			paint.color = colour
+			canvas.drawCircle(0f, 0f, side / 2 - TRACK_END_EDGE_DP, paint)
+			paint.color = Color.WHITE
+			if (colour == TRACK_START) {
+				canvas.drawPath(Path().apply {
+					moveTo(-2.3f, -3.8f)
+					lineTo(4f, 0f)
+					lineTo(-2.3f, 3.8f)
+					close()
+				}, paint)
+			} else {
+				canvas.drawRoundRect(-3f, -3f, 3f, 3f, 0.6f, 0.6f, paint)
+			}
+			canvas.restore()
+		}
+		return bitmap
 	}
 
-	/** marker/icon: the flag of a map marker, OsmAnd's picture of this number as it is. */
-	private fun flag(icon: String): Bitmap? = icon.toIntOrNull()?.let { picture(it) }
-
-	/** track/which: OsmAnd's sign for the start of a track, for its end, or for both in one place. */
-	private fun trackEnd(which: String): Bitmap? = when (which) {
-		"start" -> picture(R.drawable.map_track_point_start)
-		"finish" -> picture(R.drawable.map_track_point_finish)
-		"both" -> picture(R.drawable.map_track_point_start_finish)
-		else -> null
+	/** town/inside/edge: the ring where a town is, beside whose name it stands from far off. */
+	private fun town(parts: List<String>): Bitmap? {
+		if (parts.size != 3) {
+			return null
+		}
+		val size = (TOWN_DP * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+		val middle = size / 2f
+		paint.color = Color.parseColor("#" + parts[2])
+		canvas.drawCircle(middle, middle, middle, paint)
+		paint.color = Color.parseColor("#" + parts[1])
+		canvas.drawCircle(middle, middle, middle - TOWN_EDGE_DP * density, paint)
+		return bitmap
 	}
 
 	/** step/colour/edge: one of the dots of a way that is walked. */
@@ -234,15 +260,6 @@ internal class EngineImages(private val context: Context) {
 	/** line/colour/name: the name of a line of public transport on its colour. */
 	private fun line(parts: List<String>): Bitmap? =
 		if (parts.size == 3) lineArt.draw(Color.parseColor("#" + parts[1]), parts[2]) else null
-
-	private fun picture(icon: Int): Bitmap? {
-		val picture = AppCompatResources.getDrawable(context, icon) ?: return null
-		val bitmap = Bitmap.createBitmap(picture.intrinsicWidth.coerceAtLeast(1),
-			picture.intrinsicHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-		picture.setBounds(0, 0, bitmap.width, bitmap.height)
-		picture.draw(Canvas(bitmap))
-		return bitmap
-	}
 
 	/** shield/fill/edge/letters, or junction/...: the sign behind a number, as wide as that is long. */
 	private fun shield(parts: List<String>): Bitmap? {
@@ -318,9 +335,8 @@ internal class EngineImages(private val context: Context) {
 		const val DOT = "mapsand-dot"
 		const val TURN_HEAD = "mapsand-turn-head"
 		const val PIN = "pin/"
-		const val SAVED = "saved/"
-		const val MARKER = "marker/"
 		const val TRACK = "track/"
+		const val TOWN = "town/"
 		const val STEP = "step/"
 		const val TIME = "time/"
 
@@ -332,7 +348,7 @@ internal class EngineImages(private val context: Context) {
 		const val POI = "poi/"
 		const val SPOT = "dot/"
 
-		/** The class of a sign for a place of a kind chosen to show: its subclass is OsmAnd's name of its icon. */
+		/** The class of a sign for a place of a kind chosen to show, or for a saved one: its subclass is OsmAnd's name of its icon. */
 		const val CHOSEN = "chosen"
 		const val SHIELD = "shield/"
 		const val ONE_WAY = "oneway/"
@@ -352,6 +368,14 @@ internal class EngineImages(private val context: Context) {
 		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
 		private const val TURN_HEAD_WIDTH_DP = 11f
 		private const val TURN_HEAD_HEIGHT_DP = 9f
+
+		private const val TRACK_END_DP = 18f
+		private const val TRACK_END_EDGE_DP = 1.5f
+		private const val TRACK_START = 0xFF23893F.toInt()
+		private const val TRACK_FINISH = 0xFFD93025.toInt()
+
+		private const val TOWN_DP = 7.5f
+		private const val TOWN_EDGE_DP = 1.4f
 
 		private const val STEP_DP = 10f
 		private const val STEP_EDGE_DP = 1.5f

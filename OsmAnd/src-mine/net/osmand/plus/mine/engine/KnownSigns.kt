@@ -45,8 +45,8 @@ class KnownSigns(private val app: OsmandApplication) {
 		}
 	}
 
-	/** [points]: how well known the place is, less where few look for its [kind] on a map. [type]: what it is. */
-	private class Sign(val place: KnownPlace, val kind: String, val type: PoiType, val points: Int) {
+	/** [points]: how well known the place is, less where few look for its [kind] on a map. [type]: what it is, and [picture] whose picture it has. */
+	private class Sign(val place: KnownPlace, val kind: String, val type: PoiType, val picture: PoiType, val points: Int) {
 
 		/** The zoom from which it shows, see [spread]. */
 		var from = LAST_ZOOM + 1
@@ -114,7 +114,7 @@ class KnownSigns(private val app: OsmandApplication) {
 			// As the tiles have it: in Latin letters, if there are any for it
 			val name = if (english.isEmpty() || isLatin(place.localeName)) place.localeName else english
 			known.place(place.things.firstNotNullOfOrNull(::numberOf), place.location.latitude, place.location.longitude, sign.from, sign.kind,
-				sign.type.keyName, RenderingIcons.getIconNameForPoiType(sign.type).orEmpty(), name, place.localeName)
+				sign.type.keyName, RenderingIcons.getIconNameForPoiType(sign.picture).orEmpty(), name, place.localeName)
 		}
 		return Part(key, known.count, leftOut, "$known")
 	}
@@ -167,7 +167,9 @@ class KnownSigns(private val app: OsmandApplication) {
 		// Westminster Abbey is a church, and 10 Downing Street an office
 		val isSight = kind == SIGHT || (kind == CIVIC || kind == OTHER) && ATTRACTION in words
 		val less = (if (isSight) 0 else LESS[kind] ?: 0) + if (type.keyName in SELDOM) LESS_FOR_SELDOM else 0
-		return Sign(place, if (isSight) SIGHT else kind, type, place.points - less)
+		// That it is an attraction says little: Cleopatra's Needle is a memorial as well, and the London Eye a wheel
+		val telling = if (type.keyName == ATTRACTION) types.firstOrNull { it != type && kindOf(it) == SIGHT } else null
+		return Sign(place, if (isSight) SIGHT else kind, type, telling ?: type, place.points - less)
 	}
 
 	/** Null for what has no sign of its own: woods and waters have their names on the map, and few look for a company there. */
@@ -228,7 +230,7 @@ class KnownSigns(private val app: OsmandApplication) {
 
 		const val FILE = "mapsand-known.txt"
 		/** Another number for each change of what the file has, or of who is in it. */
-		const val VERSION = 2
+		const val VERSION = 3
 		const val BETWEEN = "|"
 
 		/** The kinds of the map's signs, as mine-style/make_style.py has their colours. */

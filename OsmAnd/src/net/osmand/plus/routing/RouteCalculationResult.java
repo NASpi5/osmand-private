@@ -817,8 +817,11 @@ public class RouteCalculationResult {
 				RouteDirectionInfo r = directions.get(i);
 				if (r.getTurnType().getValue() == TurnType.C) {
 					RouteDirectionInfo prev = directions.get(i - 1);
-					prev.setAverageSpeed((prev.distance + r.distance)
-							/ (prev.distance / prev.getAverageSpeed() + r.distance / r.getAverageSpeed()));
+					float seconds = prev.distance / prev.getAverageSpeed() + r.distance / r.getAverageSpeed();
+					// Mapsand: on the way to a track they can have no length, and the speed would be NaN from then on
+					if (seconds > 0) {
+						prev.setAverageSpeed((prev.distance + r.distance) / seconds);
+					}
 					prev.setDistance(prev.distance + r.distance);
 					directions.remove(i);
 				} else {
@@ -1288,6 +1291,11 @@ public class RouteCalculationResult {
 		return null;
 	}
 
+
+	/** Mapsand: its directions take another time than before (mine.traffic.TrafficTimes), so the list that was made of them does not hold any more. */
+	public void timesChanged() {
+		cacheCurrentTextDirectionInfo = -1;
+	}
 
 	public List<RouteDirectionInfo> getRouteDirections(OsmandApplication app) {
 		if (currentDirectionInfo < directions.size() - 1) {

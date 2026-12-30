@@ -74,6 +74,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	/** The new map engine draws the map, and the pins with it: see [prepareForEngine]. */
 	private var onEngine = false
 
+	/** Where the place is whose sheet is open. It has a pin of its own there, with its name. */
+	private var openAt: LatLon? = null
+
 	// Markers that others took the place of, hidden once those had the time to show: nothing blinks
 	private val replaced = ArrayList<MapMarker>()
 	private var replacedAt = 0L
@@ -214,6 +217,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			// New places get their room at once
 			arrangedAt = 0L
 		}
+		val open = mapActivity?.contextMenu?.takeIf { it.isActive }?.latLon
+		if (open != openAt) {
+			openAt = open
+			changed = true
+		}
 		if (hasMoved(tileBox)) {
 			// A pinch passes the step of the zoom ten times a second, and each time every place is weighed
 			// against the others and the engine is told of them all anew, on the main thread, between the
@@ -255,6 +263,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		// The best match last: the engine draws them in the order written, a later one over an earlier one
 		for (spot in spots.asReversed()) {
 			val place = spot.location
+			if (place == openAt) {
+				continue
+			}
 			when (spot.shown) {
 				PinLook.HIDDEN -> Unit
 				PinLook.DOT -> pins.pin(place.latitude, place.longitude, "dot", "", null)
@@ -474,7 +485,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val FIT_PADDING_DEG = 0.002
 		/** This part of the height at least is to be free for the map, or it is fitted as if nothing lay over it. */
 		const val LEAST_ROOM = 8
-		const val TOUCH_SLOP_DP = 4f
+		const val TOUCH_SLOP_DP = 8f
 		const val DOT_TOUCH_DP = 16f
 
 		/** How far the map zooms, turns or moves (in screens) before the pins are arranged again. */

@@ -8,10 +8,10 @@ import net.osmand.util.MapUtils
 
 /**
  * A way to go: its route, what it takes, and what tells it from the other ways: the road it runs along the
- * longest where the others do not go ([via]), and a place in the middle of that stretch ([middle]). Both are
- * null until they are known, the road as well where none on the way has a name or a number.
+ * longest where the others do not go ([via]), and [spots] on such stretches, the middle of the longest first.
+ * There are none until they are known, and no road either where none on the way has a name or a number.
  */
-class RouteWay private constructor(val route: RouteCalculationResult, val via: String?, val middle: LatLon?) {
+class RouteWay private constructor(val route: RouteCalculationResult, val via: String?, val spots: List<LatLon>) {
 
 	val metres: Int = route.wholeDistance
 
@@ -29,10 +29,13 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 		MapUtils.insetLatLonRect(part, rect.bottom, rect.right)
 	}
 
+	/** Where it goes alone: from one place of the route to another, and how far that is. */
+	private class Stretch(val from: Int, var to: Int, var metres: Float)
+
 	companion object {
 
 		/** The route as it came, before it is told from the others. */
-		fun of(route: RouteCalculationResult) = RouteWay(route, null, null)
+		fun of(route: RouteCalculationResult) = RouteWay(route, null, emptyList())
 
 		/**
 		 * Tells the routes to one place apart. It looks at each stretch of road of each: not on the UI thread.
@@ -72,25 +75,14 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 
 			val names = HashMap<String, Float>()
 			val numbers = HashMap<String, Float>()
-			var from = 0
-			var run = 0f
-			var bestFrom = 0
-			var bestTo = 0
-			var best = 0f
+			val stretches = ArrayList<Stretch>()
 			for (i in 1 until places.size) {
 				if (!own[i]) {
-					run = 0f
 					continue
 				}
-				if (run == 0f) {
-					from = i - 1
-				}
-				run += lengths[i]
-				if (run > best) {
-					best = run
-					bestFrom = from
-					bestTo = i
-				}
+				val stretch = stretches.lastOrNull()?.takeIf { it.to == i - 1 } ?: Stretch(i - 1, i - 1, 0f).also { stretches.add(it) }
+				stretch.to = i
+				stretch.metres += lengths[i]
 				val segment = segments.getOrNull(i) ?: continue
 				val road = segment.getObject()
 				road.getName(language, latin)?.takeIf { it.isNotEmpty() }?.let {
@@ -101,7 +93,10 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 						numbers[it] = (numbers[it] ?: 0f) + lengths[i]
 					}
 			}
-			return RouteWay(route, roadOf(names, numbers), placeAt(places, lengths, bestFrom, bestTo, best / 2))
+			val longest = stretches.maxOfOrNull { it.metres } ?: 0f
+			val spots = stretches.filter { it.metres >= longest * LONG_ENOUGH }.sortedByDescending { it.metres }.take(MOST_STRETCHES)
+				.flatMap { stretch -> SHARES.mapNotNull { placeAt(places, lengths, stretch.from, stretch.to, stretch.metres * it) } }
+			return RouteWay(route, roadOf(names, numbers), spots)
 		}
 
 		/** A road by its name, as people in a town know it, unless a number goes on for a good deal longer. */
@@ -132,6 +127,10 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 			return null
 		}
 
+		/** What tells how long the way takes stands on one of these spots of a stretch, on the first that has room. */
+		private val SHARES = listOf(0.5f, 0.3f, 0.7f, 0.15f, 0.85f)
+		private const val LONG_ENOUGH = 0.3f
+		private const val MOST_STRETCHES = 3
 		/** Two routes with less than this of the way to themselves are told apart by all of it. */
 		private const val LEAST_OWN = 0.05f
 		/** A name that goes on for this much of the longest number's length is the better word for the road. */

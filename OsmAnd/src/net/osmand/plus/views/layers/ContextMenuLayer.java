@@ -834,7 +834,8 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
 		if (selectedObjects.size() > 1 && mine != null && mine.isOpeningBeside()) {
-			selectedObjects = java.util.Collections.singletonList(selectedObjects.get(0));
+			selectedObjects = java.util.Collections.singletonList(
+					java.util.Collections.max(selectedObjects, java.util.Comparator.comparingDouble(this::heightOf)));
 			isChosen = true;
 		}
 		if (selectedObjects.size() == 1) {
@@ -877,6 +878,11 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 			return true;
 		}
 		return false;
+	}
+
+	/** Mapsand: how far up the layer lies that has drawn it. What the map itself shows lies under all of them. */
+	private float heightOf(@NonNull SelectedMapObject object) {
+		return object.provider() instanceof OsmandMapLayer layer ? view.getZorder(layer) : Float.NEGATIVE_INFINITY;
 	}
 
 	public boolean disableSingleTap() {

@@ -1,6 +1,8 @@
 package net.osmand.plus.mine.place
 
+import android.graphics.Color
 import android.graphics.Path
+import androidx.annotation.ColorInt
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -49,3 +51,13 @@ internal class PinShape(val radius: Float, val height: Float, leaves: Double, fo
 		val CHOSEN = PinShape(15f, 28f, 56.0, 18.0, 1.7f)
 	}
 }
+
+/** What colour the picture on a sign has: white, but dark on a light yellow, which the lists and the flags of the user can have. */
+@ColorInt
+internal fun inkOn(@ColorInt colour: Int): Int {
+	val light = (0.299 * Color.red(colour) + 0.587 * Color.green(colour) + 0.114 * Color.blue(colour)) / 255
+	return if (light > TOO_LIGHT) DARK_INK else Color.WHITE
+}
+
+private const val TOO_LIGHT = 0.74
+private const val DARK_INK = 0xFF3C4043.toInt()

@@ -2,6 +2,7 @@ package net.osmand.plus.mine.transit
 
 import net.osmand.data.LatLon
 import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -239,6 +240,19 @@ data class Departure(
 class TripTime(val at: Date?, val arriving: Boolean, val isLast: Boolean = false) {
 	companion object {
 		val NOW = TripTime(null, false)
+	}
+}
+
+/**
+ * As on Google's badges: a long railway's initials ("London North Eastern Railway" is LNER, "Great Western Railway" GWR), any
+ * other name in full.
+ */
+fun shortLineName(name: String, mode: String): String {
+	val words = name.split(' ').filter { it.isNotEmpty() }
+	return if (mode == "national-rail" && words.size >= 3 && words.last().startsWith("Railway")) {
+		words.joinToString("") { it.take(1) }.uppercase(Locale.UK)
+	} else {
+		name
 	}
 }
 

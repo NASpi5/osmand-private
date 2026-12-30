@@ -426,6 +426,7 @@
 	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
 	<string name="mine_trip_take" translatable="false">Take it</string>
 	<string name="mine_trip_stay" translatable="false">No, thanks</string>
+	<string name="mine_trip_not_now" translatable="false">The way can\'t be changed just now</string>
 	<string name="mine_trip_taken" translatable="false">You are on the other way now</string>
 	<string name="mine_trip_back" translatable="false">Undo</string>
 	<string name="mine_traffic_title" translatable="false">Live traffic</string>

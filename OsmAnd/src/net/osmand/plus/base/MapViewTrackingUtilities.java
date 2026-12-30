@@ -542,8 +542,19 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 		}
 	}
 
+	/** Mapsand: back to the location at that zoom, also from nearer by, for a map that was to show something else (mine.navigation.TripView). */
+	public void backToLocationAt(int zoom, float zoomFloatPart) {
+		OsmAndLocationProvider provider = app.getLocationProvider();
+		Location location = provider.getLastKnownLocation() != null ? provider.getLastKnownLocation() : provider.getLastStaleKnownLocation();
+		if (mapView != null && !trackingPaused && location != null) {
+			startMovingToLocation(location, zoom, zoomFloatPart);
+			mapView.refreshMap();
+		} else {
+			backToLocationImpl(zoom, true);
+		}
+	}
+
 	private void animateBackToLocation(@NonNull Location location, int zoom, boolean forceZoom) {
-		AnimateDraggingMapThread thread = mapView.getAnimatedDraggingThread();
 		int targetZoom;
 		float targetZoomFloatPart;
 		if (mapView.getZoom() < zoom && (forceZoom || app.getSettings().AUTO_ZOOM_MAP.get())) {
@@ -553,6 +564,11 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 			targetZoom = mapView.getZoom();
 			targetZoomFloatPart = mapView.getZoomFloatPart();
 		}
+		startMovingToLocation(location, targetZoom, targetZoomFloatPart);
+	}
+
+	private void startMovingToLocation(@NonNull Location location, int targetZoom, float targetZoomFloatPart) {
+		AnimateDraggingMapThread thread = mapView.getAnimatedDraggingThread();
 		Runnable startAnimationCallback = () -> {
 			movingToMyLocation = true;
 			if (!isMapLinkedToLocation) {

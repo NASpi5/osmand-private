@@ -8,9 +8,6 @@ import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
-import net.osmand.plus.mine.transit.NamedLine
-import net.osmand.plus.mine.transit.Tfl
-import net.osmand.plus.mine.transit.TflLines
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -20,19 +17,17 @@ class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val 
 	val number: String? = null)
 
 /**
- * The rows that stand above what a search finds, and need none: the line of public transport or the kind of places that is typed, home and
- * work, what was looked for before, the saved places. All of it is in memory, so that the list follows each key at once.
+ * The rows that stand above what a search finds, and need none: the kind of places that is typed, home and work, what was
+ * looked for before, the saved places. All of it is in memory, so that the list follows each key at once.
  */
 class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKinds, private val questions: Questions,
-	private val texts: RowTexts, private val lastFix: LastFix, private val lines: TflLines) : SearchWords {
+	private val texts: RowTexts, private val lastFix: LastFix) : SearchWords {
 
-	/** [text]: what the [question] was read from, if it can be a line of public transport. [onlyPlaces]: a place is being chosen, and a kind of places is none. */
-	fun read(text: String, question: Question, recents: List<Recent>, shortcuts: List<Shortcut>, onlyPlaces: Boolean): List<QuickRow> {
+	/** [onlyPlaces]: a place is being chosen, and a kind of places is none. */
+	fun read(question: Question, recents: List<Recent>, shortcuts: List<Shortcut>, onlyPlaces: Boolean): List<QuickRow> {
 		val ranking = NameRanking(question.name)
 		val named = question.kind.takeIf { question.where.isEmpty() && !onlyPlaces }
-		val lines = if (onlyPlaces || question.isRoute || question.isNearMe) emptyList() else linesOf(text)
 		val rows = ArrayList<QuickRow>()
-		lines.filter { it.isMeant }.mapTo(rows, ::row)
 		if (named != null) {
 			rows.add(row(search(named, question.isNearMe, question.wishes)))
 		}
@@ -50,22 +45,12 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 				}
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
-		lines.filter { !it.isMeant }.mapTo(rows, ::row)
 		if (named == null && !onlyPlaces) {
 			kinds.begunBy(question.name).map { row(search(it, question.isNearMe, question.wishes)) }
 				.filter { kind -> rows.none { it.text.title == kind.text.title } }.take(MOST_KINDS).mapTo(rows) { it }
 		}
 		return rows
 	}
-
-	/** Those of London's public transport that the text names, for whoever is there. */
-	private fun linesOf(text: String): List<NamedLine> = if (Tfl.covers(lastFix.origin())) lines.of(text) else emptyList()
-
-	private fun row(line: NamedLine): QuickRow = SearchResult().apply {
-		objectType = ObjectType.POI_TYPE
-		`object` = line
-		localeName = line.line.title
-	}.let { QuickRow(it, texts.describe(it)) }
 
 	override fun titleOf(result: SearchResult): String = texts.describe(result).title
 

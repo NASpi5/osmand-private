@@ -964,10 +964,14 @@ public class VoiceRouter {
 	}
 
 	/** Mapsand: a voice that is to do no more than warn leaves the rest out (mine.navigation.TripVoice). */
-	private void play(CommandBuilder p, boolean isWarning) {
+	private boolean saysAll() {
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getPlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
-		if (p != null && (isWarning || mine == null || mine.getSaysTurns())) {
+		return mine == null || mine.getSaysTurns();
+	}
+
+	private void play(CommandBuilder p, boolean isWarning) {
+		if (p != null && (isWarning || saysAll())) {
 			List<String> played = p.play();
 			notifyOnVoiceMessage(p.getCommandsList(), played);
 		} else {
@@ -976,7 +980,7 @@ public class VoiceRouter {
 	}
 
 	private void makeSound() {
-		if (isMute()) {
+		if (isMute() || !saysAll()) {
 			return;
 		}
 		if (soundPool != null && soundClick != -1) {

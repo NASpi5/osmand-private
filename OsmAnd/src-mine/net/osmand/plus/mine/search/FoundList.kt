@@ -281,10 +281,6 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private fun choose(chosen: Set<FoundFilter>) {
 		val part = partOf(state.chosen)
 		state.chosen = chosen
-		if (chosen.any { it !in state.filters }) {
-			// From the page of filters: the row over the list has it as well now
-			tellFilters(found)
-		}
 		narrow()
 		activity.refreshMap()
 		LOG.info("Found list: ${state.places.size} of ${found.size} places pass ${chosen.size} filters, ${state.doubtful.size} may")
@@ -332,9 +328,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		return answers.count { it == true } to answers.count { it == null }
 	}
 
-	/** Its button: what is chosen counts now, while the page is on its way out. */
+	/** Its button: what is chosen counts now, while the page is on its way out, and comes first in the row over the list. */
 	fun applyDraft() {
-		state.draft?.let(::choose)
+		state.draft?.let {
+			choose(it)
+			tellFilters(found)
+		}
 	}
 
 	/** From the line that says that no place has all of that. */
@@ -356,7 +355,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		val demand = FoundDemand(state.chosen)
 		val answers = found.associateWith { demand.isMet(it::has) }
 		state.places = listed.filter { answers[it] == true }
-		state.doubtful = listed.filter { answers[it] == null }
+		// What is surely Italian and may be open comes before that of which neither is known
+		state.doubtful = listed.filter { answers[it] == null }.sortedByDescending { demand.known(it::has) }
 		val day = Calendar.getInstance().apply { state.chosen.firstNotNullOfOrNull { it.at }?.let { timeInMillis = it } }
 		state.holiday = (state.places + state.doubtful).firstNotNullOfOrNull { it.unsureHoliday(day) }?.let { mayDiffer(app, it) }
 		state.version++
