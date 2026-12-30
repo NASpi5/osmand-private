@@ -919,6 +919,12 @@ internal class SearchList(private val question: Question, private val around: La
 			.minWithOrNull(compareBy({ isPast(it) }, { typed.distance(it) }))
 	}
 
+	/** "K2": a bus has just that number here, and what else goes by it is far away. */
+	private val busHere: SearchResult? by lazy {
+		above.map { it.result }.firstOrNull { (it.`object` as? NamedLine)?.line?.name.equals(question.name, ignoreCase = true) }
+			?.takeIf { question.where.isEmpty() && finds.online.none { place -> isNear(place.location, around, HERE_METRES) } }
+	}
+
 	/** The way to Bank leads to the station by that name, and not to the next bank. */
 	private val knownEnd: SearchResult? by lazy { if (question.isRoute && question.kind != null && question.where.isEmpty()) best?.takeIf(::isNotable) else null }
 
@@ -969,7 +975,7 @@ internal class SearchList(private val question: Question, private val around: La
 			// Of the kind that was meant rather than what has all of its letters somewhere, or was misspelt as well
 			kind != null && (named.all(::isFarAbroad) || guessedKind() != null) -> kind
 			chain != null -> null
-			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there
+			else -> best ?: nearest.takeIf { ofOneKind == null } ?: onlyCalled() ?: there ?: busHere.takeIf { fitting.isEmpty() && online != Online.NO_CONNECTION }
 				?: typed.onlyMatch(finds.online) ?: finds.online.singleOrNull()?.takeIf { fitting.isEmpty() } ?: onlyBegun()
 				?: whole.firstOrNull { it.`object` is KindSearch }.takeIf { !isName && named.isEmpty() }
 		}

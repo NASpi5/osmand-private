@@ -130,8 +130,8 @@ class TflLines(private val open: () -> BufferedReader) {
 		private val SOME_LINES = TUBE_WORDS + setOf("tfl", "rail")
 		private val STATES = setOf("status", "service", "services", "delay", "delays", "disruption", "disruptions", "closure", "closures", "problems", "strike", "strikes")
 		private val OVERGROUND = listOf("overground")
-		/** How far the postcodes of an area go. Of an area that is not here there are none in London, but other things go by its letter: K2, U2. */
-		private val DISTRICTS = mapOf("n" to 22, "sl" to 9, "el" to 0)
+		/** How far the postcodes of an area go. Of an area that is not here there are none in London, but other things go by its letter: K2, U2. RB is a boat, and nothing else. */
+		private val DISTRICTS = mapOf("n" to 22, "sl" to 9, "el" to 0, "rb" to 0)
 
 		/** Nothing else is called that. */
 		private val ONLY_LINES = setOf("bakerloo", "hammersmith-city", "waterloo-city", "suffragette")
