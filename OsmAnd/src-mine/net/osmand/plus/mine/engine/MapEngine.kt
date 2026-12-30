@@ -262,7 +262,6 @@ object MapEngine {
 		// As OsmAnd does when its own renderer is changed in its settings
 		app.osmandMap.setupRenderingView()
 		activity.refreshMapComplete()
-		app.downloadThread.runReloadIndexFilesSilent()
 	}
 
 	private fun write(context: Context, on: Boolean) {

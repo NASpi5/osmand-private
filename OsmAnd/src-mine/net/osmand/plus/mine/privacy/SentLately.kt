@@ -20,18 +20,29 @@ class SentLately {
 		var times = 0
 		var lastAt = 0L
 		var notedAt = 0L
+
+		/** Connections that count as a question each, as nobody has said yet what they are for, and when the last of them was made. */
+		var unknown = 0
+		var seenAt = 0L
 		val questions = ArrayDeque<SentQuestion>()
 	}
 
 	/** By their names. */
 	private val servers = LinkedHashMap<String, Entry>()
 
+	/** When all of that was last forgotten; 0 if never since the app was started. */
+	@get:Synchronized
+	var forgottenAt = 0L
+		private set
+
 	/** The server is asked for that. */
 	@Synchronized
 	fun note(url: URL) {
 		val now = System.currentTimeMillis()
 		val entry = entryOf(nameOf(url.host, url.port))
-		entry.times++
+		// The connections that were made for it just now have been counted already
+		entry.times += 1 - if (now - entry.seenAt < SAME_MILLIS) entry.unknown else 0
+		entry.unknown = 0
 		entry.lastAt = now
 		entry.notedAt = now
 		if (entry.questions.size >= MOST_QUESTIONS) {
@@ -48,12 +59,14 @@ class SentLately {
 		questions.addFirst(SentQuestion(last.at, "${last.text} $more".take(LONGEST)))
 	}
 
-	/** A connection to the server is made. Some of OsmAnd's clients tell no more than that. Of all others it is known by now what they ask. */
+	/** A connection to the server is made. Some of OsmAnd's clients tell no more than that. Others tell a moment later what they ask, or have told by now. */
 	@Synchronized
 	fun see(uri: URI) {
 		val now = System.currentTimeMillis()
 		val entry = entryOf(nameOf(uri.host.orEmpty(), uri.port))
 		if (now - entry.notedAt > SAME_MILLIS) {
+			entry.unknown = if (now - entry.seenAt < SAME_MILLIS) entry.unknown + 1 else 1
+			entry.seenAt = now
 			entry.times++
 			entry.lastAt = now
 		}
@@ -65,6 +78,7 @@ class SentLately {
 	@Synchronized
 	fun forget() {
 		servers.clear()
+		forgottenAt = System.currentTimeMillis()
 	}
 
 	private fun entryOf(name: String) = servers.getOrPut(name) { Entry() }

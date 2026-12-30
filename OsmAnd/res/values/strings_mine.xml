@@ -778,6 +778,7 @@
 	<string name="mine_privacy_questions" translatable="false">The last questions</string>
 	<string name="mine_privacy_all_questions" translatable="false">Show all %1$d</string>
 	<string name="mine_privacy_not_asked" translatable="false">Not asked since the app was started</string>
+	<string name="mine_privacy_not_asked_since" translatable="false">Not asked since you cleared this at %1$s</string>
 	<string name="mine_privacy_no_key" translatable="false">No key, so it is not asked</string>
 	<string name="mine_privacy_key" translatable="false">Key</string>
 	<string name="mine_privacy_policy" translatable="false">Its privacy policy</string>
@@ -819,9 +820,9 @@
 	<string name="mine_asked_osm" translatable="false">OpenStreetMap</string>
 	<string name="mine_asked_osm_for" translatable="false">“Search online for …”, and the hours of places from online</string>
 	<string name="mine_asked_osm_who" translatable="false">The OpenStreetMap Foundation in the United Kingdom. Another server can take its place: Settings, Search server.</string>
-	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place from online, when you open it. The name of this app.</string>
+	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place or town that your offline maps do not have, when you open it. Your language, and the name of this app.</string>
 	<string name="mine_asked_osm_keeps" translatable="false">The IP address, the kind of app and what was searched for. It does not say for how long.</string>
-	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address.</string>
+	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address, towns without a line around them.</string>
 	<string name="mine_asked_postcodes" translatable="false">postcodes.io</string>
 	<string name="mine_asked_postcodes_for" translatable="false">British postcodes</string>
 	<string name="mine_asked_postcodes_who" translatable="false">Ideal Postcodes in the United Kingdom.</string>
@@ -831,7 +832,7 @@
 	<string name="mine_asked_wikipedia" translatable="false">Wikipedia</string>
 	<string name="mine_asked_wikipedia_for" translatable="false">Photos of places, and towns and sights as you type</string>
 	<string name="mine_asked_wikipedia_who" translatable="false">The Wikimedia Foundation in the USA, with its sites Wikipedia, Wikidata and Commons.</string>
-	<string name="mine_asked_wikipedia_gets" translatable="false">Gets which places you pull up the sheet of, and which ones in a list of results have an article. What you type, as you type it, unless there is a number in it. The web address of this app\'s source code: its rules ask for a contact.</string>
+	<string name="mine_asked_wikipedia_gets" translatable="false">Gets which places you open that have an article, and which ones in a list of results or in your saved lists have one. What you type, as you type it, unless there is a number in it. The name and release of this app, and the web address of its source code, with its owner\'s account name in it: Wikipedia\'s rules ask for a contact.</string>
 	<string name="mine_asked_wikipedia_keeps" translatable="false">The IP address and what was searched for, for 90 days at most.</string>
 	<string name="mine_asked_wikipedia_without" translatable="false">Places have no photos and no words about them, and towns and sights far away are found later or not at all.</string>
 	<string name="mine_asked_wikipedia_photos" translatable="false">Photos of places and a few words</string>
@@ -845,7 +846,7 @@
 	<string name="mine_asked_transitous" translatable="false">Transitous</string>
 	<string name="mine_asked_transitous_for" translatable="false">Journeys and departures outside London</string>
 	<string name="mine_asked_transitous_who" translatable="false">Volunteers who bring timetables from all over the world together.</string>
-	<string name="mine_asked_transitous_gets" translatable="false">Gets the start and the end of a trip that leaves London or is elsewhere when you open directions, however you travel, to about a metre, with its time and wishes such as step-free. The stops you look at. All of that again while it is on the screen, and while you are on that journey. The web address of this app\'s source code: its rules ask for a contact.</string>
+	<string name="mine_asked_transitous_gets" translatable="false">Gets the start and the end of a trip that leaves London or is elsewhere when you open directions, however you travel, to about a metre, with its time and wishes such as step-free. The stops you look at. All of that again while it is on the screen, and while you are on that journey. The name and release of this app, and the web address of its source code, with its owner\'s account name in it: its rules ask for a contact.</string>
 	<string name="mine_asked_transitous_keeps" translatable="false">The IP address and what was asked for, for 2 days at most.</string>
 	<string name="mine_asked_transitous_without" translatable="false">There are no journeys and departures outside London.</string>
 	<string name="mine_asked_fossgis" translatable="false">FOSSGIS</string>
@@ -857,25 +858,25 @@
 	<string name="mine_asked_rail" translatable="false">National Rail</string>
 	<string name="mine_asked_rail_for" translatable="false">Live trains in Great Britain</string>
 	<string name="mine_asked_rail_who" translatable="false">The railways of Great Britain, through their Rail Data Marketplace.</string>
-	<string name="mine_asked_rail_gets" translatable="false">Gets the stations whose trains you look at or travel by, and your key: by that it knows your account there.</string>
+	<string name="mine_asked_rail_gets" translatable="false">Gets the stations whose trains you look at or travel by, the name of this app, and your key: by that it knows your account there.</string>
 	<string name="mine_asked_rail_keeps" translatable="false">This page does not know. The policy is on its site.</string>
 	<string name="mine_asked_rail_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it. Trains then have the times that the services above know.</string>
 	<string name="mine_asked_tomtom" translatable="false">TomTom</string>
 	<string name="mine_asked_tomtom_for" translatable="false">Live traffic</string>
 	<string name="mine_asked_tomtom_who" translatable="false">A map company in the Netherlands.</string>
-	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre, and again every few minutes on the way. Which parts of the map you look at while traffic is on it. Your key: by that it knows your account there.</string>
+	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre: for directions, for a place whose sheet you open, and to home and work when you open the search. With it the time that you plan for. Again every two minutes while the directions are open, and on the way. Which parts of the map you look at while traffic is on it. The name of this app, and your key: by that it knows your account there.</string>
 	<string name="mine_asked_tomtom_keeps" translatable="false">It does not say for this service.</string>
-	<string name="mine_asked_tomtom_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it. Driving times then do not know the traffic.</string>
+	<string name="mine_asked_tomtom_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it, or turn “Driving times with traffic” off in the settings and leave the traffic off the map. Driving times then do not know the traffic.</string>
 	<string name="mine_asked_osmand" translatable="false">OsmAnd</string>
 	<string name="mine_asked_osmand_for" translatable="false">Offline maps, and whether there are newer ones</string>
 	<string name="mine_asked_osmand_who" translatable="false">OsmAnd B.V. in the Netherlands. This app is built on theirs.</string>
-	<string name="mine_asked_osmand_gets" translatable="false">Gets which maps you download, and every other day that somebody asks for its list of maps. When you open pages of OsmAnd\'s own, what these show: plugins, help, online photos. OsmAnd\'s own app also sends a number for your phone, its model and how often it is used. This one does not.</string>
+	<string name="mine_asked_osmand_gets" translatable="false">Gets which maps you download, and that somebody asks for its list of maps: every other day, when you first search after a start, and when you open a place that you have no map for. When you open pages of OsmAnd\'s own, what these show: plugins and help. The exact spot of a place, when you unfold “Online photos” there; Mapillary and Panoramax can be asked for that as well. OsmAnd\'s own app also sends a number for your phone, its model and how often it is used. This one does not.</string>
 	<string name="mine_asked_osmand_keeps" translatable="false">The IP address, the time and the map of a download. It does not say for how long.</string>
-	<string name="mine_asked_osmand_without" translatable="false">Newer maps are looked for only when you open the list of maps. You can still download them.</string>
+	<string name="mine_asked_osmand_without" translatable="false">The list of maps is asked for only when you open it or tap “Download map”. You can still download them.</string>
 	<string name="mine_asked_google" translatable="false">Google</string>
 	<string name="mine_asked_google_for" translatable="false">Where a short link of Google Maps leads</string>
 	<string name="mine_asked_google_who" translatable="false">Google in the USA.</string>
-	<string name="mine_asked_google_gets" translatable="false">Gets the link, when you open or paste one that begins with maps.app.goo.gl. Google knows which place that stands for.</string>
+	<string name="mine_asked_google_gets" translatable="false">Gets the link, when you open or paste one that begins with maps.app.goo.gl or goo.gl/maps. Google knows which place that stands for.</string>
 	<string name="mine_asked_google_keeps" translatable="false">See its policy.</string>
 	<string name="mine_asked_google_without" translatable="false">Such a link opens the map without its place. Long links still work.</string>
 	<plurals name="mine_privacy_asked" translatable="false">

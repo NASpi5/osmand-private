@@ -113,6 +113,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 	private BinaryMapDataObject downloadMapDataObject;
 	private WorldRegion downloadRegion;
 	private DownloadIndexesThread downloadThread;
+	private boolean listAsked;
 
 	protected List<OpeningHours.Info> openingHoursInfo;
 
@@ -767,11 +768,14 @@ public abstract class MenuController extends BaseMenuController implements Colla
 					titleProgressController.caption = v;
 				}
 				titleProgressController.visible = true;
-			} else if (downloadThread.shouldDownloadIndexes()) {
+			} else if (downloadThread.shouldDownloadIndexes() && (listAsked || looksForMaps())) {
 				titleProgressController.setIndexesDownloadMode(mapActivity);
 				titleProgressController.visible = true;
 			} else if (!internetConnectionAvailable) {
 				titleProgressController.setNoInternetConnectionMode(mapActivity);
+				// Mapsand: that can be so by one's own choice, on the page on privacy
+				titleProgressController.caption = mapActivity.getString(
+						net.osmand.plus.mine.privacy.DoorWordsKt.noConnectionText(mapActivity, R.string.no_index_file_to_download));
 				titleProgressController.visible = true;
 			} else {
 				titleProgressController.visible = false;
@@ -840,6 +844,12 @@ public abstract class MenuController extends BaseMenuController implements Colla
 		new DownloadValidationManager(mapActivity.getApp()).startDownload(mapActivity, indexItem);
 	}
 
+	/** Mapsand: whether OsmAnd's server is asked for its list of maps by itself. The page on privacy has a switch for that. */
+	private boolean looksForMaps() {
+		MapActivity mapActivity = getMapActivity();
+		return mapActivity != null && new net.osmand.plus.mine.privacy.OnlineHabits(mapActivity).getLooksForMaps();
+	}
+
 	public void createMapDownloadControls(BinaryMapDataObject binaryMapDataObject, String selectedFullName) {
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity != null) {
@@ -867,6 +877,11 @@ public abstract class MenuController extends BaseMenuController implements Colla
 							if (indexItem.getType() == DownloadActivityType.NORMAL_FILE) {
 								startDownload(mapActivity, indexItem);
 							}
+						} else if (mapActivity != null && !downloadThread.getIndexes().isDownloadedFromInternet) {
+							// Mapsand: the list of maps first, which has not been asked for by itself
+							listAsked = true;
+							downloadThread.runReloadIndexFiles();
+							mapActivity.getContextMenu().updateMenuUI();
 						}
 					}
 				};
@@ -884,7 +899,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				};
 
 				if (!downloadThread.getIndexes().isDownloadedFromInternet) {
-					if (mapActivity.getSettings().isInternetConnectionAvailable()) {
+					if (mapActivity.getSettings().isInternetConnectionAvailable() && looksForMaps()) {
 						downloadThread.runReloadIndexFiles();
 					}
 				}

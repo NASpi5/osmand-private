@@ -581,7 +581,7 @@ public class AppInitializer implements IProgress {
 			notifyEvent(SEARCH_UI_CORE_INITIALIZED);
 			checkLiveUpdatesAlerts();
 			connectToBRouter();
-			app.helpArticlesHelper.loadArticles();
+			// Mapsand: HelpActivity loads the list of its articles itself, which can come from OsmAnd's server
 			notifyEvent(HELP_ARTICLES_INITIALIZED);
 			if (foreignEngine) {
 				initOpenGl();
