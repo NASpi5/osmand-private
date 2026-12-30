@@ -16,7 +16,7 @@ class ModeTab(val mode: ApplicationMode, val name: String, val icon: Int)
  * way, as in Google Maps ([ModeTimes]; [transit] for the second of them). OsmAnd's own have no times, and stand in the order
  * of the profiles: public transport was the last of them, where long times pushed it off the screen.
  */
-class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes, private val transit: TransitTime) {
+class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes, private val transit: TransitTime, private val asked: AskedTime) {
 
 	/** How long the trip takes by public transport. Read while the tabs are drawn: what it says must be observable. */
 	interface TransitTime {
@@ -53,8 +53,13 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 			tabs = modes.mapIndexed { index, mode -> ModeTab(mode, names[index], mode.iconRes) }
 		}
 		chosen = app.routingHelper.appMode
+		val isPlanning = app.routingHelper.isRoutePlanningMode && !app.routingHelper.isFollowingMode
+		if (isPlanning) {
+			// First of all: a trip to somewhere else is one for now again
+			app.targetPointsHelper.pointToNavigate?.let { asked.goTo(it.latLon) }
+		}
 		times.update()
-		if (app.routingHelper.isRoutePlanningMode && !app.routingHelper.isFollowingMode && modes.any(::isTransit)) {
+		if (isPlanning && modes.any(::isTransit)) {
 			transit.prepare()
 		}
 	}
@@ -64,7 +69,7 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 
 	/** What the tab says of the trip; null while that is not known. */
 	fun timeBy(mode: ApplicationMode): String? {
-		val seconds = if (isTransit(mode)) transit.minutes?.let { it * 60 } else times.seconds[mode.stringKey]
+		val seconds = if (isTransit(mode)) transit.minutes?.let { it * 60 } else times.secondsBy(mode)
 		return seconds?.let { tabTime(app, it) }
 	}
 
@@ -87,6 +92,12 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 	fun trafficChanged(route: RouteCalculationResult) = times.trafficChanged(route)
 
 	/** The directions are left. */
+	fun leave() {
+		stop()
+		asked.reset()
+	}
+
+	/** Nobody sees them any more. */
 	fun stop() {
 		times.stop()
 		transit.stop()

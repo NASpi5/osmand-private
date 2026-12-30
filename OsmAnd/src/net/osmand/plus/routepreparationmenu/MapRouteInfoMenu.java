@@ -656,9 +656,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			} else {
 				RouteCalculationCardState state = getRouteCalculationCardState(app, hasCalculatedMissingMaps);
 				// Mapsand: while nothing is amiss the list of ways holds its place, in grey (mine.directions.RouteList)
-				routeCard = mine != null && (state == null || state == RouteCalculationCardState.AUTO_DEFAULT
-						|| state == RouteCalculationCardState.STANDARD_DEFAULT
-						|| state == RouteCalculationCardState.FAST_DEFAULT) && !hasCurrentMissingMaps(app)
+				routeCard = mine != null && (state == null || state.getActions().length == 0) && !hasCurrentMissingMaps(app)
 						&& !targetPointsHelper.hasTooLongDistanceToNavigate()
 						? mine.routeCard(mapActivity, nightMode) : null;
 				if (routeCard != null) {
@@ -674,17 +672,17 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				}
 			}
 		} else {
-			if (hasCalculatedMissingMaps) {
-				RouteCalculationCardState state = getCalculatedMissingMapsCardState(app);
-				menuCards.add(state != null
-						? new MissingMapsWarningCard(mapActivity, state)
-						: new MissingMapsWarningCard(mapActivity));
-			} else if (modeTabs && mine != null && targetPointsHelper.getPointToNavigate() != null
+			if (modeTabs && mine != null && targetPointsHelper.getPointToNavigate() != null
 					&& !routingHelper.isPublicTransportMode() && (routeCard = mine.routeCard(mapActivity, nightMode)) != null) {
 				// Mapsand: the route is about to be worked out, or there is none and the list says why
 				routeCard.setListener(this);
 				menuCards.add(routeCard);
 				bottomShadowVisible = false;
+			} else if (hasCalculatedMissingMaps) {
+				RouteCalculationCardState state = getCalculatedMissingMapsCardState(app);
+				menuCards.add(state != null
+						? new MissingMapsWarningCard(mapActivity, state)
+						: new MissingMapsWarningCard(mapActivity));
 			} else if (transitCard == null) {
 				// Home/work card
 				HomeWorkCard homeWorkCard = new HomeWorkCard(mapActivity);

@@ -29,6 +29,7 @@ import net.osmand.plus.onlinerouting.engine.OnlineRoutingEngine.OnlineRoutingRes
 import net.osmand.plus.render.NativeOsmandLibrary;
 import net.osmand.plus.routing.GPXRouteParams.GPXRouteParamsBuilder;
 import net.osmand.plus.settings.backend.ApplicationMode;
+import net.osmand.plus.mine.directions.Pace;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.plus.settings.backend.preferences.CommonPreference;
 import net.osmand.plus.settings.enums.ApproximationType;
@@ -491,6 +492,12 @@ public class RouteProvider {
 				// something really strange better to see that message on the scren
 				return emptyResult();
 			} else {
+				// Mapsand: how long it takes on foot or by bicycle is told by one pace, not by the speeds and halts that choose the way
+				CommonPreference<Float> speed = params.ctx.getSettings().DEFAULT_SPEED;
+				Pace pace = Pace.of((GeneralRouter) ctx.getRouter(), speed.isSetForMode(params.mode) ? speed.getModeValue(params.mode) : null);
+				if (pace != null) {
+					pace.tell(result.getList());
+				}
 				return new RouteCalculationResult(result.getList(), params, ctx,
 						params.gpxRoute == null ? null : params.gpxRoute.wpt, true);
 			}

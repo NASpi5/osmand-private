@@ -1,8 +1,12 @@
 package net.osmand.plus.mine.directions
 
+import net.osmand.Location
 import net.osmand.binary.BinaryMapIndexReader
 import net.osmand.data.LatLon
+import net.osmand.plus.mine.search.TripPart
+import net.osmand.plus.mine.search.WayAhead
 import net.osmand.plus.mine.traffic.MeasuredWay
+import net.osmand.router.GeneralRouter
 import net.osmand.router.RouteCalculationProgress
 import net.osmand.router.RoutePlannerFrontEnd
 import net.osmand.router.RoutePlannerFrontEnd.RouteCalculationMode
@@ -20,7 +24,8 @@ import kotlin.math.hypot
 import kotlin.system.exitProcess
 
 /**
- * Ways across London by car, told as another map would have them (a few metres to the side, not quite straight), and the roads that are found along them.
+ * Ways across London by car, told as another map would have them (a few metres to the side, not quite straight), and the roads that are found along them. Then how long a walk or a ride takes, and
+ * what a stop beside the route costs.
  * RoadsLab <folder with the maps>
  */
 private class RoadsLab(private val maps: File) {
@@ -40,12 +45,12 @@ private class RoadsLab(private val maps: File) {
 		Trip("Soho to Shoreditch", LatLon(51.51360, -0.13650), LatLon(51.52330, -0.07710)),
 	)
 
-	private val readers get() = maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
-		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray()
+	private val readers by lazy { maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
+		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray() }
 
-	private fun context(router: RoutePlannerFrontEnd): RoutingContext {
+	private fun context(router: RoutePlannerFrontEnd, profile: String = "car"): RoutingContext {
 		val limits = RoutingConfiguration.RoutingMemoryLimits(1024, 1024)
-		val config = RoutingConfiguration.getDefault().build("car", limits, HashMap<String, String>())
+		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>())
 		return router.buildRoutingContext(config, null, readers, RouteCalculationMode.NORMAL).apply {
 			leftSideNavigation = true
 			calculationProgress = RouteCalculationProgress()
@@ -172,8 +177,111 @@ private class RoadsLab(private val maps: File) {
 				println("  the roads: " + told(found))
 			}
 		}
+		paces()
+		stops()
 		println("$right ways as wanted, $wrong not")
 		return wrong == 0
+	}
+
+	/** On foot three miles an hour and by bicycle ten, a little less where it goes up, whatever there is on the way. */
+	private fun paces() {
+		val walks = listOf(
+			Trip("Trafalgar Square to King's Cross", LatLon(51.50800, -0.12810), LatLon(51.53080, -0.12380)),
+			Trip("Trafalgar Square to the British Museum", LatLon(51.50800, -0.12810), LatLon(51.51940, -0.12700)),
+			Trip("Hyde Park Corner to the Natural History Museum", LatLon(51.50270, -0.15270), LatLon(51.49670, -0.17640)),
+			Trip("Kentish Town to Highgate", LatLon(51.55040, -0.14060), LatLon(51.57130, -0.14910)),
+			Trip("Waterloo to Greenwich", LatLon(51.50310, -0.11320), LatLon(51.48270, -0.00960)),
+		)
+		for (profile in listOf("pedestrian", "bicycle")) {
+			for (trip in walks) {
+				val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+				val context = context(router, profile)
+				val way = router.searchRoute(context, trip.from, trip.to, null)?.list.orEmpty()
+				val before = way.sumOf { it.segmentTime.toDouble() }
+				Pace.of(context.router as GeneralRouter, null)?.tell(way)
+				val after = way.sumOf { it.segmentTime.toDouble() }
+				val metres = metresOf(way)
+				val fast = metres / after * 3.6
+				// Highgate is ninety metres up
+				val (least, most) = if (profile == "bicycle") 12.0 to 16.2 else if ("Highgate" in trip.name) 3.5 to 4.5 else 4.2 to 4.9
+				check("${trip.name}, $profile", way.isNotEmpty() && fast in least..most,
+					"%.2f km, %.0f min instead of %.0f, %.1f km/h".format(metres / 1000, after / 60, before / 60, fast))
+			}
+		}
+		val router = RoutePlannerFrontEnd()
+		check("a car has none", Pace.of(context(router).router as GeneralRouter, null) == null, null)
+	}
+
+	/** A way as the app has it: by a place on the way, and for who comes from that side. */
+	private fun way(profile: String, from: LatLon, to: LatLon, by: LatLon? = null, bearing: Float? = null): List<RouteSegmentResult> {
+		val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+		val context = context(router, profile)
+		context.config.initialDirection = bearing?.let { Math.toRadians(it.toDouble()) }
+		val way = router.searchRoute(context, from, to, by?.let(::listOf))?.list.orEmpty()
+		Pace.of(context.router as GeneralRouter, null)?.tell(way)
+		return way
+	}
+
+	private fun secondsOf(way: List<RouteSegmentResult>) = way.sumOf { it.segmentTime.toDouble() }
+
+	private fun aheadOn(route: List<RouteSegmentResult>): WayAhead {
+		val points = ArrayList<Location>()
+		val speeds = ArrayList<Double>()
+		fun add(at: LatLon) = points.add(Location("", at.latitude, at.longitude))
+		for (road in route) {
+			val step = if (road.isForwardDirection) 1 else -1
+			var i = road.startPointIndex
+			while (i != road.endPointIndex) {
+				add(road.getPoint(i))
+				speeds += WayAhead.speedOf(road)
+				i += step
+			}
+		}
+		add(route.last().endPoint)
+		return WayAhead(points, speeds)
+	}
+
+	/** So many metres to the side of a route, where so much of it is behind one. */
+	private fun spotBeside(way: WayAhead, share: Double, aside: Double): LatLon {
+		val at = way.points.indices.first { i -> i > 0 && way.nearest(way.points[i].let { LatLon(it.latitude, it.longitude) }).first >= way.metres * share }
+		return MapUtils.rhumbDestinationPoint(LatLon(way.points[at].latitude, way.points[at].longitude), aside, way.points[at - 1].bearingTo(way.points[at]) + 90.0)
+	}
+
+	/** What a stop costs is told from the piece of the route around it: by the whole of the trip it has to come out much the same. */
+	private fun stops() {
+		val drives = listOf(trips[0], trips[1], trips[4], trips[5])
+		val walks = listOf(Trip("Trafalgar Square to King's Cross", LatLon(51.50800, -0.12810), LatLon(51.53080, -0.12380)))
+		for ((profile, asides, some) in listOf(Triple("car", listOf(60.0, 400.0, 1500.0), drives), Triple("pedestrian", listOf(40.0, 300.0), walks), Triple("bicycle", listOf(40.0, 500.0), walks))) {
+			for (trip in some) {
+				val route = way(profile, trip.from, trip.to)
+				val ahead = aheadOn(route)
+				val all = secondsOf(route)
+				check("${trip.name}, $profile, takes as long piece by piece", abs(ahead.seconds - all) <= all * 0.01 + 5, "%.0f s and %.0f".format(ahead.seconds, all))
+				for (share in listOf(0.15, 0.5, 0.85)) {
+					for (aside in asides) {
+						// To the left and to the right by turns
+						val spot = spotBeside(ahead, share, if (share == 0.5) -aside else aside)
+						val detour = ahead.detour(spot, emptyList())
+						val told = detour?.let { secondsOf(way(profile, LatLon(it.from.latitude, it.from.longitude), it.to, spot, if (it.from.hasBearing()) it.from.bearing else null)) - it.seconds }
+						val meant = secondsOf(way(profile, trip.from, trip.to, spot)) - all
+						check("${trip.name}, $profile, a stop after %.0f %%, %.0f m aside".format(share * 100, aside), told != null && abs(told - meant) <= maxOf(60.0, meant * 0.15),
+							"%.0f s by the piece around it, of %.0f s, and %.0f by all of the trip".format(told ?: -1.0, detour?.seconds ?: -1.0, meant))
+					}
+				}
+			}
+		}
+		stopsOf(aheadOn(way("car", trips[1].from, trips[1].to)))
+	}
+
+	/** Where the piece of the route begins and ends. */
+	private fun stopsOf(way: WayAhead) {
+		val spots = listOf(0.3, 0.5, 0.7).map { spotBeside(way, it, 20.0) }
+		fun along(at: LatLon) = way.nearest(at).first
+		val alone = way.detour(spots[1], emptyList())!!
+		val between = way.detour(spots[1], listOf(spots[0], spots[2]))!!
+		check("a stop between two others changes nothing beyond them", along(LatLon(between.from.latitude, between.from.longitude)) >= along(spots[0]) - 1 && along(between.to) <= along(spots[2]) + 1
+				&& between.seconds <= alone.seconds, "%.0f s, alone %.0f s".format(between.seconds, alone.seconds))
+		check("a long trip has three parts", listOf(0.1, 0.5, 0.9).map { way.partAt(way.metres * it) } == if (way.seconds >= 1800) TripPart.entries else listOf(null, null, null), way.seconds)
 	}
 }
 

@@ -10,8 +10,11 @@ import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.TurnType
 import kotlin.math.roundToInt
 
-/** A step of a route: what to do, where, and how far it goes on from there. [turn] is null at the end of the way. */
-class RouteStep(val text: String, val distance: String, val turn: TurnType?, val place: LatLon)
+/**
+ * A step of a route: what to do, where, and how far it goes on from there. [turn] is null at the end of the way. [sign]: what a road sign would say of it, the
+ * road or the place that it leads to. [index]: which of the route's turns it is, and [left] how many metres it is from there to the end.
+ */
+class RouteStep(val text: String, val sign: String, val distance: String, val turn: TurnType?, val place: LatLon, val index: Int, val left: Int)
 
 /** What there is to do at the next turn, and into which road or towards what. [turn] is null at the end of the way. */
 class StepAhead(val what: String, val where: String?, val turn: TurnType?)
@@ -31,20 +34,22 @@ class RouteSteps(private val app: OsmandApplication) {
 			val from = places.getOrNull(direction.routePointOffset) ?: continue
 			val place = LatLon(from.latitude, from.longitude)
 			val turn = direction.turnType ?: TurnType.straight()
+			val left = route.getDistanceFromPoint(direction.routePointOffset)
 			if (index == turns.lastIndex && direction.distance == 0) {
-				steps.add(Draft(arrive(destination), null, place, 0))
+				steps.add(Draft(arrive(destination), destination.ifEmpty { app.getString(R.string.mine_step_destination) }, null, place, 0, index, left))
 			} else if (steps.isEmpty()) {
-				steps.add(Draft(head(route, direction), TurnType.straight(), place, direction.distance))
+				val text = head(route, direction)
+				steps.add(Draft(text, roadOf(direction) ?: text, TurnType.straight(), place, direction.distance, index, left))
 			} else if (turn.isSkipToSpeak) {
 				// A bend that needs no word is part of the step before it, as in OsmAnd's own list
 				steps.last().metres += direction.distance
 			} else {
-				steps.add(Draft(words(turn, direction), turn, place, direction.distance))
+				steps.add(Draft(words(turn, direction), roadOf(direction) ?: towards(direction) ?: whatOf(turn), turn, place, direction.distance, index, left))
 			}
 		}
 		return steps.map {
-			RouteStep(it.text, if (it.metres > 0) OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) else "",
-				it.turn, it.place)
+			RouteStep(it.text, it.sign, if (it.metres > 0) OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) else "",
+				it.turn, it.place, it.index, it.left)
 		}
 	}
 
@@ -57,7 +62,7 @@ class RouteSteps(private val app: OsmandApplication) {
 		return StepAhead(whatOf(turn), roadOf(direction) ?: towards(direction), turn)
 	}
 
-	private class Draft(val text: String, val turn: TurnType?, val place: LatLon, var metres: Int)
+	private class Draft(val text: String, val sign: String, val turn: TurnType?, val place: LatLon, var metres: Int, val index: Int, val left: Int)
 
 	private fun arrive(destination: String): String =
 		if (destination.isEmpty()) app.getString(R.string.mine_step_arrive)

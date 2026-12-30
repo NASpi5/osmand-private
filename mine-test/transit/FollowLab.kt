@@ -191,6 +191,26 @@ private object Town {
 		.stayUntil(tubeLeaves, isHidden = true).ride(tube.drop(1), 9.0, 25, isHidden = true).stay(90, isHidden = true).go(goal, 1.3)
 }
 
+/** A service that has [trains] for who asks for trains, or knows of nothing like that, and [all] for everybody else. */
+private class Answers(private val trains: List<Journey>?, private val all: List<Journey>, private val code: Int = 404) : JourneySource {
+	val asked = ArrayList<TransitWish>()
+	var others = 0
+
+	override val stops: StopSource get() = throw UnsupportedOperationException()
+
+	override fun covers(place: LatLon) = true
+
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> {
+		asked += wish
+		return if (Ride.TRAIN in wish.rides) trains ?: throw SourceException(code) else all
+	}
+
+	override fun others(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, known: List<Journey>, count: Int): List<Journey>? =
+		if (count == 0) all.also { others++ } else null
+
+	override fun departures(ride: Leg): List<Departure>? = null
+}
+
 object FollowLab {
 
 	@JvmStatic
@@ -209,6 +229,7 @@ object FollowLab {
 		accompanied()
 		missedOnes()
 		hitches()
+		lastOnes()
 		println("\n$right things as wanted, $wrong not")
 		if (wrong > 0) {
 			exitProcess(1)
@@ -486,5 +507,46 @@ object FollowLab {
 		val soon = Walker(Town.home).go(Town.stops.first(), 1.3).stayUntil(485).ride(Town.stops.subList(1, 4), 5.0, 20).go(Town.stops.last(), 1.3).go(Town.station, 1.3).stay(30)
 		val off = follow(Town.journey(), soon)
 		check("whoever gets off one stop too soon is at the next one all the same", off.first(Doing.WALK, 2) != null && off.none { it.progress.isAstray }, off.turns())
+	}
+
+	/** The last connection of a day: trains first, and what goes after them. */
+	private fun lastOnes() {
+		val from = p(0, 0)
+		val to = p(5000, 0)
+		fun way(mode: String, leaves: Int, walk: Int) = Journey(listOf(walk(leaves, leaves + 300, from, p(300, 0)), ride(mode, leaves + 400, leaves + 1300, listOf(p(300, 0), p(4000, 0))),
+			walk(leaves + 1300, leaves + 1300 + walk * 60, p(4000, 0), to)))
+		val onFoot = Journey(listOf(walk(0, 3600, from, to)))
+		val trains = listOf(way("tube", 0, 9), way("tube", 200, 9), way("tube", 600, 24), way("tube", 700, 26), onFoot)
+		val buses = listOf(way(Leg.BUS, 9000, 5), way(Leg.BUS, 9600, 5))
+		fun search(source: JourneySource, wish: TransitWish = TransitWish(), isLast: Boolean = true, now: Int = -600) =
+			JourneySearch(source, from.place, to.place, TripTime(at(20_000), true, isLast), wish, START + now * SECOND)
+
+		val usual = Answers(trains, buses)
+		search(usual, isLast = false).let {
+			check("for any other time the question is the one that it was", it.first() == buses && usual.asked.single().isNone)
+			check("and so are those after it", it.more(buses) == buses && it.more(buses) == null && usual.others == 1)
+		}
+		val both = Answers(trains, buses)
+		search(both).let {
+			check("the last trains come first, but none that ends in a long walk, nor the walk alone", it.first() == trains.take(3), it.first().map { way -> way.walk })
+			check("they are asked for without the buses", Ride.BUS !in both.asked.first().rides && Ride.METRO in both.asked.first().rides, both.asked.first())
+			check("then what goes later", it.more(trains) == buses && both.asked.last().isNone && it.more(trains) == null && both.others == 0)
+		}
+		val slow = Journey(way("tube", 800, 0).legs.dropLast(1) + ride("tube", 6600, 7000, listOf(p(4000, 0), p(4900, 0))) + walk(7000, 7100, p(4900, 0), to))
+		val waiting = Answers(trains + slow, buses)
+		search(waiting).let { check("nor one with such a long wait that one is there sooner on foot", slow.minutes > 100 && it.first() == trains.take(3), listOf(slow.minutes, it.first().size)) }
+		val none = Answers(null, buses)
+		search(none).let { check("where there is no train all is asked for at once", it.first() == buses && it.more(buses) == null && none.asked.size == 2) }
+		val walked = Answers(listOf(onFoot), buses)
+		search(walked).let { check("and where the train is no way but the feet", it.first() == buses && it.more(buses) == null) }
+		val wished = Answers(trains, buses)
+		search(wished, TransitWish(setOf(Ride.BUS), RouteWish.LESS_WALKING)).let {
+			check("whoever wants buses gets the last one of these", it.first() == buses && it.more(buses) == null && wished.asked.single().let { wish -> wish.rides == setOf(Ride.BUS) && wish.route == RouteWish.LESS_WALKING })
+		}
+		val late = Answers(trains, buses)
+		search(late, now = 400).let { check("a train that has left is the last one no more", it.first() == trains.subList(2, 4) && it.more(trains) == buses, it.first().map { way -> (way.start.at.time - START) / SECOND }) }
+		val gone = Answers(trains, buses)
+		search(gone, now = 5000).let { check("once all of them have left there are the buses", it.first() == buses && it.more(buses) == null) }
+		check("other failures are told", runCatching { search(Answers(null, buses, 500)).first() }.exceptionOrNull().let { it is SourceException && it.code == 500 })
 	}
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,7 +79,8 @@ private fun Head(follow: FollowSheet, step: JourneyTrip.Step, now: StepWords.Wor
 				Icon(painterResource(now.icon), null, Modifier.size(24.dp), tint = ink)
 			}
 			Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
-				Text(now.title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+				Text(now.title, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+					style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
 				Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
 					now.ride?.from?.punctuality?.takeIf { it != Punctuality.PLANNED && step.progress.doing == Doing.WAIT }?.let {
 						LiveSign(colorOf(it), Modifier.padding(end = 5.dp))

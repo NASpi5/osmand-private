@@ -1,6 +1,6 @@
 #!/bin/bash
-# Compiles what finds the roads along a line, and the lab around it, for a computer: build.sh <folder with OsmAnd's jars> <jar to write>
+# Compiles what finds the roads along a line, tells how long a way takes and what a stop beside it costs, and when a place is open on holidays, and the labs around them, for a computer: build.sh <folder with OsmAnd's jars> <jar to write>
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../../OsmAnd/src-mine/net/osmand/plus/mine"
-kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' "$1"/*.jar)" -d "$2" "$APP/directions/RoadsAlong.kt" "$APP/traffic/MeasuredWay.kt" "$HERE/RoadsLab.kt"
+kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' "$1"/*.jar)" -d "$2" "$APP/directions/RoadsAlong.kt" "$APP/directions/Pace.kt" "$APP/traffic/MeasuredWay.kt" "$APP/search/WayAhead.kt" "$APP/place/BankHolidays.kt" "$APP/place/PlaceHours.kt" "$HERE/HoursLab.kt" "$HERE/RoadsLab.kt"

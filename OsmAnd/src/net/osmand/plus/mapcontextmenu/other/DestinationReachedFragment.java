@@ -232,7 +232,12 @@ public class DestinationReachedFragment extends BaseOsmAndFragment implements Ro
 			shown = true;
 			NavigationSession carNavigationSession = app.getCarNavigationSession();
 			if (carNavigationSession == null || !carNavigationSession.hasStarted()) {
-				showInstance(mapActivity);
+				// Mapsand: a page of our own about the trip, over the map (mine.navigation.Arrival)
+				net.osmand.plus.mine.map.MapScreenPlugin mine =
+						net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				if (mine == null || !mine.showArrival(mapActivity)) {
+					showInstance(mapActivity);
+				}
 			}
 		}
 	}

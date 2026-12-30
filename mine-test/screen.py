@@ -2,6 +2,7 @@
 library. The colours are those of mapsand.render.xml and of our own layers; the limits were measured on the
 screenshots of v5.5.0-21 to -23."""
 import struct
+import zlib
 from collections import Counter
 
 # The map below the search bar and the chips, above the buttons
@@ -24,6 +25,15 @@ class Screen:
         if self.start < 12 or not self.width:
             raise ValueError("no screen capture")
         self.raw = raw
+
+    def png(self):
+        """The same as a file that can be looked at."""
+        row = self.width * 4
+        lines = b"".join(b"\0" + self.raw[at:at + row] for at in range(self.start, self.start + self.height * row, row))
+        def part(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", self.width, self.height, 8, 6, 0, 0, 0))
+                + part(b"IDAT", zlib.compress(lines, 1)) + part(b"IEND", b""))
 
     def sample(self, box=MAP, step=6):
         x1, y1, x2, y2 = box

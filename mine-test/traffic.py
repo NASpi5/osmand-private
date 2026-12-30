@@ -1,4 +1,4 @@
-"""A server in the place of TomTom's, for the steps "traffic", "driving times" and "faster way": there is no key for the
+"""A server in the place of TomTom's, for the steps "traffic", "driving times", "later drive" and "faster way": there is no key for the
 real one here. The app reads where it is from a setting that nothing but the test writes (TomTom.SERVER_KEY). It has both
 of TomTom's sets of services, the newer one ("orbis") and the older ("classic"), and each can say that the key is none for
 it. Every tile of the map has the same roads, each across the whole of it, in the layout of TomTom's tiles: a one-way road
@@ -6,6 +6,7 @@ for each speed, a closed one, and one that goes both ways, on the left as in Lon
 way that is asked about comes back with the times and the jams that the test wants on it, and next to it a better one if the
 test has one."""
 import json, math, re, struct, threading, time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -95,9 +96,10 @@ def lengths(points):
 def seconds(points, late):
     return round(lengths(points)[-1] / SPEED + late)
 
-def told(points, late, closed=False):
+def told(points, late, closed=False, is_now=True):
     """A way as TomTom tells it, so many seconds later than on empty roads: the cars are held up in its middle, first a
-    little, then more, then for good."""
+    little, then more, then for good. For another hour than now it says only how long the way takes: where the cars stand
+    then nobody knows, and what is usual at such an hour is no delay to it."""
     along = lengths(points)
     whole = along[-1]
     def index(share):
@@ -108,14 +110,14 @@ def told(points, late, closed=False):
     sections = []
     for i, share in enumerate((0.35, 0.45, 0.55)):
         a, b = index(share), index(share + 0.1)
-        if late > 0 and b > a:
+        if late > 0 and b > a and is_now:
             sections.append({"startPointIndex": a, "endPointIndex": b, "sectionType": "TRAFFIC", "simpleCategory": "JAM",
                              "delayInSeconds": late // 3, "magnitudeOfDelay": i + 1, "effectiveSpeedInKmh": 9})
     if closed:
         sections.append({"startPointIndex": index(0.8), "endPointIndex": index(0.85), "sectionType": "TRAFFIC", "simpleCategory": "ROAD_CLOSURE",
                          "delayInSeconds": 0, "magnitudeOfDelay": 4})
-    summary = {"lengthInMeters": round(whole), "travelTimeInSeconds": round(at(whole)), "trafficDelayInSeconds": late,
-               "trafficLengthInMeters": round(ends - begins) if late else 0}
+    summary = {"lengthInMeters": round(whole), "travelTimeInSeconds": round(at(whole)), "trafficDelayInSeconds": late if is_now else 0,
+               "trafficLengthInMeters": round(ends - begins) if late and is_now else 0}
     return {"summary": summary, "sections": sections,
             "legs": [{"summary": summary, "points": [{"latitude": a, "longitude": b} for a, b in points]}],
             "progress": [{"pointIndex": i, "travelTimeInSeconds": round(at(d)), "distanceInMeters": round(d)} for i, d in enumerate(along)]}
@@ -150,6 +152,9 @@ class Asked:
         self.at, self.family, self.key, self.places, self.points, self.given = time.time(), family, key, places, points, given
         self.is_way = len(points) > 2
         self.wants_better = "betterRoute" in given.get("alternativeType", [])
+        # Not for now: when one leaves, or is to be there
+        self.leaves, self.arrives = (datetime.strptime(given[name][0], "%Y-%m-%dT%H:%M:%SZ") if name in given else None for name in ("departAt", "arriveAt"))
+        self.then = self.leaves or self.arrives
         # What was said to it
         self.seconds = None
 
@@ -166,6 +171,8 @@ class TrafficServer:
         # The questions for ways, and how much later than on empty roads one is there; not on the better way
         self.ways = []
         self.late = 0
+        # The same for another time than now, by the hour of the day as all the world counts it
+        self.late_then = lambda hour: 0
         self.closed = False
         self.better = None
         outer = self
@@ -218,9 +225,9 @@ class TrafficServer:
     def answer(self, asked):
         better = self.better
         is_better = better is not None and asked.is_way and is_like(better, asked.points)
-        late = 0 if is_better else self.late
+        late = 0 if is_better else self.late if asked.then is None else self.late_then(asked.then.hour)
         asked.seconds = seconds(asked.points, late)
-        ways = [told(dense(asked.points), late, self.closed and not is_better)]
+        ways = [told(dense(asked.points), late, self.closed and not is_better, asked.then is None)]
         if asked.wants_better and better is not None and not is_better:
             ways.append(told(dense(better), 0))
         return {"formatVersion": "0.0.12", "routes": ways}

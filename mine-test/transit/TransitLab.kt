@@ -65,7 +65,35 @@ fun main() {
 			}
 		}
 	}
+	lastOnes()
 	println("\n$right ways as wanted, $wrong not, $unsure of which nobody knows them, $asked questions")
+}
+
+/** The last connection of tonight, from Trafalgar Square to King's Cross and to a place further out. */
+private fun lastOnes() {
+	val london = java.util.TimeZone.getTimeZone("Europe/London")
+	val at = java.util.Calendar.getInstance(london).apply {
+		add(java.util.Calendar.DAY_OF_YEAR, 1)
+		set(java.util.Calendar.HOUR_OF_DAY, 4)
+		set(java.util.Calendar.MINUTE, 0)
+	}.time
+	val clock = java.text.SimpleDateFormat("HH:mm").apply { timeZone = london }
+	fun told(journey: Journey) = "${clock.format(journey.start.at)} to ${clock.format(journey.end.at)} by ${journey.legs.filter { !it.isWalk }.joinToString("+") { it.lineName ?: it.mode }}, ${journey.walk} min on foot"
+	for ((name, to) in listOf("King's Cross" to LatLon(51.5309, -0.1233), "Alexandra Palace" to LatLon(51.5942, -0.1307))) {
+		println("\n== the last connection to $name")
+		val search = JourneySearch(TFL, LatLon(51.5080, -0.1281), to, TripTime(at, arriving = true, isLast = true), TransitWish())
+		var first = emptyList<Journey>()
+		var more: List<Journey>? = null
+		patiently { first = search.first() }
+		patiently { more = search.more(first) }
+		first.forEach { println("   ${told(it)}") }
+		println("   and later")
+		more?.forEach { println("   ${told(it)}") }
+		val last = first.maxOfOrNull { it.start.at }
+		val isRight = last != null && first.all { it.firstRide != null && it.end.at <= at } && (more == null || first.none { all -> all.legs.any { it.mode == Leg.BUS } } && more.orEmpty().all { it.start.at >= last })
+		if (isRight) right++ else wrong++
+		println("${if (isRight) "right" else "WRONG"} the last connection to $name")
+	}
 }
 
 private fun open(line: LineAtStop, departure: Departure) {

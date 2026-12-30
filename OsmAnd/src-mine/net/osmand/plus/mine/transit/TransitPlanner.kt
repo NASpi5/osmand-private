@@ -1,12 +1,10 @@
 package net.osmand.plus.mine.transit
 
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.getValue
@@ -19,19 +17,19 @@ import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.directions.AskedTime
 import net.osmand.plus.mine.directions.MapFit
 import net.osmand.plus.mine.directions.ModeTabs
 import net.osmand.plus.mine.directions.RouteTrouble
+import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.OsmAndFormatter
-import net.osmand.plus.utils.UiUtilities
 import net.osmand.util.MapUtils
 import java.io.IOException
-import java.util.Calendar
 import java.util.Date
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -160,8 +158,8 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 	}
 }
 
-/** What the card of public transport shows. */
-class TransitState {
+/** What the card of public transport shows. [asked]: for when. */
+class TransitState(private val asked: AskedTime) {
 	/** Nobody plans trips there until the user has turned Transitous on. */
 	var isOffered by mutableStateOf(false)
 	/** Transitous plans the trip, not TfL. */
@@ -175,7 +173,7 @@ class TransitState {
 	var isOpened by mutableStateOf(false)
 	/** When the service was asked for what is there, by the phone's clock. */
 	var askedAt by mutableLongStateOf(0L)
-	var time by mutableStateOf(TripTime.NOW)
+	val time: TripTime get() = asked.time
 	/** What the clock says: how many minutes are left is counted from it. */
 	var now by mutableLongStateOf(System.currentTimeMillis())
 	var night by mutableStateOf(false)
@@ -193,7 +191,7 @@ class TransitState {
  * travel. The card has them once the tab is chosen, and only then one is on the map.
  */
 class TransitPlanner(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val journeyTrip: JourneyTrip,
-	private val lastFix: LastFix, private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
+	private val asked: AskedTime, private val timeWindow: TimeWindow, private val lastFix: LastFix, private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
 
 	/** The trip that the journeys are for. */
 	private class Trip(val from: LatLon, val to: LatLon, val source: JourneySource) {
@@ -202,7 +200,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		fun isLike(other: Trip): Boolean = isTo(other) && MapUtils.getDistance(from, other.from) < MOVED_M
 	}
 
-	val state = TransitState()
+	val state = TransitState(asked)
 
 	private val app = activity.getApp()
 	val options = TransitOptions(activity, ::askAnew)
@@ -246,6 +244,13 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** Told when somebody has set off: the directions are of no use any more. */
 	var onSetOff: () -> Unit = {}
+
+	/** A time that has gone with its trip takes the journeys with it all the same: see [stop] and [prepare]. */
+	private val onTime = AskedTime.Listener { isAsked -> if (isAsked) askAnew() }
+
+	init {
+		asked.addListener(onTime)
+	}
 
 	/** The card for the sheet, once public transport is chosen. */
 	fun card(night: Boolean): BaseCard {
@@ -313,9 +318,6 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 			return
 		}
-		if (before == null || !before.isTo(next)) {
-			state.time = TripTime.NOW
-		}
 		trip = next
 		forget()
 		load()
@@ -368,15 +370,14 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/** Asks again. What is there stays until the answer has come. */
 	fun load() {
 		val trip = trip ?: return
-		val time = state.time
-		val wish = options.wish
+		val search = JourneySearch(trip.source, trip.from, trip.to, state.time, options.wish)
 		val id = ++request
 		val began = SystemClock.elapsedRealtime()
 		state.loading = true
 		state.trouble = null
 		executor.execute {
 			// What is known of their trains already is there from the start
-			val result = runCatching { trip.source.journeys(trip.from, trip.to, time, wish).map { sources.withTrains(it, null) } }
+			val result = runCatching { search.first().map { sources.withTrains(it, null) } }
 			val took = SystemClock.elapsedRealtime() - began
 			main.post {
 				if (id == request) {
@@ -384,11 +385,9 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				}
 			}
 			var known = result.getOrNull().orEmpty()
-			var count = 0
 			while (known.isNotEmpty() && id == request) {
-				val others = runCatching { trip.source.others(trip.from, trip.to, time, wish, known, count)?.map { sources.withTrains(it, null) } }.getOrNull() ?: break
+				val others = runCatching { search.more(known)?.map { sources.withTrains(it, null) } }.getOrNull() ?: break
 				known = known + others
-				count++
 				main.post {
 					if (id == request && others.isNotEmpty()) {
 						add(others)
@@ -396,11 +395,6 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				}
 			}
 		}
-	}
-
-	fun travel(time: TripTime) {
-		state.time = time
-		askAnew()
 	}
 
 	/** For another time, or by other means: what is there says nothing about that. */
@@ -412,21 +406,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		fitSheet()
 	}
 
-	/** Asks for the time to leave or to arrive at: today, or tomorrow if that has passed. */
-	fun askTime(arriving: Boolean) {
-		val shown = Calendar.getInstance()
-		state.time.at?.let { shown.time = it }
-		TimePickerDialog(UiUtilities.getThemedContext(activity, state.night), { _, hour, minute ->
-			val at = Calendar.getInstance()
-			at.set(Calendar.HOUR_OF_DAY, hour)
-			at.set(Calendar.MINUTE, minute)
-			at.set(Calendar.SECOND, 0)
-			if (at.timeInMillis < System.currentTimeMillis() - PAST_MS) {
-				at.add(Calendar.DAY_OF_YEAR, 1)
-			}
-			travel(TripTime(at.time, arriving))
-		}, shown.get(Calendar.HOUR_OF_DAY), shown.get(Calendar.MINUTE), DateFormat.is24HourFormat(activity)).show()
-	}
+	/** Asks when to travel. */
+	fun askTime() = timeWindow.open(hasLast = true, state.night)
 
 	/** On the map with it, and its page takes the place of the list. */
 	fun open(choice: Choice) {
@@ -592,6 +573,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private fun isOnScreen(away: Boolean) = app.routingHelper.isPublicTransportMode && (away || activity.mapRouteInfoMenu.isVisible)
 
 	fun detach() {
+		asked.removeListener(onTime)
 		main.removeCallbacksAndMessages(null)
 		executor.shutdownNow()
 		listener.shutdownNow()
@@ -607,7 +589,6 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		turnPage(false)
 		if (state.time.at != null) {
 			// The next trip is one for now
-			state.time = TripTime.NOW
 			clear()
 		}
 		layer.show(null)
@@ -891,7 +872,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/** Further journeys go under those that are there, but for a tour of the town by bus. One on foot stays the last. */
 	private fun add(others: List<Journey>) {
 		val known = state.choices.map { it.journey.lines }
-		val longest = (state.choices.minOfOrNull { it.journey.minutes } ?: return) * LONGER + LONGER_BY
+		// Once the last train has left there is no quicker way than the buses of the night
+		val longest = if (state.time.isLast) Double.MAX_VALUE else (state.choices.minOfOrNull { it.journey.minutes } ?: return) * LONGER + LONGER_BY
 		val more = choicesOf(others).filter { it.journey.lines !in known && it.journey.minutes <= longest }
 		if (more.isEmpty()) {
 			return
@@ -909,10 +891,12 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	 */
 	private fun choicesOf(journeys: List<Journey>): List<Choice> {
 		val arriving = state.time.arriving
+		val isLast = state.time.isLast
 		val route = options.wish.route
 		val frequent = if (state.isTransitous) FREQUENT_ANYWHERE else FREQUENT
 		val change = if (route == RouteWish.FEWER_CHANGES) MUCH_CHANGE_MS else CHANGE_MS
-		val walk = if (route == RouteWish.LESS_WALKING) WALK_MS else 0L
+		// To leave some minutes later is no gain for who walks them in the end
+		val walk = if (route == RouteWish.LESS_WALKING) WALK_MS else if (isLast) 60_000L else 0L
 		return journeys.groupBy { it.lines }.values
 			.map { same -> Choice(if (arriving) same.sortedByDescending { it.start.at } else same.sortedBy { it.start.at }, frequent) }
 			.sortedWith(compareBy({ it.journey.isBroken }, { it.journey.firstRide == null }, {
@@ -943,7 +927,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	fun resized() = fitSheet()
 
 	private fun troubleOf(error: Throwable?): RouteTrouble = when {
-		error != null && (error !is SourceException || error.code != NOT_FOUND) -> sourceTrouble(app, error, R.string.mine_transit_failed, ::load)
+		error != null && (error !is SourceException || !error.isNothingFound) -> sourceTrouble(app, error, R.string.mine_transit_failed, ::load)
 		isWished -> RouteTrouble(app.getString(R.string.mine_transit_none), app.getString(R.string.mine_transit_none_so),
 			app.getString(R.string.mine_way_options), R.drawable.ic_action_filter) { openOptions(state.night) }
 		else -> RouteTrouble(app.getString(R.string.mine_transit_none),
@@ -962,8 +946,6 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		/** A start or end that moved less than this keeps the journeys. */
 		const val MOVED_M = 150.0
 		const val RETRY_MS = 30_000L
-		/** A time this long ago is still now, not tomorrow. */
-		const val PAST_MS = 10 * 60_000L
 		const val SHEET_MOVE_MS = 350L
 		const val TICK_MS = 10_000L
 		const val HEAR_MS = 30_000L
@@ -992,7 +974,6 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		const val LONGER_BY = 10
 		/** One that leaves so soon before or after is the one that was chosen. */
 		const val SAME_MS = 150_000L
-		const val NOT_FOUND = 404
 	}
 }
 

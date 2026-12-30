@@ -5,7 +5,7 @@ Each step of steps.py takes its screenshots and notes with check() whether the a
 step that failed is done once more if there is time: the emulator draws in software, at about a frame a second, and
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
 import collections, os, pathlib, sys, threading, time, traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
@@ -38,13 +38,14 @@ def screen():
             time.sleep(2)
     raise RuntimeError("no screen capture")
 
-def shot(name):
+def shot(name, seen=None):
+    """seen: a screen that was read already, where there is no time to read it twice."""
     # Not a shot of Android's "isn't responding" dialog: nodes() answers it
-    if ANR.search(sh("dumpsys window windows | grep -iE 'responding' | head -3")):
+    if not seen and ANR.search(sh("dumpsys window windows | grep -iE 'responding' | head -3")):
         nodes()
     wanted = [s for each in steps for s in each.shots]
     number = f"{wanted.index(name) + 1:02d}-" if name in wanted else ""
-    (OUT / f"{number}{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    (OUT / f"{number}{name}.png").write_bytes(seen.png() if seen else adb("exec-out", "screencap", "-p"))
     taken.add(name)
     say("shot", name)
 

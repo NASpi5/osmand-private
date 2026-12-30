@@ -21,8 +21,10 @@ import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
+import net.osmand.plus.mine.transit.TripTime
 import net.osmand.plus.routepreparationmenu.AddPointBottomSheetDialog
 import net.osmand.plus.routepreparationmenu.ChooseRouteFragment
+import net.osmand.plus.routepreparationmenu.RequiredMapsController
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
@@ -31,6 +33,7 @@ import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.track.helpers.GpxUiHelper
 import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.router.MissingMapsCalculationResult
 import java.util.Date
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -38,14 +41,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * A way to go, in words. [rank]: how it does among the others, null without any; [via]: the road that tells it from them.
+ * A way to go, in words. [hours]: when one is there, and when one leaves if that is not now. [aside]: the one of them that is not given.
+ * [rank]: how it does among the others, null without any; [via]: the road that tells it from them.
  * [isRoute]: it is the one that is chosen. [traffic]: null where nobody tells of it.
  */
-class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val distance: String, val arrival: String,
+class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val distance: String, val hours: String, val aside: String,
 	val rank: String?, val via: String?, val traffic: WayTraffic?) {
 
 	/** The same way, once it is the chosen one or no longer. */
-	fun asRoute(isRoute: Boolean) = RouteLine(way, isRoute, seconds, distance, arrival, rank, via, traffic)
+	fun asRoute(isRoute: Boolean) = RouteLine(way, isRoute, seconds, distance, hours, aside, rank, via, traffic)
+
+	/** How many lines it has in the list. */
+	val height: Int get() = if (isRoute) 0 else 1 + (if (rank == null && via == null) 0 else 1) + if (traffic?.about == null) 0 else 1
 }
 
 /** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. */
@@ -71,6 +78,10 @@ class RouteListState {
 	var isLow by mutableStateOf(false)
 	/** The times are without the traffic, and would not be with a key for it. */
 	var lacksTraffic by mutableStateOf(false)
+	/** Somebody tells how the traffic will be at another time. */
+	var knowsLater by mutableStateOf(false)
+	/** And what the chosen way takes at the hours around the time that the trip is planned for. */
+	var hasHours by mutableStateOf(false)
 	var night by mutableStateOf(false)
 }
 
@@ -81,8 +92,8 @@ class RouteListState {
  *
  * [chooseStart]: where the trip begins is asked for. [askTrafficKey]: and the key that TomTom tells of the traffic for.
  */
-class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val tomtom: TomTom, private val traffic: TrafficTimes, private val mapFit: MapFit,
-	private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
+class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val tomtom: TomTom, private val planned: PlannedTimes, val asked: AskedTime,
+	private val mapFit: MapFit, private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
 
 	val state = RouteListState()
 
@@ -140,12 +151,17 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		}
 		found()
 		val ways = routes.ways.takeIf { ways -> ways.any { it.route === route } } ?: listOf(RouteWay.of(route))
-		val fastest = ways.minOf { traffic.costOf(it.route) }
+		val fastest = ways.minOf { planned.costOf(it.route) }
 		val before = state.lines.size
+		val high = state.lines.sumOf { it.height }
 		state.lines = ways.map { line(it, it.route === route, ways.size > 1, fastest) }
-		val lacksTraffic = !tomtom.hasKey && TrafficTimes.isByCar(route)
-		if (state.lacksTraffic != lacksTraffic) {
+		val isByCar = TrafficTimes.isByCar(route)
+		val lacksTraffic = !tomtom.hasKey && isByCar
+		val hasHours = planned.hasHours(route)
+		state.knowsLater = isByCar && tomtom.canTell
+		if (state.lacksTraffic != lacksTraffic || state.hasHours != hasHours || state.lines.sumOf { it.height } != high) {
 			state.lacksTraffic = lacksTraffic
+			state.hasHours = hasHours
 			fitSheet()
 		}
 		if (told !== route) {
@@ -174,6 +190,9 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (routing.isRouteBeingCalculated) {
 			began = true
 			state.trouble = null
+		} else if (state.trouble == null && routing.route.hasMissingMaps()) {
+			// Not while OsmAnd puts its cards on the sheet: it does that anew then
+			main.post(giveUp)
 		} else if (began && routing.lastRouteCalcErrorShort != null) {
 			giveUp()
 		} else if (state.trouble == null) {
@@ -204,15 +223,29 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.steps = emptyList()
 		state.climb = null
 		told = null
-		state.trouble = if (routing.lastFixedLocation == null) {
-			RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+		val missing = routing.route.missingMapsCalculationResult
+		state.trouble = when {
+			routing.lastFixedLocation == null -> RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
 				app.getString(R.string.mine_choose_start), act = chooseStart)
-		} else {
-			RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
+			missing != null && missing.hasMissingMaps() -> mapsMissing(missing)
+			else -> RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
 				app.getString(R.string.mine_way_try_again)) { routing.onSettingsChanged(true) }
 		}
 		// The sheet makes room for it
 		activity.mapRouteInfoMenu.updateMenu()
+	}
+
+	/** The way leads over parts of the world that the phone has no map of, or an old one. OsmAnd's page has them to download. */
+	private fun mapsMissing(missing: MissingMapsCalculationResult): RouteTrouble {
+		val lacking = missing.getMissingMaps().orEmpty()
+		val names = (lacking + missing.getMapsToUpdate().orEmpty()).map { it.localeName }.distinct()
+		LOG.info("Directions: the phone has no map for the way, ${lacking.size} are missing")
+		return RouteTrouble(app.getString(if (lacking.isEmpty()) R.string.mine_way_old_maps else R.string.mine_way_no_maps),
+			if (names.isEmpty()) app.getString(R.string.route_calculation_missing_maps_desc) else app.getString(R.string.mine_way_no_maps_about, names.joinToString(", ")),
+			app.getString(R.string.mine_way_get_maps), R.drawable.ic_action_map_download) {
+			app.settings.setStopOnMissingMaps(true)
+			RequiredMapsController.showDialog(activity)
+		}
 	}
 
 	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
@@ -230,21 +263,44 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	private fun line(way: RouteWay, isRoute: Boolean, amongOthers: Boolean, fastest: Int): RouteLine {
 		// On the way, what is left of it
 		val following = routing.isFollowingMode && isRoute
-		val seconds = if (following) routing.leftTime else way.seconds
+		val seconds = if (following) routing.leftTime else planned.secondsOf(way.route)
 		val metres = if (following) routing.leftDistance else way.metres
-		val cost = traffic.costOf(way.route)
+		val cost = planned.costOf(way.route)
 		val slower = ((cost - fastest) / 60f).roundToInt()
+		val now = System.currentTimeMillis()
+		val time = planned.time
+		val given = time?.at?.time ?: now
+		val leaves = if (time?.arriving == true) given - seconds * 1000L else given
+		// What should have begun by now begins now
+		val isOver = leaves < now - OVER_MILLIS
 		val rank = when {
+			isOver && time?.arriving == true -> app.getString(R.string.mine_way_too_late, timeAndDay(activity, Date(given)))
 			// Of one that is closed there is nothing else to say
-			!amongOthers || traffic.of(way.route)?.isClosed == true -> null
+			!amongOthers || planned.isClosed(way.route) -> null
 			cost == fastest -> app.getString(R.string.mine_way_fastest)
 			slower == 0 -> app.getString(R.string.mine_way_as_fast)
 			else -> app.getString(R.string.mine_way_slower, tripTime(app, slower * 60))
 		}
-		val arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
-		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), arrival, rank,
-			way.via?.let { app.getString(R.string.mine_way_via, it) }, traffic.wordsFor(way.route, app))
+		val start = Date(if (isOver) now else leaves)
+		val end = Date(start.time + seconds * 1000L)
+		val clock = DateFormat.getTimeFormat(activity)
+		val isLater = time != null && !isOver
+		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app),
+			if (isLater) "${timeAndDay(activity, start)} – ${clock.format(end)}" else app.getString(R.string.mine_way_arrive, clock.format(end)),
+			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, clock.format(start)) else clock.format(end), rank,
+			way.via?.let { app.getString(R.string.mine_way_via, it) }, planned.wordsFor(way.route, app))
 	}
+
+	/** How long the chosen way takes at other hours, once those were asked about. */
+	val hours: List<PlannedTimes.Hour> get() = state.lines.firstOrNull { it.isRoute }?.let { planned.hoursOf(it.way.route) }.orEmpty()
+
+	/** Somebody looks at those. */
+	fun askHours() {
+		state.lines.firstOrNull { it.isRoute }?.let { planned.askHours(it.way.route) }
+	}
+
+	/** At one of them, then. */
+	fun take(hour: PlannedTimes.Hour) = asked.ask(TripTime(hour.at, asked.time.arriving))
 
 	/**
 	 * The hills and the steps take a moment longer on a long route: they come after it, and those of the route
@@ -351,6 +407,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		/** A trip that begins so far from the last one to the same place is another. */
 		const val MOVED_METRES = 500f
 		const val LATE_MILLIS = 400L
+		const val OVER_MILLIS = 60_000L
 		const val IDLE_MILLIS = 700L
 		/** So much of the map around a step is shown, to each side. */
 		const val STEP_METRES = 90.0

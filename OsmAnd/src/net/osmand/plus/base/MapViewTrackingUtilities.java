@@ -230,6 +230,7 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 				app.setupDrivingRegion(detectedRegion);
 
 				DrivingRegion currentRegion = app.getSettings().DRIVING_REGION.get();
+				setDrivingRegionOfAll(currentRegion);
 				if (oldRegion.leftHandDriving != currentRegion.leftHandDriving) {
 					ApplicationMode mode = routingHelper.getAppMode();
 					routingHelper.onSettingsChanged(mode, true);
@@ -237,6 +238,18 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 			}
 			return true;
 		});
+	}
+
+	/**
+	 * Mapsand: the region is that of every profile which finds it out by itself, not only of the one in use. A trip begins with a profile of its own: on the first one after an
+	 * installation its region was found out once the trip had begun, and the route was worked out anew, also where another way than the best had been chosen.
+	 */
+	private void setDrivingRegionOfAll(@NonNull DrivingRegion region) {
+		for (ApplicationMode mode : ApplicationMode.allPossibleValues()) {
+			if (settings.DRIVING_REGION_AUTOMATIC.getModeValue(mode) && settings.DRIVING_REGION.getModeValue(mode) != region) {
+				settings.executePreservingPrefTimestamp(mode, () -> settings.DRIVING_REGION.setModeValue(mode, region));
+			}
+		}
 	}
 
 	public void detectCurrentRegion(@NonNull LatLon latLon,
