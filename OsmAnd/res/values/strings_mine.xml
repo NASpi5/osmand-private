@@ -542,6 +542,11 @@
 	<string name="mine_transit_stops" translatable="false">%1$d stops · %2$s</string>
 	<string name="mine_transit_walk" translatable="false">Walk %1$s</string>
 	<string name="mine_transit_walk_far" translatable="false">Walk %1$s (%2$s)</string>
+	<string name="mine_transit_drive" translatable="false">Car or taxi %1$s</string>
+	<string name="mine_transit_drive_far" translatable="false">Car or taxi %1$s (%2$s)</string>
+	<string name="mine_transit_driven_start" translatable="false">No stop with a known timetable is within walking distance of the start. The way to the first one is by car or taxi.</string>
+	<string name="mine_transit_driven_end" translatable="false">No stop with a known timetable is within walking distance of the destination. The way from the last one is by car or taxi.</string>
+	<string name="mine_transit_driven_both" translatable="false">No stop with a known timetable is within walking distance of the start or of the destination. The ways to the first one and from the last one are by car or taxi.</string>
 	<string name="mine_transit_all_journeys" translatable="false">All journeys</string>
 	<string name="mine_transit_in_min" translatable="false">in %1$d min</string>
 	<string name="mine_transit_next" translatable="false">Then %1$s</string>
@@ -606,6 +611,7 @@
 	<string name="mine_run_none" translatable="false">No journey goes on with this one</string>
 	<string name="mine_follow_leave_in" translatable="false">Leave in %1$s</string>
 	<string name="mine_follow_walk_to" translatable="false">Walk to %1$s</string>
+	<string name="mine_follow_drive_to" translatable="false">Car or taxi to %1$s</string>
 	<string name="mine_follow_change" translatable="false">Change to %1$s</string>
 	<string name="mine_follow_take" translatable="false">Take %1$s</string>
 	<string name="mine_follow_take_to" translatable="false">Take %1$s to %2$s</string>

@@ -30,7 +30,7 @@ internal class TransitousReader {
 
 	fun parseLeg(o: JSONObject, isStepFree: Boolean): Leg? {
 		val mode = MODES[text(o, "mode")] ?: OTHER
-		val isWalk = mode == Leg.WALKING
+		val isWalk = mode == Leg.WALKING || mode == Leg.DRIVE
 		val from = parseEnd(o, "from", "startTime", "scheduledStartTime") ?: return null
 		val to = parseEnd(o, "to", "endTime", "scheduledEndTime") ?: return null
 		val name = if (isWalk) null else lineName(o, mode)
@@ -38,7 +38,7 @@ internal class TransitousReader {
 			mode = mode,
 			lineId = text(o, "routeId").ifEmpty { null },
 			lineName = name,
-			color = if (name == null) TflColors.WALK else parseColour(text(o, "routeColor")) ?: colourOf(name, mode),
+			color = if (mode == Leg.DRIVE) LINE_COLOUR else if (name == null) TflColors.WALK else parseColour(text(o, "routeColor")) ?: colourOf(name, mode),
 			towards = text(o, "headsign").ifEmpty { null },
 			direction = text(o, "directionId").ifEmpty { null },
 			from = from,
@@ -196,8 +196,8 @@ internal class TransitousReader {
 		private const val RAIL = "national-rail"
 		private const val OTHER = "bus"
 		/** Its names for them, and TfL's, by which the rest of the app knows them. */
-		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "BUS" to Leg.BUS, "COACH" to "coach", "TRAM" to "tram", "SUBWAY" to "tube",
-			"SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
+		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "CAR" to Leg.DRIVE, "CAR_DROPOFF" to Leg.DRIVE, "BUS" to Leg.BUS, "COACH" to "coach",
+			"TRAM" to "tram", "SUBWAY" to "tube", "SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
 			"HIGHSPEED_RAIL" to RAIL, "NIGHT_RAIL" to RAIL, "METRO" to RAIL, "FERRY" to "river-bus", "AERIAL_LIFT" to "cable-car", "CABLE_CAR" to "tram",
 			"FUNICULAR" to "tram")
 		private const val RAIL_COLOUR = 0xFF3C4043.toInt()

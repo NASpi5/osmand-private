@@ -25,7 +25,8 @@ internal class JourneySearch(private val source: JourneySource, private val from
 		// Whoever has said what to go by gets the last one by that
 		if (wish.rides.isEmpty()) {
 			val trains = try {
-				connections(source.journeys(from, to, time, wish.copy(rides = Ride.entries.toSet() - Ride.BUS)))
+				// A bus may go where the trains are too far away
+				connections(source.journeys(from, to, time, wish.copy(rides = Ride.entries.toSet() - Ride.BUS, isOnFoot = true)))
 			} catch (e: SourceException) {
 				if (!e.isNothingFound) {
 					throw e

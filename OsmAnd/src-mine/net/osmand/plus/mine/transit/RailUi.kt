@@ -153,12 +153,13 @@ internal fun Standing(departure: Departure, planned: Date?, modifier: Modifier =
 
 /** When it leaves, in large, and under that when it should have, and in how many minutes that is. */
 @Composable
-internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier, hasLeft: Boolean = false) {
+internal fun Leaving(departure: Departure, planned: Date?, zone: TimeZone, now: Long, modifier: Modifier = Modifier, hasLeft: Boolean = false, day: String? = null) {
 	val colors = MaterialTheme.colorScheme
 	Column(modifier, horizontalAlignment = Alignment.End) {
 		Text(clockAt(departure.at, zone), fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1,
 			color = if (departure.isCancelled || hasLeft) colors.onSurfaceVariant else colorOf(departure.punctuality),
 			textDecoration = if (departure.isCancelled) TextDecoration.LineThrough else null)
+		day?.let { Text(it, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, color = colors.onSurfaceVariant) }
 		if (departure.isHeld) {
 			// That is when it was to leave. Nobody knows when it does
 			return@Column

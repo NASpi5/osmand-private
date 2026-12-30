@@ -117,7 +117,7 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val passed = legs[followed.index].takeIf { !it.isWalk }?.stops.orEmpty().dropLast(1).mapNotNull { it.place }
 		return Drawing("${ahead.size} legs ahead",
 			legs.take(followed.index).filter { !it.isWalk && it.path.size > 1 }.map { Part(it.path, pale(it.color, followed.night), false) }
-				+ (ahead.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) },
+				+ (ahead.filter { it.isWalk } + rides).map(::partOf),
 			passed.map { Spot(it, null, true) } + spotsOf(rides, named), badgesOf(rides), followed.goal)
 	}
 
@@ -128,8 +128,11 @@ class TransitLayer(context: Context) : OsmandMapLayer(context) {
 		val named = HashSet<String>()
 		return Drawing("${journey.legs.size} legs",
 			// Walks first, so rides cover them where they meet
-			(legs.filter { it.isWalk } + rides).map { Part(it.path, it.color, it.isWalk) }, spotsOf(rides, named), badgesOf(rides))
+			(legs.filter { it.isWalk } + rides).map(::partOf), spotsOf(rides, named), badgesOf(rides))
 	}
+
+	/** By car it is a road like any other, and no path of dots. */
+	private fun partOf(leg: Leg) = Part(leg.path, leg.color, leg.isWalk && !leg.isDriven)
 
 	/** Where one gets on and off. */
 	private fun spotsOf(rides: List<Leg>, named: MutableSet<String>): List<Spot> =

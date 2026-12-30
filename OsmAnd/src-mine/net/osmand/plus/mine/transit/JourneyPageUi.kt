@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -115,10 +116,13 @@ internal fun JourneyPage(about: JourneyAbout, onHere: (Int) -> Unit = {}) {
 	val legs = journey.legs
 	val progress = about.progress
 	val rows = if (progress == null) null else remember { Rows() }
+	val newDays = remember(journey, dayOf(about.now, journey.start.zone)) { findNewDays(journey, about.now) }
 	Box(Modifier.fillMaxWidth().onPlaced { rows?.page = it }) {
 		Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
 			val isOff = progress != null && progress.doing != Doing.LEAVE
-			End(journey.start, about.from, null, legs.first(), about.isFromHere, isStart = true, Modifier.placed(rows, START).behind(isOff)) { about.lookAtEnd(isStart = true) }
+			End(journey.start, journey.start in newDays, about.from, null, legs.first(), about.isFromHere, isStart = true, Modifier.placed(rows, START).behind(isOff)) {
+				about.lookAtEnd(isStart = true)
+			}
 			legs.forEachIndexed { index, leg ->
 				val before = legs.getOrNull(index - 1)
 				val after = legs.getOrNull(index + 1)
@@ -129,7 +133,7 @@ internal fun JourneyPage(about: JourneyAbout, onHere: (Int) -> Unit = {}) {
 					leg.isStep -> Steps(leg, Modifier.placed(rows, "$PART$index").behind(isBehind))
 					leg.isWalk -> Walk(leg, about, isHere, Modifier.placed(rows, "$PART$index").behind(isBehind))
 					else -> {
-						GetOn(about, leg, before, isHere && !isRidden, isBehind || isRidden, Modifier.placed(rows, "$ON$index"))
+						GetOn(about, leg, leg.from in newDays, before, isHere && !isRidden, isBehind || isRidden, Modifier.placed(rows, "$ON$index"))
 						if (leg.isMissed) {
 							// Of who is on the way nobody knows why they are too late
 							NoticeCard(if (progress == null) Notice(stringResource(R.string.mine_transit_missed), stringResource(R.string.mine_transit_missed_about), Notice.Weight.SEVERE)
@@ -139,11 +143,11 @@ internal fun JourneyPage(about: JourneyAbout, onHere: (Int) -> Unit = {}) {
 						if (!isBehind) {
 							leg.notices.forEach { NoticeCard(it, leg.rail) }
 						}
-						GetOff(leg, after, Modifier.placed(rows, "$OFF$index").behind(isBehind))
+						GetOff(leg, leg.to in newDays, after, Modifier.placed(rows, "$OFF$index").behind(isBehind))
 					}
 				}
 			}
-			End(journey.end, about.to, legs.last(), null, isHere = false, isStart = false, Modifier.placed(rows, END)) { about.lookAtEnd(isStart = false) }
+			End(journey.end, journey.end in newDays, about.to, legs.last(), null, isHere = false, isStart = false, Modifier.placed(rows, END)) { about.lookAtEnd(isStart = false) }
 			About(about)
 		}
 		if (progress != null && rows != null) {
@@ -152,6 +156,14 @@ internal fun JourneyPage(about: JourneyAbout, onHere: (Int) -> Unit = {}) {
 				Here(it)
 			}
 		}
+	}
+}
+
+/** Where on the page a time is on another day than the one above it, the first of them than today: these have the day under them. */
+private fun findNewDays(journey: Journey, now: Long): Set<LegEnd> {
+	var day = dayOf(now, journey.start.zone)
+	return (listOf(journey.start) + journey.legs.filter { !it.isWalk }.flatMap { listOf(it.from, it.to) } + journey.end).filterTo(HashSet()) { end ->
+		(end.day != day).also { day = end.day }
 	}
 }
 
@@ -213,7 +225,7 @@ private fun Modifier.behind(isBehind: Boolean): Modifier = if (isBehind) alpha(B
 
 /** Where the journey begins or ends: what it is called, its address, and when one is there. */
 @Composable
-private fun End(end: LegEnd, name: String, before: Leg?, after: Leg?, isHere: Boolean, isStart: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun End(end: LegEnd, isNewDay: Boolean, name: String, before: Leg?, after: Leg?, isHere: Boolean, isStart: Boolean, modifier: Modifier, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val address = end.address?.takeIf { it != name }
 	val knot = END_KNOT
@@ -227,8 +239,17 @@ private fun End(end: LegEnd, name: String, before: Leg?, after: Leg?, isHere: Bo
 				Text(name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
 				address?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant) }
 			}
-			Text(clockAt(end), Modifier.padding(start = 12.dp), fontSize = 14.sp, lineHeight = 22.sp, maxLines = 1)
+			Clock(end, isNewDay)
 		}
+	}
+}
+
+/** When one is there, at the edge of the page. */
+@Composable
+private fun Clock(end: LegEnd, isNewDay: Boolean, color: Color = MaterialTheme.colorScheme.onSurface) = Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+	Text(clockAt(end), fontSize = 14.sp, lineHeight = 22.sp, maxLines = 1, color = color)
+	if (isNewDay) {
+		Text(weekday(LocalContext.current, end), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
 }
 
@@ -245,9 +266,7 @@ private fun Walk(leg: Leg, about: JourneyAbout, isHere: Boolean, modifier: Modif
 		Box(Modifier.fillMaxWidth().heightIn(min = 52.dp), contentAlignment = Alignment.CenterStart) {
 			Icon(painterResource(modeIcon(leg.mode)), null, Modifier.padding(start = RAIL_X - 10.dp).size(20.dp), tint = colors.onSurfaceVariant)
 			Row(Modifier.fillMaxWidth().padding(start = WORDS_X, end = SIDE, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-				val time = lasting(leg.minutes)
-				Text(if (leg.metres == 0) stringResource(R.string.mine_transit_walk, time)
-					else stringResource(R.string.mine_transit_walk_far, time, about.distance(leg.metres)), Modifier.weight(1f), fontSize = 14.sp)
+				Text(walk(LocalContext.current, leg, about.distance(leg.metres)), Modifier.weight(1f), fontSize = 14.sp)
 				Forward()
 			}
 		}
@@ -260,7 +279,7 @@ private fun Walk(leg: Leg, about: JourneyAbout, isHere: Boolean, modifier: Modif
  * tap shows where that bus or train is now, and those after it. [isHere]: somebody waits there, [isBehind]: or is past it.
  */
 @Composable
-private fun GetOn(about: JourneyAbout, ride: Leg, before: Leg?, isHere: Boolean, isBehind: Boolean, modifier: Modifier) {
+private fun GetOn(about: JourneyAbout, ride: Leg, isNewDay: Boolean, before: Leg?, isHere: Boolean, isBehind: Boolean, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
 	val isNext = ride === about.next
 	val due = about.due(ride)
@@ -301,7 +320,8 @@ private fun GetOn(about: JourneyAbout, ride: Leg, before: Leg?, isHere: Boolean,
 					Standing(due, ride.from.planned, Modifier.padding(top = 6.dp))
 				}
 			}
-			Leaving(due, ride.from.planned, ride.from.zone, if (isNext) about.now else Long.MAX_VALUE, Modifier.padding(start = 12.dp), hasLeft || isBehind)
+			Leaving(due, ride.from.planned, ride.from.zone, if (isNext) about.now else Long.MAX_VALUE, Modifier.padding(start = 12.dp), hasLeft || isBehind,
+				if (isNewDay) weekday(LocalContext.current, ride.from) else null)
 		}
 	}
 	val later = if (isNext) about.after(ride).distinctBy { it.at.time / 60_000 }.take(3) else emptyList()
@@ -347,15 +367,14 @@ private fun Way(ride: Leg, rows: Rows?, index: Int, isBehind: Boolean, progress:
 }
 
 @Composable
-private fun GetOff(ride: Leg, after: Leg?, modifier: Modifier) {
+private fun GetOff(ride: Leg, isNewDay: Boolean, after: Leg?, modifier: Modifier) {
 	val knot = 20.dp
 	Box(modifier.fillMaxWidth().rail(ride.rail, after?.takeIf { it.isWalk }?.rail, knot, RIDE_WIDTH / 2)) {
 		EndDot(ride.color, knot)
 		Row(Modifier.padding(start = WORDS_X, end = SIDE, top = 9.dp, bottom = 13.dp)) {
 			Text(listOfNotNull(ride.to.name, ride.to.platform).joinToString(", "), Modifier.weight(1f), fontSize = 16.sp, lineHeight = 22.sp,
 				fontWeight = FontWeight.Medium)
-			Text(clockAt(ride.to), Modifier.padding(start = 12.dp), fontSize = 14.sp, lineHeight = 22.sp, maxLines = 1,
-				color = if (ride.to.isLive) colorOf(ride.to.punctuality) else MaterialTheme.colorScheme.onSurface)
+			Clock(ride.to, isNewDay, if (ride.to.isLive) colorOf(ride.to.punctuality) else MaterialTheme.colorScheme.onSurface)
 		}
 	}
 }
@@ -390,7 +409,7 @@ internal fun JourneyFoot(planner: TransitPlanner) {
 		Column(horizontalAlignment = Alignment.End) {
 			Text(lasting(journey.minutes), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1,
 				color = MaterialTheme.colorScheme.onSurface)
-			Text(stringResource(R.string.mine_way_arrive, clockAt(journey.end)), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1,
+			Text(stringResource(R.string.mine_way_arrive, clockAndDay(LocalContext.current, journey.end, planner.state.now)), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1,
 				color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 	}

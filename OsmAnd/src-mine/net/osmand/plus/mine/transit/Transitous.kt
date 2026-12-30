@@ -4,6 +4,7 @@ import android.content.Context
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.clientName
+import net.osmand.util.MapUtils
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -44,18 +45,50 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		return when (wish.route) {
 			// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
 			RouteWish.LESS_WALKING -> journeys(from, to, time, wish, SHORT_WALK_S).ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
+				.ifEmpty { driven(from, to, time, wish) }
 			// Then it takes only what the timetable says one gets into without a step, and few timetables say that of anything. Without that the
 			// walks are still without steps
 			RouteWish.STEP_FREE -> journeys(from, to, time, wish, LONGEST_WALK_S)
 				.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = true) }
-			else -> journeys(from, to, time, wish, LONGEST_WALK_S)
+			else -> journeys(from, to, time, wish, LONGEST_WALK_S).ifEmpty { driven(from, to, time, wish) }
 		}
 	}
 
-	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int, isUnsure: Boolean = false): List<Journey> {
-		val wanted = StringBuilder("fromPlace=").append(point(from)).append("&toPlace=").append(point(to))
-			.append("&numItineraries=").append(MOST).append("&maxPreTransitTime=").append(walk)
-			.append("&maxPostTransitTime=").append(walk)
+	/**
+	 * A village without a bus, or a castle on its hill: no stop is near enough to walk, and it finds nothing. Then somebody has to drive there. Which of the
+	 * two ends is so far away it does not say. It is asked for the end of the trip first, where one is a stranger: a stop that one can walk to is better than any
+	 * car. Not for a short trip, all of which one would go by that car.
+	 */
+	private fun driven(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> {
+		if (wish.isOnFoot || MapUtils.getDistance(from, to) < LEAST_DRIVEN_M) {
+			return emptyList()
+		}
+		for (ends in listOf(setOf(TO), setOf(FROM), setOf(FROM, TO))) {
+			val found = try {
+				journeys(from, to, time, wish, LONGEST_WALK_S, driven = ends)
+			} catch (e: SourceException) {
+				if (e.isPassing) {
+					throw e
+				}
+				// It calls this an experiment, and may know of it no longer
+				emptyList()
+			}
+			if (found.isNotEmpty()) {
+				return found
+			}
+		}
+		return emptyList()
+	}
+
+	/** [driven]: at which ends somebody may drive too. */
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int, isUnsure: Boolean = false, driven: Set<String> = emptySet()): List<Journey> {
+		val wanted = StringBuilder("fromPlace=").append(point(from)).append("&toPlace=").append(point(to)).append("&numItineraries=").append(MOST)
+		for (end in listOf(FROM, TO)) {
+			wanted.append("&max").append(end).append("TransitTime=").append(if (end in driven) LONGEST_DRIVE_S else walk)
+			if (end in driven) {
+				wanted.append('&').append(end.lowercase(Locale.US)).append("TransitModes=WALK,CAR_DROPOFF")
+			}
+		}
 		if (wish.rides.isNotEmpty()) {
 			wanted.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.joinToString(","))
 		}
@@ -121,6 +154,12 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		private const val MOST = 10
 		private const val LONGEST_WALK_S = 1500
 		private const val SHORT_WALK_S = 480
+		/** In the country that is some thirty kilometres. */
+		private const val LONGEST_DRIVE_S = 1800
+		private const val LEAST_DRIVEN_M = 30_000.0
+		/** What it calls the two ends in its questions: the ways before all rides, and after them. */
+		private const val FROM = "Pre"
+		private const val TO = "Post"
 		/** So many times as long as it says a change takes is the pace of a wheelchair, as it has that for the first walk and the last. */
 		private const val SLOW = 2.5
 		private const val ASKED = "yyyy-MM-dd'T'HH:mm:ss'Z'"
