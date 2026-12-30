@@ -182,11 +182,19 @@ class PlaceDetails {
 	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS)?.ifEmpty { null }?.let { return it }
 		val found = foundStreet(menu)
+		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
+		return ownAddress(place, found, code) ?: if (code.isEmpty() || found.isEmpty() || code in found) found else "$found $code"
+	}
+
+	/**
+	 * "10 Downing Street, London": what the map says of the place itself, with the postcode if there is a [code]. Null where it has no number of a
+	 * house. The one that OsmAnd [found] is that of the nearest house, which was number 11.
+	 */
+	private fun ownAddress(place: Amenity, found: String, code: String = ""): String? {
 		val street = place.streetName?.trim().orEmpty()
 		val number = place.housenumber?.trim().orEmpty()
-		val code = (place.getAdditionalInfo("postcode") ?: place.getAdditionalInfo("addr_postcode"))?.trim().orEmpty()
 		if (street.isEmpty() || number.isEmpty()) {
-			return if (code.isEmpty() || found.isEmpty() || code in found) found else "$found $code"
+			return null
 		}
 		val town = place.getCityFromTagGroups(Locale.getDefault().language)?.trim().orEmpty()
 			.ifEmpty { found.substringAfterLast(", ", "") }
@@ -227,7 +235,7 @@ class PlaceDetails {
 	}
 
 	/**
-	 * The street in the line under the name of a place: the one that a place from online came with, or the one that OsmAnd
+	 * The street in the line under the name of a place: the one that a place from online came with, the place's own, or the one that OsmAnd
 	 * found in the phone's maps. A place whose kind stands there needs no word on a street that is still looked for,
 	 * nor on one that was not found: the Sagrada Família was a "Place of worship, No address determined".
 	 */
@@ -239,7 +247,7 @@ class PlaceDetails {
 			// The country is in the details
 			online.isNotEmpty() -> online.take(if (online.size > 2) online.size - 1 else online.size).joinToString(", ")
 			menu.typeStr.isNullOrEmpty() -> menu.streetStr.orEmpty()
-			else -> foundStreet(menu)
+			else -> foundStreet(menu).let { found -> amenityOf(menu)?.let { ownAddress(it, found) } ?: found }
 		}
 	}
 

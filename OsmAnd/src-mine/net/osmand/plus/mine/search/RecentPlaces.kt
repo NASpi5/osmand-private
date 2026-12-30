@@ -121,8 +121,15 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		// Made for this row alone: who takes the place has its name as well
 		place?.name = name
 		val told = online.find(entry)
-		return Recent(result, name, detail(kind.takeIf { it != name }, told?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: item.address), time,
+		return Recent(result, name, detail(kind.takeIf { it != name }, told?.getAdditionalInfo(OnlinePlaces.ADDRESS) ?: inOrder(item.address)), time,
 			number = (place?.wikidata ?: told?.wikidata)?.ifEmpty { null })
+	}
+
+	/** OsmAnd writes "London, Downing Street 10" there. */
+	private fun inOrder(address: String?): String? {
+		val parts = address?.split(", ") ?: return null
+		val (street, number) = HOUSE.matchEntire(parts.last())?.destructured ?: return address
+		return listOfNotNull("$number $street", parts.first().takeIf { parts.size > 1 }).joinToString(", ")
 	}
 
 	private fun detail(vararg parts: String?): String =
@@ -154,5 +161,7 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		const val MOST = 30
 		const val SAME_METRES = 200.0
 		const val OWN_METRES = 20.0
+		/** "Downing Street 10", "Baker Street 221B", "Trafalgar Square 60-61". */
+		val HOUSE = Regex("""(\D+) (\d+\w?(?:[-–/]\d+\w?)?)""")
 	}
 }
