@@ -2,7 +2,6 @@ package net.osmand.plus.mine.navigation
 
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -49,11 +48,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
@@ -78,8 +74,8 @@ import net.osmand.router.TurnType
 /** How often what the trip's screen says is looked at anew. */
 private const val REFRESH_MILLIS = 500L
 
-/** Size of OsmAnd's turn arrows before scaling. */
-private const val ARROW_UNITS = 72f
+/** From this size on the number of a roundabout's exit can be read in its arrow. */
+private val NUMBERED = 40.dp
 
 private const val LANE_DP = 32
 private const val DIM_LANE_ALPHA = 0.4f
@@ -206,18 +202,12 @@ private fun SecondTurn(then: NavigationState.Then) =
 		}
 	}
 
-/** The arrow of a turn, as OsmAnd draws it: over the map on a trip, and in the list of a route's steps. */
+/** The arrow of a turn: over the map on a trip, and in the list of a route's steps. A large one of a roundabout has the number of the exit. */
 @Composable
 fun TurnArrow(turn: TurnType, color: Color, size: Dp) {
-	val arrow = remember(turn) {
-		Path().also {
-			TurnPathHelper.calcTurnPath(it, Path(), turn, null, PointF(), false, false, true, false)
-		}.asComposePath()
-	}
+	val shape = remember(turn) { TurnShape(turn) }
 	Canvas(Modifier.size(size)) {
-		scale(this.size.width / ARROW_UNITS, this.size.height / ARROW_UNITS, Offset.Zero) {
-			drawPath(arrow, color)
-		}
+		drawIntoCanvas { shape.draw(it.nativeCanvas, 0f, 0f, this.size.width, color.toArgb(), size >= NUMBERED) }
 	}
 }
 

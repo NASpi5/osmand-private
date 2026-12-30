@@ -3,18 +3,13 @@ package net.osmand.plus.mine.notice
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PointF
-import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
-import net.osmand.plus.views.TurnPathHelper
+import net.osmand.plus.mine.navigation.TurnShape
 import net.osmand.router.TurnType
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The pictures of a notification: the phone draws it, so that they have to be ready. */
@@ -23,14 +18,14 @@ internal class NoticeArt(private val context: Context) {
 	private val density = context.resources.displayMetrics.density
 
 	/** The arrow of a turn as large as it can be, white on nothing. */
-	fun sign(turn: TurnType): Bitmap = square(SIGN_DP) { canvas, size -> draw(canvas, turn, RectF(size / 12, size / 12, size - size / 12, size - size / 12)) }
+	fun sign(turn: TurnType): Bitmap = square(SIGN_DP) { canvas, size -> TurnShape(turn).draw(canvas, 0f, 0f, size, WHITE, false) }
 
 	fun sign(@DrawableRes icon: Int): Bitmap = square(SIGN_DP) { canvas, size -> draw(canvas, icon, 0f, size, WHITE) }
 
 	/** The same on a disc in the colour of the card that has it on the screen. */
 	fun picture(turn: TurnType, @ColorInt color: Int): Bitmap = square(PICTURE_DP) { canvas, size ->
 		disc(canvas, size, color)
-		draw(canvas, turn, RectF(size / 4, size / 4, size * 3 / 4, size * 3 / 4))
+		TurnShape(turn).draw(canvas, size * 0.19f, size * 0.19f, size * 0.62f, WHITE, false)
 	}
 
 	fun picture(@DrawableRes icon: Int, @ColorInt color: Int): Bitmap = square(PICTURE_DP) { canvas, size ->
@@ -58,23 +53,6 @@ internal class NoticeArt(private val context: Context) {
 	}
 
 	private fun disc(canvas: Canvas, size: Float, @ColorInt color: Int) = canvas.drawCircle(size / 2, size / 2, size / 2, paint(color))
-
-	private fun draw(canvas: Canvas, turn: TurnType, room: RectF) {
-		val path = Path()
-		TurnPathHelper.calcTurnPath(path, Path(), turn, null, PointF(), false, false, true, false)
-		val bounds = RectF()
-		path.computeBounds(bounds, true)
-		if (bounds.isEmpty) {
-			return
-		}
-		val scale = min(room.width(), room.height()) / max(bounds.width(), bounds.height())
-		path.transform(Matrix().apply {
-			setTranslate(-bounds.centerX(), -bounds.centerY())
-			postScale(scale, scale)
-			postTranslate(room.centerX(), room.centerY())
-		})
-		canvas.drawPath(path, paint(WHITE))
-	}
 
 	private fun draw(canvas: Canvas, @DrawableRes icon: Int, from: Float, to: Float, @ColorInt color: Int) {
 		val drawable = ContextCompat.getDrawable(context, icon)?.mutate() ?: return
