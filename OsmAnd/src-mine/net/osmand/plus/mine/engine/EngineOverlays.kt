@@ -15,6 +15,9 @@ import kotlin.math.min
  * the lines of public transport in their colours, the saved places, the outline of the open place, the pins of
  * a search, and whether the map is quiet around those. The layers say what, the engine draws it with the map,
  * so it all moves as one. It is kept while there is no engine, and the next one shows it. On the main thread.
+ *
+ * With what stands at a place come the names of the pictures that it is drawn with ("...Pictures", see [EngineImages]): the engine
+ * has these before the map is told of the places.
  */
 object EngineOverlays {
 
@@ -57,6 +60,8 @@ object EngineOverlays {
 		private set
 	internal var journeyCount = 0
 		private set
+	internal var journeyPictures: Set<String> = emptySet()
+		private set
 
 	/** GeoJSON for the style's source of public transport lines in their colours: [EngineTransit] makes it. */
 	internal var transit = collection("")
@@ -66,6 +71,8 @@ object EngineOverlays {
 	internal var saved = collection("")
 		private set
 	internal var savedCount = 0
+		private set
+	internal var savedPictures: Set<String> = emptySet()
 		private set
 
 	/** What decided which saved places show, and how, when they were last handed over ([savedChanged]). */
@@ -77,6 +84,8 @@ object EngineOverlays {
 	internal var pois = collection("")
 		private set
 	internal var poisCount = 0
+		private set
+	internal var poisPictures: Set<String> = emptySet()
 		private set
 
 	/** GeoJSON for the style's source of the single stops of public transport, and how many they are. */
@@ -91,6 +100,8 @@ object EngineOverlays {
 	internal var markers = collection("")
 		private set
 	internal var markersCount = 0
+		private set
+	internal var markersPictures: Set<String> = emptySet()
 		private set
 
 	/** Made of all that decides which markers show, when they were last handed over ([markersChanged]). */
@@ -107,6 +118,8 @@ object EngineOverlays {
 		private set
 	internal var trackPointsCount = 0
 		private set
+	internal var trackPointsPictures: Set<String> = emptySet()
+		private set
 
 	/** GeoJSON for the style's source of the outline of the open place. */
 	internal var outline = collection("")
@@ -121,8 +134,6 @@ object EngineOverlays {
 		private set
 	internal var timesCount = 0
 		private set
-
-	/** The names of the pictures that they are drawn with. */
 	internal var timesPictures: Set<String> = emptySet()
 		private set
 
@@ -142,6 +153,8 @@ object EngineOverlays {
 
 	/** GeoJSON for the style's source of pins. */
 	internal var pins = collection("")
+		private set
+	internal var pinsPictures: Set<String> = emptySet()
 		private set
 
 	/** What wants few signs of the map's own around it: the pins of a search, the ways of the directions, a trip by car. */
@@ -174,6 +187,7 @@ object EngineOverlays {
 		if (journey != made) {
 			journey = made
 			journeyCount = signs.count
+			journeyPictures = signs.pictures
 			listener?.onJourney()
 		}
 	}
@@ -210,6 +224,7 @@ object EngineOverlays {
 		if (saved != all) {
 			saved = all
 			savedCount = places.count
+			savedPictures = places.pictures
 			listener?.onSaved()
 		}
 	}
@@ -220,6 +235,7 @@ object EngineOverlays {
 		if (pois != all) {
 			pois = all
 			poisCount = places.count
+			poisPictures = places.pictures
 			listener?.onPois()
 		}
 	}
@@ -250,6 +266,7 @@ object EngineOverlays {
 		if (markers != all) {
 			markers = all
 			markersCount = places.count
+			markersPictures = places.pictures
 			listener?.onMarkers()
 		}
 	}
@@ -267,6 +284,7 @@ object EngineOverlays {
 		if (trackPoints != all) {
 			trackPoints = all
 			trackPointsCount = places.count
+			trackPointsPictures = places.pictures
 			listener?.onTrackPoints()
 		}
 	}
@@ -330,11 +348,12 @@ object EngineOverlays {
 		}
 	}
 
-	/** [features]: what [Pins] has made, empty for none. */
-	fun setPins(features: String) {
-		val all = collection(features)
+	/** [places]: where a search has found something, as far as that shows. */
+	fun setPins(places: Pins) {
+		val all = collection(places.toString())
 		if (pins != all) {
 			pins = all
+			pinsPictures = places.pictures
 			listener?.onPins()
 		}
 	}
@@ -409,6 +428,7 @@ object EngineOverlays {
 	 */
 	class Signs {
 		private val out = StringBuilder()
+		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
@@ -428,7 +448,9 @@ object EngineOverlays {
 
 		fun line(latitude: Double, longitude: Double, colour: Int, name: String) {
 			begin("line")
-			out.append(",\"image\":").append(JSONObject.quote(EngineImages.LINE + hex(colour).drop(1) + '/' + name))
+			val picture = EngineImages.LINE + hex(colour).drop(1) + '/' + name
+			pictures.add(picture)
+			out.append(",\"image\":").append(JSONObject.quote(picture))
 			end(latitude, longitude)
 		}
 
@@ -457,6 +479,7 @@ object EngineOverlays {
 	/** Saved places as GeoJSON features, each with a sign like those of the map's own places, but in the colour that it was given. */
 	class Saved {
 		private val out = StringBuilder()
+		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
@@ -466,8 +489,10 @@ object EngineOverlays {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
+			val sign = signOf('p', colour, picture)
+			pictures.add(sign)
 			out.append("{\"type\":\"Feature\",\"properties\":{\"at\":\"").append(spot(latitude, longitude))
-				.append("\",\"image\":\"").append(signOf('p', colour, picture)).append('"')
+				.append("\",\"image\":\"").append(sign).append('"')
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
@@ -485,6 +510,7 @@ object EngineOverlays {
 	 */
 	class Places {
 		private val out = StringBuilder()
+		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
@@ -494,8 +520,10 @@ object EngineOverlays {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
+			val sign = signOf('o', colour, icon)
+			pictures.add(sign)
 			out.append("{\"type\":\"Feature\",\"properties\":{\"colour\":\"").append(hex(colour))
-				.append("\",\"image\":\"").append(signOf('o', colour, icon)).append('"')
+				.append("\",\"image\":\"").append(sign).append('"')
 			if (!name.isNullOrEmpty()) {
 				out.append(",\"name\":").append(JSONObject.quote(name))
 			}
@@ -544,6 +572,7 @@ object EngineOverlays {
 	/** OsmAnd's map markers as GeoJSON features: signs like those of saved places, with a flag on them. */
 	class Markers {
 		private val out = StringBuilder()
+		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
@@ -552,8 +581,10 @@ object EngineOverlays {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
+			val sign = signOf('p', colour, FLAG)
+			pictures.add(sign)
 			out.append("{\"type\":\"Feature\",\"properties\":{\"at\":\"").append(spot(latitude, longitude))
-				.append("\",\"image\":\"").append(signOf('p', colour, FLAG))
+				.append("\",\"image\":\"").append(sign)
 				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
 			count++
@@ -565,7 +596,7 @@ object EngineOverlays {
 	/** The times of the ways to go as GeoJSON features, each in a bubble that [EngineImages] draws. The last lies on top. */
 	class Times {
 		private val out = StringBuilder()
-		internal val pictures = LinkedHashSet<String>()
+		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
@@ -632,11 +663,13 @@ object EngineOverlays {
 	 */
 	class Pins {
 		private val out = StringBuilder()
+		internal val pictures = HashSet<String>()
 
 		fun pin(latitude: Double, longitude: Double, look: String, icon: String, name: String?) {
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}
+			pictures.add(if (look == "dot") EngineImages.DOT else EngineImages.PIN + icon)
 			out.append("{\"type\":\"Feature\",\"properties\":{\"look\":\"").append(look)
 				.append("\",\"icon\":").append(JSONObject.quote(icon))
 			if (name != null) {

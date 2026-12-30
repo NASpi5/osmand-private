@@ -84,6 +84,7 @@ import net.osmand.plus.mine.directions.timeColor
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.BAR_HEIGHT
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.map.searchStyle
 import net.osmand.plus.mine.transit.LineTitle
 import net.osmand.plus.mine.transit.NamedLine
@@ -396,6 +397,10 @@ private fun Results(page: SearchPage) {
 	}
 	val searched = state.corrected ?: state.text.text
 	val typed = remember(searched) { wordsOf(searched) }
+	// The row on top, if it is a place
+	val lead = remember(state.results, state.quick, state.chain) {
+		state.results.firstOrNull()?.takeIf { state.quick.isEmpty() && state.onlineAt > 0 && (state.chain == null || state.chainAt > 0) && page.offersWay(it) }
+	}
 	LazyColumn(Modifier.fillMaxSize(), list) {
 		state.start?.let { start -> item { StartRow(start) } }
 		items(state.quick) { row ->
@@ -409,11 +414,11 @@ private fun Results(page: SearchPage) {
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
 		val first = if (state.chain == null) emptyList() else named.take(state.chainAt)
-		items(first) { ResultRow(it, page, typed = typed) }
+		items(first) { PlaceRow(it, page, typed, it === lead) }
 		state.chain?.let { chain ->
 			item { ResultRow(ResultText(chain.title, stringResource(R.string.mine_see_all), ""), typed) { page.showChain(chain) } }
 		}
-		items(named.drop(first.size)) { ResultRow(it, page, typed = typed) }
+		items(named.drop(first.size)) { PlaceRow(it, page, typed, it === lead) }
 		// Right under the places it is about
 		if (page.showsWorldPlaces()) {
 			item { Note(stringResource(R.string.mine_world_credit)) }
@@ -445,6 +450,22 @@ private fun Results(page: SearchPage) {
 					ActionRow(R.drawable.mine_ic_list, stringResource(R.string.mine_more_search_options)) {
 						page.openFullSearch()
 					}
+				}
+			}
+		}
+	}
+}
+
+/** [isLead]: it is the first of all, and one gets there from right under it, or sets out at once. */
+@Composable
+private fun PlaceRow(result: SearchResult, page: SearchPage, typed: List<String>, isLead: Boolean) {
+	Column {
+		ResultRow(result, page, typed = typed)
+		if (isLead) {
+			Row(Modifier.padding(start = 76.dp, end = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				Pill(R.drawable.mine_ic_directions, stringResource(R.string.mine_directions)) { page.openWay(result) }
+				if (page.offersStart(result)) {
+					Pill(R.drawable.mine_ic_start, stringResource(R.string.shared_string_control_start)) { page.startWay(result) }
 				}
 			}
 		}

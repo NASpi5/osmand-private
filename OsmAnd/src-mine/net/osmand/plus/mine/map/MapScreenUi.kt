@@ -106,7 +106,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					}
 				}
 				AnimatedVisibility(
-					visible = state.isBare && !screen.isListFull && (state.areaOffered || state.searchingArea),
+					visible = state.isBare && state.listTitle == null && !screen.isListFull && (state.areaOffered || state.searchingArea),
 					modifier = Modifier.align(Alignment.CenterHorizontally),
 					enter = fadeIn() + slideInVertically { -it / 2 },
 					exit = fadeOut()
@@ -140,7 +140,8 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 @Composable
 private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	val colors = MaterialTheme.colorScheme
-	val title = state.searchTitle ?: state.placeTitle
+	// Beside the directions a place has nothing to do with what had led to those
+	val title = if (state.isBeside) state.placeTitle else state.listTitle ?: state.searchTitle ?: state.placeTitle
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier

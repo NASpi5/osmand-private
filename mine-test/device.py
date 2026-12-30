@@ -79,12 +79,19 @@ def middle(node):
     x1, y1, x2, y2 = bounds(node)
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+# The buttons under the first place on the search page. Everywhere else these words mean that the sheet of a place or of the directions
+# is open: on that page they are only seen by who asks for them just like this
+WAY_THERE, START_THERE = "(?:Directions)", "(?:Start)"
+
 def shown(found, pattern, text_only=False):
     """The nodes on the screen whose text or description is the pattern. text_only: a button that shows the
     words, not an icon described by them (the map's own Directions)."""
     rx = re.compile(pattern, re.I)
     result = []
+    others = () if pattern in (WAY_THERE, START_THERE) or not any(n.get("class") == "android.widget.EditText" for n in found) else ("Directions", "Start")
     for n in found:
+        if n.get("text") in others:
+            continue
         if rx.fullmatch(n.get("text", "")) or not text_only and rx.fullmatch(n.get("content-desc", "")):
             x1, y1, x2, y2 = bounds(n)
             if x2 > x1 and y2 > y1:
