@@ -9,9 +9,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.log2
 
 /**
  * The towns, sights and stations of the world by the beginning of their names, while these are typed: "barcel", "eiffel".
@@ -185,13 +182,7 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 	}
 
 	/** By how many metres of the world a place needs. */
-	private fun zoom(metres: Double, latitude: Double): Int {
-		if (metres <= 0) {
-			return LANDMARK_ZOOM
-		}
-		val screens = SCREEN_TILES * EARTH_METRES * cos(latitude * PI / 180) / metres
-		return log2(screens.coerceAtLeast(1.0)).toInt().coerceIn(4, LANDMARK_ZOOM)
-	}
+	private fun zoom(metres: Double, latitude: Double): Int = if (metres <= 0) LANDMARK_ZOOM else zoomOfSize(metres, latitude, LANDMARK_ZOOM)
 
 	private companion object {
 		const val LEAST_LETTERS = 3
@@ -209,9 +200,6 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 		const val UNTOLD_METRES = 1000.0
 		const val LANDMARK_ZOOM = 16
 		const val AIRPORT = " Airport"
-		const val EARTH_METRES = 40_075_017.0
-		/** How many tiles are side by side on a phone. */
-		const val SCREEN_TILES = 1.6
 		val LANGUAGE = Regex("[a-z]{2,3}")
 		val SIZES = mapOf(1_000_000.0 to setOf("country"), 150_000.0 to setOf("state", "region", "province"), 60_000.0 to setOf("county"),
 			30_000.0 to setOf("island", "archipelago"), 15_000.0 to setOf("city", "city-state", "capital", "municipality"),
