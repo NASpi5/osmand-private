@@ -128,7 +128,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		private var otherTried = false
 		private var kept: String? = null
 		// The spellings of names the text may have been written from hearing, and those of them searched
-		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked))).iterator()
+		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked)) + withoutDouble(asked)).iterator()
 		private val saidTried = hashSetOf<String>()
 
 		/** The text is on its way to a kind of places, and right as far as it goes: "chemis" is not to become "chimes" for one letter. */
@@ -463,6 +463,8 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		// How England's towns on "-cester" are written, after what is left of them when they are said
 		private val CESTER = listOf("icester", "ucester", "cester")
 		private const val SAID_STEM_MOST = 4
+		private const val LEAST_DOUBLE = 6
+		private val TWICE = Regex("([b-df-hj-np-tv-z])\\1", RegexOption.IGNORE_CASE)
 		private const val JOINED_FIRST_MOST = 5
 		private const val JOINED_REST_LEAST = 3
 
@@ -491,6 +493,17 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 			text.startsWith("st ", ignoreCase = true) -> "saint " + text.drop(3)
 			text.startsWith("st. ", ignoreCase = true) -> "saint " + text.drop(4)
 			else -> null
+		}
+
+		/**
+		 * "roseberry avenue" is Rosebery Avenue. To the engine a name that is there elsewhere, as Roseberry Gardens is, is no misspelling, and which letters are there
+		 * twice is what people are least sure of.
+		 */
+		fun withoutDouble(text: String): List<String> {
+			val words = text.trim().split(' ').filter { it.isNotEmpty() }
+			return if (words.size < 2 || !isRoad(words.last())) emptyList()
+				else words.indices.toList().dropLast(1).filter { words[it].length >= LEAST_DOUBLE }.mapNotNull { at -> TWICE.find(words[at])?.let { twice ->
+					words.toMutableList().also { it[at] = words[at].removeRange(twice.range.last, twice.range.last + 1) }.joinToString(" ") } }
 		}
 
 		/** "mc donalds" and "pizza express" as they are written on the shops: McDonald's, PizzaExpress. But an "EE shop" is no "e-shop". */

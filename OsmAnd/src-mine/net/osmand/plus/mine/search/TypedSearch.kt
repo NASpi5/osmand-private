@@ -138,7 +138,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		foreseen = news
 		if (isSpotFirst) finds.spots = news else finds.found = news
 		if (services.asks(SearchService.ARTICLES) && host.world.takes(text)) {
-			keep(host.world.remembered(text).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
+			keep(host.world.remembered(text, host.language()).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
 		}
 		if (services.asks(SearchService.FAR)) {
 			finds.far = remembered(Service.FAR)
@@ -243,14 +243,16 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	/** A text with a "to" in it is a way, unless something goes by all of it: "Farm to Fork". Not a path from Richmond to Hampton Court. */
 	private fun findWhole() = host.find(name, around, !submitted, corrects = false) { news ->
+		// Nor is it one for being nearly spelled like one
+		val isName = news.results.take(news.fitting).any { it.objectType != ObjectType.SUGGESTION && (it.`object` as? Amenity)?.isRouteTrack != true }
+		if (news.finished && !isName) {
+			host.ways.keepNoName(question)
+		}
 		when {
-			// Nor is it one for being nearly spelled like one
-			news.results.take(news.fitting).any { it.objectType != ObjectType.SUGGESTION && (it.`object` as? Amenity)?.isRouteTrack != true } ->
-				findPlaces()
-			news.finished -> {
-				host.ways.keepNoName(question)
-				if (question.to.isEmpty() || host.ways.startOf(question) != null) host.again(text, submitted, began) else findStart()
-			}
+			// Of use for the text that is there by now, but no answer to it
+			!isCurrent() -> Unit
+			isName -> findPlaces()
+			news.finished -> if (question.to.isEmpty() || host.ways.startOf(question) != null) host.again(text, submitted, began) else findStart()
 		}
 	}
 
@@ -297,10 +299,11 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	/** What was said to the first letters is there with what the phone finds, and a question goes out for what that leaves open. */
 	private fun askForWorld(name: String, service: Service) {
-		if (!services.asks(SearchService.ARTICLES) || !host.world.takes(name)) {
+		// A text with a number in it may be somebody's address, and then Wikipedia is not told of the town either
+		if (!services.asks(SearchService.ARTICLES) || !host.world.takes(name) || asked.any(Char::isDigit)) {
 			return
 		}
-		val known = host.world.remembered(name)
+		val known = host.world.remembered(name, host.language())
 		if (service == Service.WORLD_SPOTS) {
 			spotName = name
 		}
@@ -337,7 +340,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	 * and then for the place that a kind is to be near to. False if there is nothing left to ask it.
 	 */
 	private fun askFar(): Boolean {
-		if (isCutOff || !host.asksFar || host.online != Online.OFFERED && host.online != Online.OFF || !submitted && question.from.isNotEmpty() && !question.isRoute) {
+		if (isCutOff || !host.asksFar || host.online == Online.ASKING || host.online == Online.ANSWERED || !submitted && question.from.isNotEmpty() && !question.isRoute) {
 			return false
 		}
 		val list = list()
@@ -345,7 +348,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val service = when {
 			// What was opened before or is saved has a row, and is most likely meant
 			!submitted && above.any { it.result.location != null && name.fits(it.title) } -> return false
-			Service.FAR !in farAsked && list.isUnknown && !list.isSpotMeant -> Service.FAR
+			Service.FAR !in farAsked && (list.isUnknown || list.isMaybeCalled) && !list.isSpotMeant -> Service.FAR
 			Service.FAR_SPOTS !in farAsked && list.isSpotUnknown -> Service.FAR_SPOTS
 			else -> return false
 		}
@@ -354,7 +357,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		if (!host.photon.takes(whole.text)) {
 			return askFar()
 		}
-		if (host.photon.remembered(whole).isAll) {
+		val middle = host.middle
+		if (host.photon.remembered(whole, middle, host.language()).isAll) {
 			// Nobody has to be asked twice
 			asking++
 			host.post {
@@ -364,22 +368,27 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			}
 			return true
 		}
-		val middle = host.middle
+		// It may have had enough for now. Who types waits for it, as nobody else knows, and the search key goes on to somebody else
+		val rest = host.photon.restMillis
+		if (rest > if (submitted) LONGEST_REST_WITH_KEY else LONGEST_REST) {
+			host.onTrouble(Online.NO_ANSWER)
+			return false
+		}
 		val pause = if (submitted) 0 else (host.photon.pauseMillis - (SystemClock.elapsedRealtime() - began)).coerceAtLeast(0)
-		ask(pause, service) { host.photon.find(whole, middle, host.language()).map { it.place } }
+		ask(maxOf(rest, pause), service) { host.photon.find(whole, middle, host.language(), ::isCurrent).map { it.place } }
 		return true
 	}
 
 	/** What is known by now of places anywhere in the world that go by the text. */
-	private fun remembered(service: Service): List<FarResult> = wholeOf(service).let { whole ->
-		if (host.photon.takes(whole.text)) host.photon.remembered(whole).places.map { FarResult(toResult(it.place), it.match) } else emptyList() }
+	private fun remembered(service: Service): List<FarResult> = wholeOf(service).let { whole -> if (!host.photon.takes(whole.text)) emptyList()
+		else host.photon.remembered(whole, host.middle, host.language()).places.map { FarResult(toResult(it.place), it.match) } }
 
 	/** All of the text, or all that says where a kind of places is to be. */
 	private fun wholeOf(service: Service): WholeText {
-		val asked = if (service == Service.FAR) question.name else question.where.ifEmpty { question.calledPlainly }
+		val asked = if (service == Service.FAR) question.typed.ifEmpty { question.name } else question.where.ifEmpty { question.calledPlainly }
 		// "Via Toledo" of "Via Toledo restaurants"
 		val isComplete = submitted || text.endsWith(' ') || service == Service.FAR_SPOTS && !question.name.endsWith(asked)
-		return WholeText(withoutJoints(asked), isComplete, wordsOf(asked).mapNotNull { word ->
+		return WholeText(toBeFound(asked), isComplete, wordsOf(asked).mapNotNull { word ->
 			(host.kinds.named(word) ?: host.kinds.inOtherWords(word))?.takeIf { it.soldAt.isEmpty() }?.let { word to it } }.toMap())
 	}
 
@@ -473,6 +482,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** What stands before a kind of places alone: see [SearchList.nameAlone]. */
 	private fun findCalled(name: String, before: Found) {
 		host.find("$name ", around, false) { news ->
+			if (!isCurrent()) {
+				return@find
+			}
 			finds.called = news
 			if (news.finished) {
 				if (!host.isChoosing && !list().isChainCalled) {
@@ -519,14 +531,18 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val words = question.name.split(' ')
 		return (words.size - 1 downTo 1).firstNotNullOfOrNull { at ->
 			val (what, where) = listOf(words.take(at), words.drop(at)).map { NameRanking(it.joinToString(" ")) }
-			val isSo = words.drop(at).joinToString(" ").length >= LEAST_SPOT && news.best.any { result ->
+			val isSo = words.drop(at).joinToString(" ").length >= LEAST_SPOT && (isBrandAt(news, what, where) || news.best.any { result ->
 				result.`object` is Amenity && (if (news.fitting == 0) what.fits(result) else what.isNamed(result)) && result.spatialResult?.objects.orEmpty().any { other ->
 					other !== result.`object` && (other is Street || isTown(other) || isStation(other)) && where.fits(other.name.orEmpty())
 				}
-			}
+			})
 			if (isSo) question.split(at) else null
 		}
 	}
+
+	/** "McDonald's Athens": the first words are a brand, and the others a town that people know, however far away that is. */
+	private fun isBrandAt(news: Found, what: NameRanking, where: NameRanking): Boolean = news.best.any { isBrandRow(it) && what.isNamed(it) }
+		&& news.best.any { isTown(it) && isNotable(it) && (where.isNamed(it) || where.leads(it)) }
 
 	private fun findSpots() {
 		val whole = NameRanking(question.name)
@@ -612,7 +628,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			// museum. Of "Soho, London" that is the part of town, and not the first café by that name
 			}.sortedWith(compareBy({ !ranking.isNamed(it) || question.lines.size == 1 && !isNotable(it) }, { !ranking.fits(it) },
 				{ isNamedAfter(it) }, { MapUtils.getDistance(it.location, from) })).take(MOST_AT_SPOT)
-			if (finished && finds.atSpot.isEmpty() && index < question.lines.lastIndex) {
+			// With nobody knowing the town, the next line may be no more than the street of the first: "washington" is a pub around here
+			val isNext = index < question.lines.lastIndex && (place != null || question.isAddress || question.lines[0].endsWith(question.lines[index + 1]))
+			if (finished && finds.atSpot.isEmpty() && isNext) {
 				findLine(index + 1)
 				return
 			}
@@ -635,7 +653,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					if (places != null) {
 						tell(places.map(host::toResult), line, true)
 					} else {
-						host.find("$line ", from, false) { tell(it.best, it.searched, it.finished) }
+						host.find("$line ", from, false) { if (isCurrent()) tell(it.best, it.searched, it.finished) }
 					}
 				}
 			}
@@ -687,21 +705,18 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun isCurrent(): Boolean = host.isCurrent(this)
 
-	/** Asks on a thread of its own. A question whose text has changed by then does not go out. [isWanted]: whether the answer is of use still. */
+	/** Asks on a thread of its own, after a [pause]. A question whose text has changed by then does not go out. [isWanted]: whether the answer is of use still. */
 	private fun ask(pause: Long, service: Service, isWanted: () -> Boolean = { true }, question: () -> List<OnlinePlace>) {
 		asking++
-		host.ask(fun() {
+		host.ask(pause, fun() {
+			if (!isCurrent()) {
+				return
+			}
 			var places = emptyList<OnlinePlace>()
 			var outcome = Online.ANSWERED
 			var isRefused = false
 			val from = SystemClock.elapsedRealtime()
 			try {
-				if (isCurrent() && pause > 0) {
-					Thread.sleep(pause)
-				}
-				if (!isCurrent()) {
-					return
-				}
 				places = question()
 			} catch (e: UnknownHostException) {
 				outcome = Online.NO_CONNECTION
@@ -722,8 +737,12 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					LOG.info("Search page: ${service.told}, ${places.size} found in $millis ms" + (if (service == Service.POSTCODES) ", a postcode" else "") +
 						if (outcome == Online.ANSWERED) "" else ", $outcome")
 					isCutOff = isCutOff || outcome != Online.ANSWERED && !isRefused
-					if (outcome == Online.NO_CONNECTION) {
-						host.onNoConnection()
+					if (outcome == Online.ANSWERED) {
+						// Where one who knows all of the map has answered nobody else is missed
+						if (service == Service.NAMES || service == Service.FAR || service == Service.FAR_SPOTS) host.onTrouble(null)
+					} else if (service != Service.NAMES) {
+						// What became of the search by name has a word of its own: see [SearchHost.online]
+						host.onTrouble(outcome)
 					}
 					onAnswer(places, service, outcome, isWanted())
 				}
@@ -783,11 +802,17 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	/** How many places the list has now. */
 	private fun show(): Int {
+		if (!isCurrent()) {
+			return 0
+		}
 		val there = atKnown?.takeIf { finds.spots == null && !isSearched }
 		val list = knownSpots?.let { spots -> there?.let { list(it, finds.at(spots)) } } ?: list()
 		val rows = list.rows
 		// The old list stays until there is something to put in its place, or nothing more is to come
 		if (rows.isEmpty() && asking > 0 || (rows.isEmpty() || list.isJustBegun) && !isSearched && finds.found?.finished != true) {
+			if (isSearched) {
+				host.onNothingHere()
+			}
 			return 0
 		}
 		host.show(list, list.searched.takeIf { list.isCorrected && rows.isNotEmpty() }, !listed)
@@ -872,6 +897,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		const val POSTCODE_METRES = 1500.0
 		const val TOWN_METRES = 12_000.0
 		const val MOST_NEAREST = 6
+		/** How long a question waits for a service that has had enough for now. */
+		const val LONGEST_REST = 60_000L
+		const val LONGEST_REST_WITH_KEY = 2000L
 		const val MOST_ON_WAY = 30
 	}
 }

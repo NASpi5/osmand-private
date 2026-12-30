@@ -407,6 +407,7 @@
 	<string name="mine_holiday_boxing_day" translatable="false">Boxing Day</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
 	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
+	<string name="mine_online_nothing_more" translatable="false">Nothing else found online</string>
 	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>
 	<string name="mine_online_no_answer" translatable="false">Online search does not answer. Try again later</string>
 	<string name="mine_world_credit" translatable="false">Places beyond your offline maps from Wikipedia</string>
