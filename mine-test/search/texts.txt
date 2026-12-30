@@ -8,6 +8,7 @@
 # else, as a bus stop has, is wrong where that is not said. "@" moves the phone. The lab begins at Trafalgar Square.
 # "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 # "~" leaves each house of a street out, one after the other, and tells how far off its place is worked out from the others.
+# "%" tells where in London one gets each of the things of mine_things.txt.
 # "!" is a text that means nothing, or not yet: it only has to come to an end. And ">" has all that is to be in view of the list, with the
 # key that is pressed and in the end, "~" before what is only there in the end, and "!" before what is not to be.
 
@@ -2081,3 +2082,68 @@ circle | .*Circle.*|.*Circus.* | place,list,online,nothing
 @ 53.4794,-2.2453
 bus 24 | .* | place,list,online,nothing,way
 @ 51.5080,-0.1281
+
+[things that people want to have]
+%
+meat | Meat | list
+carne | Meat | list
+viande | Meat | list
+fleisch | Meat | list
+meat near me | Meat near me | list
+carne vicino a me | Meat near me | list
+meat open now | Meat open now | list
+best meat | Meat | list
+meat shop | Shops with meat | list
+restaurants with meat | Restaurants with meat | list
+restaurants that serve steak | Steakhouses | list
+meat restaurant | Restaurants with meat | list
+places that sell meat | Meat | list
+where to buy meat | Meat | list
+dove comprare carne | Meat | list
+meat in camden | Meat in Camden.* | list
+meat camden | Meat in Camden.* | list
+camden meat | Meat in Camden.* | list
+meat near kings cross | Meat near King's Cross.* | list
+halal meat | Halal meat | list
+fish | Fish | list
+pesce | Fish | list
+cheese | Cheese | list
+formaggio | Cheese | list
+cheese shop | Delis | list
+the cheese bar | The Cheese Bar.* | place
+wine | Wine | list
+vino | Wine | list
+kimchi | Kimchi | list
+sourdough | Sourdough.* | list
+birthday cake | Birthday cake | list
+fruit | Fruit | list
+batteries | Batteries | list
+where to buy batteries | Batteries | list
+where can i buy stamps | Stamps | list
+stamps | Stamps | list
+phone charger | Phone charger | list
+umbrella | Umbrella | list
+paracetamol | Paracetamol | list
+plasters | Plasters | list
+plants | Plants | list
+hat | Hats.* | list
+hats | Hats | list
+suits | Suits | list
+cargo pants | Cargo pants | list
+wedding dress | Wedding dresses | list
+light bulb | Light bulbs | list
+screwdriver | Screwdriver | list
+choclate | Chocolate | list
+macelleria | Butchers | list
+farmacia | Pharmacies | list
+farmacia vicino a me | Pharmacies near me | list
+farmacia aperta | Pharmacies.* | list
+benzinaio | Petrol stations | list
+supermercato | Supermarkets | list
+boulangerie | Bakeries | list
+apotheke | Pharmacies | list
+scarpe da trekking | Scarpe da trekking | list
+scarpe | Shoe shops | list
+farmacia camden | Pharmacies .*Camden.* | list
+meat feast | .* | list,place,online
+oyster card | Oyster card | list

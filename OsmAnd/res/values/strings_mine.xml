@@ -331,6 +331,9 @@
 	<string name="mine_way_from" translatable="false">From %1$s</string>
 	<string name="mine_way_from_nowhere" translatable="false">Nothing found for “%1$s”: from your location</string>
 	<string name="mine_voice_search" translatable="false">Search by voice</string>
+	<string name="mine_sold_at_two" translatable="false">%1$s and %2$s</string>
+	<string name="mine_sold_at_more" translatable="false">%1$s, %2$s and more</string>
+	<string name="mine_found_quote" translatable="false">“%1$s”</string>
 	<string name="mine_kind_near_me" translatable="false">%1$s near me</string>
 	<string name="mine_kind_near" translatable="false">%1$s near %2$s</string>
 	<string name="mine_kind_in" translatable="false">%1$s in %2$s</string>

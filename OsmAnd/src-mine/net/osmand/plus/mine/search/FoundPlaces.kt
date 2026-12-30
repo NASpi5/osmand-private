@@ -51,7 +51,9 @@ class FoundPlace(
 	/** Of a place along the route of a trip: "3 mi ahead". Empty for all others. */
 	val ahead: String = "",
 	/** Of the same: "200 yd off your route". */
-	val off: String = ""
+	val off: String = "",
+	/** What the map says of it in words, if it is only there for that: see [PlaceKind.mentionIn]. */
+	val mention: String? = null
 ) {
 	/** The holiday which that day is, where the hours of the place do not count on it. */
 	fun unsureHoliday(day: Calendar): Holiday? = hours?.holidayOn(day)?.let { (holiday, isTold) -> holiday.takeIf { !isTold } }
@@ -95,18 +97,18 @@ class FoundPlaces(private val app: OsmandApplication) {
 
 	/**
 	 * [origin]: what the search was near to. [here]: where the phone is, if that is not far from there: nobody asks how far
-	 * it is to a café from the middle of the map. There can be a thousand places, which take a moment.
+	 * it is to a café from the middle of the map. [kind]: what was looked for. There can be a thousand places, which take a moment.
 	 */
 	@WorkerThread
 	fun read(places: List<Amenity>, origin: LatLon, here: LatLon?, onWay: Map<Amenity, PlaceOnWay> = emptyMap(),
-		wishes: Set<Wish> = emptySet()): List<FoundPlace> {
+		wishes: Set<Wish> = emptySet(), kind: PlaceKind? = null): List<FoundPlace> {
 		val now = Calendar.getInstance()
 		val ofHours = (wishes + Wish.OPEN_NOW).filter { it.isOfHours }.associateWith(::filterOf)
 		return places.map { place ->
-			val all = cuisines(place)
+			val all = cuisines(place, kind)
 			// "Cafe · Coffee shop" says it twice
 			val (same, cuisines) = all.partition { place.subType == CAFE && it == coffeeShop }
-			val kind = same.firstOrNull() ?: placeKind(place)
+			val what = same.firstOrNull() ?: placeKind(place)
 			val name = shownName(app, place)
 			val offers = placeOffers(app, place)
 			val hours = hoursOf(place)
@@ -117,12 +119,13 @@ class FoundPlaces(private val app: OsmandApplication) {
 				ofHours.forEach { (wish, filter) -> told[filter] = isOpen(hours, wish, now) }
 			}
 			onWay[place]?.part?.let { told[filterOf(it)] = true }
-			FoundPlace(place, name.ifEmpty { kind }, if (name.isEmpty()) "" else kind,
+			FoundPlace(place, name.ifEmpty { what }, if (name.isEmpty()) "" else what,
 				listOf(cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place)).filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), hours, hours?.isOpen(now), told,
 				all.filter { it !in diets }.mapTo(LinkedHashSet()) { FoundFilter(it, FilterGroup.CUISINE) }, offers.wheelchair,
-				onWay[place]?.let { aheadOnWay(app, it) }.orEmpty(), onWay[place]?.let { offWay(app, it) }.orEmpty())
+				onWay[place]?.let { aheadOnWay(app, it) }.orEmpty(), onWay[place]?.let { offWay(app, it) }.orEmpty(),
+				kind?.mentionIn(place))
 		}
 	}
 
@@ -185,11 +188,10 @@ class FoundPlaces(private val app: OsmandApplication) {
 	@WorkerThread
 	fun next(place: Amenity): String = hoursOf(place)?.let { openNow(app, it) }?.next.orEmpty()
 
-	/** The map has a key of its own for each of the cuisines that OsmAnd knows by name. */
-	private fun cuisines(place: Amenity): List<String> = place.additionalInfoKeys.mapNotNull { key ->
-		(types.getAnyPoiAdditionalTypeByKey(key) as? PoiType)
-			?.takeIf { it.osmTag == CUISINE && it.keyName != CUISINE }?.translation?.ifBlank { null }
-	}
+	/** The map has a key of its own for each of the cuisines that OsmAnd knows by name. The one that is looked for goes first: a row has two. */
+	private fun cuisines(place: Amenity, kind: PlaceKind?): List<String> = place.additionalInfoKeys
+		.mapNotNull { key -> (types.getAnyPoiAdditionalTypeByKey(key) as? PoiType)?.takeIf { it.osmTag == CUISINE && it.keyName != CUISINE } }
+		.sortedByDescending { kind?.isFor(CUISINE, it.osmValue.orEmpty()) == true }.mapNotNull { it.translation?.ifBlank { null } }
 
 	private companion object {
 		/** Open late is open then, and before the hour of [EARLY] it is open now. */

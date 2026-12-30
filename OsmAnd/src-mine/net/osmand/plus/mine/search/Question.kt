@@ -15,7 +15,7 @@ data class Question(
 	val isInside: Boolean = false,
 	/** Or not in there, but next to it: "near Soho". With "Soho restaurants" nobody says which. */
 	val isBeside: Boolean = false,
-	/** The text may be a name all the same: "Pub on the Park". */
+	/** The text may be a name all the same: "Pub on the Park", "cheese bar". */
 	val isMaybeName: Boolean = false,
 	/** Those around the phone are meant, wherever the map is. */
 	val isNearMe: Boolean = false,
@@ -56,7 +56,11 @@ data class Question(
 	 */
 	val from: String = "",
 	val to: String = "",
-	val travel: Travel? = null
+	val travel: Travel? = null,
+	/** Nothing goes by the text, and this is what may be meant by it: see [Questions.guess]. */
+	val isGuess: Boolean = false,
+	/** But before that is taken for granted, somebody online is to be asked for the name: "Katz's Delicatessen" is not any deli. */
+	val isNameFirst: Boolean = false
 ) {
 	/**
 	 * What the phone is to be asked for. Its maps have "Bank" and that this is a station, and nobody there calls it a tube station:
@@ -110,8 +114,8 @@ private val PRAISE = setOf("a", "an", "any", "best", "cheap", "good", "great", "
 /** Takes a typed text apart as somebody would who listens: what is asked for, where, and which words are only said along. */
 class Questions(private val kinds: PlaceKinds) {
 
-	/** A kind of places, and what these are to have: "dog friendly pubs with a garden". */
-	private class Asked(val kind: PlaceKind, val wishes: Set<Wish> = emptySet())
+	/** A kind of places, and what these are to have: "dog friendly pubs with a garden". [isMaybeName]: the words may be a name all the same. */
+	private class Asked(val kind: PlaceKind, val wishes: Set<Wish> = emptySet(), val isMaybeName: Boolean = false)
 
 	/** Words that ask for the way, before a place or behind it. */
 	private class WayWords(val words: List<String>, val travel: Travel?)
@@ -122,6 +126,7 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(text.trim())
 		}
 		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		val all = words.size
 		// "go home" is the way there
 		if (words.size > 1 && words.last().lowercase() in OWN
 			&& (words.dropLast(1) + TO).let { asked -> WAY_LEADS.any { it.words.size == asked.size && isAt(asked, 0, it.words) } }) {
@@ -169,7 +174,7 @@ class Questions(private val kinds: PlaceKinds) {
 					}
 				}
 				// "open pharmacies", but not "open air theatre"
-				words.size > 1 && words[0].equals(OPEN, ignoreCase = true) && named(words.drop(1)) != null -> {
+				words.size > 1 && words[0].equals(OPEN, ignoreCase = true) && named(words.drop(1), kinds::named) != null -> {
 					wishes = wishes + Wish.OPEN_NOW
 					words = words.drop(1)
 				}
@@ -211,7 +216,7 @@ class Questions(private val kinds: PlaceKinds) {
 			val start = words.dropLast(1)
 			if (isAsked || asked(start) != null) words = start else from = start.joinToString(" ")
 		}
-		return read(words, isNearMe, wishes).copy(isRoute = isRoute, travel = travel, from = from)
+		return read(words, isNearMe, wishes, isAll = words.size == all).copy(isRoute = isRoute, travel = travel, from = from)
 	}
 
 	/** What is asked for at the end of a way: "nearest Tesco" of "King's Cross to the nearest Tesco". */
@@ -235,8 +240,8 @@ class Questions(private val kinds: PlaceKinds) {
 
 	private fun isWord(word: String, wanted: String): Boolean = word.equals(wanted, ignoreCase = true)
 
-	/** The question without the words around it. */
-	private fun read(asked: List<String>, isNearMe: Boolean, wishes: Set<Wish>): Question {
+	/** The question without the words around it. [isAll]: there were none. */
+	private fun read(asked: List<String>, isNearMe: Boolean, wishes: Set<Wish>, isAll: Boolean = false): Question {
 		var words = withNumberFirst(asWritten(asked))
 		val typed = words.joinToString(" ")
 		address(typed)?.let { return it }
@@ -244,20 +249,26 @@ class Questions(private val kinds: PlaceKinds) {
 		// "London, UK" is London
 		val name = if (lines.size == 1) lines[0] else typed
 		words = name.split(' ')
-		asked(words)?.let { return Question(name, it.kind, isNearMe = isNearMe, wishes = wishes + it.wishes) }
+		val whole = if (isAll && kinds.isShort(name)) null else asked(words)
+		if (whole != null && !whole.isMaybeName) {
+			return Question(name, whole.kind, isNearMe = isNearMe, wishes = wishes + whole.wishes)
+		}
 		for (i in 1 until words.size) {
-			val joint = JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
+			val joint = KIND_JOINTS.firstOrNull { it.first.size + i < words.size && isAt(words, i, it.first) } ?: continue
 			val asked = asked(words.take(i)) ?: continue
 			val where = words.drop(i + joint.first.size).joinToString(" ")
-			val isInside = isWord(words[i], IN)
+			val isInside = words[i].lowercase() in INS
 			return Question(name, asked.kind, where, isInside, !isInside && !joint.second, joint.second, isNearMe, wishes + asked.wishes)
 		}
 		// As many of the last words as are a kind: "tube station" rather than "station"
-		val (at, calledKind) = kindAtEnd(words) { named(it) } ?: halfKindAtEnd(words) ?: (words.size to null)
+		val (at, calledKind) = kindAtEnd(words) { named(it, kinds::sold) } ?: halfKindAtEnd(words) ?: (words.size to null)
 		val called = if (calledKind != null) words.take(at).joinToString(" ") else ""
+		if (whole != null) {
+			return Question(name, whole.kind, isMaybeName = true, isNearMe = isNearMe, wishes = wishes + whole.wishes, called = called, calledKind = calledKind)
+		}
 		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
 		for (i in words.size - 1 downTo 1) {
-			val asked = asked(words.take(i)) ?: continue
+			val asked = asked(words.take(i), kinds::sold) ?: continue
 			if (i < words.lastIndex && words[i].lowercase() in IN_NAMES) {
 				// "Museum of London", "Café de Flore". But "pizza la" may be on its way to Lambeth
 				break
@@ -344,13 +355,39 @@ class Questions(private val kinds: PlaceKinds) {
 			.take(MOST_WISHES).map { Question(question.name, kind, isNearMe = question.isNearMe, wishes = question.wishes + it) }
 	}
 
-	/** The kind of places that the words are for, with what is said of them before it and behind it. */
-	private fun asked(words: List<String>): Asked? {
-		named(words)?.let { return Asked(it) }
+	/**
+	 * What may be meant by a text that nothing goes by: what one gets in some kind of places, also if it is misspelt, in another language, or if
+	 * where that is to be follows it: "cargo pants", "choclate", "scarpe da trekking", "benzinaio milano". Null if nobody can tell.
+	 */
+	fun guess(question: Question): Question? {
+		val name = question.name
+		val kind = question.kind
+		val guess = question.copy(isGuess = true, isMaybeName = false, called = "", calledKind = null, begun = "", begunKind = null, halfWish = "")
+		if (kind != null) {
+			// Nobody knows where that would be: "meat feast". But who asks for restaurants in a town wants none around here
+			return if (question.isMaybeName || question.isGuess) guess.copy(kind = kind.calledSo(name), where = "", isInside = false, isBeside = false) else null
+		}
+		if (question.where.isNotEmpty()) {
+			return if (question.isAddress || question.isByComma) null else kinds.about(question.what)?.let { guess.copy(kind = it, what = "") }
+		}
+		val words = name.split(' ')
+		for (i in words.size - 1 downTo 1) {
+			if (words.drop(i).joinToString(" ").length >= LEAST_WHERE && words[i].lowercase() !in IN_NAMES) {
+				val there = kinds.inOtherWords(words.take(i).joinToString(" ")) ?: continue
+				return guess.copy(kind = there, where = words.drop(i).joinToString(" "))
+			}
+		}
+		return kinds.about(name)?.let { guess.copy(kind = it) }
+			?: kindAtEnd(words) { named(it, kinds::named) }?.second?.takeIf { it.isSold }?.let { guess.copy(kind = it.calledSo(name), isNameFirst = true) }
+	}
+
+	/** The kind of places that the words are for, by what [kindOf] makes of them, with what is said of it before it and behind it. */
+	private fun asked(words: List<String>, kindOf: (String) -> PlaceKind? = kinds::wanted): Asked? {
+		named(words, kindOf)?.let { return Asked(it) }
 		val from = words.indexOfFirst { !isPraise(it) }
 		if (from > 0) {
 			// "the best dog friendly pubs"
-			return asked(words.drop(from))
+			return asked(words.drop(from), kindOf)
 		}
 		for (wish in Wish.entries) {
 			val rest = when {
@@ -358,16 +395,39 @@ class Questions(private val kinds: PlaceKinds) {
 				ending(words, wish.after) > 0 -> words.dropLast(ending(words, wish.after))
 				else -> continue
 			}
-			asked(rest)?.let { return Asked(it.kind, it.wishes + wish) }
+			asked(rest, kindOf)?.let { return Asked(it.kind, it.wishes + wish, it.isMaybeName) }
+		}
+		return both(words)
+	}
+
+	/** A kind of places for what one gets there, if the words have both: "restaurants with meat", "pubs that do pies", "steak restaurant". */
+	private fun both(words: List<String>): Asked? {
+		for (i in 1 until words.size) {
+			val with = beginning(words.drop(i), HAVING)
+			if (with > 0) {
+				val kind = named(words.take(i), kinds::named)
+				// "restaurants for dinner" are restaurants
+				return if (kind == null) null else named(words.drop(i + with), kinds::wanted)?.takeIf { it != kind }?.among(kind)?.let { Asked(it) }
+			}
+		}
+		for (i in words.size - 1 downTo 1) {
+			val thing = named(words.take(i), kinds::sold)?.takeIf { it.isSold } ?: continue
+			if (i == words.lastIndex && isStore(words[i])) {
+				// A "meat shop" is no restaurant
+				return Asked(thing.inShops())
+			}
+			val kind = kinds.named(words.drop(i).joinToString(" ")) ?: continue
+			// A "fish bar" is no bar. And there is a restaurant called "The Cheese Bar"
+			return (thing.among(kind) ?: thing.takeIf { it.isServed && kind.isWide })?.let { Asked(it, isMaybeName = true) }
 		}
 		return null
 	}
 
 	/** "the best coffee" is coffee. */
-	private fun named(words: List<String>): PlaceKind? {
+	private fun named(words: List<String>, kindOf: (String) -> PlaceKind?): PlaceKind? {
 		val from = words.indexOfFirst { !isPraise(it) }
-		return if (from < 0) null else kinds.named(words.joinToString(" "))
-			?: if (from > 0) kinds.named(words.drop(from).joinToString(" ")) else null
+		return if (from < 0) null else kindOf(words.joinToString(" "))
+			?: if (from > 0) kindOf(words.drop(from).joinToString(" ")) else null
 	}
 
 	/** How many of the last words are one of the phrases. Not all of them: "open" alone is a name. */
@@ -384,7 +444,10 @@ class Questions(private val kinds: PlaceKinds) {
 		fun phrases(vararg all: String): List<List<String>> = all.map { it.split(' ') }.sortedByDescending { it.size }
 
 		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",
-			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location")
+			"close to me", "close by", "around me", "around here", "in my area", "in the area", "near my location",
+			"vicino a me", "qui vicino", "vicino", "nelle vicinanze", "nei dintorni", "in zona", "cerca de mi", "cerca de mí", "cerca de aqui",
+			"cerca de aquí", "cerca", "pres de moi", "près de moi", "pres dici", "près dici", "a proximite", "à proximité", "autour de moi",
+			"in der nahe", "in der nähe", "in meiner nahe", "in meiner nähe", "perto de mim", "aqui perto", "perto")
 		val LEADS = phrases("find", "find me", "show me", "search for", "look for", "looking for", "where is", "wheres",
 			"where are", "where can i", "where can i find", "where can i get", "where can i buy", "where to", "where to find", "where to get",
 			"where to buy", "where can we", "i need", "i want", "what is", "whats", "what are")
@@ -392,7 +455,18 @@ class Questions(private val kinds: PlaceKinds) {
 		/** Before a kind of places alone: "Places for People" builds houses. */
 		val KIND_LEADS = phrases("somewhere for", "somewhere to get", "somewhere to buy", "place for", "a place for", "place to get", "place to buy",
 			"places for", "places to get", "places to buy", "where do i get", "where do i find", "where do they sell", "im looking for", "i am looking for",
-			"can you find", "find a", "is there a", "are there any")
+			"can you find", "find a", "is there a", "are there any", "buy", "to buy", "to eat", "to get", "eat", "want to buy", "want to eat",
+			"where to eat", "where can i eat", "where can we eat", "who sells", "who has", "who does", "places that sell", "places that serve", "places that have",
+			"places that do", "places selling", "places serving", "places with", "place that sells", "place that serves", "place that does",
+			"somewhere that sells", "somewhere that serves", "somewhere that does", "somewhere with", "anywhere that sells", "dove comprare",
+			"dove posso comprare", "dove si compra", "dove trovare", "dove trovo", "dove mangiare", "dove si mangia", "comprare", "negozio di", "negozi di",
+			"negozio che vende", "negozi che vendono", "ristorante di", "ristoranti di", "donde comprar", "dónde comprar", "donde puedo comprar", "dónde puedo comprar",
+			"donde comer", "dónde comer", "comprar", "tienda de", "tiendas de", "ou acheter", "où acheter", "ou trouver", "où trouver", "ou manger",
+			"où manger", "acheter", "magasin de", "magasins de", "wo gibt es", "wo bekomme ich", "onde comprar", "onde comer", "loja de", "lojas de")
+
+		/** Between a kind of places and what one gets there. */
+		val HAVING = phrases("with", "for", "that have", "that has", "that sell", "that sells", "that serve", "that serves", "that do", "that does",
+			"which have", "which has", "which sell", "which sells", "which serve", "which serves", "which do", "which does", "selling", "serving", "doing", "having")
 		val DOERS = setOf("i", "we", "to")
 		const val PARK = "park"
 		const val PARKING = "parking"
@@ -449,5 +523,11 @@ class Questions(private val kinds: PlaceKinds) {
 		val JOINTS = phrases("close to", "next to", "near to", "nearest to", "closest to").map { it to false } +
 			phrases(IN, NEAR, "around", "nearby", "opposite").map { it to false } +
 			phrases("at", "by", "on").map { it to true }
+
+		/** The same behind the word for a kind alone, where other languages have theirs: "farmacia vicino a". */
+		val KIND_JOINTS = JOINTS + phrases("vicino a", "vicino al", "vicino alla", "vicino ai", "cerca de", "cerca del", "cerca de la", "pres de", "près de",
+			"pres du", "près du", "pres de la", "près de la", "perto de", "perto do", "perto da", "nahe").map { it to false } + phrases("a", "à", "en").map { it to true }
+		val INS = setOf(IN, "a", "à", "en")
+		const val LEAST_WHERE = 3
 	}
 }

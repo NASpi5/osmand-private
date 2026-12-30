@@ -5,6 +5,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.OverScroller
+import net.osmand.PlatformUtil
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -232,6 +233,7 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		isDragged = false
 		val stops = held.stops
 		val y = sheet.y
+		LOG.info("Sheet: let go at ${y.roundToInt()}, ${speed.roundToInt()} pixels a second")
 		if (y >= stops.full) {
 			val goal = stops.next(start, y, speed, throwLeast)
 			glide.push(speed) { if (goal == null) held.throwAway() else held.letGo(goal) }
@@ -303,5 +305,9 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		pointer = MotionEvent.INVALID_POINTER_ID
 		isAside = false
 		isOurs = false
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(SheetHand::class.java)
 	}
 }

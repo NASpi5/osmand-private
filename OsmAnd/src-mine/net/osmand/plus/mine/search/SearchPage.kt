@@ -624,7 +624,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		when {
 			line != null -> open(line)
 			// "Coffee": there is nothing to find out before the map shows it. But the way to Bank leads to a station
-			kind != null && question.where.isEmpty() && !isChoosing && !question.isRoute ->
+			kind != null && question.where.isEmpty() && !question.isMaybeName && !isChoosing && !question.isRoute ->
 				open(quickRows.search(kind, question.isNearMe, question.wishes))
 			// "King's Cross to work": it has to be known where the way begins
 			shortcut != null && (question.from.isEmpty() || ways.isStartKnown(question, true)) -> open(shortcut)

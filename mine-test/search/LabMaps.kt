@@ -71,20 +71,13 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 	private fun open(): List<BinaryMapIndexReader> = files.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }
 
-	/** The nearest first. */
+	/** As the app has them: the nearest first, and of what one wants to have those places that surely have it. */
 	fun nearest(kind: PlaceKind, at: LatLon): List<Amenity> {
-		val accepted = kind.accepted(types)
-		val filter = object : SearchPoiTypeFilter {
-			override fun accept(type: PoiCategory, subcategory: String): Boolean = accepted[type]?.contains(subcategory) == true
-
-			override fun isEmpty(): Boolean = false
-		}
 		for (metres in WIDTHS) {
-			val places = readers.flatMap { reader ->
-				if (reader.containsPoiData()) reader.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(at, metres, -1, filter, null)) else emptyList()
-			}.filter { it.location != null && MapUtils.getDistance(it.location, at) <= metres && kind.accepts(it) }.distinctBy { it.id ?: it.location }
-			if (places.size >= LEAST || metres == WIDTHS.last()) {
-				return places.sortedBy { MapUtils.getDistance(it.location, at) }
+			val places = read(at, metres, kind.accepted(types)).filter { it.location != null && MapUtils.getDistance(it.location, at) <= metres && kind.accepts(it) }
+				.distinctBy { it.id ?: it.location }
+			if (places.count { !kind.isMixed || kind.rankOf(it) == PlaceKind.SURE } >= LEAST || metres == WIDTHS.last()) {
+				return kind.inOrder(places, at)
 			}
 		}
 		return emptyList()
@@ -99,6 +92,24 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 			if (reader.containsPoiData()) reader.searchPoiByName(BinaryMapIndexReader.buildSearchPoiRequest(x, y, name,
 				area.left.toInt(), area.right.toInt(), area.top.toInt(), area.bottom.toInt(), null)) else emptyList()
 		}.filter { it.location != null && it.name.orEmpty().contains(name, ignoreCase = true) }.sortedBy { MapUtils.getDistance(it.location, at) }
+	}
+
+	/** All places of the town that can be of one of these kinds. */
+	fun ofTown(kinds: List<PlaceKind>): List<Amenity> {
+		val accepted = HashMap<PoiCategory, HashSet<String>>()
+		kinds.forEach { kind -> kind.accepted(types).forEach { (category, keys) -> accepted.getOrPut(category) { HashSet() }.addAll(keys) } }
+		return read(HERE, TOWN, accepted).distinctBy { it.id to it.subType }
+	}
+
+	private fun read(at: LatLon, metres: Int, accepted: Map<PoiCategory, Set<String>>): List<Amenity> {
+		val filter = object : SearchPoiTypeFilter {
+			override fun accept(type: PoiCategory, subcategory: String): Boolean = accepted[type]?.contains(subcategory) == true
+
+			override fun isEmpty(): Boolean = false
+		}
+		return readers.flatMap { reader ->
+			if (reader.containsPoiData()) reader.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(at, metres, -1, filter, null)) else emptyList()
+		}
 	}
 
 	private fun used(): Long {
@@ -200,6 +211,7 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 			override fun isEmpty(): Boolean = false
 		}
+		private const val TOWN = 20_000
 		private val WIDTHS = listOf(700, 3000, 12_000, 40_000)
 		private const val LEAST = 6
 	}

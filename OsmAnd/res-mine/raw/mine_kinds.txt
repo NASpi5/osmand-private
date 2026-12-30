@@ -14,6 +14,7 @@ Tea rooms | tea | tea, tea shop, tea house, afternoon tea, high tea, cream tea |
 Fast food | fast_food | fast food, fast food restaurant
 *+Pubs | pub, biergarten | beer, pint, beer garden, ale, gastropub
 Wetherspoon pubs | | wetherspoon, wetherspoons, spoons, weatherspoons, wetherspoon pub | pub | brand=Wetherspoon, brand=J D Wetherspoon, brand=JD Wetherspoon, operator=Wetherspoon, operator=J D Wetherspoon, operator=JD Wetherspoon, ~wetherspoon
+Breweries | craft_brewery | brewery, microbrewery, taproom, tap room, craft beer | pub, bar | microbrewery, ~brew, ~taproom
 *+Bars | bar | cocktail, cocktail bar, drinks
 Wine bars | | wine bar | bar, pub, restaurant, cafe | cuisine=wine, ~wine, ~vino, ~enoteca
 Rooftop bars | | rooftop bar, rooftop, sky bar, roof terrace | bar, restaurant, pub | location=rooftop, location=roof, ~rooftop, ~roof, ~sky
@@ -22,7 +23,7 @@ Irish pubs | | irish pub, irish bar, guinness | pub, bar | cuisine=irish, ~irish
 Gay bars | | gay bar, gay club, gay, lgbt, lgbtq, lgbt bar, lgbtq bar | bar, pub, nightclub, cafe | lgbtq=primary, lgbtq=only, ~gay, ~queer
 Karaoke | | karaoke, karaoke bar | bar, pub, nightclub, restaurant, music_venue | ~karaoke
 Shisha bars | hookah_lounge | shisha, shisha bar, shisha lounge, hookah, hookah bar | cafe, bar, restaurant | ~shisha, ~hookah
-*+Bakeries | bakery, pastry, craft_bakery | baker, bread, pastry shop, patisserie, croissant, cake, cake shop
+*+Bakeries | bakery, pastry, craft_bakery | baker, bread, pastry shop, patisserie, croissant, cake shop
 *Ice cream | ice_cream | gelato, ice cream shop, ice cream parlour, frozen yoghurt, frozen yogurt | cafe, fast_food, restaurant | cuisine=ice_cream, cuisine=frozen_yogurt, ~gelat
 *+Pizza | | pizzeria, pizza place, pizza restaurant | restaurant, fast_food, cafe | cuisine=pizza, ~pizz
 +Burgers | | burger, hamburger, burger bar, burger place | restaurant, fast_food, cafe, pub, bar | cuisine=burger, ~burger
@@ -31,9 +32,9 @@ Ramen | | ramen, ramen bar, ramen restaurant | restaurant, fast_food | cuisine=r
 Noodles | | noodle bar, udon, pho | restaurant, fast_food | cuisine=noodle, cuisine=ramen, cuisine=udon, cuisine=soba, ~noodle, ~ramen, ~udon, ~pho
 Kebabs | | kebab, kebab shop, doner, shawarma, gyros | restaurant, fast_food | cuisine=kebab, cuisine=doner, cuisine=gyros, ~kebab, ~doner, ~shawarma
 Fish and chips | | fish & chips, chippy, chip shop, fish n chips | restaurant, fast_food | cuisine=fish_and_chips, ~chippy, ~chips
-Fried chicken | | chicken, chicken shop, wings, chicken wings | restaurant, fast_food | cuisine=chicken, cuisine=fried_chicken, cuisine=wings, ~chicken
+Fried chicken | | chicken shop, wings, chicken wings | restaurant, fast_food | cuisine=chicken, cuisine=fried_chicken, cuisine=wings, ~chicken
 Sandwiches | | sandwich, sandwich shop, sandwich bar, bagel, bagel shop, baguette | cafe, fast_food, restaurant | cuisine=sandwich, cuisine=bagel, cuisine=sub, cuisine=baguette, ~sandwich, ~bagel
-Steak | | steakhouse, steak house, steak restaurant, grill | restaurant, pub | cuisine=steak, cuisine=grill, cuisine=barbecue, ~steak, ~grill
+Steakhouses | | steak, steak house, steak restaurant, grill | restaurant, pub | cuisine=steak, cuisine=grill, cuisine=barbecue, ~steak, ~grill
 Seafood | | seafood restaurant, fish restaurant, oyster, oyster bar | restaurant, fast_food | cuisine=seafood, cuisine=fish, ~seafood, ~oyster
 Juice bars | | juice, juice bar, smoothie, smoothie bar | cafe, fast_food, restaurant, beverages | cuisine=juice, cuisine=smoothie, ~juice, ~smoothie
 Salads | | salad, salad bar | restaurant, fast_food, cafe | cuisine=salad, ~salad
@@ -92,13 +93,15 @@ Food halls | food_court | food hall, food court, street food
 *+Groceries | supermarket, convenience, greengrocer | grocery, grocery store, grocery shop, food shop, food shopping, milk
 +Supermarkets | supermarket | supermarket
 Convenience stores | convenience | corner shop, convenience store, convenience shop, mini market
-Greengrocers | greengrocer | fruit, vegetables, fruit and veg, fruit shop
-Delis | deli, cheese | deli, delicatessen, cheese, cheese shop, cheesemonger
+Greengrocers | greengrocer | fruit shop, fruit and veg shop
+Farm shops | farm | farm shop, farm store, farm produce
+Asian supermarkets | | asian supermarket, asian grocery, asian grocery store, asian shop, asian food shop, asian food store, chinese supermarket, japanese supermarket, korean supermarket, thai supermarket, oriental supermarket | supermarket, convenience, greengrocer, deli, frozen_food, shop_general | ~asia, ~orient, ~chin, ~korea, ~japan, ~thai, ~viet, ~oseyo, ~longdan, ~seewoo, ~loon, ~wing
+Delis | deli, cheese | deli, delicatessen, cheese shop, cheesemonger
 Fishmongers | seafood | fishmonger, fish shop, fresh fish
 Health food shops | health_food, nutrition_supplements, herbalist | health food, health food store, health shop, vitamins, supplements
-Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store, chocolate, chocolate shop
-Butchers | butcher | meat, butcher shop
-*Off licences | alcohol, beverages | off license, liquor store, wine shop, wine, booze, alcohol, bottle shop
+Sweet shops | confectionery, chocolate | sweets, sweet shop, candy, candy store, chocolate shop
+Butchers | butcher | butcher shop
+*Off licences | alcohol, beverages | off license, liquor store, wine shop, booze, alcohol, bottle shop
 *^<+Markets | marketplace | street market, food market, farmers market, flea market
 *^<+Shopping centres | mall | shopping center, shopping mall, mall, shopping
 Shops | department_store, mall, clothes, boutique, shoes, bag, leather, jewelry, watches, cosmetics, perfumery, gift, books, toys, games, video_games, electronics, computer, mobile_phone, telecommunication, camera, hifi, music, musical_instrument, video, sports, outdoor, skate, furniture, interior_decoration, houseware, kitchen, lighting, art, shop_craft, antiques, collector, anime, stationery, second_hand, charity, variety_store, confectionery, chocolate, tea, coffee, health_food, baby_goods, party, fabric, tobacco, e_cigarette, pet, hardware, doityourself, car, bicycle, optician | shop
@@ -112,28 +115,35 @@ Discount shops | variety_store | discount store, pound shop, bargain store
 *Electronics shops | electronics, computer | electronics, electronics store, computer shop
 Phone shops | mobile_phone, telecommunication | mobile phone, mobile phone shop, phone repair, phone store
 *Hardware shops | hardware, doityourself, trade | diy, diy store, hardware store, hardware, tools, ironmonger, builders merchant
+Appliance shops | appliance, vacuum_cleaner | appliance, appliance shop, appliance store, kitchen appliances, household appliances, white goods
 Furniture shops | furniture, bed | furniture, furniture store, bed shop
 *Home shops | houseware, interior_decoration, kitchen | homeware, kitchen shop, home goods
-*Garden centres | garden_centre, plant_nursery | garden center, plants, plant shop, plant nursery
+Lighting shops | lighting | lighting, lighting shop, lighting store, lamp shop
+Carpet shops | carpet, flooring | carpet shop, carpet store, flooring shop, rug shop
+Curtain shops | curtain, window_blind | curtain shop, blinds shop, blind shop
+Bathroom shops | bathroom_furnishing | bathroom shop, bathroom store, bathroom showroom
+*Garden centres | garden_centre, plant_nursery | garden center, plant shop, plant nursery
 *Florists | florist | flowers, flower shop
 Gift shops | gift | gifts, souvenirs, souvenir shop, cards, card shop
 Antique shops | antiques | antiques, antique store, antique market
 Fabric shops | fabric, sewing, wool | fabric, fabric store, haberdashery, sewing, sewing shop, wool, wool shop, knitting
+Framing shops | frame | framing, framing shop, picture framing, picture framer, frame shop
 Camera shops | camera | camera, camera store | photo, electronics | ~camera
 Photo shops | photo, photo_studio, craft_photographer, photo_booth | photo, photo shop, photo studio, photo printing, print photos, passport photo, id photo, visa photo, photo booth, photographer
 Baby shops | baby_goods | baby clothes, baby store, pram, pram shop
 Games shops | games, video_games | game shop, game store, video games, board games
 Party shops | party | party supplies, balloons, fancy dress, costume shop
 Toy shops | toys | toys, toy store
-Sports shops | sports, outdoor | sports store, sporting goods, outdoor shop, camping shop
+Sports shops | sports, outdoor | sports store, sporting goods
+Outdoor shops | outdoor | outdoor shop, outdoor store, camping shop, camping store, hiking shop, climbing shop
 Pet shops | pet | pet store, pet food
 Jewellers | jewelry, craft_jeweller, watches | jewellery, jewelry, jewellery shop, watch shop, watch repair
 Beauty shops | cosmetics, perfumery | cosmetics, make up, perfume, perfume shop
 Newsagents | newsagent, kiosk | newspaper, magazines, kiosk
 Stationers | stationery | stationery, stationery shop
 Art shops | art, shop_craft | art supplies, craft shop
-Music shops | musical_instrument, music | record shop, record store, vinyl, guitar shop, instruments
-Vape shops | e_cigarette, tobacco | vape, vape shop, tobacconist, cigarettes
+Music shops | musical_instrument, music | record shop, record store, guitar shop, instruments
+Vape shops | e_cigarette, tobacco | vape, vape shop, tobacconist
 Pawnbrokers | pawnbroker, money_lender | pawn shop
 
 [Services]
@@ -146,6 +156,7 @@ Post boxes | post_box | postbox, letter box, letterbox, mailbox
 Left luggage | luggage_locker | luggage storage, luggage lockers, baggage storage, bag storage
 Copy shops | copyshop, craft_printer | printing, print shop, photocopying, photocopy, printer
 Key cutting | craft_key_cutter, locksmith, craft_locksmith | keys, key cutter, locksmith
+Electronics repair | craft_electronics_repair | electronics repair shop, computer repair, computer repair shop, laptop repair, pc repair, mac repair, tv repair, printer repair | electronics, computer, mobile_phone | electronics_repair, ~repair, ~fix
 Shoe repair | shoe_repair, craft_shoemaker | cobbler, shoe repair shop
 Tailors | craft_tailor, craft_dressmaker | tailor, alterations, clothes alterations
 *Laundrettes | laundry | launderette, laundromat, laundry, washing
@@ -173,6 +184,7 @@ Recycling | recycling | recycling point, recycling centre, bottle bank, tip, dum
 *Opticians | optician, optometrist, craft_optician | optician, glasses, eye test
 *Vets | veterinary | vet, veterinary, animal hospital
 Physiotherapists | physiotherapist | physio, physiotherapy
+Alternative medicine | healthcare_alternative | alternative medicine, alternative therapy, holistic therapy
 Podiatrists | podiatrist | podiatrist, chiropodist, foot clinic
 Therapists | psychotherapist, healthcare_counselling | therapist, therapy, counselling, counsellor, psychologist, psychotherapist
 Hearing aids | hearing_aids, audiologist | hearing test, audiologist
@@ -200,8 +212,10 @@ Motorbike parking | motorcycle_parking | motorcycle parking, motorbike parking, 
 *Bike hire | bicycle_rental | cycle hire, bicycle hire, bike rental, bike share, santander cycles, santander bikes, boris bikes, hire bike
 *Bike shops | bicycle | bike shop, bicycle shop, cycle shop, bike repair, bicycle repair, bike repair shop
 Bike pumps | bicycle_repair_station, compressed_air | bike pump, air pump, bike repair stand
+Motorbike shops | motorcycle, motorcycle_parts | motorbike shop, motorcycle shop, motorcycle dealer, motorbike dealer
 *Car hire | car_rental, car_sharing | car rental, rent a car, hire car, van hire, car club, car sharing, zipcar
 Car dealers | car | car dealer, car dealership, car showroom
+Car parts shops | car_parts | car parts, car parts shop, auto parts, car accessories
 *Garages | car_repair, tyres, motorcycle_repair | garage, car repair, mechanic, mot
 Tyre shops | tyres | tyre, tyre shop, tyre fitting, tyre repair, tire, tire shop, puncture repair | car_repair | ~tyre
 Car washes | car_wash | car wash
