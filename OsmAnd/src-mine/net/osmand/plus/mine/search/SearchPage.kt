@@ -88,9 +88,16 @@ class SearchPageState {
 	var corrected by mutableStateOf<String?>(null)
 	var recents by mutableStateOf(emptyList<Recent>())
 
+	/** They are read by now, if there are any. */
+	var isHistoryRead by mutableStateOf(false)
+
+	/** All of them by the day, while the page with these is open. */
+	var history by mutableStateOf<List<PastDays>?>(null)
+
 	/** The one of them that is about to be taken out of the history, if that is confirmed. */
 	var removing by mutableStateOf<Recent?>(null)
 	var shortcuts by mutableStateOf(emptyList<Shortcut>())
+	var car by mutableStateOf<ParkedCar?>(null)
 
 	/** Home or work, while its place is being chosen: the next place tapped becomes it. */
 	var choosing by mutableStateOf<Shortcut?>(null)
@@ -118,7 +125,7 @@ class SearchPageState {
 /** Where a way begins: the place, or the words for it, if nothing goes by them. */
 class WayStart(val title: String, val isKnown: Boolean)
 
-/** Home or work, with its place once it has one. [hint] stands in the empty field while that is chosen. */
+/** Home or work, with its place once it has one, or the parked car. [hint] stands in the empty field while that is chosen. */
 class Shortcut(val type: SpecialPointType, val title: String, val hint: String, val iconId: Int,
 	val point: FavouritePoint?)
 
@@ -156,6 +163,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** The search for the text in the field. Null for one that was left with what it had found. */
 	@Volatile
 	private var searching: TypedSearch? = null
+
+	/** The text of which somebody has said that it is no misspelling. */
+	private var asTyped: String? = null
 
 	/** The same, as long as it waits for the typing to pause. */
 	private var waiting: TypedSearch? = null
@@ -261,6 +271,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.choosing = null
 		state.routePoint = point
 		state.newWay = way
+		state.history = null
 		state.isOnTrip = app.routingHelper.isFollowingMode
 		if (text != query.trim()) {
 			state.results = emptyList()
@@ -393,16 +404,29 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		else -> if (state.isOnTrip) R.string.mine_way_search else R.string.mine_search_here
 	})
 
-	/** Whether more can be said after the words of the row: "Coffee" where, which house of a street. */
-	fun takesMore(result: SearchResult): Boolean = result.`object` is KindSearch || result.objectType == ObjectType.SUGGESTION
-		|| result.objectType == ObjectType.STREET || result.objectType == ObjectType.POI_TYPE
+	/** Whether more can be said beside the words of the row: "Coffee" where, which house of a street. [isTyped]: what in a place that comes up while one types. */
+	fun takesMore(result: SearchResult, isTyped: Boolean): Boolean = result.`object` is KindSearch || result.objectType == ObjectType.SUGGESTION
+		|| result.objectType == ObjectType.STREET || result.objectType == ObjectType.POI_TYPE || isTyped && isPlace(result) && result.objectType != ObjectType.HOUSE
 
-	/** The arrow of a row: its words go into the field, and the typing goes on after them. */
-	fun fill(text: String) = setText(text.trim() + " ")
+	/**
+	 * The arrow of a row: its words go into the field, and the typing goes on after them. Of a street that is the number of a house, and
+	 * where people write that first, it goes on before them.
+	 */
+	fun fill(result: SearchResult, text: String) {
+		val map = result.file?.file?.name.orEmpty()
+		if (result.objectType == ObjectType.STREET && NUMBER_FIRST.any { map.startsWith(it, ignoreCase = true) }) {
+			state.text = TextFieldValue(" " + text.trim(), TextRange(0))
+			onQueryChanged()
+		} else {
+			setText(text.trim() + " ")
+		}
+	}
 
-	/** Out of the choice of home or work first, or of an end of a new way, then out of the page. */
+	/** Out of the history or the choice of home or work first, or of an end of a new way, then out of the page. */
 	fun back() {
-		if (state.choosing != null) {
+		if (state.history != null) {
+			state.history = null
+		} else if (state.choosing != null) {
 			leaveChoice()
 		} else if (state.newWay != null && state.routePoint != null) {
 			leaveEnd()
@@ -460,6 +484,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun onQueryChanged() {
 		handler.removeCallbacks(searchTyped)
+		state.history = null
 		tellDrives()
 		// What is still on its way from online is for a text that is no more
 		val before = searching
@@ -482,7 +507,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			// The list follows the typing at once
 			val question = read(query)
 			showAbove(question)
-			val search = TypedSearch(host, query, submitted = false)
+			val search = newSearch(query, submitted = false)
 			searching = search
 			waiting = search
 			if (!search.foresee(before)) {
@@ -505,7 +530,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** What does not wait for the search. */
 	private fun showAbove(question: Question) {
-		state.quick = quickRows.read(question, state.recents, if (state.choosing == null) state.shortcuts else emptyList(), isChoosing)
+		state.quick = quickRows.read(question, state.recents, if (state.choosing == null) ownPlaces else emptyList(), isChoosing)
 		state.start = if (question.from.isEmpty() || !question.isRoute || !ways.isStartKnown(question, false)) null
 			else WayStart(ways.startOf(question)?.let(::titleOf) ?: question.from, ways.startOf(question) != null)
 	}
@@ -570,9 +595,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (submitted) submit(began) else search(text, false, began)
 	}
 
+	/** Home, work and the parked car, which go by these names. */
+	private val ownPlaces: List<Shortcut> get() = state.shortcuts + listOfNotNull(state.car?.shortcut)
+
 	/** Home or work, if that is the name. */
 	internal fun ownPlace(name: String): SearchResult? =
-		state.shortcuts.firstOrNull { it.point != null && it.title.equals(name, ignoreCase = true) }?.let(quickRows::placeOf)
+		ownPlaces.firstOrNull { it.point != null && it.title.equals(name, ignoreCase = true) }?.let(quickRows::placeOf)
 
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || pointAsked != null
@@ -589,6 +617,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** Places of a kind are wanted on the way then, not around here, and so they are on a trip. */
 	val isAlongRoute: Boolean get() = isStop || pointAsked == null && state.isOnTrip && routeSearch.hasRoute
 
+	/** Whether there is a use for the car: not as a stop on the way, nor for home or work. */
+	val offersCar: Boolean get() = state.choosing == null && !state.isOnTrip && (state.routePoint == null || state.routePoint == PointType.START || state.routePoint == PointType.TARGET)
+
+	/** What people look for, for somebody who has not looked for much yet. */
+	fun firstKinds(): List<QuickRow> = if (isChoosing || state.isOnTrip) emptyList() else FIRST_KINDS.mapNotNull { kinds.named(it) }.map(quickRows::rowOf)
+
 	/** What one stops for, where the page asks for a stop. On a trip the sheet before this page has it. */
 	fun kindsOnWay(): List<PlaceKind> = if (isStop) kinds.forTrip(app.routingHelper.appMode) else emptyList()
 
@@ -601,11 +635,14 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun search(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) {
-		val search = TypedSearch(host, text, submitted, began)
+		val search = newSearch(text, submitted, began)
 		searching = search
 		waiting = search
 		begin(began)
 	}
+
+	private fun newSearch(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) =
+		TypedSearch(host, text, submitted, began, isAsTyped = text.trim() == asTyped)
 
 	/** The typing has paused, or the search key was pressed. */
 	private fun begin(began: Long = SystemClock.elapsedRealtime()) {
@@ -625,6 +662,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal fun isCurrent(search: TypedSearch): Boolean = searching === search
 
 	internal fun hideKeyboard() = AndroidUtils.hideSoftKeyboard(activity, view)
+
+	/** The text is no misspelling: only what is spelled like that is meant. */
+	fun searchAsTyped() {
+		handler.removeCallbacks(searchTyped)
+		asTyped = query.trim()
+		state.corrected = null
+		state.results = emptyList()
+		search(query, submitted = false)
+	}
 
 	/** The places of the name in the field are looked for online too. */
 	fun searchOnline() {
@@ -943,10 +989,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun tellDrives() = if (state.choosing == null && tellsDrives && query.isBlank()) drives.show(state.shortcuts) else drives.stop()
 
 	/**
-	 * The card of home or work: the way there comes up, as in Google Maps, by car if it has said how long the drive takes. For a point of a
-	 * route the place is taken as that. On a trip its sheet opens: it may be a stop on the way.
+	 * The card of home or work: the way there comes up, as in Google Maps, by car if it has said how long the drive takes, and to the car on
+	 * foot. For a point of a route the place is taken as that. On a trip its sheet opens: it may be a stop on the way.
 	 */
 	fun go(shortcut: Shortcut) {
+		val isCar = shortcut.type == SpecialPointType.PARKING
 		val point = shortcut.point
 		if (point == null || isChoosing || state.isOnTrip) {
 			open(shortcut)
@@ -958,7 +1005,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		mapSearch.clear()
 		LOG.info("Search page: the way to a place of one's own is asked for" + if (isDrive) ", by car" else "")
 		onDirections(AskedWay(LatLon(point.latitude, point.longitude), PointDescription(PointDescription.POINT_TYPE_POI, shortcut.title),
-			travel = if (isDrive) Travel.DRIVE else null))
+			travel = if (isDrive) Travel.DRIVE else if (isCar) Travel.WALK else null))
 	}
 
 	/** Home or work by its name: its sheet opens. */
@@ -1048,9 +1095,24 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun remove(recent: Recent) {
 		state.removing = null
 		state.recents = state.recents - recent
+		state.history = state.history?.mapNotNull { days -> PastDays(days.title, days.all - recent).takeIf { it.all.isNotEmpty() } }
 		Thread {
 			recentPlaces.remove(recent)
 			app.runInUIThread { loadSuggestions() }
+		}.start()
+	}
+
+	/** All that was looked for before, on a page of its own. What is known of it stands there at once. */
+	fun openHistory() {
+		hideKeyboard()
+		state.history = byDays(state.recents)
+		Thread {
+			val all = byDays(recentPlaces.list(forRoute = false, isAll = true))
+			app.runInUIThread {
+				if (state.history != null) {
+					state.history = all
+				}
+			}
 		}.start()
 	}
 
@@ -1061,13 +1123,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				R.drawable.ic_action_home_dark, favorites.getSpecialPoint(SpecialPointType.HOME)),
 			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
 				R.drawable.ic_action_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
+		state.car = parkedCar(app)
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well
 		val forRoute = pointAsked != null
 		Thread {
 			val recents = recentPlaces.list(forRoute)
 			onlinePlaces.keep(app.searchHistoryHelper.getHistoryEntries(true))
-			app.runInUIThread { state.recents = recents }
+			app.runInUIThread {
+				state.recents = recents
+				state.isHistoryRead = true
+			}
 		}.start()
 	}
 
@@ -1076,5 +1142,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private const val TYPING_MILLIS = 120L
 		private const val EXIT_MILLIS = 250L
 		private const val PLACE_ZOOM = 16
+		/** By their titles in mine_kinds.txt. */
+		private val FIRST_KINDS = listOf("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
+		/** How the names of the maps begin where the number of a house goes before its street. */
+		private val NUMBER_FIRST = listOf("gb_", "ireland_", "isle-of-man_", "us_", "canada_", "australia", "new-zealand_", "france_", "luxembourg_")
 	}
 }

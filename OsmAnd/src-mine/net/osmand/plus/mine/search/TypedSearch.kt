@@ -28,9 +28,11 @@ import kotlin.concurrent.thread
  *
  * A text may also ask for a way: "King's Cross to Heathrow". Then it is looked for where that begins, and after that this is a
  * search for where it ends: see [Ways].
+ *
+ * What nothing goes by is taken for a misspelling, unless somebody has said that it [isAsTyped].
  */
 internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean,
-	private var began: Long = SystemClock.elapsedRealtime()) {
+	private var began: Long = SystemClock.elapsedRealtime(), private val isAsTyped: Boolean = false) {
 
 	private enum class Service { NAMES, POSTCODES, WORLD, WORLD_SPOTS }
 
@@ -52,8 +54,13 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** It has a place after what is looked for, and that is looked up first: "pubs near King's Cross". */
 	private val isSpotFirst = question.where.isNotEmpty() && (!question.isMaybeName || isLong)
 
-	private val finds = Finds({ name -> host.known(name, around).filter { isNameAsked || NameRanking(name).isNamed(it) } },
+	private val finds = Finds(::knownBy,
 		{ name -> host.chain(name)?.takeIf { isNameAsked || NameRanking(name).isNamed(it) } })
+
+	private fun knownBy(name: String): List<KnownPlace> {
+		val asked = NameRanking(name)
+		return host.known(name, around).filter { (isNameAsked || asked.isNamed(it)) && (!isAsTyped || asked.fits(it)) }
+	}
 
 	/** With "coffee" typed, what is only known by a longer name is not meant. */
 	private val isNameAsked: Boolean get() = question.kind == null || question.where.isNotEmpty()
@@ -306,7 +313,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	private fun findNames() {
-		host.find(name, around, !submitted) { news ->
+		host.find(name, around, !submitted, !isAsTyped) { news ->
 			finds.found = withKnown(news, !isSpotFirst)
 			if (!isCurrent()) {
 				return@find host.isLate(this)
@@ -420,7 +427,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			askForWorld(question.where, Service.WORLD_SPOTS)
 		}
 		// Soho of "Soho, London"
-		host.find(question.where.substringBefore(',') + if (submitted) " " else "", around, !submitted) { news ->
+		host.find(question.where.substringBefore(',') + if (submitted) " " else "", around, !submitted, !isAsTyped) { news ->
 			finds.spots = withKnown(news, isSpotFirst)
 			if (!isCurrent()) {
 				return@find host.isLate(this)

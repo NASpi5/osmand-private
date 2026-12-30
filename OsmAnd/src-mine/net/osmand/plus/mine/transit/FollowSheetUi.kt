@@ -87,7 +87,8 @@ private fun Head(follow: FollowSheet, step: JourneyTrip.Step, now: StepWords.Wor
 					}
 					Text(now.text, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
 				}
-				if (step.progress.doing != Doing.THERE) {
+				// With something in the way nobody can tell
+				if (step.progress.doing != Doing.THERE && step.hitch == null) {
 					Text(words.arrival(step.journey, trip.now), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 			}

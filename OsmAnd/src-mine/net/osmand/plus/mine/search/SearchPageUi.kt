@@ -69,6 +69,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -98,23 +99,26 @@ fun SearchPageUi(page: SearchPage) {
 		) {
 			Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
 				Column(Modifier.windowInsetsPadding(insets)) {
-					val way = state.newWay
-					if (way != null && !page.isTyping) NewWayHead(page, way) else SearchField(page)
-					Box(Modifier.fillMaxWidth().height(2.dp)) {
-						if (state.searching) {
-							LinearProgressIndicator(Modifier.fillMaxSize())
-						}
-					}
-					if (state.text.text.isBlank()) {
-						Suggestions(page)
-					} else {
-						Results(page)
-					}
+					val history = state.history
+					if (history != null) HistoryPage(page, history) else FieldAndRows(page)
 				}
 				state.removing?.let { RemoveDialog(it, page) }
 			}
 		}
 	}
+}
+
+@Composable
+private fun FieldAndRows(page: SearchPage) {
+	val state = page.state
+	val way = state.newWay
+	if (way != null && !page.isTyping) NewWayHead(page, way) else SearchField(page)
+	Box(Modifier.fillMaxWidth().height(2.dp)) {
+		if (state.searching) {
+			LinearProgressIndicator(Modifier.fillMaxSize())
+		}
+	}
+	if (state.text.text.isBlank()) Suggestions(page) else Results(page)
 }
 
 /** A long press on a place looked for before takes it out of the list, once that is confirmed. */
@@ -218,8 +222,9 @@ private fun RowScope.Input(page: SearchPage) {
 }
 
 /**
- * Before anything is typed: home, work and what was searched before. For a point of a route, as in Google Maps:
- * the phone's location, a spot chosen on the map, home and work, and the places looked at or gone to before.
+ * Before anything is typed: the car that was left somewhere, home, work and what was searched before, or if that is next to nothing, what
+ * people look for. For a point of a route, as in Google Maps: the phone's location, a spot chosen on the map, home and work, and the places
+ * looked at or gone to before.
  */
 @Composable
 private fun Suggestions(page: SearchPage) {
@@ -234,6 +239,7 @@ private fun Suggestions(page: SearchPage) {
 		if (page.isChoosing) state.recents.filter { page.isPlace(it.result) } else state.recents
 	}
 	LazyColumn(Modifier.fillMaxSize()) {
+		state.car?.takeIf { page.offersCar }?.let { car -> item { CarCard(car, page) } }
 		if (isPoint) {
 			if (myLocation) {
 				item {
@@ -264,14 +270,14 @@ private fun Suggestions(page: SearchPage) {
 			item { Shortcuts(shortcuts, page) }
 		}
 		if (recents.isNotEmpty()) {
-			item {
-				Text(stringResource(R.string.mine_recent), style = MaterialTheme.typography.titleSmall,
-					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+			item { RowsHead(stringResource(R.string.mine_recent)) }
+			items(if (page.isChoosing) recents else recents.take(SOME_RECENTS)) { RecentRow(it, page) }
+			if (recents.size > SOME_RECENTS && !page.isChoosing) {
+				item { ActionRow(R.drawable.ic_action_history, stringResource(R.string.mine_history_all), page::openHistory) }
 			}
-			items(recents) { recent ->
-				ResultRow(recent.result, page, page.describe(recent), R.drawable.ic_action_history,
-					onLongClick = { page.askToRemove(recent) })
-			}
+		}
+		if (state.isHistoryRead && recents.size <= FEW_RECENTS) {
+			items(page.firstKinds()) { ResultRow(it.result, page, it.text) }
 		}
 		if (routePoint == null && state.newWay == null) {
 			item {
@@ -280,6 +286,41 @@ private fun Suggestions(page: SearchPage) {
 				}
 			}
 		}
+	}
+}
+
+/** Over rows that belong together. */
+@Composable
+internal fun RowsHead(text: String) = Text(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+	style = MaterialTheme.typography.titleSmall)
+
+@Composable
+internal fun RecentRow(recent: Recent, page: SearchPage) =
+	ResultRow(recent.result, page, page.describe(recent), R.drawable.ic_action_history, onLongClick = { page.askToRemove(recent) })
+
+/** A tap leads back to it, and the pen opens its sheet: from there it can be moved, or forgotten. */
+@Composable
+private fun CarCard(car: ParkedCar, page: SearchPage) {
+	val colors = MaterialTheme.colorScheme
+	Column {
+		Row(Modifier.fillMaxWidth().clickable { page.go(car.shortcut) }.heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp),
+			verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.size(36.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+				Icon(painterResource(car.shortcut.iconId), null, Modifier.size(20.dp), tint = colors.onPrimary)
+			}
+			Column(Modifier.weight(1f).padding(start = 24.dp)) {
+				Text(car.shortcut.title, style = MaterialTheme.typography.bodyLarge)
+				if (car.text.isNotEmpty()) {
+					Text(car.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				}
+			}
+			if (!page.isChoosing) {
+				IconButton(onClick = { page.open(car.shortcut) }) {
+					Icon(painterResource(R.drawable.ic_action_edit_dark), stringResource(R.string.mine_car_change), tint = colors.onSurfaceVariant)
+				}
+			}
+		}
+		Box(Modifier.fillMaxWidth().height(8.dp).background(colors.surfaceVariant))
 	}
 }
 
@@ -354,13 +395,7 @@ private fun Results(page: SearchPage) {
 				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
 			}
 		}
-		state.corrected?.let { corrected ->
-			item {
-				Text(stringResource(R.string.mine_results_for, corrected),
-					color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-					modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
-			}
-		}
+		state.corrected?.let { corrected -> item { Corrected(corrected.trim(), state.text.text.trim(), page::searchAsTyped) } }
 		// Where the names that were typed end, what the search online has to say
 		val named = state.results.take(state.onlineAt)
 		val first = if (state.chain == null) emptyList() else named.take(state.chainAt)
@@ -389,8 +424,11 @@ private fun Results(page: SearchPage) {
 		items(state.results.drop(named.size)) { ResultRow(it, page, typed = typed) }
 		if (state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING) {
 			item {
-				Text(stringResource(R.string.mine_nothing_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.padding(16.dp))
+				Column(Modifier.padding(16.dp)) {
+					Text(stringResource(R.string.mine_nothing_found), style = MaterialTheme.typography.bodyLarge)
+					Text(stringResource(R.string.mine_nothing_found_try), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+						style = MaterialTheme.typography.bodyMedium)
+				}
 			}
 			if (state.routePoint == null) {
 				item {
@@ -400,6 +438,16 @@ private fun Results(page: SearchPage) {
 				}
 			}
 		}
+	}
+}
+
+/** The places are those of a name that is spelled nearly as what was typed. A tap finds what is spelled just like that. */
+@Composable
+private fun Corrected(name: String, typed: String, onAsTyped: () -> Unit) {
+	Column(Modifier.fillMaxWidth().clickable(onClick = onAsTyped).padding(horizontal = 16.dp, vertical = 8.dp)) {
+		Text(stringResource(R.string.mine_results_for, name), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+		Text(stringResource(R.string.mine_results_instead, typed), Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.primary,
+			style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 	}
 }
 
@@ -445,20 +493,23 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 @Composable
 private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? = null, @DrawableRes iconId: Int = 0,
 	typed: List<String> = emptyList(), onLongClick: (() -> Unit)? = null, onClick: () -> Unit = { page.open(result) }) {
+	val keyboard = LocalSoftwareKeyboardController.current
 	val cost = page.costOf(result)
 	val says = remember(result, text, cost) { text ?: page.describe(result) }
 	if (page.isAlongRoute) {
 		LaunchedEffect(result) { page.askCost(result) }
 	}
 	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.ic_action_search_dark else iconId
-	ResultRow(says, typed, onLongClick, if (page.takesMore(result)) {{ page.fill(says.title) }} else null,
-		icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)
+	ResultRow(says, typed, onLongClick, if (!page.takesMore(result, typed.isNotEmpty())) null else {{
+		page.fill(result, says.title)
+		keyboard?.show()
+	}}, isTinted = icon == 0 && isStation(result), icon = { if (icon != 0) RowIcon(icon) else ResultIcon(result, page) }, onClick = onClick)
 }
 
-/** [onFill]: an arrow at the end of the row puts its words into the field, to go on from there. */
+/** [onFill]: an arrow at the end of the row puts its words into the field, to go on from there. [isTinted]: its sign is not one in grey among others. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null, onFill: (() -> Unit)? = null,
+private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null, onFill: (() -> Unit)? = null, isTinted: Boolean = false,
 	icon: @Composable () -> Unit = { RowIcon(R.drawable.ic_action_search_dark) }, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val title = remember(text, typed) { marked(text.title, typed) }
@@ -468,7 +519,7 @@ private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() ->
 		verticalAlignment = Alignment.CenterVertically
 	) {
 		Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-			Box(Modifier.size(36.dp).background(colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) { icon() }
+			Box(Modifier.size(36.dp).background(if (isTinted) colors.secondaryContainer else colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) { icon() }
 			if (text.distance.isNotEmpty()) {
 				Text(text.distance, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
 					maxLines = 1, modifier = Modifier.padding(top = 2.dp))
@@ -513,10 +564,10 @@ private fun marked(title: String, typed: List<String>): AnnotatedString = buildA
 	}
 }
 
-/** OsmAnd's icon for the result, in our grey. */
+/** OsmAnd's icon for the result, in our grey, or for a station in our blue. */
 @Composable
-private fun ResultIcon(result: SearchResult, page: SearchPage) =
-	TintedIcon(remember(result) { page.icon(result) }, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)
+private fun ResultIcon(result: SearchResult, page: SearchPage) = TintedIcon(remember(result) { page.icon(result) },
+	MaterialTheme.colorScheme.run { if (isStation(result)) primary else onSurfaceVariant }, 20.dp)
 
 /** What is said when the search online came to nothing. */
 private val OUTCOMES = mapOf(
@@ -524,6 +575,10 @@ private val OUTCOMES = mapOf(
 	Online.NO_CONNECTION to R.string.mine_online_no_connection,
 	Online.NO_ANSWER to R.string.mine_online_no_answer
 )
+/** So many of those before stand on the page. The rest has a page of its own. */
+private const val SOME_RECENTS = 10
+/** With no more than these there is room for what people look for. */
+private const val FEW_RECENTS = 3
 private const val APOSTROPHES = "'’ʼ"
 private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
 private const val FOCUS_TRIES = 5

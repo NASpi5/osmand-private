@@ -2379,9 +2379,11 @@ def _():
         return next((n for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900), None)
     def pull():
         at = head(nodes())
-        if at:
-            sh("input tap {} {}".format(*middle(at)))
-        return at and wait_for("Share trip", 15, text_only=True)
+        # A node without children counts as false
+        if at is None:
+            return False
+        sh("input tap {} {}".format(*middle(at)))
+        return wait_for("Share trip", 15, text_only=True)
     raised = pull()
     time.sleep(2)
     shot("trip-raised")
