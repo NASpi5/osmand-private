@@ -32,10 +32,15 @@ import kotlin.math.abs
 class SavedList(val id: String, val name: String, val icon: String, @ColorInt val colour: Int, val isShown: Boolean,
 	val isOwn: Boolean, val points: List<FavouritePoint>)
 
+/** A place in one of its lists. [point]: OsmAnd's favourite for it there, with what was written about it for that list. */
+class SavedIn(val list: SavedList, val point: FavouritePoint) {
+	val note: String = point.description.orEmpty().trim()
+}
+
 /**
  * The lists of saved places and what can be done with them. They are OsmAnd's favourites and their groups, so
  * its own screens, its backup and its search have them too. Three lists are always there, as in Google Maps:
- * OsmAnd hears of one with the first place in it. A place is in one list, and has its colour and sign.
+ * OsmAnd hears of one with the first place in it. A place can be in several: each has a favourite for it, with the colour and the sign of the list.
  */
 class SavedPlaces(private val app: OsmandApplication) {
 
@@ -82,9 +87,7 @@ class SavedPlaces(private val app: OsmandApplication) {
 		if (address.isNotBlank() && address != name) {
 			point.address = address
 		}
-		point.color = list.colour
-		point.setIconIdFromName(list.icon)
-		point.backgroundType = group.backgroundType
+		dress(point, list, group)
 		val amenity = thing as? Amenity ?: (thing as? BaseDetailsObject)?.syntheticAmenity
 		if (amenity != null) {
 			point.amenityOriginName = amenity.toStringEn()
@@ -93,6 +96,36 @@ class SavedPlaces(private val app: OsmandApplication) {
 			point.amenityOriginName = thing.toStringEn()
 		}
 		return point.takeIf(::add)
+	}
+
+	/** A saved place in one more list. What was written about it for another is not for this one. */
+	fun copy(point: FavouritePoint, list: SavedList): FavouritePoint? {
+		val group = group(list)
+		val copy = FavouritePoint(point.latitude, point.longitude, group.getUniquePointName(point.name), group.name, point.altitude, 0)
+		copy.description = ""
+		copy.address = point.address
+		dress(copy, list, group)
+		copy.amenityOriginName = point.amenityOriginName
+		copy.amenityExtensions = HashMap(point.amenityExtensions)
+		return copy.takeIf(::add)
+	}
+
+	private fun dress(point: FavouritePoint, list: SavedList, group: FavoriteGroup) {
+		point.color = list.colour
+		point.setIconIdFromName(list.icon)
+		point.backgroundType = group.backgroundType
+	}
+
+	/** The lists that a saved place is in, in their order. Home, work and the parked car are in none. */
+	fun listsOf(point: FavouritePoint): List<SavedIn> = if (point.isSpecialPoint) emptyList() else lists().mapNotNull { list ->
+		(if (list.id == point.category) point else list.points.find { isSame(point, it) })?.let { SavedIn(list, it) }
+	}
+
+	/** Two favourites for one place: at the very spot, and saved from the same thing on the map, or a mere spot under the same name. */
+	private fun isSame(point: FavouritePoint, other: FavouritePoint): Boolean {
+		val origin = point.amenityOriginName.orEmpty()
+		return abs(point.latitude - other.latitude) < SPOT_DEGREES && abs(point.longitude - other.longitude) < SPOT_DEGREES
+				&& origin == other.amenityOriginName.orEmpty() && (origin.isNotEmpty() || point.name.equals(other.name, ignoreCase = true))
 	}
 
 	/** OsmAnd puts all of them on the map again with each new one. */
@@ -171,8 +204,13 @@ class SavedPlaces(private val app: OsmandApplication) {
 		add(point)
 	}
 
-	/** Another name for a place, and a note on it. */
+	/** Another name for a place, which it has in all of its lists then, and a note on it for this one. */
 	fun describe(point: FavouritePoint, name: String, note: String) {
+		listsOf(point).filter { it.point !== point && it.point.name != name }.forEach { write(it.point, name, it.note) }
+		write(point, name, note)
+	}
+
+	private fun write(point: FavouritePoint, name: String, note: String) {
 		val group = favourites.getGroup(point)
 		val isTaken = group != null && group.points.any { it !== point && it.name == name }
 		val free = if (group != null && isTaken) group.getUniquePointName(name) else name
@@ -245,6 +283,8 @@ class SavedPlaces(private val app: OsmandApplication) {
 		private const val SAME_PLACE_METRES = 60.0
 		private const val SAME_SPOT_METRES = 10.0
 		private const val SAME_PIN_METRES = 1.0
+		/** One metre. */
+		private const val SPOT_DEGREES = 0.00001
 		/** Farther to the north or south it is none of both. */
 		private const val NEAR_DEGREES = 0.001
 		// OsmAnd's words for stops and stations, for what is of no kind that it knows, and for what has just an article

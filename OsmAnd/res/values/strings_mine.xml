@@ -98,6 +98,10 @@
 	<string name="mine_save_to_list" translatable="false">Save to list</string>
 	<string name="mine_saved_in" translatable="false">Saved in</string>
 	<string name="mine_saved_to" translatable="false">Saved to %1$s</string>
+	<plurals name="mine_saved_in_lists" translatable="false">
+		<item quantity="one">Saved in %d list</item>
+		<item quantity="other">Saved in %d lists</item>
+	</plurals>
 	<string name="mine_moved_to" translatable="false">Moved to %1$s</string>
 	<string name="mine_removed_from" translatable="false">Removed from %1$s</string>
 	<string name="mine_save_failed" translatable="false">Not saved to %1$s</string>
@@ -106,7 +110,6 @@
 	<string name="mine_list_starred" translatable="false">Starred places</string>
 	<string name="mine_list_new" translatable="false">New list</string>
 	<string name="mine_list_create" translatable="false">Create</string>
-	<string name="mine_list_chosen" translatable="false">In this list</string>
 	<string name="mine_list_empty" translatable="false">No places in this list yet. Open a place on the map, tap Save, and choose the list.</string>
 	<string name="mine_list_exists" translatable="false">There is a list called %1$s already</string>
 	<string name="mine_list_places" translatable="false">Places in this list</string>

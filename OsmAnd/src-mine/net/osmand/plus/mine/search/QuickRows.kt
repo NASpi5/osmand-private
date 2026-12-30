@@ -137,6 +137,8 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	private fun saved(ranking: NameRanking): List<QuickRow> = app.favoritesHelper.favouritePoints.asSequence()
 		.filter { it.isVisible && it.specialPointType == null && ranking.fits(it.getDisplayName(app)) }
+		// One that is in several lists
+		.distinctBy { Triple(it.latitude, it.longitude, it.name) }
 		.take(MOST_SAVED * 2)
 		.map { point ->
 			val result = result(point)

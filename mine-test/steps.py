@@ -2340,6 +2340,13 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
+def save_to(*lists):
+    """The place whose sheet is open goes into those lists as well: each has a box, and they count with "Done"."""
+    offered = wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in")
+    for one in lists:
+        offered = tap(one, 1, text_only=True) and offered
+    return tap("Done", 2, text_only=True) and wait_gone("Save to list|Saved in", 30) and offered
+
 @step("place", 330, "place place-share place-behind place-located place-full place-week place-photo place-more")
 def _():
     since = now()
@@ -7261,9 +7268,7 @@ def _():
     if on_engine():
         check("the map shows it in the colour of the list", sign, sign)
     typed("british museum")
-    second = row(other) and tap_row(other) and wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in")
-    tap("Museums", 2, text_only=True)
-    wait_gone("Save to list|Saved in", 30)
+    second = row(other) and tap_row(other) and save_to("Museums")
     page()
     inside = tap_for("Museums", "Nearest", text_only=True)
     wait_map((0, 330, 1080, 1150))
@@ -7309,7 +7314,9 @@ def _():
     hidden = wait_for("2 places · hidden", 20, text_only=True)
     tap_for("Options for " + place, "Move to another list")
     tap_for("Move to another list", "Saved in")
-    tap("Want to go", 2, text_only=True)
+    tap("Museums", 1, text_only=True)
+    tap("Want to go", 1, text_only=True)
+    tap("Done", 2, text_only=True)
     moved = wait_for("1 place · hidden", 30, text_only=True)
     time.sleep(2)
     sign = on_engine() and sign_in((60, 330, 1020, 1150))
@@ -7365,14 +7372,70 @@ def _():
           and wait_gone("Museums", 20), (gone, asked))
     at_map()
 
+@step("two lists", 480, "two-boxes two-rows two-note two-list two-one", extra=True)
+def _():
+    """A place can be in several lists: each has a box, and those that are ticked count with "Done". Its sheet has a row for each, with a note of its own, and the map one sign."""
+    place = ".*National Gallery.*"
+    opened = open_gallery() and tap_for("Save|Saved", "Save to list|Saved in")
+    tap("Want to go", 1, text_only=True)
+    tap("Starred places", 1, text_only=True)
+    shot("two-boxes")
+    boxes = [n for n in dump("two-boxes") if n.get("checkable") == "true"]
+    since = now()
+    tap("Done", 2, text_only=True)
+    wait_gone("Save to list|Saved in", 30)
+    marked = until(lambda: engine_said(r"saved places on the map, (\d+)", since), 20) if on_engine() else None
+    head = wait_for(r"Want to go \+1 · .*", 20, text_only=True)
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
+    lists = ("Saved in Want to go", "Saved in Starred places")
+    rows_ = [wait_for(one, 15, text_only=True) for one in lists]
+    shot("two-rows")
+    dump("two-rows")
+    check("a place is saved in two lists at once, and its sheet names both", opened and len(boxes) >= 3 and head and all(rows_), (opened, len(boxes), head, rows_))
+    if on_engine():
+        check("the map has one sign for it", marked and marked[-1][1] == "1", marked and marked[-1][0])
+
+    found = nodes()
+    y = top_of(found, lists[1], text_only=True)
+    pens = [middle(n) for n in shown(found, "Edit name and note") if y and abs(middle(n)[1] - y) < 90]
+    if pens:
+        sh("input tap {} {}".format(*pens[0]))
+    fields = until(lambda: [middle(n) for n in nodes() if n.get("class") == "android.widget.EditText"], 10)
+    if fields:
+        sh("input tap {} {}".format(*fields[-1]))
+        time.sleep(1)
+        sh("input text Sunflowers")
+        time.sleep(1)
+        tap("Save", 2, text_only=True)
+    whole_sheet()
+    told = wait_for("Sunflowers", 15, text_only=True)
+    shot("two-note")
+    found = dump("two-note")
+    at = [top_of(found, p, text_only=True) for p in lists + ("Sunflowers",)]
+    check("a note belongs to the place in one of them", told and all(at) and sum(0 < at[2] - y < 90 for y in at[:2]) == 1 and 0 < at[2] - at[1] < 90, at)
+
+    led = tap_for(lists[0], "1 place", text_only=True)
+    time.sleep(2)
+    shot("two-list")
+    found = dump("two-list")
+    check("and is not in the other list", led and shown(found, place, text_only=True) and not shown(found, "Sunflowers", text_only=True), led)
+    tap_for("Options for " + place, "Remove")
+    tap("Remove", 1, text_only=True)
+    wait_for("No places in this list yet.*", 20)
+    back(3)
+    whole_sheet()
+    left = wait_for(lists[1], 20, text_only=True) and not find(lists[0], text_only=True)
+    shot("two-one")
+    dump("two-one")
+    check("taken out of one list, it is still in the other", left and find("Saved"), left)
+    at_map()
+
 @step("saved search", 600, "saves-typed saves-slip saves-view saves-list saves-off saves-map saves-on", extra=True)
 def _():
     """One field looks through all saved places, by their names and what is known of them, and chips leave those of one list or on the map. One switch takes all of them off the
     map, and brings back those that were there."""
     place, other = ".*National Gallery.*", ".*British Museum.*"
-    def save(list_):
-        return wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in") and tap(list_, 2, text_only=True) \
-            and wait_gone("Save to list|Saved in", 30)
     def page():
         over(51.5081, -0.1281, 17)
         wait_map(seconds=40)
@@ -7389,9 +7452,9 @@ def _():
         until(lambda: sum(names(nodes())) == 1, 15)
         time.sleep(1)
         return names(nodes())
-    first = open_gallery() and save("Want to go")
+    first = open_gallery() and save_to("Want to go")
     typed("british museum")
-    second = row(other) and tap_row(other) and save("Starred places")
+    second = row(other) and tap_row(other) and save_to("Starred places")
     at_map()
     opened = page()
     got = asked("brit")
@@ -7446,12 +7509,9 @@ def _():
         """Where the two places have their signs, over the sheet at half height: the one is north of the other."""
         wait_map((0, 330, 1080, 1150))
         return all([until(lambda: screen().dot_of((LIST_GREEN,), box, radius=24), 20) for box in ((60, 330, 1020, 740), (60, 740, 1020, 1150))])
-    def save():
-        return wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in") and tap("Want to go", 2, text_only=True) \
-            and wait_gone("Save to list|Saved in", 30)
-    first = open_gallery() and save()
+    first = open_gallery() and save_to("Want to go")
     typed("british museum")
-    second = row(other) and tap_row(other) and save()
+    second = row(other) and tap_row(other) and save_to("Want to go")
     at_map()
     tap_for("Menu", "All tools")
     tap_for("Saved", "Your lists")
@@ -7491,7 +7551,7 @@ def _():
             break
         # Too slow for the few seconds that it stands there
         typed("british museum")
-        row(other) and tap_row(other) and save()
+        row(other) and tap_row(other) and save_to("Want to go")
         open_gallery()
         whole_sheet()
         tap_for("Saved in Want to go", "2 places", text_only=True)
@@ -7530,7 +7590,7 @@ def _():
     def address():
         typed("48 doughty street")
         return row("48 Doughty Street", 60) and tap_row("48 Doughty Street") and wait_for(SHEET, 40, text_only=True)
-    kept = address() and save()
+    kept = address() and save_to("Want to go")
     known = address() and wait_for("Saved", 10)
     shot("ways-address")
     dump("ways-address")

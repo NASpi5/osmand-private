@@ -33,6 +33,7 @@ import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.saved.SavedIn
 import net.osmand.plus.mine.saved.SavedList
 import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.saved.savedAddress
@@ -78,8 +79,9 @@ class PlaceDetails {
 		}
 		this.state = state
 		state.address = addressOf(place, menu)
-		state.list = savedOf(menu)?.let { listOf(context, it) }
-		state.note = noteOf(menu)
+		val saved = savedOf(menu)
+		state.lists = saved?.let { listsOf(context, it) }.orEmpty()
+		state.note = saved?.takeIf { it.isSpecialPoint }?.description?.trim().orEmpty()
 		val sheet = PlaceSheet(context, menu, state, nightMode)
 		val view = ComposeView(context).apply {
 			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
@@ -150,12 +152,8 @@ class PlaceDetails {
 	/** The saved place that the sheet is of, also if it was not opened as one: a search finds the museum, and not that it is saved. */
 	fun savedOf(menu: MapContextMenu): FavouritePoint? = menu.mapActivity?.let { SavedPlaces(it.app).of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) }
 
-	/** The list that it is in. Home, work and the parked car are in none. */
-	private fun listOf(context: Context, point: FavouritePoint): SavedList? =
-		if (point.isSpecialPoint) null else SavedPlaces(context.applicationContext as OsmandApplication).lists().find { it.id == point.category }
-
-	/** What the user wrote about it. */
-	private fun noteOf(menu: MapContextMenu): String = savedOf(menu)?.description?.trim().orEmpty()
+	/** The lists that it is in. Home, work and the parked car are in none. */
+	private fun listsOf(context: Context, point: FavouritePoint): List<SavedIn> = SavedPlaces(context.applicationContext as OsmandApplication).listsOf(point)
 
 	/** "221B Baker Street, London NW1 6XE", or the street that OsmAnd found at the place. */
 	private fun addressOf(place: Amenity, menu: MapContextMenu): String {
@@ -186,8 +184,8 @@ class PlaceDetails {
 		if (savedOf(menu) == null && amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
 
 	/**
-	 * What that line has for a saved place: the sign and the name of its list, what the place is, and where. Home and work are in no list, and
-	 * have their address there. False for a place that is not saved, and for the parked car: that says since when it stands there.
+	 * What that line has for a saved place: the sign and the name of its list, and how many more it is in, what the place is, and where. Home and work are in
+	 * no list, and have their address there. False for a place that is not saved, and for the parked car: that says since when it stands there.
 	 */
 	fun showList(line: TextView, menu: MapContextMenu): Boolean {
 		// The same line had another place before, if a tap on the map led from that one to this
@@ -195,13 +193,15 @@ class PlaceDetails {
 		line.maxLines = Int.MAX_VALUE
 		val point = savedOf(menu)?.takeIf { it.specialPointType != SpecialPointType.PARKING } ?: return false
 		val context = line.context
-		val list = listOf(context, point)
+		val lists = listsOf(context, point)
+		val list = lists.firstOrNull()?.list
 		if (list == null && !point.isSpecialPoint) {
 			return false
 		}
 		val place = if (list == null) null else amenityOf(menu)
 		val where = place?.let { if (OnlinePlaces.isTown(it)) "" else onlineAddress(it).ifEmpty { streetAddress(it) }.ifEmpty { null } } ?: savedAddress(context, point)
-		line.text = listOfNotNull(list?.name, place?.let(::placeKind), where).filter { it.isNotBlank() }.joinToString(" · ")
+		line.text = listOfNotNull(list?.name?.let { if (lists.size > 1) "$it +${lists.size - 1}" else it }, place?.let(::placeKind), where)
+			.filter { it.isNotBlank() }.joinToString(" · ")
 		line.maxLines = 1
 		line.ellipsize = TextUtils.TruncateAt.END
 		val sign = list?.let { PlaceGlyphs.of(context).of(it.icon) }?.asDrawable()?.apply {
@@ -308,8 +308,9 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	val phone = first(place.phone)
 	val site = first(place.site)
 	var address by mutableStateOf("")
-	/** The one that it is saved in, and what the user wrote about it there. */
-	var list by mutableStateOf<SavedList?>(null)
+	/** Those that it is saved in, each with what the user wrote about it there. */
+	var lists by mutableStateOf(emptyList<SavedIn>())
+	/** The same for home and work, which are in none. */
 	var note by mutableStateOf("")
 
 	/** The sheet has been pulled up so far that some of this is on the screen. */
@@ -401,6 +402,13 @@ class PlaceSheet(private val context: Context, private val menu: MapContextMenu,
 
 	fun openList(list: SavedList) {
 		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.openList(list.id, night)
+	}
+
+	/** Another name for the saved place, and what is to be known about it in that list. */
+	fun describe(saved: SavedIn, name: String, note: String) {
+		SavedPlaces(context.applicationContext as OsmandApplication).describe(saved.point, name, note)
+		menu.mapActivity?.refreshMap()
+		menu.update(menu.latLon, saved.point.getPointDescription(context), saved.point)
 	}
 
 	fun copy(text: String) = ShareMenu.copyToClipboardWithToast(context, text, false)

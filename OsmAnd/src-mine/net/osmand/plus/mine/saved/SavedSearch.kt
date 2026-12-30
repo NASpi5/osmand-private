@@ -55,6 +55,8 @@ internal class SavedSearch(val lists: List<SavedList>, private val rows: SavedRo
 			(wish.list == null || it.list.id == wish.list) && (wish.kind == null || it.kind == wish.kind)
 					&& (!wish.isInView || map.containsLatLon(it.point.latitude, it.point.longitude))
 		}
+			// One that is in several lists
+			.distinctBy { Triple(it.point.latitude, it.point.longitude, it.point.name) }
 		val typed = coreOf(wish.text)
 		val found = if (typed.isEmpty()) asked.map { it to 0 } else {
 			val ranking = NameRanking(wish.text)

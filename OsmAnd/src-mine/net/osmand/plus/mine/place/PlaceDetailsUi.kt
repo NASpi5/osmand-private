@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.saved.PlaceDialog
+import net.osmand.plus.mine.saved.SavedIn
 import net.osmand.plus.mine.saved.SavedList
 import net.osmand.plus.mine.search.TintedIcon
 
@@ -104,18 +107,8 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 		if (state.text.isNotEmpty()) {
 			About(sheet)
 		}
-		val list = state.list
-		val hasNote = state.note.isNotEmpty()
-		if (list != null) {
-			DetailRow({ ListSign(list) }, if (sheet.takesList) ({ sheet.openList(list) }) else null, if (hasNote) ({ sheet.copy(state.note) }) else null) {
-				Column {
-					Text(stringResource(R.string.mine_place_in_list, list.name))
-					if (hasNote) {
-						Text(state.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-					}
-				}
-			}
-		} else if (hasNote) {
+		state.lists.forEach { ListRow(it, sheet) }
+		if (state.note.isNotEmpty()) {
 			DetailRow(R.drawable.mine_ic_note, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
 		}
 		if (state.address.isNotEmpty()) {
@@ -253,6 +246,35 @@ private fun Facts(facts: List<PlaceFact>) {
 private fun ListSign(list: SavedList) {
 	val context = LocalContext.current
 	TintedIcon(remember(list.icon) { PlaceGlyphs.of(context).of(list.icon)?.asDrawable() }, Color(list.colour), 24.dp)
+}
+
+/** One of the lists that the place is in, with what was written about it there. A tap opens the list. */
+@Composable
+private fun ListRow(saved: SavedIn, sheet: PlaceSheet) {
+	var isWriting by remember { mutableStateOf(false) }
+	val list = saved.list
+	val note = saved.note
+	Row(verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.weight(1f)) {
+			DetailRow({ ListSign(list) }, if (sheet.takesList) ({ sheet.openList(list) }) else null, if (note.isEmpty()) null else ({ sheet.copy(note) })) {
+				Column {
+					Text(stringResource(R.string.mine_place_in_list, list.name))
+					if (note.isNotEmpty()) {
+						Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
+				}
+			}
+		}
+		IconButton(onClick = { isWriting = true }, Modifier.padding(end = 4.dp)) {
+			Icon(painterResource(R.drawable.mine_ic_edit), stringResource(R.string.mine_saved_describe), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+	}
+	if (isWriting) {
+		PlaceDialog(saved.point, { name, words ->
+			isWriting = false
+			sheet.describe(saved, name, words)
+		}) { isWriting = false }
+	}
 }
 
 /** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
