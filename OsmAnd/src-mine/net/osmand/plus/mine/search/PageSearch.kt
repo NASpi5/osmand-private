@@ -21,12 +21,15 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override val words: SearchWords get() = page.quickRows
 	override val services: OnlineSearch get() = page.services
 	override val world: WorldPlaces get() = page.world
+	override val photon: Photon get() = page.photon
 	override val above: List<RowAbove> get() = state.quick.map { RowAbove(it.text.title, it.result, it.number) }
 	override val isChoosing: Boolean get() = page.isChoosing
 	override var online: Online by state::online
 	override var isSearching: Boolean by state::searching
 
 	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
+
+	override val middle: LatLon get() = app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
 
 	override fun language(): String = page.language()
 

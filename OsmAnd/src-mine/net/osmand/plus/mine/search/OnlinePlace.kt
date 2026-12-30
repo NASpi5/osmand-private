@@ -30,10 +30,15 @@ class OnlinePlace(
 	/** The same: whether a map on the phone has that part of the world. */
 	val isOnPhone: Boolean = false,
 	val outline: Outline? = null,
-	/** The same: something to go to and not to be in, whatever its size: an airport, a park, a lake. */
-	val isSpot: Boolean = false
+	/** Something to go to and not to be in, whatever its size: an airport, a park, a lake. */
+	val isSpot: Boolean = false,
+	/** Of a place that [Photon] has named: by which words a text can say where it is. */
+	val whereabouts: Whereabouts? = null
 ) {
 	val isFromWikipedia: Boolean get() = articleLength > 0
+
+	/** OpenStreetMap has more to say on it than was told by now: its hours, its website, the line around it. A house or a street has nothing of that. */
+	val hasMore: Boolean get() = isFromWikipedia || whereabouts != null && id != null && kind.isNotEmpty() && kind != "Street"
 
 	/** It is no more, or not yet: "Former hamlet in Harmondsworth, site of Heathrow Airport". */
 	val isPast: Boolean get() = isFromWikipedia && PAST.containsMatchIn(detail)
@@ -49,16 +54,20 @@ class OnlinePlace(
 
 	/** The same place with one more name. */
 	fun called(another: String) = OnlinePlace(name, otherNames + another, kind, detail, location, zoom, isPostcode, id, address, tags,
-		articleLength, isOnPhone, outline, isSpot)
+		articleLength, isOnPhone, outline, isSpot, whereabouts)
 
 	/** The same place where the map has it. */
 	fun at(spot: LatLon) = OnlinePlace(name, otherNames, kind, detail, spot, zoom, isPostcode, id, address, tags, articleLength, isOnPhone, outline,
-		isSpot)
+		isSpot, whereabouts)
+
+	/** The same place by what it and its street are called in another language as well. */
+	fun knownAs(other: OnlinePlace) = OnlinePlace(name, (otherNames + other.name + other.otherNames).filter { it != name }.distinct(), kind, detail, location,
+		zoom, isPostcode, id, address, tags, articleLength, isOnPhone, outline, isSpot, whereabouts?.with(other.whereabouts))
 
 	/** The same place with what OpenStreetMap knows of it. Of a town Wikipedia has more to say than "City", and it has no address. */
 	fun with(details: OnlinePlace) = OnlinePlace(name, otherNames, if (isArea) kind else details.kind, detail, location, zoom, id = id,
-		address = if (isArea) "" else details.address, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
-		outline = details.outline, isSpot = isSpot)
+		address = if (isArea) "" else details.address.ifEmpty { address }, tags = details.tags + tags, articleLength = articleLength, isOnPhone = isOnPhone,
+		outline = details.outline, isSpot = isSpot, whereabouts = whereabouts)
 
 	companion object {
 		/** Wikipedia's places from there on are none to be in. */

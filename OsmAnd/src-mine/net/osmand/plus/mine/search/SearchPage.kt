@@ -161,6 +161,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
 	internal val services = OnlineSearch(activity, answers)
 	internal val world = WorldPlaces(answers, cover::has)
+	internal val photon = Photon(activity, answers)
 	private val onlinePlaces = OnlinePlaces(app)
 	private val whole = WholePlace(activity)
 	private val details = OnlineDetails(activity, services, onlinePlaces, whole, cover, ::language)
@@ -1058,8 +1059,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/**
 	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
 	 * its outline. Else with what OpenStreetMap says of it, and a postcode as a spot with that name. A sight that Wikipedia
-	 * has named opens at once with what it is, and gets its address and its hours, and a town the line around it, as soon as
-	 * OpenStreetMap has told them.
+	 * has named, or a hotel that [Photon] has found, opens at once with what it is, and gets its address and its hours, and a
+	 * town the line around it, as soon as OpenStreetMap has told them.
 	 */
 	private fun openOnlinePlace(place: OnlinePlace) {
 		close()
@@ -1074,7 +1075,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}
-			if (known == null && place.isFromWikipedia) {
+			if (known == null && place.hasMore) {
 				details.find(place)
 			}
 		}, "Online place").start()
