@@ -171,9 +171,12 @@ private fun WayOut(page: PrivacyPage) {
 			}
 			Door.SHUT -> Unit
 		}
-		if (state.door == Door.TOR || state.door == Door.VPN) {
-			Text(stringResource(R.string.mine_privacy_way_limits), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant,
-				style = MaterialTheme.typography.bodyMedium)
+		for (note in when (state.door) {
+			Door.TOR -> listOf(R.string.mine_privacy_tor_away, R.string.mine_privacy_way_limits)
+			Door.VPN -> listOf(R.string.mine_privacy_way_limits)
+			else -> emptyList()
+		}) {
+			Text(stringResource(note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		}
 	}
 }
@@ -215,6 +218,10 @@ private fun ServiceRow(service: AskedService, page: PrivacyPage) {
 				Text(stringResource(service.purpose), style = MaterialTheme.typography.bodyLarge)
 				Text(name + " · " + if (purposes.isEmpty() && !page.hasKey(service)) stringResource(R.string.mine_privacy_no_key) else askedText(asked),
 					color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+				if (service in state.turnedAway) {
+					Text(stringResource(if (service == AskedService.TFL) R.string.mine_privacy_tfl_away else R.string.mine_privacy_away), color = colors.error,
+						style = MaterialTheme.typography.bodyMedium)
+				}
 			}
 			Spacer(Modifier.width(16.dp))
 			if (purposes.isEmpty()) {

@@ -589,6 +589,8 @@
 	<string name="mine_transit_step_free" translatable="false">Step-free</string>
 	<string name="mine_transit_unsure" translatable="false">The walks are step-free. Nothing is known of the vehicles.</string>
 	<string name="mine_transit_unsure_changes" translatable="false">The walks are step-free. Nothing is known of the vehicles and of some changes.</string>
+	<string name="mine_turned_away" translatable="false">The service turns this connection away</string>
+	<string name="mine_turned_away_about" translatable="false">It answers nobody who comes through Tor, nor through some VPNs. How the app goes online is set under Settings, Privacy.</string>
 	<string name="mine_transit_busy" translatable="false">The service is busy</string>
 	<string name="mine_transit_busy_about" translatable="false">Try again in a minute.</string>
 	<string name="mine_transit_failed" translatable="false">The service could not plan this trip</string>
@@ -731,6 +733,7 @@
 	<string name="mine_rail_refused_about" translatable="false">Check it in the settings, under Live trains in Great Britain.</string>
 	<string name="mine_rail_no_connection" translatable="false">No connection to National Rail</string>
 	<string name="mine_rail_no_boards" translatable="false">National Rail does not answer. Check the address if that stays so.</string>
+	<string name="mine_rail_turned_away" translatable="false">National Rail turns this connection away</string>
 	<string name="mine_rail_no_answer" translatable="false">National Rail does not answer</string>
 	<string name="mine_rail_no_answer_about" translatable="false">Its trains are missing here, or their times are some minutes old.</string>
 	<string name="mine_rail_attribution" translatable="false">Live trains: National Rail Enquiries</string>
@@ -772,7 +775,10 @@
 	<string name="mine_privacy_way_vpn" translatable="false">VPN only</string>
 	<string name="mine_privacy_way_shut" translatable="false">Never</string>
 	<string name="mine_privacy_way_open_about" translatable="false">The fastest way. Every service sees your phone\'s IP address, and by that your provider and roughly where you are.</string>
-	<string name="mine_privacy_way_tor_about" translatable="false">Every service sees an IP address somewhere in the world instead of yours. That is slower, and some services may turn it away. It needs the free app Orbot, which brings Tor along. While Tor is not running, nothing goes out.</string>
+	<string name="mine_privacy_way_tor_about" translatable="false">Every service sees an IP address somewhere in the world instead of yours. That is slower. It needs the free app Orbot, which brings Tor along. While Tor is not running, nothing goes out.</string>
+	<string name="mine_privacy_tor_away" translatable="false">Transport for London and National Rail turn Tor away. Journeys in London then come from Transitous, without the pages of lines, and live trains with a key are missing.</string>
+	<string name="mine_privacy_away" translatable="false">It turns this connection away.</string>
+	<string name="mine_privacy_tfl_away" translatable="false">It turns this connection away, so Transitous is asked about London, if that is on.</string>
 	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN instead of yours. While no VPN is on, nothing goes out.</string>
 	<string name="mine_privacy_way_shut_about" translatable="false">Nothing goes out. The maps on the phone, their search and their routes still work.</string>
 	<string name="mine_privacy_way_limits" translatable="false">Only the IP address is hidden. The places, words and keys in a question still go along.</string>

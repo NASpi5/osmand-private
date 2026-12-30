@@ -105,8 +105,11 @@ class LineRoutes(
 /** How a line runs: nothing in [notices] if it does as it should. */
 class LineState(val id: String, val name: String, val mode: String, val notices: List<Notice>)
 
-/** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. Nothing is sent unless it [mayAsk]. */
-class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { true }) : JourneySource {
+/**
+ * TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. Nothing is sent unless it [mayAsk]. [onAnswer] hears of each answer whether it was
+ * a refusal, and says whether that is about whoever asks, and not about the question: see [AddressRefusedException].
+ */
+class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { true }, private val onAnswer: (Boolean) -> Boolean = { it }) : JourneySource {
 
 	override val stops: StopSource get() = lineStops
 
@@ -340,7 +343,7 @@ class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { tru
 	private fun get(url: String): String = try {
 		ask(url)
 	} catch (e: SourceException) {
-		if (e.code < HttpURLConnection.HTTP_INTERNAL_ERROR) {
+		if (e is AddressRefusedException || e.code < HttpURLConnection.HTTP_INTERNAL_ERROR && e.code != HttpURLConnection.HTTP_FORBIDDEN) {
 			throw e
 		}
 		// Now and then it is not there for a moment
@@ -348,22 +351,25 @@ class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { tru
 		ask(url)
 	}
 
-	private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-		connectTimeout = patience(TIMEOUT_MS)
-		readTimeout = patience(TIMEOUT_MS)
-		setRequestProperty("Accept", "application/json")
-	}
-
-	private fun ask(url: String): String {
+	private fun open(url: String): HttpURLConnection {
 		if (!mayAsk()) {
 			throw IOException("TfL is off")
 		}
+		return (URL(url).openConnection() as HttpURLConnection).apply {
+			connectTimeout = patience(TIMEOUT_MS)
+			readTimeout = patience(TIMEOUT_MS)
+			setRequestProperty("Accept", "application/json")
+		}
+	}
+
+	private fun ask(url: String): String {
 		val connection = open(url)
 		val code = connection.responseCode
+		val isTurnedAway = onAnswer(code == HttpURLConnection.HTTP_FORBIDDEN)
 		// Read to its end, and not cut off, it serves the next question as well: that one need not greet the server anew
 		if (code != HttpURLConnection.HTTP_OK) {
 			connection.errorStream?.use { it.readBytes() }
-			throw SourceException(code)
+			throw if (isTurnedAway) AddressRefusedException(code) else SourceException(code)
 		}
 		return connection.inputStream.bufferedReader().use { it.readText() }
 	}
@@ -593,7 +599,8 @@ class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { tru
 			.replace(SHORT_WORD) { SHORT_WORDS.getValue(it.value) }.replace(STATION_SUFFIX, "")
 
 		/** With the key the release build got from its TFL_APP_KEY secret, if any. */
-		fun forApp(context: Context, mayAsk: () -> Boolean): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null }, mayAsk)
+		fun forApp(context: Context, mayAsk: () -> Boolean, onAnswer: (Boolean) -> Boolean): Tfl =
+			Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null }, mayAsk, onAnswer)
 
 		/** Where TfL plans journeys: Greater London and the lines running out of it. Of the rest of the country it knows nothing. */
 		fun covers(latLon: LatLon): Boolean =

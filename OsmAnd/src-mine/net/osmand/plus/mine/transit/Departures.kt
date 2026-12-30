@@ -202,6 +202,8 @@ class Departures {
 			state.hasFailed = true
 		}
 		state.askedAt = System.currentTimeMillis()
+		// TfL can have turned the app away: somebody else knows the stop as well
+		plugin?.transitSources?.let { turnTo(state, withContext(Dispatchers.IO) { it.at(state.place) }) }
 	}
 
 	/** The next one of that line with all its stops, or if nobody tells those, all of the line that leave there. */
@@ -212,7 +214,7 @@ class Departures {
 	/** What a tap on one of the lines of that place leads to: all of it, or where there is no page of it what it has next there. Null if there is neither. */
 	private fun opens(state: PlaceBoard, line: StopLine, night: Boolean): (() -> Unit)? {
 		val plugin = plugin ?: return null
-		val hasPage = line.mode in TflLines.MODES && plugin.transitSources.asksTfl
+		val hasPage = line.mode in TflLines.MODES && plugin.transitSources.hasTfl
 		val source = state.source?.takeIf { state.board?.rows.orEmpty().any { it.line.name == line.shortName } }
 		return if (!hasPage && source == null) null else {
 			{
