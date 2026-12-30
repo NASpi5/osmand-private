@@ -1522,7 +1522,7 @@ def _():
         shot("home-sign")
         check("the engine draws the sign of the saved place", told and sign, f"{told and told[-1][0]}; {sign}")
 
-@step("search page", 560, "page-kinds page-instead page-typed page-street page-place page-recent page-history page-forgotten", extra=True)
+@step("search page", 620, "page-kinds page-instead page-typed page-street page-place page-turned page-recent page-history page-forgotten", extra=True)
 def _():
     """What the search page has before anything is typed and beside what is found, as in Google Maps: kinds of places as long as little was looked for, a page with all that was,
     what is spelled just as it was typed, and arrows that put the words of a row into the field."""
@@ -1582,6 +1582,17 @@ def _():
     written = field_text()
     shot("page-place")
     check("that of a place has the typing go on after it", given and re.fullmatch("(The )?British Museum ", given) and written == given + "shop", (given, written))
+
+    # Android ends the screen and makes another when the phone is turned
+    sh("settings put system accelerometer_rotation 0")
+    kept = []
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(4)
+        kept.append(until(lambda: field_text() == written.strip(), 40) and result_rows(nodes())[:1])
+        if turn:
+            shot("page-turned")
+    check("the page stays with what was typed when the phone is turned, and when it is turned back", written and all(kept), kept)
 
     # Enough of them for more than ten rows
     for text in ("pizza", "parks", "banks", "libraries", "pharmacies", "cinemas", "theatres", "museums", "bakeries", "supermarkets", "florists"):
@@ -1802,6 +1813,7 @@ def _():
     found = dump("list-place")
     check("a tap on a row opens its place", opened and shown(found, re.escape(first[0][1])) and not shown(found, PLACES),
           first[0][1])
+    check("and nothing over it offers to search that part of the map", opened and not shown(found, "Search this area"))
     back(3)
     again = until(list_half, 20)
     shot("list-back")
@@ -2480,6 +2492,8 @@ def _():
     found = dump("trip-card")
     far, words = card_says(found)
     check("the next turn is on a green card at the top, with how far it is and where", ready and going and green and far is not None and words, (far, words))
+    ahead = until(lambda: (lambda on: len(on) >= 8 and on)(spots(screen(), ROUTE_LINE, (440, 1860, 760, 1960))), 40, every=3)
+    check("the map is turned so that the route goes up from the arrow at the phone's place", ahead and shown(found, "Compass"), ahead and len(ahead))
     check("the map is with the phone, and no button is there for that", not shown(found, "My location") and not shown(found, FOLLOW) and shown(found, "Whole route")
           and shown(found, "Search along the route"))
     hangs = shown(found, "And then", text_only=True)
