@@ -31,7 +31,6 @@ import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
-import net.osmand.plus.mine.clientNameFor
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.leadingMode
@@ -65,8 +64,8 @@ import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import kotlin.math.max
 
 /** What the search page shows. */
@@ -92,11 +91,14 @@ class SearchPageState {
 	/** How it stands with the search online for the text in the field. */
 	var online by mutableStateOf(Online.OFF)
 
-	/** Somebody online who may know more of it could not be reached. */
-	var isCutOff by mutableStateOf(false)
+	/** Why somebody online who may know more of it has said nothing: no connection, or no answer. Null if there was no trouble. */
+	var trouble by mutableStateOf<Online?>(null)
 
 	/** Before which of the [results] the row about that stands: those from there on do not have the name that was typed. */
 	var onlineAt by mutableIntStateOf(0)
+
+	/** The [results] are those of the text before, and none of them has the name that is typed now: they only stay until there is something better. */
+	var isOld by mutableStateOf(false)
 
 	/** The corrected spelling that the results were found by, or null: they were found by the text itself. */
 	var corrected by mutableStateOf<String?>(null)
@@ -145,7 +147,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. [onLine]: opens the page of a line of public transport; null for that of all lines. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
-	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
+	online: OnlineSources, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
 	internal val drives: ShortcutDrives, lines: TflLines, sources: TransitSources, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
 
 	val state = SearchPageState()
@@ -162,18 +164,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines, sources)
 	private val kindIcons = KindIcons(app)
-	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
-	internal val services = OnlineSearch(activity, answers)
-	internal val world = WorldPlaces(answers, cover::has)
-	internal val photon = Photon(activity, answers)
+	internal val services = online.names
+	internal val world = online.world
+	internal val photon = online.photon
 	private val onlinePlaces = OnlinePlaces(app)
 	private val whole = WholePlace(activity)
-	private val details = OnlineDetails(activity, services, onlinePlaces, whole, cover, ::language)
+	private val details = OnlineDetails(activity, services, onlinePlaces, whole, online.cover, ::language)
 	private val recentSearches = RecentSearches(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches, texts)
 	private val shared = SharedPlace(app)
-	internal val asker: Executor get() = askerThread
-	private val askerThread = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
+	internal val asker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "Online search") }
 
 	/** The search for the text in the field. Null for one that was left with what it had found. */
 	@Volatile
@@ -184,6 +184,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** The same, as long as it waits for the typing to pause. */
 	private var waiting: TypedSearch? = null
+
+	/** The one that was not at its end when the page closed: it goes on once the page is there again. */
+	private var left: TypedSearch? = null
+
+	/** That is what is going on now: the list stays where it was scrolled to. */
+	internal var isTakenUp = false
+		private set
 	private val host by lazy { PageSearch(this) }
 	private val handler = Handler(Looper.getMainLooper())
 
@@ -281,7 +288,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		releaseKeys()
 		stopSearch()
 		drives.stop()
-		askerThread.shutdownNow()
+		asker.shutdownNow()
 		handler.removeCallbacksAndMessages(null)
 		closeOnBack.remove()
 		(view.parent as? ViewGroup)?.removeView(view)
@@ -307,7 +314,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.chain = null
 			state.corrected = null
 			setText(text)
+		} else {
+			left?.let(::takeUp)
 		}
+		left = null
 		if (text.isEmpty()) {
 			ways.clear()
 			finder.warmUp(lastFix.origin())
@@ -495,6 +505,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun close() {
+		if (state.open) {
+			left = searching.takeIf { state.searching }
+		}
 		releaseKeys()
 		stopSearch()
 		drives.stop()
@@ -534,6 +547,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	private fun onQueryChanged() {
 		handler.removeCallbacks(searchTyped)
+		isTakenUp = false
 		state.history = null
 		tellDrives()
 		// What is still on its way from online is for a text that is no more
@@ -541,7 +555,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		searching = null
 		waiting = null
 		state.online = services.offers(query)
-		state.isCutOff = false
+		state.trouble = null
 		state.chain = null
 		val link = pastedLink(query)
 		if (query.isBlank() || link != null) {
@@ -549,6 +563,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.quick = emptyList()
 			state.start = null
 			state.results = listOfNotNull(link?.let(::toResult))
+			state.isOld = false
 			state.corrected = null
 			state.searching = false
 			if (link != null) {
@@ -569,7 +584,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				if (fitting.isNotEmpty() || state.quick.isNotEmpty()) {
 					state.results = fitting
 					state.onlineAt = fitting.size
+				} else {
+					state.isOld = true
 				}
+				state.corrected = null
 			}
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
@@ -619,6 +637,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (text.isEmpty()) {
 			return
 		}
+		isTakenUp = false
 		handler.removeCallbacks(searchTyped)
 		pastedLink(text)?.let { link ->
 			follow(link)
@@ -644,8 +663,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** There is more to know now of the way that the text may be. */
 	internal fun again(text: String, submitted: Boolean, began: Long) {
+		// By a tap while that was looked for: nobody has to do it twice
+		val isAsked = state.online == Online.ASKING
 		showAbove(read(text.trim()))
 		if (submitted) submit(began) else search(text, false, began)
+		if (isAsked) searching?.askForNames()
 	}
 
 	/** Home, work and the parked car, which go by these names. */
@@ -685,6 +707,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun stopSearch() {
 		searching = null
 		waiting = null
+		if (state.online == Online.ASKING) {
+			// Nobody waits for the answer: it can be asked for once more
+			state.online = Online.OFFERED
+		}
 		finder.cancel()
 		nearby.cancel()
 		routeSearch.cancel()
@@ -694,7 +720,20 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val search = newSearch(text, submitted, began)
 		searching = search
 		waiting = search
+		state.trouble = null
 		begin(began)
+	}
+
+	/** What a search was left with is not all that there is, and who comes back to the list gets the rest. */
+	private fun takeUp(before: TypedSearch) {
+		val search = newSearch(query, submitted = false)
+		isTakenUp = true
+		searching = search
+		waiting = search
+		state.trouble = null
+		state.searching = true
+		search.foresee(before)
+		begin()
 	}
 
 	private fun newSearch(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) =

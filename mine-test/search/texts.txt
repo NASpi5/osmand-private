@@ -2285,3 +2285,41 @@ restaurants via toledo napoli | Restaurants near Via Toledo | list
 restaurants in hallstatt | Restaurants in Hallstatt | list
 # And what is only a guess waits for that
 hotel miramonti corvara | .*Miramonti.* | place,list
+# As it stands on a letter: with the letters of a state, the floor and the door, and words for numbers
+1600 pennsylvania avenue nw, washington, dc 20500 | 1600 Pennsylvania Avenue.* | place | 38.8976,-77.0366 300
+350 5th avenue nyc | 350 5th Avenue | place | 40.7484,-73.9857 600
+350 fifth avenue new york | 350 5th Avenue | place | 40.7484,-73.9857 600
+350 5th avenue, 34th floor, new york | 350 5th Avenue | place | 40.7484,-73.9857 600
+apt 4b, 350 5th ave, new york, ny 10118 | 350 5th Avenue | place | 40.7484,-73.9857 600
+calle gran vía nº 28, 28013 madrid | (Calle )?Gran Vía 28 | place | 40.4201,-3.7017 500
+calle gran vía 28 madrid | (Calle )?Gran Vía 28 | place | 40.4201,-3.7017 500
+via toledo, 256, 80132 napoli na, italia | Via Toledo 256 | place | 40.8386,14.2483 300
+bahnhofstrasse 1 zürich zh | Bahnhofstrasse 1 | place | 47.3673,8.5399 500
+10 royal crescent bath great britain | 10 Royal Crescent | place | 51.3871,-2.3687 500
+joachim-friedrich-straße 43 a berlin | Joachim-Friedrich-Straße 43a | place | 52.4990,13.2960 300
+via roma 10 firenze | Via Roma | place,list | 43.7717,11.2537 500
+avinguda diagonal barcelona | Avinguda Diagonal | place | 41.4000,2.1700 6000
+# A town by its English name, and a sight by the one that people have for it
+starbucks florence | (Starbucks)? | place,list,nothing | 43.7750,11.2530 6000
+starbucks vienna | (Starbucks)? | place,list,nothing | 48.2100,16.3700 9000
+mcdonalds athens | (McDonald.?s)? | place,list,nothing | 37.9800,23.7200 9000
+la pedrera barcelona | Casa Milà|La Pedrera.* | place | 41.3953,2.1620 300
+the bean chicago | Cloud Gate | place,list,nothing | 41.8827,-87.6233 300
+stazione termini roma | Stazione Termini | place | 41.9010,12.5010 500
+roma termini | Roma Termini.* | place | 41.9010,12.5010 500
+東京駅 | 東京駅|Tokyo Station | place | 35.6812,139.7640 1000
+清水寺 | (清水寺)? | place,nothing | 34.9943,135.7844 500
+lidl newcastle | (Lidl)? | place,list,nothing | 54.9700,-1.6200 15000
+# A street of London that is written nearly so is meant before those of that very name in Birmingham and on the Bahamas
+delancy street | Delancey Street | place | 51.5370,-0.1440 900
+roseberry avenue | Rosebery Avenue | place | 51.5270,-0.1080 1200
+farrington road | Farringdon Road | place | 51.5230,-0.1070 1200
+# More than the name of a brand, and what is nearly the word for a kind of places
+nero vaniglia roma | Nero Vaniglia | place | 41.8670,12.4900 300
+# Of several by that name the key takes none, and the list has them
+trattoria da enzo | (Trattoria [Dd]a Enzo)? | nothing
+osteria del sole | (Osteria del Sole)? | nothing
+gelateria la carraia | ((Gelateria )?[Ll]a Carraia.*)? | place,nothing
+alchemist | .*Alchemist.* | place,list
+ciampino | Ciampino | place | 41.8000,12.6000 1500
+cassino | Cassino.* | place,list
