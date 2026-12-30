@@ -2081,3 +2081,4 @@ circle | .*Circle.*|.*Circus.* | place,list,online,nothing
 @ 53.4794,-2.2453
 bus 24 | .* | place,list,online,nothing,way
 @ 51.5080,-0.1281
+% meat, beef, steak, carne, pork, lamb, kimchi, matcha, vinyl, bread, sourdough, wine, natural wine, craft beer, halal, batter, key, flower, gluten, cheese, oyster, vegan, tofu, pasta, truffle, cocktail, board game, print, repair, sew, yoga, piano, spice, african, jollof, pierogi, sim card, passport, second hand, cake, gelato, brunch, roast, dog, plants, knives, stamps, coins, hats, tea

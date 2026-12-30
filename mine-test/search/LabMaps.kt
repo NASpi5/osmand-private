@@ -101,6 +101,41 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 		}.filter { it.location != null && it.name.orEmpty().contains(name, ignoreCase = true) }.sortedBy { MapUtils.getDistance(it.location, at) }
 	}
 
+	/** What the maps say in words of the places where one eats, buys or has something done, all over the town, and which of them have one of the [words]. */
+	fun survey(words: List<String>, say: (String) -> Unit) {
+		val began = System.nanoTime()
+		val filter = object : SearchPoiTypeFilter {
+			override fun accept(type: PoiCategory, subcategory: String): Boolean = type.keyName in TRADE
+
+			override fun isEmpty(): Boolean = false
+		}
+		val places = readers.flatMap { reader ->
+			if (reader.containsPoiData()) reader.searchPoi(BinaryMapIndexReader.buildSearchPoiRequest(HERE, 20_000, -1, filter, null)) else emptyList()
+		}.distinctBy { it.id to it.subType }
+		say("\nsurvey: ${places.size} places in ${millisSince(began)} ms: " + places.groupingBy { "${it.type.keyName}/${it.subType}" }.eachCount().entries
+			.sortedByDescending { it.value }.joinToString("; ") { "${it.key} ${it.value}" })
+		val keys = HashMap<String, Int>()
+		places.forEach { place -> place.additionalInfoKeys.forEach { keys[it] = (keys[it] ?: 0) + 1 } }
+		say("survey keys: " + keys.entries.sortedByDescending { it.value }.filter { it.value > 2 }.joinToString("; ") { "${it.key} ${it.value}" })
+		for (key in listOf("description", "cuisine", "brewery", "note", "product", "short_description", "inscription")) {
+			val told = places.mapNotNull { it.getAdditionalInfo(key)?.ifBlank { null } }
+			say("survey $key: ${told.size}, " + told.take(40).joinToString(" || ") { it.take(160).replace('\n', ' ') })
+		}
+		for (word in words) {
+			val wanted = Regex("\\b" + Regex.escape(word), RegexOption.IGNORE_CASE)
+			val from = System.nanoTime()
+			val found = places.mapNotNull { place ->
+				val name = if (wanted.containsMatchIn(place.name.orEmpty())) "name" else null
+				(name ?: place.additionalInfoKeys.firstOrNull { !it.startsWith("name") && wanted.containsMatchIn(it.replace('_', ' ') + " " + place.getAdditionalInfo(it).orEmpty()) })
+					?.let { place to it }
+			}
+			say("survey \"$word\": ${found.size} in ${millisSince(from)} ms, by " + found.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(12)
+				.joinToString("; ") { "${it.key} ${it.value}" } + " | of " + found.groupingBy { it.first.subType }.eachCount().entries.sortedByDescending { it.value }.take(12)
+				.joinToString("; ") { "${it.key} ${it.value}" } + " | " + found.sortedBy { it.second != "description" }.take(12).joinToString("; ") { (place, key) ->
+					"${place.name} (${place.subType}, $key=${place.getAdditionalInfo(key).orEmpty().take(120).replace('\n', ' ')})" })
+		}
+	}
+
 	private fun used(): Long {
 		repeat(3) { System.gc() }
 		return Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 10
@@ -200,6 +235,7 @@ internal class LabMaps(folder: File, phrases: List<File>) {
 
 			override fun isEmpty(): Boolean = false
 		}
+		private val TRADE = setOf("shop", "sustenance", "craft", "service", "healthcare", "finance", "personal_transport", "tourism", "entertainment", "sport", "office")
 		private val WIDTHS = listOf(700, 3000, 12_000, 40_000)
 		private const val LEAST = 6
 	}

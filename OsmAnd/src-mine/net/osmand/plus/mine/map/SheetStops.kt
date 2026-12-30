@@ -40,8 +40,11 @@ class SheetStops(val full: Int, val half: Int?, val low: Int?, end: Int, val roo
 		}
 	}
 
-	private companion object {
-		const val THROW_SECONDS = 0.3f
-		const val SHARE = 0.2f
+	companion object {
+		/** A finger that lets go slower than that throws nothing, in dp a second. */
+		const val THROW_LEAST_DP = 400f
+
+		private const val THROW_SECONDS = 0.3f
+		private const val SHARE = 0.2f
 	}
 }
