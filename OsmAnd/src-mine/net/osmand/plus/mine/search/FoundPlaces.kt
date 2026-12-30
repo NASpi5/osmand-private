@@ -15,6 +15,7 @@ import net.osmand.plus.mine.directions.hourAndDay
 import net.osmand.plus.mine.place.Holiday
 import net.osmand.plus.mine.place.HolidaysAround
 import net.osmand.plus.mine.place.PlaceHours
+import net.osmand.plus.mine.place.SunTimes
 import net.osmand.plus.mine.place.WheelchairAccess
 import net.osmand.plus.mine.place.isClockOurs
 import net.osmand.plus.mine.place.openNow
@@ -29,7 +30,9 @@ import java.util.Date
 class FoundPlace(
 	val place: Amenity,
 	val name: String,
-	/** "Restaurant · Italian · 15 Old Compton Street". */
+	/** What it is. Empty where it goes by that. */
+	val kind: String,
+	/** "Italian · 15 Old Compton Street". */
 	val detail: String,
 	/** From the phone. Empty where that is not near. */
 	val distance: String,
@@ -114,9 +117,8 @@ class FoundPlaces(private val app: OsmandApplication) {
 				ofHours.forEach { (wish, filter) -> told[filter] = isOpen(hours, wish, now) }
 			}
 			onWay[place]?.part?.let { told[filterOf(it)] = true }
-			FoundPlace(place, name.ifEmpty { kind },
-				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place))
-					.filter { it.isNotEmpty() }.joinToString(" · "),
+			FoundPlace(place, name.ifEmpty { kind }, if (name.isEmpty()) "" else kind,
+				listOf(cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place)).filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
 				MapUtils.getDistance(origin, place.location), hours, hours?.isOpen(now), told,
 				all.filter { it !in diets }.mapTo(LinkedHashSet()) { FoundFilter(it, FilterGroup.CUISINE) }, offers.wheelchair,
@@ -177,11 +179,11 @@ class FoundPlaces(private val app: OsmandApplication) {
 
 	/** Null where the map does not know when it is open, or the phone's clock is not the place's. */
 	private fun hoursOf(place: Amenity): PlaceHours? =
-		if (isClockOurs(app, place.location)) PlaceHours.of(place.openingHours, holidays.at(place.location)) else null
+		if (isClockOurs(app, place.location)) PlaceHours.of(place.openingHours, holidays.at(place.location), SunTimes(place.location)) else null
 
 	/** "Closes 6 pm", or nothing where there is nothing to add to its being open or closed. */
 	@WorkerThread
-	fun next(place: Amenity): String = PlaceHours.of(place.openingHours, holidays.at(place.location))?.let { openNow(app, it) }?.next.orEmpty()
+	fun next(place: Amenity): String = hoursOf(place)?.let { openNow(app, it) }?.next.orEmpty()
 
 	/** The map has a key of its own for each of the cuisines that OsmAnd knows by name. */
 	private fun cuisines(place: Amenity): List<String> = place.additionalInfoKeys.mapNotNull { key ->

@@ -29,6 +29,12 @@ sealed class TransitPage(val source: StopSource) {
 
 	/** What is folded at first is shown: the stops before the own one, or all that is the matter at a station. */
 	var isUnfolded by mutableStateOf(false)
+
+	/** There is something on it: not if all that was told has left since. */
+	internal open fun isFilled(now: Long): Boolean = toldAt > 0
+
+	/** Nobody has told anything for so long that what leaves next may well be something else. */
+	internal fun isOld(now: Long): Boolean = now - toldAt > source.restMillis * 2
 }
 
 /** One bus or train with all its stops, and beside it those of its line that leave before and after it. */
@@ -149,6 +155,8 @@ class BoardPage(source: StopSource, val place: BoardPlace, line: String?, board:
 		askedAt = toldAt
 	}
 
+	override fun isFilled(now: Long): Boolean = board?.rows.orEmpty().any { it.departures.due(now).isNotEmpty() }
+
 	fun hear(told: Board) {
 		board = told
 		trouble = null
@@ -170,8 +178,8 @@ class BoardPage(source: StopSource, val place: BoardPlace, line: String?, board:
  */
 internal class LinePage(val stops: TflStops, val line: TransitLine, val around: LatLon) : TransitPage(stops) {
 
-	/** What the service knows it by, and its colour. */
-	val asked = StopLine(line.id, line.name, line.mode)
+	/** What the service knows it by, and its colour. One of them has "line" in its name there. */
+	val asked = StopLine(line.id, if (line.id == Tfl.ELIZABETH) line.title else line.name, line.mode)
 
 	/** Null as long as it is not known where it goes. */
 	var ways by mutableStateOf<LineWays?>(null)
@@ -209,8 +217,12 @@ internal class LinePage(val stops: TflStops, val line: TransitLine, val around: 
 	var isWhole = true
 		private set
 
+	private class Told(val rows: List<BoardRow>, val at: Long)
+
 	/** Those that were looked at before are there at once. */
-	private val boards = HashMap<LineStation, List<BoardRow>>()
+	private val boards = HashMap<LineStation, Told>()
+
+	override fun isFilled(now: Long): Boolean = due.orEmpty().any { it.departures.due(now).isNotEmpty() }
 
 	fun hear(told: LineWays, near: List<LineStation>, paths: List<List<LatLon>>) {
 		ways = told
@@ -221,11 +233,12 @@ internal class LinePage(val stops: TflStops, val line: TransitLine, val around: 
 	}
 
 	fun hear(at: LineStation, told: List<BoardRow>) {
-		boards[at] = told
+		val now = System.currentTimeMillis()
+		boards[at] = Told(told, now)
 		if (at === station) {
 			due = told
 			trouble = null
-			toldAt = System.currentTimeMillis()
+			toldAt = now
 		}
 	}
 
@@ -240,7 +253,9 @@ internal class LinePage(val stops: TflStops, val line: TransitLine, val around: 
 
 	fun turnTo(next: LineStation) {
 		station = next
-		due = boards[next]
+		val before = boards[next]
+		due = before?.rows
+		toldAt = before?.at ?: 0L
 		trouble = null
 		askedAt = 0
 		isLookedAt = false

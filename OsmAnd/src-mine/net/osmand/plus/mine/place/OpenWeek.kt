@@ -14,9 +14,9 @@ class OpenDay(val name: String, val hours: String, val holiday: String?)
 
 /**
  * When a place is open: whether it is now, what comes next, and the week from today on, as Google Maps tells it.
- * OpenStreetMap writes the hours as rules ("Mo-Th 10:00-18:00; PH off"), and OsmAnd shows the rules.
+ * OpenStreetMap writes the hours as rules ("Mo-Th 10:00-18:00; PH off"), and OsmAnd shows the rules. [remarks]: what they say besides, "last entry 16:30".
  */
-class OpenWeek(val now: OpenNow, val days: List<OpenDay>)
+class OpenWeek(val now: OpenNow, val days: List<OpenDay>, val remarks: List<String>)
 
 /** Whether a place is open, and what comes next: "Closes 6 pm", or "Open 24 hours". */
 class OpenNow(val isOpen: Boolean, val next: String)
@@ -56,13 +56,12 @@ private fun timeOf(context: Context, minute: Int): String {
 
 /** Reads the hours by asking when the place is open. */
 fun openWeek(context: Context, hours: PlaceHours, now: Calendar = Calendar.getInstance()): OpenWeek {
-	val spans = OpenTimes(hours, now).spans()
 	val names = namesOfDays()
 
-	fun isWhole(span: IntRange, day: Int) = span.first <= day * DAY && span.last >= (day + 1) * DAY
+	fun dayAt(day: Int) = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day) }
 
 	fun holiday(day: Int, isClosed: Boolean): String? {
-		val (holiday, isTold) = hours.holidayOn((now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, day) }) ?: return null
+		val (holiday, isTold) = hours.holidayOn(dayAt(day)) ?: return null
 		return when {
 			isTold -> context.getString(nameOf(holiday))
 			// Closed on each such day of the week, and so on this one
@@ -71,16 +70,14 @@ fun openWeek(context: Context, hours: PlaceHours, now: Calendar = Calendar.getIn
 		}
 	}
 
-	val days = (0 until 7).map { day ->
-		// A night that runs into the next day belongs to the day it began on
-		val own = spans.filter { it.first >= day * DAY && it.first < (day + 1) * DAY || isWhole(it, day) }
+	val days = OpenTimes(hours, now).days(7).mapIndexed { day, own ->
 		OpenDay(names.weekdays[weekday(now, day)], when {
-			own.isEmpty() -> context.getString(R.string.mine_place_closed)
-			own.any { isWhole(it, day) } -> context.getString(R.string.mine_place_open_all_day)
+			own.isEmpty() -> hours.wordsOn(dayAt(day))?.let { it.replaceFirstChar { letter -> letter.titlecase(Locale.getDefault()) } } ?: context.getString(R.string.mine_place_closed)
+			own.any { it.last - it.first >= DAY } -> context.getString(R.string.mine_place_open_all_day)
 			else -> own.joinToString(", ") { timeOf(context, it.first) + " – " + timeOf(context, it.last) }
 		}, holiday(day, own.isEmpty()))
 	}
-	return OpenWeek(openNow(context, hours, now), days)
+	return OpenWeek(openNow(context, hours, now), days, hours.remarks)
 }
 
 /** "New Year's Day: hours may differ". */

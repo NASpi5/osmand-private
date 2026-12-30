@@ -9,7 +9,7 @@
 # "+" types a text out, word by word, "*" lists what there is of each kind of places, and "?" tells all that the maps say of a name.
 # "~" leaves each house of a street out, one after the other, and tells how far off its place is worked out from the others.
 # "!" is a text that means nothing, or not yet: it only has to come to an end. And ">" has all that is to be in view of the list, with the
-# key that is pressed and in the end.
+# key that is pressed and in the end, "~" before what is only there in the end, and "!" before what is not to be.
 
 [Kinds of places]
 coffee | Coffee | list
@@ -1988,6 +1988,7 @@ parki | Car parks | list
 curr | Indian restaurants | list
 chin | Chinese restaurants | list
 supe | Supermarkets | list
+> chemis | ~Pharmacies | !.*Chimes.*
 > soho r | ~Restaurants in Soho
 > soho re | ~Restaurants in Soho
 > soho h | ~Hotels in Soho
@@ -2052,6 +2053,10 @@ n29 | Bus N29 | line
 night bus n29 | Bus N29 | line
 bus 2 | Bus 2 | line
 superloop sl8 | Bus SL8 | line
+superloop 8 | Bus SL8 | line
+night bus 29 | Bus N29 | line
+night bus 24 | Bus 24 | line
+river bus 1 | River bus RB1 | line
 tube status | Tube and train status | line
 tfl status | Tube and train status | line
 london tube lines | Tube and train status | line

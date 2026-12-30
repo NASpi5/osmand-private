@@ -551,6 +551,20 @@ object FollowLab {
 		check("whoever comes back home has time left again", errand.any { it.progress.doing == Doing.WALK } && errand.filter { it.at > 780 }.all(::isAsPlanned), errand.changes())
 		val inside = steps(Walker(Town.home, noise = 3.0).stay(300).go(shop, 1.3).stay(600, isHidden = true).go(Town.home, 1.3).stay(3000))
 		check("also if nobody saw one in the shop", inside.any { it.progress.doing == Doing.WALK } && inside.filter { it.at > 1200 }.all(::isAsPlanned), inside.changes())
+		// Two hours ahead, and most of that time somewhere else
+		val later = Town.journey(7200)
+		val walk = Walker(Town.home, noise = 3.0).stay(300).go(p(-900, 0), 1.3).stay(3600).go(Town.home, 1.3).stayUntil(7190).go(Town.stops.first(), 1.3).stay(200)
+		val away = accompany(later, walk, Service(later, mapOf(1 to listOf(7685, 8165))), 7600)
+		check("whoever is somewhere else until it is time to go is still followed then", away.any { it.progress.isAstray } && away.none { it.isOver } && away.last().let { it.at > 7590 && it.progress.doing in setOf(Doing.WALK, Doing.WAIT) },
+			away.changes().takeLast(6) + away.last())
+		// A train at half past, half an hour's walk away: it is cancelled long before that, and nobody does anything about it yet
+		val train = Journey(listOf(walk(7200, 7500, Town.home, Town.stops.first()), ride("national-rail", 7600, 9000, Town.stops)))
+		val told = accompany(train, walk, Service(train, emptyMap()), 7600) { moment, followed ->
+			if (moment == 600) {
+				followed.hear(1, RideNews(Departure(at(7600), Punctuality.LATE, planned = at(7600), isCancelled = true), null))
+			}
+		}
+		check("nor has anybody given up a cancelled train hours before it", told.any { it.hitch?.first == Hitch.CANCELLED } && told.none { it.isOver }, told.changes().takeLast(6) + told.last())
 		val sooner = steps(Walker(Town.home, noise = 3.0).stay(300).go(Town.stops.first(), 1.3).stay(1500), 2000)
 		check("who really goes much too early is on the way within two minutes", sooner.told().first(Doing.WALK, 0).let { it != null && it in 345..420 } && sooner.last().progress.let { it.doing == Doing.WAIT && it.index == 1 }, sooner.changes())
 	}

@@ -131,6 +131,9 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 		private val said = (saidAs(asked) + listOfNotNull(joined(asked), asSaint(asked))).iterator()
 		private val saidTried = hashSetOf<String>()
 
+		/** The text is on its way to a kind of places, and right as far as it goes: "chemis" is not to become "chimes" for one letter. */
+		private val isKindBegun = typing && kinds.begunBy(asked).isNotEmpty()
+
 		/** What everybody around here knows by a name that is written much like the text. A "resturant" is no name. */
 		private val near: Meant? by lazy {
 			asked.trim().takeIf { corrects && kinds.named(it) == null && kinds.misspelt(it) == null }?.let { nearly(it, around) }
@@ -385,6 +388,9 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 
 			/** The corrected spelling to search next, or null. [isBegun]: the last word is the beginning of one that places have in their names. */
 			private fun correction(results: List<SearchResult>, fits: Boolean, isBegun: Boolean): String? {
+				if (isKindBegun) {
+					return null
+				}
 				// What is only a guess itself is right as it stands, or not at all: "soho pizza" in one word is none for "Szpecesz"
 				val suggested = if (text.trim() in saidTried) null
 					else results.firstOrNull { it.objectType == ObjectType.SUGGESTION }?.localeName?.trim()?.let(::withKnown)

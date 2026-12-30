@@ -542,6 +542,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 		private const val FEWEST_CHANGES = "leastinterchange"
 		const val STATIONS = "NaptanMetroStation,NaptanRailStation"
 		const val BUS_STOPS = "NaptanPublicBusCoachTram"
+		const val PIERS = "NaptanFerryPort"
+		const val RIVER_BUS = "river-bus"
 		private const val TIMEOUT_MS = 15000
 		private const val AGAIN_MS = 500L
 		/** What the numbers of the posts of bus stops begin with. */

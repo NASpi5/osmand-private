@@ -348,8 +348,9 @@ public class GeocodingLookupService {
 				if (!Algorithms.isEmpty(object.buildingInterpolation)) {
 					bldName = object.buildingInterpolation;
 				}
-				geocodingResult = object.street.getName(lang, transliterate) + " " + bldName + ", "
-						+ object.city.getName(lang, transliterate);
+				// Mapsand: "1 Strand" where people write the number first
+				geocodingResult = net.osmand.plus.mine.place.HouseNumberKt.houseOn(object.street.getName(lang, transliterate),
+						bldName, usedReaders) + ", " + object.city.getName(lang, transliterate);
 			} else if (object.street != null) {
 				geocodingResult = object.street.getName(lang, transliterate) + ", " + object.city.getName(lang, transliterate);
 			} else if (object.city != null) {

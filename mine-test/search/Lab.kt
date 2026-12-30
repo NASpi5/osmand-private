@@ -261,7 +261,7 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 
 	/**
 	 * "museums | British Museum | ~Benjamin Franklin House": what is to be in view of the list, with the key that is pressed and in the end, or,
-	 * with a "~" before it, only in the end.
+	 * with a "~" before it, only in the end. With a "!" before it, it is not to be there.
 	 */
 	private fun look(line: String) {
 		val parts = line.split(" | ").map { it.trim() }
@@ -270,15 +270,17 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			rows.take(IN_VIEW).none { Regex(name, RegexOption.IGNORE_CASE).matches(host.words.titleOf(it)) } }
 		val foreseen = outcome?.foreseen.orEmpty()
 		val rows = outcome?.rows.orEmpty()
-		val (later, names) = parts.drop(1).partition { it[0] == '~' }
+		val (others, wanted) = parts.drop(1).partition { it[0] == '!' }
+		val (later, names) = wanted.partition { it[0] == '~' }
 		val (atOnce, inTheEnd) = missing(foreseen, names) to missing(rows, names + later.map { it.drop(1) })
-		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty()
+		val tooMany = others.map { it.drop(1) } - missing(rows, others.map { it.drop(1) }).toSet()
+		val isRight = atOnce.isEmpty() && inTheEnd.isEmpty() && tooMany.isEmpty()
 		all++
 		if (isRight) good++ else wrong.add(parts[0])
 		if (!isRight) {
 			explain(parts[0], outcome)
 		}
-		say("${if (isRight) "ok   " else "WRONG"} ${parts[0]}  in view" + (if (isRight) "" else ", but not with the key: $atOnce, not in the end: $inTheEnd") +
+		say("${if (isRight) "ok   " else "WRONG"} ${parts[0]}  in view" + (if (isRight) "" else ", but not with the key: $atOnce, not in the end: $inTheEnd, though not wanted: $tooMany") +
 			"; the key takes ${outcome?.foreseenMicros} microseconds")
 		say("      with the key: ${tell(foreseen.take(IN_VIEW))}")
 		say("      ${tell(rows.take(IN_VIEW))}")

@@ -1419,6 +1419,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			updateMapDisplayPosition(true);
 			menu.updateControlsVisibility(true);
 			menu.onFragmentResume();
+			// Mapsand: whether the place is open may be another matter by now
+			placeActions.onResume(menu);
 			mapActivity.getMapLayers().getMapControlsLayer().showMapControlsIfHidden();
 		}
 	}
@@ -1892,7 +1894,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 				}
 				if (!Algorithms.isEmpty(streetStr) && !menu.displayStreetNameInTitle()) {
 					if (line2Str.length() > 0) {
-						line2Str.append(", ");
+						// Mapsand: as in the lists
+						line2Str.append(" · ");
 					}
 					line2Str.append(streetStr);
 				}

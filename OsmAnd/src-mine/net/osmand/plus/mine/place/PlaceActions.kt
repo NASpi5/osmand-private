@@ -54,6 +54,17 @@ class PlaceActions {
 	private val departures = Departures()
 	private val details = PlaceDetails()
 
+	private var wasOnScreen = false
+
+	/** The sheet is on the screen, for the first time or again. */
+	fun onResume(menu: MapContextMenu) {
+		if (wasOnScreen) {
+			details.onResume()
+			menu.updateMenuUI()
+		}
+		wasOnScreen = true
+	}
+
 	/** Called each time the sheet refreshes its buttons. */
 	fun show(sheet: View, menu: MapContextMenu, nightMode: Boolean) {
 		val container = sheet.findViewById<LinearLayout>(R.id.context_menu_buttons)

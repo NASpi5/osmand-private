@@ -3,4 +3,4 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../../OsmAnd/src-mine/net/osmand/plus/mine"
-kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' "$1"/*.jar)" -d "$2" "$APP/directions/RoadsAlong.kt" "$APP/directions/Pace.kt" "$APP/traffic/MeasuredWay.kt" "$APP/search/WayAhead.kt" "$APP/place/BankHolidays.kt" "$APP/place/PlaceHours.kt" "$APP/place/OpenTimes.kt" "$HERE/HoursLab.kt" "$HERE/RoadsLab.kt"
+kotlinc -nowarn -jvm-target 17 -include-runtime -cp "$(printf '%s:' "$1"/*.jar)" -d "$2" "$APP/directions/RoadsAlong.kt" "$APP/directions/Pace.kt" "$APP/traffic/MeasuredWay.kt" "$APP/search/WayAhead.kt" "$APP/place/BankHolidays.kt" "$APP/place/PlaceHours.kt" "$APP/place/OpenTimes.kt" "$APP/place/SunTimes.kt" "$HERE/HoursLab.kt" "$HERE/RoadsLab.kt"
