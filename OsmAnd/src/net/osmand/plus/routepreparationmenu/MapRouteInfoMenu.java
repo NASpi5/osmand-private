@@ -629,7 +629,7 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				bottomShadowVisible = routes.isEmpty();
 			} else {
 				RouteMenuAppModes mode = app.getRoutingOptionsHelper().getRouteMenuAppMode(routingHelper.getAppMode());
-				if (mode != null) {
+				if (mode != null && transitCard == null) { // Mapsand: ours says that there is none
 					boolean avoidPTTypesCustomized = false;
 					for (LocalRoutingParameter parameter : mode.parameters) {
 						if (parameter instanceof AvoidPTTypesRoutingParameter) {
@@ -650,7 +650,9 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 			}
 		} else if (routeCalculationInProgress) {
 			if (app.getRoutingHelper().isPublicTransportMode()) {
-				menuCards.add(new PublicTransportBetaWarningCard(mapActivity));
+				if (transitCard == null) { // Mapsand: ours says that they are looked for
+					menuCards.add(new PublicTransportBetaWarningCard(mapActivity));
+				}
 			} else if (app.getRoutingHelper().isBoatMode()) {
 				menuCards.add(new NauticalBridgeHeightWarningCard(mapActivity));
 			} else {

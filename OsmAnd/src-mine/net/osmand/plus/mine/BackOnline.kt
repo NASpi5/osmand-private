@@ -1,0 +1,100 @@
+package net.osmand.plus.mine
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import net.osmand.PlatformUtil
+import net.osmand.plus.OsmandApplication
+
+/**
+ * Something could not be had because the phone, or this app, was offline. Once that is over [onBack] asks for it again: nobody has to tap for it. The phone's network
+ * is watched only as long as something waits. For the UI thread.
+ *
+ * [screen]: what shows it. While that is not there nothing is asked for, but as soon as it is again. Null for what is wanted also then.
+ */
+class BackOnline(private val app: OsmandApplication, private val screen: Lifecycle?, private val onBack: () -> Unit) {
+
+	private val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+	private var watch: Watch? = null
+
+	/** It can be had again, but the screen was not there. */
+	private var isDue = false
+
+	private val onScreen = object : DefaultLifecycleObserver {
+		override fun onStart(owner: LifecycleOwner) {
+			if (isDue) {
+				tell()
+			}
+		}
+	}
+
+	/** Whether something waits for that now. */
+	fun follow(isWaiting: Boolean) {
+		val before = watch
+		if (connectivity == null || isWaiting == (before != null)) {
+			return
+		}
+		isDue = false
+		try {
+			if (before == null) {
+				val next = Watch()
+				connectivity.registerDefaultNetworkCallback(next)
+				watch = next
+				app.onlineDoor.onChange(next.onDoor)
+				screen?.addObserver(onScreen)
+			} else {
+				watch = null
+				app.onlineDoor.forget(before.onDoor)
+				screen?.removeObserver(onScreen)
+				connectivity.unregisterNetworkCallback(before)
+			}
+		} catch (e: RuntimeException) {
+			// Android allows an app only so many of them
+			LOG.warn("The phone does not tell when it is online again", e)
+		}
+	}
+
+	private fun tell() {
+		isDue = screen != null && !screen.currentState.isAtLeast(Lifecycle.State.STARTED)
+		if (!isDue) {
+			LOG.info("Back online: what was missed is asked for again")
+			onBack()
+		}
+	}
+
+	private inner class Watch : ConnectivityManager.NetworkCallback() {
+
+		/** What was asked for in vain with a connection that is good does not come by asking again. */
+		@Volatile
+		private var isGood = app.settings.isInternetConnectionAvailable(true)
+
+		/** The app may go online now, or by another way. */
+		val onDoor: () -> Unit = { look(app.settings.isInternetConnectionAvailable(true)) }
+
+		override fun onLost(network: Network) = look(false)
+
+		// Also told with every change of the signal
+		override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+			look(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && app.onlineDoor.whyShut() == null)
+
+		private fun look(now: Boolean) {
+			val isBack = now && !isGood
+			isGood = now
+			if (isBack) {
+				app.runInUIThread {
+					if (watch === this) {
+						tell()
+					}
+				}
+			}
+		}
+	}
+
+	private companion object {
+		val LOG = PlatformUtil.getLog(BackOnline::class.java)
+	}
+}

@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.map
 
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -26,8 +27,14 @@ import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.timeToAct
 
-/** A word about something that was asked for, on the map under the search bar. With a button, if there is something to do about it. */
-class Notice(@StringRes val text: Int, @StringRes val action: Int = 0, val onAction: () -> Unit = {})
+/** A word about something that was asked for, on the map under the search bar: [text], or what is [said]. With a button, if there is something to do about it. */
+class Notice(@StringRes val text: Int, @StringRes val action: Int = 0, val said: String? = null, val onAction: () -> Unit = {}) {
+
+	private val madeAt = SystemClock.elapsedRealtime()
+
+	/** How much is left of the time that it is there for. The strip can be drawn anew meanwhile, as when the phone was in the pocket, and is old news then. */
+	internal fun left(millis: Long): Long = (madeAt + millis - SystemClock.elapsedRealtime()).coerceAtLeast(0)
+}
 
 /** Goes by itself after a while. */
 @Composable
@@ -35,7 +42,7 @@ fun NoticeStrip(notice: Notice, night: Boolean, onGone: () -> Unit) {
 	val hasAction = notice.action != 0
 	val context = LocalContext.current
 	LaunchedEffect(notice) {
-		delay(timeToAct(context, if (hasAction) LONG_MILLIS else SHORT_MILLIS, hasAction))
+		delay(notice.left(timeToAct(context, if (hasAction) LONG_MILLIS else SHORT_MILLIS, hasAction)))
 		onGone()
 	}
 	val colors = MaterialTheme.colorScheme
@@ -43,7 +50,7 @@ fun NoticeStrip(notice: Notice, night: Boolean, onGone: () -> Unit) {
 		shape = RoundedCornerShape(20.dp), color = colors.inverseSurface, shadowElevation = 4.dp) {
 		Row(Modifier.heightIn(min = 40.dp).padding(start = 18.dp, end = if (hasAction) 6.dp else 18.dp, top = 4.dp, bottom = 4.dp),
 			verticalAlignment = Alignment.CenterVertically) {
-			Text(stringResource(notice.text), Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = colors.inverseOnSurface,
+			Text(notice.said ?: stringResource(notice.text), Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = colors.inverseOnSurface,
 				style = MaterialTheme.typography.bodyMedium)
 			if (hasAction) {
 				// The strip is dark by day and light at night, the other way round than all else

@@ -61,6 +61,7 @@ import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.mine.saved.ListSheet
+import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
@@ -119,7 +120,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
-	private val saveSheet = SaveSheet(activity, savedPlaces)
+	private val saveSheet = SaveSheet(activity, savedPlaces, ::offerBack)
 	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, placeKinds, { list, removed ->
 		openList(list.id, state.night, null)
 		listSheet.edits.takeOver(removed)
@@ -135,7 +136,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 	private val mapFit = MapFit(activity)
 	private val timeWindow = TimeWindow(activity, plugin.askedTime, plugin.timeWindow)
-	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix, mapFit) {
+	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix,
+		plugin.onlineSources.cover, mapFit) {
 		choosePoint(PointType.START)
 	}
 	private val transitSheet = TransitSheet(activity, plugin.transitSources, lines, plugin.transitLayer, mapFit, transit,
@@ -283,6 +285,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		override fun handleOnBackPressed() = followSheet.makeRoom()
 	}
 
+	// A trip is about to begin, and there is nothing but the map that Back could close
+	private val startOnBack = object : OnBackPressedCallback(false) {
+		override fun handleOnBackPressed() = callOffStart()
+	}
+
 	private val listOnBack = object : OnBackPressedCallback(false) {
 		override fun handleOnBackPressed() {
 			if (!listSheet.stepDown()) {
@@ -339,6 +346,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			arrival.show(state.night)
 		}
 		activity.onBackPressedDispatcher.addCallback(activity, followOnBack)
+		activity.onBackPressedDispatcher.addCallback(activity, startOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, listOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, tripOnBack)
 		activity.onBackPressedDispatcher.addCallback(activity, clearOnBack)
@@ -391,6 +399,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
 	fun onResume() {
 		doorNotice.onResume()
+		quickStart.onResume()
 		placeTime.update()
 		searchPage.onResume()
 		listSheet.renew()
@@ -430,6 +439,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		followSheet.detach()
 		navigation.detach()
 		followOnBack.remove()
+		startOnBack.remove()
 		listOnBack.remove()
 		tripOnBack.remove()
 		clearOnBack.remove()
@@ -558,15 +568,21 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			listOpener = opener.before
 			listSheet.edits.takeOver(removed)
 		} else if (removed != null) {
-			state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo) {
-				listSheet.edits.takeOver(removed)
-				listSheet.edits.undo()
-				activity.contextMenu.updateMenuUI()
-			}
+			offerBack(removed)
 		}
 		opener.place.show(activity, sheetRise)
 		// Else what is under it takes the map for free, and goes where it was before
 		activity.supportFragmentManager.executePendingTransactions()
+	}
+
+	/** A place was taken out of lists, and for a while it can come back to them. */
+	private fun offerBack(removed: RemovedPlace) {
+		val menu = activity.contextMenu
+		if (menu.isVisible && menu.currentMenuState == MenuState.FULL_SCREEN) {
+			// Nobody would see it under a sheet that is all the way up
+			menu.openMenuHalfScreen()
+		}
+		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }
 	}
 
 	/** A place of the open list: the map goes there, and comes back with the list. */
@@ -744,6 +760,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode || transitSheet.isOpen || journey.isOn)
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.TRIP, following && routing.appMode.isDerivedRoutingFrom(ApplicationMode.CAR))
 		quickStart.follow()
+		startOnBack.isEnabled = quickStart.isWaiting && isBare && !hasPage
 		tidyMap.follow(isBare && !hasPage && !quickStart.isWaiting)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
@@ -1085,7 +1102,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** Directions to the place whose sheet is open, by what [open] does: when they are left, it is there again. */
-	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) = tidyMap.openDirections(menu, open)
+	fun openDirectionsTo(menu: MapContextMenu, open: () -> Unit) {
+		// A trip there may have been about to begin: now the way is to be looked at first
+		quickStart.giveUp()
+		tidyMap.openDirections(menu, open)
+	}
 
 	/** See [TidyMap.openBeside]. */
 	val isOpeningBeside: Boolean get() = tidyMap.isOpening
@@ -1093,7 +1114,20 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** A place is about to open: see [TidyMap.openBeside]. */
 	fun makeWayForPlace() = tidyMap.makeWay()
 
-	fun placeClosed() = tidyMap.placeClosed()
+	fun placeClosed() {
+		if (quickStart.isWaitingFor(activity.contextMenu.latLon)) {
+			// Whoever closes its sheet does not want to be led there any more
+			callOffStart()
+		}
+		tidyMap.placeClosed()
+	}
+
+	/** The trip that was to begin with its route does not. */
+	private fun callOffStart() {
+		LOG.info("Map screen: the trip is called off before it began")
+		quickStart.giveUp()
+		tidyMap.callOff()
+	}
 
 	/** Whether a place that is to be shown waits for the directions to make room for it. An open list goes: that is not one of its places. */
 	fun makeRoomForPlace(): Boolean {
@@ -1110,12 +1144,19 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Whether the sheet of a place has a button that begins the trip there. */
 	fun canStartTo(menu: MapContextMenu): Boolean = quickStart.isPossible(menu.latLon)
 
-	/** The trip begins once its route is there. */
+	/** A trip begins once its route is there. */
 	val isStarting: Boolean get() = quickStart.isWaiting
+
+	/** That to the place whose sheet is open. */
+	fun isStartingTo(menu: MapContextMenu): Boolean = quickStart.isWaitingFor(menu.latLon)
 
 	/** The trip to the place whose sheet is open begins at once. */
 	fun startTo(menu: MapContextMenu) {
 		val to = menu.latLon ?: return
+		if (quickStart.isWaitingFor(to)) {
+			// Tapped twice
+			return
+		}
 		tidyMap.openDirections(menu) { quickStart.start(to, menu.pointDescriptionForTarget) }
 	}
 
@@ -1128,6 +1169,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** A tap on the search bar: what stands in it can be searched for, or typed over. */
 	fun openSearch() {
+		quickStart.giveUp()
 		if (tidyMap.isBeside) {
 			// What is looked for from there is another stop, or where to go instead
 			activity.contextMenu.close()
@@ -1164,7 +1206,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** OsmAnd's directions ask for a place (a route's start, its end, a stop on the way): our search page finds it. */
-	fun choosePoint(point: PointType) = searchPage.open("", state.night, point)
+	fun choosePoint(point: PointType) {
+		// The trip is not to begin while somebody still says where it goes
+		quickStart.giveUp()
+		searchPage.open("", state.night, point)
+	}
 
 	fun searchArea() = mapSearch.searchArea()
 

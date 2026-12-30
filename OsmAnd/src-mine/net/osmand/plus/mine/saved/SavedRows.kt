@@ -77,18 +77,18 @@ class SavedRows(private val app: OsmandApplication, private val lastFix: LastFix
 		}
 	}
 
-	/** The places of a list in that [order]. What was read of them for the rows [before] they still have, and are to be read again if that was some minutes ago. */
-	fun of(points: List<FavouritePoint>, order: SavedOrder, before: List<SavedPlace>): List<SavedPlace> {
-		val since = SystemClock.elapsedRealtime() - FRESH_MILLIS
-		val rows = before.associateBy { keyOf(it.point) }
-		val places = points.map { point ->
-			of(point).apply {
-				rows[keyOf(point)]?.let {
-					known = it.known
-					readAt = if (it.readAt > since) it.readAt else 0
-				}
-			}
+	/** With what was read of the place for its row [before], which is to be read again if that was some minutes ago. */
+	fun of(point: FavouritePoint, before: SavedPlace?): SavedPlace = of(point).apply {
+		if (before != null) {
+			known = before.known
+			readAt = if (before.readAt > SystemClock.elapsedRealtime() - FRESH_MILLIS) before.readAt else 0
 		}
+	}
+
+	/** The places of a list in that [order], and what is known of them from the rows [before]. */
+	fun of(points: List<FavouritePoint>, order: SavedOrder, before: List<SavedPlace>): List<SavedPlace> {
+		val rows = before.associateBy { keyOf(it.point) }
+		val places = points.map { of(it, rows[keyOf(it)]) }
 		return when (order) {
 			SavedOrder.NEAREST -> places.sortedBy { it.metres }
 			SavedOrder.NEWEST -> places.sortedByDescending { it.point.timestamp }
@@ -101,7 +101,8 @@ class SavedRows(private val app: OsmandApplication, private val lastFix: LastFix
 		it.distance = distanceText(app, MapUtils.getDistance(here, it.point.latitude, it.point.longitude))
 	}
 
-	private fun keyOf(point: FavouritePoint): Any = Triple(point.latitude, point.longitude, point.amenityOriginName)
+	/** The same for the row of a place after it was changed. */
+	internal fun keyOf(point: FavouritePoint): Any = Triple(point.latitude, point.longitude, point.amenityOriginName)
 
 	/** Looks the place up in the maps on the phone, as its sheet does, and else goes by what was saved with it. */
 	@WorkerThread

@@ -479,17 +479,13 @@ object EngineOverlays {
 	/** Saved places as GeoJSON features, each with a sign like those of the map's own places, but in the colour that it was given. */
 	class Saved {
 		private val out = StringBuilder()
-		private val taken = HashSet<String>()
 		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
 
-		/** [picture]: the word that the pictures of the kinds of places have it under, or the name of OsmAnd's icon. A place in several lists has the sign of the first. */
+		/** [picture]: the word that the pictures of the kinds of places have it under, or the name of OsmAnd's icon. */
 		fun place(latitude: Double, longitude: Double, colour: Int, picture: String?, name: String?) {
-			if (!taken.add(spot(latitude, longitude))) {
-				return
-			}
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}

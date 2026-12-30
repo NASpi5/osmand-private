@@ -71,6 +71,13 @@ final class SaveFavoritesTask extends AsyncTask<Void, String, Void> {
 
 	private boolean saveAllGroups(@NonNull List<FavoriteGroup> groups) {
 		try {
+			// Mapsand: what is removed, renamed or moved while this runs is still in the files under its old key, and came back from there
+			Set<String> keysBefore = new HashSet<>();
+			for (FavoriteGroup group : groups) {
+				for (FavouritePoint point : new ArrayList<>(group.getPoints())) {
+					keysBefore.add(point.getKey());
+				}
+			}
 			FavoriteDeletionsJournal.ReadResult journalRead = FavoriteDeletionsJournal.read(app);
 			journalState = journalRead.getState();
 
@@ -79,6 +86,7 @@ final class SaveFavoritesTask extends AsyncTask<Void, String, Void> {
 			}
 
 			Set<String> deletedPointKeys = collectStalePointKeys(groups, journalRead.getDeletions().getPointKeys());
+			deletedPointKeys.addAll(keysBefore);
 
 			boolean success = saveExternalFiles(groups, deletedPointKeys);
 

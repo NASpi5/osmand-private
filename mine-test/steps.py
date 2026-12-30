@@ -2339,11 +2339,17 @@ def open_gallery():
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
 def save_to(*lists):
-    """The place whose sheet is open goes into those lists as well: each has a box, and they count with "Done"."""
+    """The place whose sheet is open is in those lists from now on, and in no other: each has a box, and they count with "Done"."""
     offered = wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in")
-    for one in lists:
-        offered = tap(one, 1, text_only=True) and offered
-    return tap("Done", 2, text_only=True) and wait_gone("Save to list|Saved in", 30) and offered
+    found, there = nodes() if offered else [], set()
+    for box in (n for n in found if n.get("checkable") == "true"):
+        _, top, _, foot = bounds(box)
+        name = next((n.get("text") for n in found if n.get("text") and top <= middle(n)[1] <= foot), "")
+        there.add(name)
+        if (box.get("checked") == "true") != (name in lists):
+            sh("input tap {} {}".format(*middle(box)))
+            time.sleep(1)
+    return tap("Done", 2, text_only=True) and wait_gone("Save to list|Saved in", 30) and there.issuperset(lists)
 
 @step("place", 330, "place place-share place-behind place-located place-full place-week place-photo place-more")
 def _():
@@ -4537,7 +4543,8 @@ def _():
     wait_map(ABOVE_SHEET, 60)
     time.sleep(2)
     shot("far-name-place")
-    found, red = dump("far-name-place"), screen().count(PIN_RED, ABOVE_SHEET)
+    # Its sheet opens low, and the pin stands in the middle of all that is left of the map
+    found, red = dump("far-name-place"), screen().count(PIN_RED, (0, 480, 1080, 1750))
     check("a tap opens it, with its pin on the map there", opened and shown(found, title, text_only=True) and red >= 1500, red)
 
     # The number of a house, and the key as soon as it is typed
@@ -4548,6 +4555,8 @@ def _():
     shot("far-number")
     found = dump("far-number")
     check("the search key opens an address there", got == ("place", ["Via Toledo 256"]) and shown(found, ".*Napoli.*"), got)
+    check("the line under it says where it is, and no kind of place, as nobody knows more", shown(found, r"80132 Napoli, Italy") and not shown(found, "User defined.*"),
+          [n.get("text") for n in shown(found, ".*Napoli.*")])
     typed("hotel sacher vienna")
     there = row("Hotel Sacher.*", 40, first=2)
     shot("far-other")
@@ -7412,8 +7421,8 @@ def _():
     tap_for("Options for Museums", "Hide on the map")
     tap("Hide on the map", 2)
     hidden = wait_for("2 places · hidden", 20, text_only=True)
-    tap_for("Options for " + place, "Move to another list")
-    tap_for("Move to another list", "Saved in")
+    tap_for("Options for " + place, "Edit lists")
+    tap_for("Edit lists", "Saved in")
     tap("Museums", 1, text_only=True)
     tap("Want to go", 1, text_only=True)
     tap("Done", 2, text_only=True)
@@ -7472,11 +7481,13 @@ def _():
           and wait_gone("Museums", 20), (gone, asked))
     at_map()
 
-@step("two lists", 480, "two-boxes two-rows two-note two-list two-one", extra=True)
+@step("two lists", 720, "two-boxes two-rows two-note two-list two-one two-gone two-back two-pin", extra=True)
 def _():
-    """A place can be in several lists: each has a box, and those that are ticked count with "Done". Its sheet has a row for each, with a note of its own, and the map one sign."""
+    """A place can be in several lists: each has a box, and those that are ticked count with "Done". Its sheet has a row for each, with a note of its own, and the map one sign.
+    Taken out of all of them it can come back for a while, and a mere spot on the map has its lists as well."""
     place = ".*National Gallery.*"
-    opened = open_gallery() and tap_for("Save|Saved", "Save to list|Saved in")
+    # An earlier step or an earlier try may have left it in one of them
+    opened = open_gallery() and save_to() and tap_for("Save|Saved", "Save to list|Saved in")
     tap("Want to go", 1, text_only=True)
     tap("Starred places", 1, text_only=True)
     shot("two-boxes")
@@ -7529,6 +7540,32 @@ def _():
     shot("two-one")
     dump("two-one")
     check("taken out of one list, it is still in the other", left and find("Saved"), left)
+
+    # Its sheet is all the way up, where a word on the map would be under it
+    with time_to_act(60):
+        out = save_to()
+        told = wait_for("Removed from Starred places", 10, text_only=True)
+        time.sleep(1)
+        shot("two-gone")
+        bare = find("Save")
+        undone = tap("Undo", 2, text_only=True)
+    whole_sheet()
+    again_ = [wait_for(p, 15, text_only=True) for p in (lists[1], "Sunflowers")]
+    shot("two-back")
+    dump("two-back")
+    check("taken out of the last one it can come back for a while, with what was written about it", out and told and bare and undone and all(again_), (out, told, bare, undone, again_))
+
+    save_to()
+    follow("geo:51.50790,-0.12870?z=17")
+    until(lambda: find(SHEET, text_only=True) and not find(place, text_only=True), 40)
+    kept = save_to("Want to go", "Starred places")
+    whole_sheet()
+    rows_ = [wait_for(one, 15, text_only=True) for one in lists]
+    shot("two-pin")
+    dump("two-pin")
+    check("a mere spot on the map that is in two lists has a row for each on its sheet too", kept and all(rows_), (kept, rows_))
+    half_sheet()
+    save_to()
     at_map()
 
 @step("saved search", 600, "saves-typed saves-slip saves-view saves-list saves-off saves-map saves-on", extra=True)
@@ -7668,6 +7705,8 @@ def _():
     if len(at) > 1:
         sh("input tap {} {}".format(*at[-1]))
         time.sleep(1)
+        # With the note of an earlier try in it
+        sh("input keyevent KEYCODE_MOVE_END " + "KEYCODE_DEL " * 20)
         sh("input text Sunflowers")
         time.sleep(1)
         tap("Save", 2, text_only=True)

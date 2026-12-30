@@ -67,7 +67,8 @@ fun SavedPageUi(page: SavedPage) {
 				Box(Modifier.systemBarsPadding().imePadding()) {
 					Column {
 						TopBar(page)
-						if (state.lists.any { it.points.isNotEmpty() }) {
+						// With the last of them gone it still says so, and takes the way back
+						if (!state.wish.isEmpty || state.lists.any { it.points.isNotEmpty() }) {
 							SavedField(page)
 						}
 						if (state.wish.isEmpty || state.found == null) {
@@ -109,7 +110,7 @@ private fun Lists(page: SavedPage) {
 				place?.distance.orEmpty(), { page.open(label) }) {
 				if (place != null) {
 					Options(title, listOf(R.string.mine_saved_change_location to { page.set(label) },
-						R.string.mine_saved_remove to { page.edits.remove(place.point) }))
+						R.string.mine_saved_remove to { page.edits.remove(place.point, null) }))
 				}
 			}
 		}
@@ -125,7 +126,8 @@ private fun Lists(page: SavedPage) {
 				}
 			}
 		}
-		if (state.lists.any { it.points.isNotEmpty() }) {
+		// Home and work are off the map with them
+		if (!state.areShown || state.lists.any { it.points.isNotEmpty() }) {
 			item { OnMap(state.areShown, page.edits::showAny) }
 		}
 		items(state.lists) { list ->

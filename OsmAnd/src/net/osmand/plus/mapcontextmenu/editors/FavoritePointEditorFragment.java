@@ -356,6 +356,8 @@ public class FavoritePointEditorFragment extends PointEditorFragment {
 		favorite.setColor(color);
 		favorite.setBackgroundType(backgroundType);
 		favorite.setIconId(iconId);
+		// Mapsand: a place in several lists has a favourite for each, and the same name and address in all of them
+		new net.osmand.plus.mine.saved.SavedPlaces(app).describeOthers(favorite, name, address);
 		helper.editFavouriteName(favorite, name, category, description, address);
 	}
 

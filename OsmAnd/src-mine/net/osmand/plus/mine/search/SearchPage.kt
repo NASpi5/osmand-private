@@ -31,6 +31,7 @@ import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.leadingMode
@@ -192,6 +193,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal var isTakenUp = false
 		private set
 	private val host by lazy { PageSearch(this) }
+
+	/** The list lacks what comes from online, for want of a connection. */
+	internal val backOnline = BackOnline(app, activity.lifecycle, ::searchMissed)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
@@ -283,6 +287,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun detach() {
+		backOnline.follow(false)
 		voice.detach()
 		app.searchHistoryHelper.removeListener(historyChanged)
 		releaseKeys()
@@ -506,10 +511,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun close() {
 		if (state.open) {
-			left = searching.takeIf { state.searching }
+			left = searching.takeIf { state.searching || state.trouble != null || state.online == Online.NO_CONNECTION }
 		}
 		releaseKeys()
 		stopSearch()
+		backOnline.follow(false)
 		drives.stop()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
@@ -734,6 +740,18 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.searching = true
 		search.foresee(before)
 		begin()
+	}
+
+	/** There is a connection again. What was found without one stays where it is. */
+	private fun searchMissed() {
+		val before = searching ?: return
+		val isAsked = state.online == Online.NO_CONNECTION
+		if (state.open && (isAsked || state.trouble == Online.NO_CONNECTION)) {
+			takeUp(before)
+			if (isAsked) {
+				searching?.askForNames()
+			}
+		}
 	}
 
 	private fun newSearch(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) =
