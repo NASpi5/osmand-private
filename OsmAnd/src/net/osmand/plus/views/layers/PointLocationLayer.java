@@ -986,7 +986,9 @@ public class PointLocationLayer extends OsmandMapLayer
 			int ey = (int) point.y;
 			PointF pixel = NativeUtilities.getElevatedPixelFromLatLon(getMapRenderer(), tileBox, location);
 			int rad = (int) (18 * tileBox.getDensity());
-			if (Math.abs(pixel.x - ex) <= rad && (ey - pixel.y) <= rad && (pixel.y - ey) <= 2.5 * rad) {
+			// Mapsand: the new map engine draws a dot, and what stands over it can be tapped as well
+			double above = view.hasForeignEngine() ? 1 : 2.5;
+			if (Math.abs(pixel.x - ex) <= rad && (ey - pixel.y) <= rad && (pixel.y - ey) <= above * rad) {
 				result.collect(location, this);
 			}
 		}
