@@ -99,7 +99,7 @@ def at_map():
         found = nodes()
         return shown(found, SEARCH_BAR) and shown(found, "Restaurants") and not shown(found, "Back")
     # A screen that cannot be read says nothing about what is open: no Back on it
-    if not again and until(nodes, 20):
+    if not again and not is_stuck() and until(nodes, 20):
         if bare():
             return True
         for _ in range(3):
@@ -1277,8 +1277,9 @@ def _():
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
           f"{saved and saved[-1][0]}; the scale at {far} m")
-    # The letters of the names come along: nine scripts of each of the map's three fonts
-    check("with the letters of its names", saved and int(saved[-1][3]) >= 27, saved and saved[-1][3])
+    # Nine scripts of each of the map's three fonts, but where they are made from the phone's own font these are on the phone already
+    own_ = int(sh(f"find /data/data/{PKG}/no_backup/map-letters -type f 2>/dev/null | wc -l").strip() or 0)
+    check("with the letters of its names", saved and (int(saved[-1][3]) >= 27 or own_ >= 27 and int(saved[-1][3]) == 0), (saved and saved[-1][3], own_))
     check("and is in the list", listed)
     back()
     at_map()
