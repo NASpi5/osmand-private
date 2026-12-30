@@ -13,6 +13,7 @@ import android.view.ViewTreeObserver
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -125,8 +126,13 @@ class PlaceDetails {
 		// The sheet asks each time it is filled in, and for a place that never closes each hour of a week is looked at
 		val minute = System.currentTimeMillis() / DateUtils.MINUTE_IN_MILLIS
 		return (told?.takeIf { it.rules == rules && it.days === days && it.minute == minute }
-			?: Told(rules, days, minute, PlaceHours.of(rules, days ?: BankHolidays.of(emptyList()))?.let { hoursLine(context, openNow(context, it)) })
+			?: Told(rules, days, minute, PlaceHours.of(rules, days ?: BankHolidays.of(emptyList()), SunTimes(at))?.let { hoursLine(context, openNow(context, it)) })
 				.also { told = it }).text
+	}
+
+	/** The app is on the screen again. */
+	fun onResume() {
+		state?.let { it.returns++ }
 	}
 
 	/** What was said last of a place's hours. */
@@ -302,6 +308,10 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	/** Whether it can be told that the place is open now. */
 	val hasOurTime: Boolean = isClockOurs(context.applicationContext as OsmandApplication, latLon)
 	var hoursRead by mutableStateOf(hours.isEmpty())
+	private var readIn = 0L
+
+	/** How often the app has come back to the screen: whether the place is open may be another matter by then. */
+	var returns by mutableIntStateOf(0)
 
 	val facts = placeFacts(context, place)
 	val phone = first(place.phone)
@@ -336,10 +346,12 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 		facts.isEmpty() && phone.isEmpty() && site.isEmpty() && place.streetName.isNullOrBlank() &&
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS).isNullOrEmpty()
 
-	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. */
+	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. Not twice in the same minute. */
 	suspend fun readHours() {
-		if (!hoursRead) {
-			week = withContext(Dispatchers.Default) { PlaceHours.of(hours, holidays.at(latLon))?.let { openWeek(context, it) } }
+		val minute = System.currentTimeMillis() / DateUtils.MINUTE_IN_MILLIS
+		if (hours.isNotEmpty() && minute != readIn) {
+			week = withContext(Dispatchers.Default) { PlaceHours.of(hours, holidays.at(latLon), if (hasOurTime) SunTimes(latLon) else null)?.let { openWeek(context, it) } }
+			readIn = minute
 			hoursRead = true
 		}
 	}

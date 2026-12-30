@@ -2027,6 +2027,8 @@ internal class EngineHost private constructor(
 		if (!destroyed) {
 			colourAttribution()
 			traffic.onSetting()
+			// The layers button tells whether anything is on
+			tileView.refreshMap()
 		}
 	}
 

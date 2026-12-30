@@ -4,6 +4,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.util.MapUtils
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -67,7 +68,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		tell(board.copy(notices = noticesOf(statedOf(lines), stops.map { it.id }, before)))
 	}
 
-	/** The stations named like the place (an interchange has one per network), or the bus stop at it. */
+	/** The stations named like the place (an interchange has one per network), or the bus stop or the pier at it. */
 	private fun stopsFor(place: BoardPlace): List<StopPoint> {
 		if (place.isRail) {
 			val stations = near(place.latLon, Tfl.STATIONS, STATION_RADIUS_M)
@@ -84,6 +85,12 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 			val stops = near(place.latLon, Tfl.BUS_STOPS, if (post != null || place.stopId != null) NAMED_RADIUS_M else BUS_STOP_RADIUS_M)
 			val id = place.stopId ?: post?.answer()
 			(stops.firstOrNull { it.id == id } ?: stops.firstOrNull { it.distance <= BUS_STOP_RADIUS_M })?.let { return listOf(it) }
+		}
+		if (place.isPier) {
+			val piers = near(place.latLon, Tfl.PIERS, STATION_RADIUS_M)
+			val wanted = words(place.name) - PIER
+			return listOfNotNull(piers.firstOrNull { it.id == place.stopId } ?: piers.firstOrNull { pier -> (words(pier.name) - PIER).any { it in wanted } }
+				?: piers.firstOrNull { it.distance <= NEAREST_M })
 		}
 		return emptyList()
 	}
@@ -402,7 +409,10 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		val both = listOf(INBOUND, OUTBOUND).mapNotNull { way ->
 			try {
 				routes.get("${line.id}/$way") { tfl.routes(line.id, way) }
-			} catch (e: IOException) {
+			} catch (e: SourceException) {
+				if (e.isBusy || e.code >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
+					throw e
+				}
 				// A bus that goes round in a circle has only one
 				failure = e
 				null
@@ -436,12 +446,19 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 	@Throws(IOException::class)
 	fun states(): List<LineState> = tfl.states()
 
-	/** The tracks of one of the ways of a line of trains; empty if TfL does not say. */
-	fun track(line: StopLine, way: LineWay): List<LatLon> {
+	/** The tracks of one of the ways of a line of trains: empty if TfL has none, and null if it cannot be asked just now. */
+	fun track(line: StopLine, way: LineWay): List<LatLon>? {
 		val from = way.stops.first().id ?: return emptyList()
 		val to = way.stops.last().id ?: return emptyList()
 		val names = way.stops.map { stationKey(it.name) }.toSet()
-		return asked(tracks, "${line.id}/$from/$to/${names.hashCode()}", emptyList(), {}) { tfl.track(line.id, line.mode, from, to, names, Date()) }
+		val key = "${line.id}/$from/$to/${names.hashCode()}"
+		return tracks.find(key) ?: try {
+			tfl.track(line.id, line.mode, from, to, names, Date()).also { tracks.put(key, it) }
+		} catch (e: SourceException) {
+			if (e.isPassing) null else emptyList<LatLon>().also { tracks.put(key, it) }
+		} catch (e: IOException) {
+			null
+		}
 	}
 
 	/** What is good to know besides: [without] it the rest is good enough. A line of which TfL has none is not asked for again. */
@@ -452,7 +469,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 			ask().also { kept.put(key, it) }
 		} catch (e: SourceException) {
 			LOG.info("Public transport: ${e.message} for ${key.substringBeforeLast('/')}")
-			if (e.isBusy) without else without.also { kept.put(key, it) }
+			if (e.isPassing) without else without.also { kept.put(key, it) }
 		} catch (e: IOException) {
 			without
 		}
@@ -482,6 +499,7 @@ internal class TflStops(private val tfl: Tfl) : StopSource {
 		private const val BUS_STOP_RADIUS_M = 60
 		private const val NAMED_RADIUS_M = 150
 		private const val MAX_STATIONS = 3
+		private const val PIER = "pier"
 		private val MODE_ORDER = listOf("tube", "elizabeth-line", "overground", "dlr", "tram", "national-rail", "river-bus", "cable-car", Leg.BUS, "coach")
 
 		/** Trains before buses, as on Google's sheet; buses by number, night buses after the others. */

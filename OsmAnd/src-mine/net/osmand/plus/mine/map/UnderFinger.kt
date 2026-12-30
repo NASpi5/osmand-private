@@ -9,6 +9,7 @@ import net.osmand.plus.views.layers.MapMarkersLayer
 import net.osmand.plus.views.layers.MapSelectionResult
 import net.osmand.plus.views.layers.PlaceDetailsObject
 import net.osmand.plus.views.layers.SelectedMapObject
+import net.osmand.plus.views.layers.base.OsmandMapLayer
 import net.osmand.shared.gpx.primitives.WptPt
 
 /**
@@ -33,7 +34,8 @@ class UnderFinger(private val result: MapSelectionResult) {
 		val place = layer.getObjectLocation(what) ?: return null
 		// The signs of these stand on their places, the others lie on them. A saved place and what it was saved from are one thing here
 		val height = when {
-			what is TargetPoint -> if (what.start || what.intermediate) 0f else PinShape.CHOSEN.height
+			// By car all the signs of a route are larger
+			what is TargetPoint -> if (what.start || what.intermediate) 0f else PinShape.CHOSEN.height * ((layer as? OsmandMapLayer)?.textScale ?: 1f)
 			layer is FavouritesLayer || layer is MapMarkersLayer || what is WptPt
 					|| what is PlaceDetailsObject && (what.favouritePoint != null || what.wptPt != null) -> PinShape.SIGN.height
 			else -> 0f

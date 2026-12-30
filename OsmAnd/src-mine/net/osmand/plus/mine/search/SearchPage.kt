@@ -36,6 +36,7 @@ import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.SheetRise
+import net.osmand.plus.mine.place.isNumberFirst
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.transit.AllLines
 import net.osmand.plus.mine.transit.NamedLine
@@ -311,6 +312,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		view.requestFocus()
 		takeKeys()
 		state.open = true
+		// The last one that comes is asked first, and the page of a line may lie under this one
+		closeOnBack.remove()
+		activity.onBackPressedDispatcher.addCallback(activity, closeOnBack)
 		closeOnBack.isEnabled = true
 		if (point != null) {
 			LOG.info("Search page: opened for a point of a route, $point")
@@ -452,7 +456,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun fill(result: SearchResult, text: String) {
 		val street = result.`object` as? Street
 		val map = (result.file ?: street?.city?.referenceFile as? BinaryMapIndexReader)?.file?.name.orEmpty()
-		if (result.objectType == ObjectType.STREET && NUMBER_FIRST.any { map.startsWith(it, ignoreCase = true) }) {
+		if (result.objectType == ObjectType.STREET && isNumberFirst(map)) {
 			state.text = TextFieldValue(" " + text.trim(), TextRange(0))
 			onQueryChanged()
 		} else {
@@ -644,6 +648,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** True while the next place tapped is not opened but taken: as home, as work, as a point of a route. */
 	val isChoosing: Boolean get() = state.choosing != null || pointAsked != null
+
+	/** Home or work is being set, which is not to be left to a guess. */
+	val isOwnChosen: Boolean get() = state.choosing != null || state.routePoint == PointType.HOME || state.routePoint == PointType.WORK
 
 	/** The point of a route that the next place tapped becomes. For a new way none is being typed at first: it is the one that is missing. */
 	private val pointAsked: PointType? get() = state.routePoint ?: state.newWay?.missing
@@ -1205,7 +1212,5 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private const val PLACE_ZOOM = 16
 		/** By their titles in mine_kinds.txt. */
 		private val FIRST_KINDS = listOf("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
-		/** How the names of the maps begin where the number of a house goes before its street. */
-		private val NUMBER_FIRST = listOf("gb_", "ireland_", "isle-of-man_", "us_", "canada_", "australia", "new-zealand_", "france_", "luxembourg_")
 	}
 }

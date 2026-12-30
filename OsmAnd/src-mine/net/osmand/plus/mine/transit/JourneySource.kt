@@ -36,6 +36,9 @@ open class SourceException(val code: Int) : IOException("The service answered $c
 
 	/** It knows of nothing like that. */
 	val isNothingFound: Boolean get() = code == 404
+
+	/** It cannot answer just now, and may in a while. */
+	val isPassing: Boolean get() = isBusy || code in 502..504
 }
 
 /** It wants a key, and does not accept the one that it got. */

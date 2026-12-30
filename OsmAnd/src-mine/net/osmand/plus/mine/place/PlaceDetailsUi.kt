@@ -66,7 +66,7 @@ private const val FEW_LINES = 3
 @Composable
 fun PlaceDetailsUi(sheet: PlaceSheet) {
 	val state = sheet.state
-	LaunchedEffect(Unit) { state.readHours() }
+	LaunchedEffect(state.returns) { state.readHours() }
 	LaunchedEffect(state.seen) {
 		if (state.seen) {
 			state.load()
@@ -198,8 +198,8 @@ private fun About(sheet: PlaceSheet) {
 private fun Hours(state: PlaceState) {
 	val week = state.week
 	if (week == null) {
-		// The rules themselves where OsmAnd cannot read them: "sunrise-sunset"
-		DetailRow(R.drawable.mine_ic_clock) { Text(if (state.hoursRead) state.hours else "") }
+		// The rules themselves where they cannot be read, or are nothing but words: "by appointment"
+		DetailRow(R.drawable.mine_ic_clock) { Text(if (state.hoursRead) state.hours.removeSurrounding("\"") else "") }
 		return
 	}
 	DetailRow(R.drawable.mine_ic_clock, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
@@ -220,6 +220,7 @@ private fun Hours(state: PlaceState) {
 					}
 				}
 			}
+			week.remarks.forEach { Text(it, Modifier.padding(vertical = 5.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
 		}
 	}
 }
