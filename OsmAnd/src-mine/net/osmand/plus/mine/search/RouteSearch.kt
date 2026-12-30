@@ -8,8 +8,8 @@ import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.settings.backend.ApplicationMode
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import kotlin.concurrent.thread
 import kotlin.math.cos
@@ -20,12 +20,12 @@ class PlaceOnWay(val place: Amenity, val ahead: Int, val off: Int, val part: Tri
 
 /** "3 mi ahead". */
 internal fun aheadOnWay(app: OsmandApplication, found: PlaceOnWay): String =
-	app.getString(R.string.mine_way_ahead, OsmAndFormatter.getFormattedDistance(found.ahead.toFloat(), app))
+	app.getString(R.string.mine_way_ahead, distanceText(app, found.ahead))
 
 /** "200 yd off your route". */
 internal fun offWay(app: OsmandApplication, found: PlaceOnWay): String =
 	if (found.off <= BY_ROUTE_METRES) app.getString(R.string.mine_way_on)
-	else app.getString(R.string.mine_way_off, OsmAndFormatter.getFormattedDistance(found.off.toFloat(), app))
+	else app.getString(R.string.mine_way_off, distanceText(app, found.off))
 
 /** The other side of a road, or the forecourt beside it. */
 private const val BY_ROUTE_METRES = 60

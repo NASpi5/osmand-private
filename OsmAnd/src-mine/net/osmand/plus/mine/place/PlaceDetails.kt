@@ -35,6 +35,7 @@ import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.saved.SavedList
 import net.osmand.plus.mine.saved.SavedPlaces
+import net.osmand.plus.mine.saved.savedAddress
 import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.mine.search.streetAddress
 import net.osmand.plus.plugins.PluginsHelper
@@ -198,7 +199,7 @@ class PlaceDetails {
 			return false
 		}
 		val place = if (list == null) null else amenityOf(menu)
-		val where = place?.let { if (OnlinePlaces.isTown(it)) "" else onlineAddress(it).ifEmpty { streetAddress(it) }.ifEmpty { null } } ?: addressOf(context, point)
+		val where = place?.let { if (OnlinePlaces.isTown(it)) "" else onlineAddress(it).ifEmpty { streetAddress(it) }.ifEmpty { null } } ?: savedAddress(context, point)
 		line.text = listOfNotNull(list?.name, place?.let(::placeKind), where).filter { it.isNotBlank() }.joinToString(" · ")
 		line.maxLines = 1
 		line.ellipsize = TextUtils.TruncateAt.END

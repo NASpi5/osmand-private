@@ -69,6 +69,7 @@ fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 			onSurface = colorResource(if (night) R.color.mine_on_surface_dark else R.color.mine_on_surface_light),
 			onSurfaceVariant = grey,
 			surfaceVariant = soft,
+			surfaceBright = colorResource(if (night) R.color.mine_surface_bright_dark else R.color.mine_surface_bright_light),
 			// Of its own the ground of a dialog and the track of a switch have some lilac in them
 			surfaceContainerLowest = surface,
 			surfaceContainerLow = surface,
@@ -83,6 +84,7 @@ fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 				if (night) R.color.mine_accent_dark else R.color.mine_accent_light),
 			surfaceTint = surface
 		),
+		typography = LETTERS,
 		content = content
 	)
 }
@@ -150,7 +152,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 			.fillMaxWidth()
 			.height(BAR_HEIGHT),
 		shape = CircleShape,
-		color = colors.surface,
+		color = colors.surfaceBright,
 		shadowElevation = 3.dp
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +217,7 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 		modifier = Modifier.padding(vertical = 6.dp),
 		enabled = !state.searchingArea,
 		shape = CircleShape,
-		color = colors.surface,
+		color = colors.surfaceBright,
 		shadowElevation = 4.dp
 	) {
 		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp),
@@ -266,7 +268,7 @@ private fun Chips(screen: MapScreen) {
 @Composable
 private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, shape = CircleShape, color = colors.surface, shadowElevation = 2.dp) {
+	Surface(onClick = onClick, shape = CircleShape, color = colors.surfaceBright, shadowElevation = 2.dp) {
 		Row(
 			modifier = Modifier.height(36.dp).padding(start = 10.dp, end = 16.dp),
 			verticalAlignment = Alignment.CenterVertically

@@ -225,6 +225,6 @@ internal fun describeUnsaved(activity: MapActivity, saved: FavouritePoint, place
 	else activity.mapLayers.poiMapLayer.getObjectName(place) ?: PointDescription(PointDescription.POINT_TYPE_POI, saved.name)
 
 /** Where a saved place is, as that was saved with it. Empty if nobody knew, for which OsmAnd has a sentence, and where the place is called by it. */
-internal fun addressOf(context: Context, point: FavouritePoint): String = point.address.orEmpty().trim().takeUnless {
+internal fun savedAddress(context: Context, point: FavouritePoint): String = point.address.orEmpty().trim().takeUnless {
 	it == point.name || it == PointDescription.getAddressNotFoundStr(context) || it == PointDescription.getSearchAddressStr(context)
 }.orEmpty()

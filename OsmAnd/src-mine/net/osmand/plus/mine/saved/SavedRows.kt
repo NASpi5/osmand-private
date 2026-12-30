@@ -11,6 +11,7 @@ import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.helpers.AmenityExtensionsHelper
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.place.onlineAddress
 import net.osmand.plus.mine.place.placeSavedWith
 import net.osmand.plus.mine.search.FoundPlace
@@ -19,7 +20,6 @@ import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.mine.search.streetAddress
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 import java.text.Collator
 
@@ -70,9 +70,9 @@ class SavedRows(private val app: OsmandApplication, private val lastFix: LastFix
 		val here = lastFix.get()
 		val from = here ?: app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
 		val metres = MapUtils.getDistance(from, point.latitude, point.longitude)
-		return SavedPlace(point, point.getDisplayName(app), point.description.orEmpty().trim(), addressOf(app, point), metres).apply {
+		return SavedPlace(point, point.getDisplayName(app), point.description.orEmpty().trim(), savedAddress(app, point), metres).apply {
 			if (here != null) {
-				distance = OsmAndFormatter.getFormattedDistance(metres.toFloat(), app)
+				distance = distanceText(app, metres)
 			}
 		}
 	}
@@ -98,7 +98,7 @@ class SavedRows(private val app: OsmandApplication, private val lastFix: LastFix
 
 	/** How far they are from [here]. They stay in their order: a finger may be on its way to one of them. */
 	fun measure(places: List<SavedPlace>, here: LatLon) = places.forEach {
-		it.distance = OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(here, it.point.latitude, it.point.longitude).toFloat(), app)
+		it.distance = distanceText(app, MapUtils.getDistance(here, it.point.latitude, it.point.longitude))
 	}
 
 	private fun keyOf(point: FavouritePoint): Any = Triple(point.latitude, point.longitude, point.amenityOriginName)

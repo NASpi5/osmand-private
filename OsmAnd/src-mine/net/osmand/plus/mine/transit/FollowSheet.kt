@@ -10,13 +10,13 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.directions.fitBetween
 import net.osmand.plus.mine.directions.withRoom
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.MapFingers
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
 import net.osmand.plus.mine.map.SheetView
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
 
 /**
@@ -154,7 +154,7 @@ class FollowSheet(private val activity: MapActivity, internal val trip: JourneyT
 		onRun(RunPage(of.source, of.line, departure, others, ride))
 	}
 
-	internal fun distance(metres: Int): String = OsmAndFormatter.getFormattedDistance(metres.toFloat(), activity.app)
+	internal fun distance(metres: Int): String = distanceText(activity.app, metres)
 
 	private companion object {
 		/** So long after somebody has moved the map it stays where it is. */

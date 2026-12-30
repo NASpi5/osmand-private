@@ -8,12 +8,12 @@ import net.osmand.data.Street
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.helpers.FileNameTranslationHelper
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.transit.AllLines
 import net.osmand.plus.mine.transit.NamedLine
 import net.osmand.plus.mine.transit.aboutLine
 import net.osmand.plus.search.listitems.QuickSearchListItem
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -56,7 +56,7 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 			return ""
 		}
 		val from = lastFix.get() ?: app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
-		return OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(from, place).toFloat(), app)
+		return distanceText(app, MapUtils.getDistance(from, place))
 	}
 
 	private fun describe(place: Amenity, result: SearchResult): Pair<String, String> {

@@ -17,6 +17,7 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
@@ -275,7 +276,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			else -> app.getString(if (failure == null) R.string.mine_way_no_maps_about else R.string.mine_ways_maps_about, names)
 		}
 		val isOffered = !online.isOn && online.canFind(mode)
-		val about = listOf(failure?.let { app.getString(it.about, OsmAndFormatter.getFormattedDistance(online.mostMetres(mode), app)) }.orEmpty(), needed)
+		val about = listOf(failure?.let { app.getString(it.about, distanceText(app, online.mostMetres(mode))) }.orEmpty(), needed)
 			.filter { it.isNotEmpty() }.joinToString("\n\n")
 		val ask = if (isOffered) RouteTrouble.Instead(app.getString(R.string.mine_ways_find), R.drawable.mine_ic_globe, ::askOnline) else null
 		// The first one that can help goes first. A server that has said no says so again
@@ -363,7 +364,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val end = Date(start.time + seconds * 1000L)
 		val arrives = timeBeside(activity, end, start)
 		val isLater = time != null && !isOver
-		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app),
+		return RouteLine(way, isRoute, seconds, distanceText(app, metres),
 			if (isLater) "${timeAndDay(activity, start)} – $arrives" else app.getString(R.string.mine_way_arrive, arrives),
 			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, timeBeside(activity, start, end)) else arrives, rank,
 			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, if (way.hasTolls) app.getString(R.string.mine_way_tolls) else null,

@@ -7,7 +7,7 @@ import androidx.annotation.StringRes
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.tripTime
-import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.plus.mine.distanceText
 import java.util.Date
 import java.util.Formatter
 import java.util.Locale
@@ -29,7 +29,7 @@ internal class JourneyText(private val app: OsmandApplication) {
 		for (leg in journey.legs) {
 			when {
 				leg.isStep -> continue
-				leg.isWalk -> lines += walk(context, leg, OsmAndFormatter.getFormattedDistance(leg.metres.toFloat(), app))
+				leg.isWalk -> lines += walk(context, leg, distanceText(app, leg.metres))
 				else -> {
 					val towards = leg.towards?.let { " " + context.getString(R.string.mine_transit_towards, it) }.orEmpty()
 					val stop = listOfNotNull(leg.from.name, leg.from.platform).joinToString(", ")
