@@ -93,7 +93,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override fun carryOut(choice: Choice, wishes: Set<Wish>) {
 		when {
 			// A point of a route is taken by its full name, home and work only by a tap
-			page.isChoosing -> if (state.choosing == null && choice is Choice.Open) page.open(choice.result) else page.hideKeyboard()
+			page.isChoosing -> if (!page.isOwnChosen && choice is Choice.Open) page.open(choice.result) else page.hideKeyboard()
 			choice is Choice.Open -> page.open(choice.result)
 			// Its rows tell in which part of the town each High Street is, and pins do not
 			choice is Choice.ShowAll && choice.isToTell -> page.hideKeyboard()
