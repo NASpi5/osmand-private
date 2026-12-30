@@ -281,19 +281,9 @@ public class DownloadOsmandIndexesHelper {
 			IndexFileList result = new IndexFileList();
 			log.debug("Start loading list of index files");
 			try {
+				// Mapsand: the list is the same for everybody. OsmAnd says here for how many days the phone has had the app, how often it
+				// was started, and a number that stands for the phone
 				String strUrl = app.getAppCustomization().getIndexesUrl();
-				long nd = app.getAppInitializer().getFirstInstalledDays();
-				if (nd > 0) {
-					strUrl += "&nd=" + nd;
-				}
-				strUrl += "&ns=" + app.getAppInitializer().getNumberOfStarts();
-				try {
-					if (app.isUserAndroidIdAllowed()) {
-						strUrl += "&aid=" + app.getUserAndroidId();
-					}
-				} catch (Exception e) {
-					log.error(e);
-				}
 				log.info(strUrl);
 				XmlPullParser parser = XmlPullParserFactory.newInstance().newPullParser();
 				URLConnection connection = NetworkUtils.getHttpURLConnection(strUrl);

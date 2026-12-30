@@ -114,7 +114,8 @@ public class DownloadFileHelper {
 							}
 						}
 						HttpURLConnection conn = NetworkUtils.getHttpURLConnection(url);
-						conn.setRequestProperty("User-Agent", Version.getFullVersion(ctx)); //$NON-NLS-1$
+						// Mapsand: not the name of this app, which few have
+						conn.setRequestProperty("User-Agent", Version.getVersionForServers(ctx)); //$NON-NLS-1$
 						conn.setReadTimeout(AndroidNetworkUtils.READ_TIMEOUT);
 						if (fileread > 0) {
 							String range = "bytes="+fileread + "-" + (length -1); //$NON-NLS-1$ //$NON-NLS-2$

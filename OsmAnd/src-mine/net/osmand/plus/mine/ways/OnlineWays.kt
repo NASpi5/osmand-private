@@ -11,6 +11,7 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.directions.Pace
 import net.osmand.plus.mine.isTooSlow
+import net.osmand.plus.mine.patience
 import net.osmand.plus.mine.traffic.avoidedBy
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
@@ -322,14 +323,16 @@ class OnlineWays(private val app: OsmandApplication) {
 	private fun send(connection: HttpURLConnection, question: String): String {
 		connection.requestMethod = "POST"
 		connection.doOutput = true
-		connection.connectTimeout = CONNECT_MS
-		connection.readTimeout = READ_MS
+		connection.connectTimeout = patience(CONNECT_MS)
+		connection.readTimeout = patience(READ_MS)
 		connection.setRequestProperty("Content-Type", "application/json")
 		connection.setRequestProperty("Accept", "application/json")
 		connection.setRequestProperty("User-Agent", PLAIN_CLIENT_NAME)
 		// Valhalla's makers ask every app to say in this which one it is
 		connection.setRequestProperty("X-Client-Id", CLIENT)
 		connection.outputStream.use { it.write(question.toByteArray()) }
+		// The page on privacy shows what was asked: the address alone says nothing of it here
+		app.onlineDoor.sent.add(connection.url, question)
 		val code = connection.responseCode
 		if (code == HttpURLConnection.HTTP_OK) {
 			return connection.inputStream.bufferedReader().use { it.readText() }

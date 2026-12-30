@@ -155,7 +155,8 @@ public class Version {
 
 	public static String getVersionAsURLParam(@NonNull OsmandApplication app) {
 		try {
-			return "osmandver=" + URLEncoder.encode(getVersionForTracker(app), "UTF-8");
+			// Mapsand: as OsmAnd's own build of this code would say it
+			return "osmandver=" + URLEncoder.encode(getVersionForServers(app), "UTF-8");
 		} catch (UnsupportedEncodingException e) {
 			throw new IllegalStateException(e);
 		}
@@ -203,6 +204,15 @@ public class Version {
 		return HMD_BRAND_NAME.equalsIgnoreCase(Build.BRAND)
 				&& HMD_MANUFACTURER_NAME.equalsIgnoreCase(Build.MANUFACTURER)
 				&& HMD_MODEL_NAME.equalsIgnoreCase(Build.MODEL);
+	}
+
+	/**
+	 * Mapsand: what the servers that OsmAnd's own part of the app asks are told that it is. Few phones have this app: by its name and
+	 * the number of its release each of them could be told from all others, whatever address it asks from.
+	 */
+	@NonNull
+	public static String getVersionForServers(@NonNull OsmandApplication app) {
+		return "OsmAnd~ " + getAppVersion(app).replaceFirst("[^0-9.].*$", "");
 	}
 
 	public static String getVersionForTracker(@NonNull OsmandApplication app) {

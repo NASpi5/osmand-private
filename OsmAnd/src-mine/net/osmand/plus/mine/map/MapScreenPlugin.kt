@@ -154,6 +154,16 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
+		tellNothingOfPhone()
+	}
+
+	/**
+	 * OsmAnd gives each phone a number that goes along with what it asks its server, unless somebody finds the setting for that, and
+	 * asks on some day whether it may report how it is used. Neither here: its settings can still turn both on.
+	 */
+	private fun tellNothingOfPhone() {
+		override(app.settings.SEND_UNIQUE_USER_IDENTIFIER, false)
+		override(app.settings.SEND_ANONYMOUS_DATA_REQUEST_PROCESSED, true)
 	}
 
 	/**
@@ -167,13 +177,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		override(app.settings.FULLSCREEN_HIDE_NAVIGATION_BAR, false)
 	}
 
-	/** Another default than OsmAnd's for one of its switches: what a profile says stays. */
+	/** Another default than OsmAnd's for one of its switches: what somebody has set stays. */
 	private fun override(preference: OsmandPreference<Boolean>, value: Boolean) {
-		val mode = app.settings.applicationMode
 		preference.overrideDefaultValue(value)
 		// OsmAnd may have read it by now, and would go on with the old default
-		if (!preference.isSetForMode(mode) && preference.get() != value) {
-			preference.resetModeToDefault(mode)
+		if (!preference.isSet && preference.get() != value) {
+			preference.resetToDefault()
 		}
 	}
 

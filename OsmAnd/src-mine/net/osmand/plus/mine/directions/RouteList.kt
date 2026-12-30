@@ -19,6 +19,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
+import net.osmand.plus.mine.privacy.noConnectionText
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.TripTime
@@ -264,7 +265,10 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		LOG.info("Directions: the phone finds no way, ${lacking.size} maps are missing; online: ${if (!online.isOn) "off" else failure ?: "not asked"}")
 		val download = missing?.let { RouteTrouble.Instead(app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download, ::getMaps) }
 		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh) { routing.onSettingsChanged(true) }
+		// The door that the app goes online by may be what keeps the question in
+		val shut = failure?.takeIf { it == OnlineWays.Failure.NO_CONNECTION }?.title?.let { usual -> noConnectionText(app, usual).takeIf { it != usual } }
 		val title = app.getString(when {
+			shut != null -> shut
 			failure != null -> failure.title
 			missing == null -> R.string.mine_way_not_found
 			lacking.isEmpty() -> R.string.mine_way_old_maps
@@ -276,7 +280,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			else -> app.getString(if (failure == null) R.string.mine_way_no_maps_about else R.string.mine_ways_maps_about, names)
 		}
 		val isOffered = !online.isOn && online.canFind(mode)
-		val about = listOf(failure?.let { app.getString(it.about, distanceText(app, online.mostMetres(mode))) }.orEmpty(), needed)
+		val about = listOf(failure?.let { app.getString(it.about, distanceText(app, online.mostMetres(mode))) }.orEmpty(), if (shut != null) app.getString(R.string.mine_door_about) else "", needed)
 			.filter { it.isNotEmpty() }.joinToString("\n\n")
 		val ask = if (isOffered) RouteTrouble.Instead(app.getString(R.string.mine_ways_find), R.drawable.mine_ic_globe, ::askOnline) else null
 		// The first one that can help goes first. A server that has said no says so again

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import androidx.annotation.WorkerThread
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.text.HtmlCompat
@@ -14,6 +15,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.clientNameFor
+import net.osmand.plus.mine.privacy.DoorClient
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -76,16 +78,25 @@ class Wikipedia(private val app: OsmandApplication) {
 	}
 
 	private val client by lazy {
-		OkHttpClient.Builder()
-			.cache(Cache(store, CACHE_BYTES))
-			.connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-			.readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-			.build()
+		DoorClient(app.onlineDoor) {
+			OkHttpClient.Builder()
+				.cache(Cache(store, CACHE_BYTES))
+				.connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+				.readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+		}
 	}
 
 	var isOn: Boolean
 		get() = preferences.getBoolean(ON, true)
 		set(on) = preferences.edit().putBoolean(ON, on).apply()
+
+	/** Nothing of what has been fetched stays on the phone. An IOException if some of it does. */
+	@WorkerThread
+	fun forget() {
+		articles.evictAll()
+		pictures.evictAll()
+		client.get().cache?.evictAll()
+	}
 
 	/** Whether the map links the place to an article or a photo. */
 	fun knows(place: Amenity): Boolean = isOn && keyOf(place) != null
@@ -277,7 +288,7 @@ class Wikipedia(private val app: OsmandApplication) {
 	private fun <T> ask(address: String, read: (ResponseBody) -> T?): T? {
 		// Wikimedia wants to know which app asks. It is the same for every phone
 		val request = Request.Builder().url(address).header("User-Agent", clientNameFor(app, Uri.parse(address).host.orEmpty())).build()
-		client.newCall(request).execute().use { response ->
+		client.get().newCall(request).execute().use { response ->
 			if (response.code == 404) {
 				return null
 			}
