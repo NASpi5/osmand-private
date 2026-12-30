@@ -235,7 +235,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 
 			private fun show(collection: SearchResultCollection?, finished: Boolean) {
 				// The engine keeps most of what it finds back for "Show more". Its order is that of what it shows first
-				val results = house.with(collection?.currentSearchResults.orEmpty())
+				val results = house.with(collection?.currentSearchResults.orEmpty()).filterNot(::isNeedless)
 				val ranked = ranking.rank(withBefore(results).sortedBy { it.spatialSearchVisibleLevel })
 				// Of a name that is about to be corrected nothing is shown as it stands
 				val isDoubtful = isDoubtful(ranked)
@@ -400,6 +400,10 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 				}
 				return if (fits) null else saidNext()
 			}
+
+			/** The engine knows no "farmacia" and tells of a "farmhouse": not a slip of who typed it. In the list that would stand for something of the name. */
+			private fun isNeedless(result: SearchResult): Boolean = result.objectType == ObjectType.SUGGESTION && result.localeName?.trim().orEmpty().let { suggested ->
+				!suggested.equals(text.trim(), ignoreCase = true) && withKnown(suggested).equals(text.trim(), ignoreCase = true) }
 
 			/** The spelling with the words that need none as they were typed: a "tesla charger" is no "charter". */
 			private fun withKnown(suggested: String): String {
