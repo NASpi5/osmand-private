@@ -42,8 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.saved.SavedList
+import net.osmand.plus.mine.search.TintedIcon
 
 private val PHOTO_HEIGHT = 176.dp
 private val PHOTO_SHAPE = RoundedCornerShape(12.dp)
@@ -99,11 +103,22 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 		if (state.text.isNotEmpty()) {
 			About(sheet)
 		}
-		if (state.note.isNotEmpty()) {
+		val list = state.list
+		val hasNote = state.note.isNotEmpty()
+		if (list != null) {
+			DetailRow({ ListSign(list) }, { sheet.openList(list) }, if (hasNote) ({ sheet.copy(state.note) }) else null) {
+				Column {
+					Text(stringResource(R.string.mine_place_in_list, list.name))
+					if (hasNote) {
+						Text(state.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
+				}
+			}
+		} else if (hasNote) {
 			DetailRow(R.drawable.mine_ic_note, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
 		}
 		if (state.address.isNotEmpty()) {
-			DetailRow(R.drawable.mine_ic_pin, { sheet.copy(state.address) }, { sheet.copy(state.address) }) {
+			DetailRow(R.drawable.mine_ic_pin, sheet::showOnMap, { sheet.copy(state.address) }) {
 				Text(state.address)
 			}
 		}
@@ -231,15 +246,25 @@ private fun Facts(facts: List<PlaceFact>) {
 	}
 }
 
+/** The sign of a list of saved places, in the list's own colour as on the map. */
+@Composable
+private fun ListSign(list: SavedList) {
+	val context = LocalContext.current
+	TintedIcon(remember(list.icon) { PlaceGlyphs.of(context).of(list.icon)?.asDrawable() }, Color(list.colour), 24.dp)
+}
+
 /** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
+@Composable
+private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
+	DetailRow({ Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary) }, onClick, onCopy, unfolded, text)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy: (() -> Unit)? = null,
-	unfolded: Boolean? = null, text: @Composable () -> Unit) {
+private fun DetailRow(sign: @Composable () -> Unit, onClick: () -> Unit, onCopy: (() -> Unit)?, unfolded: Boolean? = null, text: @Composable () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = onCopy, onClick = onClick).heightIn(min = 52.dp)
 		.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-		Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = colors.primary)
+		sign()
 		Spacer(Modifier.width(24.dp))
 		Box(Modifier.weight(1f)) { text() }
 		if (unfolded != null) {

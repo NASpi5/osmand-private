@@ -91,6 +91,12 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 		state.open = true
 	}
 
+	/** With one of the lists open. */
+	fun openList(id: String, night: Boolean) {
+		open(night)
+		state.lists.find { it.id == id }?.let { open(it) }
+	}
+
 	/** Back: from a list to the lists, from the lists to the map. */
 	fun back() {
 		if (state.list != null) {

@@ -34,6 +34,7 @@ import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.saved.SavedList
 import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.plugins.PluginsHelper
@@ -77,6 +78,7 @@ class PlaceDetails {
 		}
 		this.state = state
 		state.address = addressOf(place, menu)
+		state.list = savedOf(menu)?.let { listOf(context, it) }
 		val sheet = PlaceSheet(context, menu, state, nightMode)
 		val view = ComposeView(context).apply {
 			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
@@ -163,6 +165,10 @@ class PlaceDetails {
 	fun savedOf(menu: MapContextMenu): FavouritePoint? =
 		menu.`object`.let { it as? FavouritePoint ?: (it as? PlaceDetailsObject)?.favouritePoint }
 
+	/** The list that it is in. Home, work and the parked car are in none. */
+	private fun listOf(context: Context, point: FavouritePoint): SavedList? =
+		if (point.isSpecialPoint) null else SavedPlaces(context.applicationContext as OsmandApplication).lists().find { it.id == point.category }
+
 	/** What the user wrote about it. */
 	private fun noteOf(menu: MapContextMenu): String = savedOf(menu)?.description?.trim().orEmpty()
 
@@ -196,8 +202,10 @@ class PlaceDetails {
 		line.maxLines = Int.MAX_VALUE
 		val point = savedOf(menu)?.takeIf { it.specialPointType != SpecialPointType.PARKING } ?: return false
 		val context = line.context
-		val list = if (point.isSpecialPoint) null
-			else SavedPlaces(context.applicationContext as OsmandApplication).lists().find { it.id == point.category } ?: return false
+		val list = listOf(context, point)
+		if (list == null && !point.isSpecialPoint) {
+			return false
+		}
 		val kind = if (list == null) null else amenityOf(menu)?.let(::placeKind)
 		line.text = listOfNotNull(list?.name, kind, point.address).filter { it.isNotBlank() }.joinToString(" · ")
 		line.maxLines = 1
@@ -299,6 +307,8 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	val phone = first(place.phone)
 	val site = first(place.site)
 	var address by mutableStateOf("")
+	/** The one that it is saved in. */
+	var list by mutableStateOf<SavedList?>(null)
 
 	/** The sheet has been pulled up so far that some of this is on the screen. */
 	var seen by mutableStateOf(false)
@@ -378,6 +388,13 @@ class PlaceSheet(private val context: Context, private val menu: MapContextMenu,
 		AndroidUtils.openUrl(context, Uri.parse(if ("://" in address) address else "https://$address"), night)
 
 	fun call() = dial(context, state.phone)
+
+	/** The place's pin is in sight again. */
+	fun showOnMap() = menu.openMenuHalfScreen()
+
+	fun openList(list: SavedList) {
+		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.openList(list.id, night)
+	}
 
 	fun copy(text: String) = ShareMenu.copyToClipboardWithToast(context, text, false)
 }

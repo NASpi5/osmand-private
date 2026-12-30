@@ -63,6 +63,7 @@
 	<string name="mine_osm_attribution" translatable="false">Map data © OpenStreetMap contributors</string>
 	<string name="mine_save" translatable="false">Save</string>
 	<string name="mine_saved" translatable="false">Saved</string>
+	<string name="mine_place_in_list" translatable="false">Saved in %1$s</string>
 	<string name="mine_saved_lists" translatable="false">Your lists</string>
 	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
 	<string name="mine_saved_manage" translatable="false">Manage saved places</string>

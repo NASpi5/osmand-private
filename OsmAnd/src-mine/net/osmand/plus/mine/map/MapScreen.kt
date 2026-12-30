@@ -439,6 +439,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transitSheet.search(line, lastFix.origin(), state.night)
 	}
 
+	/** The page of saved places with one of its lists open. */
+	fun openList(id: String, night: Boolean) = savedPage.openList(id, night)
+
 	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
 
