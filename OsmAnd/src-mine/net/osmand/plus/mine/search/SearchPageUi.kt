@@ -398,17 +398,21 @@ private fun Results(page: SearchPage) {
 	}
 	val searched = state.corrected ?: state.text.text
 	val typed = remember(searched) { wordsOf(searched) }
-	// The row on top, if it is a place
+	// The row on top, if it is a place: one that was found, or one from before
 	val lead = remember(state.results, state.quick, state.chain) {
-		state.results.firstOrNull()?.takeIf { state.quick.isEmpty() && state.onlineAt > 0 && (state.chain == null || state.chainAt > 0) && page.offersWay(it) }
+		val first = if (state.quick.isNotEmpty()) state.quick.first().result
+			else state.results.firstOrNull()?.takeIf { state.onlineAt > 0 && (state.chain == null || state.chainAt > 0) }
+		first?.takeIf(page::offersWay)
 	}
 	LazyColumn(Modifier.fillMaxSize(), list) {
 		state.start?.let { start -> item { StartRow(start) } }
 		items(state.quick) { row ->
 			val named = row.result.`object` as? NamedLine
 			if (named != null) LineRow(named.line, row.text.detail) { page.open(row.result) }
-			else ResultRow(row.result, page, row.text, row.icon, typed) {
-				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
+			else WithWay(row.result, page, row.result === lead) {
+				ResultRow(row.result, page, row.text, row.icon, typed) {
+					if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
+				}
 			}
 		}
 		state.corrected?.let { corrected -> item { Corrected(corrected.trim(), state.text.text.trim(), page::searchAsTyped) } }
@@ -457,11 +461,15 @@ private fun Results(page: SearchPage) {
 	}
 }
 
-/** [isLead]: it is the first of all, and one gets there from right under it, or sets out at once. */
 @Composable
-private fun PlaceRow(result: SearchResult, page: SearchPage, typed: List<String>, isLead: Boolean) {
+private fun PlaceRow(result: SearchResult, page: SearchPage, typed: List<String>, isLead: Boolean) =
+	WithWay(result, page, isLead) { ResultRow(result, page, typed = typed) }
+
+/** The [row] of a place. [isLead]: it is the first of all, and one gets there from right under it, or sets out at once. */
+@Composable
+private fun WithWay(result: SearchResult, page: SearchPage, isLead: Boolean, row: @Composable () -> Unit) {
 	Column {
-		ResultRow(result, page, typed = typed)
+		row()
 		if (isLead) {
 			// More is found while a finger is on its way. A trip begins without a question, and it should not be one to the place that has just come first
 			val since = remember(result.location, result.localeName) { SystemClock.uptimeMillis() }

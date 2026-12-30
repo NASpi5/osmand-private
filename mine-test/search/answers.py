@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Asks Wikipedia and postcodes.io what the search lab wants to know of them, as the app does, and keeps it in answers.json.
+"""Asks Wikipedia, postcodes.io and Photon what the search lab wants to know of them, as the app does, and keeps it in answers.json.
 
     python3 answers.py < missing.txt
 
-The lab lists what it has no answer for in missing.txt: "wikipedia eiffel tower", "postcode SW1A1AA". What is in the file already
-is not asked again. Wikimedia allows ten questions a minute to a client that does not say who is behind it, one at a time.
+The lab lists what it has no answer for in missing.txt: "wikipedia eiffel tower", "postcode SW1A1AA", "photon default hotel sacher
+wien". What is in the file already is not asked again. Wikimedia allows ten questions a minute to a client that does not say who is
+behind it, one at a time. Photon's server at komoot is there for everybody and wants nothing but a fair use of it.
 """
 import json
 import pathlib
@@ -15,9 +16,11 @@ import urllib.parse
 import urllib.request
 
 FILE = pathlib.Path(__file__).parent / "answers.json"
-SECONDS = {"wikipedia": 6.5, "postcode": 1}
+SECONDS = {"wikipedia": 6.5, "postcode": 1, "photon": 3}
 PAGE = ("title", "index", "coordinates", "description", "pageprops", "length")
 CODE = ("postcode", "outcode", "latitude", "longitude", "admin_district", "country")
+FAR = ("osm_type", "osm_id", "osm_key", "osm_value", "type", "name", "housenumber", "street", "locality", "district", "city", "county",
+       "state", "country", "countrycode", "postcode", "extent")
 
 def main_spots(page):
     """An article can have a hundred spots in its text. The app wants the one of the thing itself, or the only one."""
@@ -43,6 +46,13 @@ def postcode(code):
     result = get("https://api.postcodes.io/" + kind + code)["result"]
     return {"result": {key: result[key] for key in CODE if key in result}}
 
+def photon(asked):
+    # The same question as in Photon.kt, with the map at Trafalgar Square
+    names, _, text = asked.partition(" ")
+    found = get("https://photon.komoot.io/api/?" + urllib.parse.urlencode({"limit": 10, "lang": names, "lat": 51.5, "lon": -0.1, "q": text}))
+    return {"features": [{"geometry": {"coordinates": place["geometry"]["coordinates"]},
+                          "properties": {key: place["properties"][key] for key in FAR if key in place["properties"]}} for place in found["features"]]}
+
 def save(answers):
     lines = [f"{json.dumps(key, ensure_ascii=False)}: {json.dumps(answers[key], ensure_ascii=False, separators=(',', ':'))}"
              for key in sorted(answers)]
@@ -56,7 +66,7 @@ def main():
         if not name or key in answers or service not in SECONDS:
             continue
         try:
-            answers[key] = {"wikipedia": wikipedia, "postcode": postcode}[service](name)
+            answers[key] = {"wikipedia": wikipedia, "postcode": postcode, "photon": photon}[service](name)
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 sys.exit(f"{key}: answer {e.code}, {len(answers)} answers kept")

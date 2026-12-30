@@ -16,6 +16,7 @@ internal class StartSearch(private val host: SearchHost, private val way: Questi
 
 	override var asksWorld = false
 		private set
+	override val asksFar: Boolean get() = asksWorld && isAsked && host.asksFar
 	override val above = emptyList<RowAbove>()
 	override val isChoosing = true
 	override var online = Online.OFF

@@ -42,6 +42,8 @@ data class Question(
 	 */
 	val called: String = "",
 	val calledKind: PlaceKind? = null,
+	/** That is only half of the word for the kind, or most of it, and so no plural: with "dishoom kings cross" nobody asks for crossrail. */
+	val isHalfKind: Boolean = false,
 	/** The same before half of the kind is there: "Soho r" may be on its way to the restaurants there. Good for a row, and for nothing else. */
 	val begun: String = "",
 	val begunKind: PlaceKind? = null,
@@ -60,7 +62,9 @@ data class Question(
 	/** Nothing goes by the text, and this is what may be meant by it: see [Questions.guess]. */
 	val isGuess: Boolean = false,
 	/** But before that is taken for granted, somebody online is to be asked for the name: "Katz's Delicatessen" is not any deli. */
-	val isNameFirst: Boolean = false
+	val isNameFirst: Boolean = false,
+	/** The same where only the word for the kind tells it, and the rest of the text says nothing: "hotel miramonti corvara". */
+	val isUnsure: Boolean = false
 ) {
 	/**
 	 * What the phone is to be asked for. Its maps have "Bank" and that this is a station, and nobody there calls it a tube station:
@@ -69,7 +73,7 @@ data class Question(
 	val asked: String get() = if (calledKind == null) name else name.replace(RAIL_STATION, " station")
 
 	/** Many of a kind are asked for: "Covent Garden hotels" are not the Covent Garden Hotel. */
-	val isMany: Boolean get() = (calledKind ?: kind) != null && name.endsWith('s', ignoreCase = true)
+	val isMany: Boolean get() = (calledKind ?: kind) != null && !isHalfKind && name.endsWith('s', ignoreCase = true)
 
 	/** The same with the place behind the kind: "pubs Victoria Park". */
 	val isManyFirst: Boolean get() = kind != null && name.removeSuffix(where).trimEnd().endsWith('s', ignoreCase = true)
@@ -260,11 +264,13 @@ class Questions(private val kinds: PlaceKinds) {
 		placed(words)?.let { return Question(name, it.asked.kind, it.where.joinToString(" "), it.isInside, !it.isInside && !it.isInNames, it.isInNames,
 			isNearMe, wishes + it.asked.wishes) }
 		// As many of the last words as are a kind: "tube station" rather than "station", "hat shop" rather than "shop". But there is a "Cheese Bar"
-		val (at, calledKind) = kindAtEnd(words) { named(it, kinds::sold) ?: if (words.dropLast(it.size).all(::isPraise)) null else both(it)?.kind }
-			?: halfKindAtEnd(words) ?: (words.size to null)
+		val end = kindAtEnd(words) { named(it, kinds::sold) ?: if (words.dropLast(it.size).all(::isPraise)) null else both(it)?.kind }
+		val halfEnd = if (end == null) halfKindAtEnd(words) else null
+		val isHalfKind = halfEnd != null
+		val (at, calledKind) = end ?: halfEnd ?: (words.size to null)
 		val called = if (calledKind != null) words.take(at).joinToString(" ") else ""
 		if (whole != null) {
-			return Question(name, whole.kind, isMaybeName = true, isNearMe = isNearMe, wishes = wishes + whole.wishes, called = called, calledKind = calledKind)
+			return Question(name, whole.kind, isMaybeName = true, isNearMe = isNearMe, wishes = wishes + whole.wishes, called = called, calledKind = calledKind, isHalfKind = isHalfKind)
 		}
 		// "pizza soho": as many of the first words as are a kind, and the rest is where, if the whole is no name
 		for (i in words.size - 1 downTo 1) {
@@ -286,7 +292,7 @@ class Questions(private val kinds: PlaceKinds) {
 				return Question(name, asked.kind, isNearMe = isNearMe, wishes = wishes + asked.wishes)
 			}
 			return Question(name, asked.kind, words.drop(i).joinToString(" "), isMaybeName = true, isNearMe = isNearMe,
-				wishes = wishes + asked.wishes, called = called, calledKind = calledKind)
+				wishes = wishes + asked.wishes, called = called, calledKind = calledKind, isHalfKind = isHalfKind)
 		}
 		// The last of these words, as a name may have one as well
 		for (i in words.size - 2 downTo 1) {
@@ -301,7 +307,7 @@ class Questions(private val kinds: PlaceKinds) {
 				what = lines[0], isByComma = true, lines = withNumbers(lines.dropLast(1)))
 		}
 		val (begunAt, begunKind) = (if (calledKind == null) begunKindAtEnd(words) else null) ?: (0 to null)
-		return Question(name, isNearMe = isNearMe, wishes = wishes, called = called, calledKind = calledKind,
+		return Question(name, isNearMe = isNearMe, wishes = wishes, called = called, calledKind = calledKind, isHalfKind = isHalfKind,
 			begun = words.take(begunAt).joinToString(" "), begunKind = begunKind, isPostcode = POSTCODE_BEGINNING.matches(name))
 	}
 
@@ -405,17 +411,20 @@ class Questions(private val kinds: PlaceKinds) {
 	fun guess(question: Question): Question? {
 		val name = question.name
 		val kind = question.kind
-		val guess = question.copy(isGuess = true, isMaybeName = false, called = "", calledKind = null, begun = "", begunKind = null, halfWish = "")
+		val guess = question.copy(isGuess = true, isMaybeName = false, called = "", calledKind = null, isHalfKind = false, begun = "", begunKind = null, halfWish = "")
 		if (kind != null) {
 			if (question.where.isEmpty() || !question.isMaybeName && !question.isGuess) {
 				return null
 			}
 			// Nobody knows where that would be: "meat feast", "restaurant viande". But who asks for restaurants in a town wants none around here
-			val told = had(question.where.split(' '), kind)?.kind ?: if (question.isManyFirst && kind.soldAt.isEmpty()) return null else kind.calledSo(name)
-			return guess.copy(kind = told, where = "", isInside = false, isBeside = false)
+			val told = had(question.where.split(' '), kind)?.kind
+			if (told == null && question.isManyFirst && kind.soldAt.isEmpty()) {
+				return null
+			}
+			return guess.copy(kind = told ?: kind.calledSo(name), where = "", isInside = false, isBeside = false, isUnsure = told == null)
 		}
 		if (question.where.isNotEmpty()) {
-			return if (question.isAddress || question.isByComma) null else kinds.about(question.what)?.let { guess.copy(kind = it, what = "") }
+			return if (question.isAddress || question.isByComma) null else kinds.about(question.what)?.let { guess.copy(kind = it, what = "", isUnsure = it.isByName) }
 		}
 		val words = name.split(' ')
 		for (i in words.size - 1 downTo 1) {
@@ -424,8 +433,10 @@ class Questions(private val kinds: PlaceKinds) {
 				return guess.copy(kind = there, where = words.drop(i).joinToString(" "))
 			}
 		}
-		return kinds.about(name)?.let { guess.copy(kind = it) }
-			?: kindAtEnd(words) { named(it, kinds::named) ?: both(it)?.kind }?.second?.takeIf { it.isSold }?.let { guess.copy(kind = it.calledSo(name), isNameFirst = true) }
+		// "Pizzeria da michele napoli" may be the name of one, more than "scarpe da trekking" is that of a shoe shop
+		val isMaybeCalled = kinds.inOtherWords(words[0]) != null && words.drop(1).count { it.lowercase() !in IN_NAMES } > 1
+		return kinds.about(name)?.let { guess.copy(kind = it, isUnsure = isMaybeCalled) }
+			?: kindAtEnd(words) { named(it, kinds::named) ?: both(it)?.kind }?.second?.takeIf { it.isSold }?.let { guess.copy(kind = it.calledSo(name), isNameFirst = true, isUnsure = true) }
 	}
 
 	/** The kind of places that the words are for, by what [kindOf] makes of them, with what is said of it before it and behind it. */

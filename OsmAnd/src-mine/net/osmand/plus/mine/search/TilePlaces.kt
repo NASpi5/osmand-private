@@ -28,7 +28,7 @@ import kotlin.math.hypot
  *
  * Their server learns which tiles that were, as it does from the map on the screen, and nothing of what was looked for.
  * An area is read from its middle on until there is enough: a tile of a big city is half a megabyte. What was read is
- * kept on the phone for a day. The switch of the search online is that of this one as well.
+ * kept on the phone for a day. The switch of the search online is that of this one as well, and the page on privacy has one for it alone.
  */
 class TilePlaces(private val app: OsmandApplication, private val cover: MapCover) {
 
@@ -47,7 +47,7 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 
 	/** Whether this is where to look for places around that spot: no map on the phone has it, and the search may go online. */
 	@WorkerThread
-	fun isFor(at: LatLon): Boolean = online.isOn && !cover.has(at)
+	fun isFor(at: LatLon): Boolean = online.asks(SearchService.TILES) && !cover.has(at)
 
 	/** The places of a kind around the spot. No more tiles are read once there are [enough] that surely are one. Waits; an IOException if none comes. */
 	@WorkerThread

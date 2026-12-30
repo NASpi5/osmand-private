@@ -17,9 +17,13 @@ internal interface SearchHost {
 	val words: SearchWords
 	val services: OnlineSearch
 	val world: WorldPlaces
+	val photon: Photon
 
 	/** False for only what the services said before. */
 	val asksWorld: Boolean get() = true
+
+	/** Whether all of the world may be looked through for an address or a small place: see [Photon]. */
+	val asksFar: Boolean get() = services.asks(SearchService.FAR)
 
 	/** The rows that stand above the list for the text. */
 	val above: List<RowAbove>
@@ -35,6 +39,9 @@ internal interface SearchHost {
 
 	/** Where to look first: around the phone, or, unless [isNearMe], around the middle of a map that shows another part of the world. */
 	fun around(isNearMe: Boolean): LatLon
+
+	/** The middle of the map: a service online is told of that where it is to look first, and never of where the phone is. */
+	val middle: LatLon
 
 	/** The language that places are to be named in. */
 	fun language(): String

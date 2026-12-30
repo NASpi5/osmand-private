@@ -56,6 +56,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 	override val words = LabWords()
 	override val services = OnlineSearch(android.content.Context(), answers)
 	override val world = WorldPlaces(answers, maps::covers)
+	override val photon = Photon(android.content.Context(), answers)
 	override val isChoosing: Boolean get() = false
 	override var above = emptyList<RowAbove>()
 
@@ -246,11 +247,18 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 
 	override fun around(isNearMe: Boolean): LatLon = here
 
+	override val middle: LatLon get() = here
+
 	override fun language(): String = "en"
 
 	override fun isCurrent(search: TypedSearch): Boolean = current === search
 
-	override fun post(block: () -> Unit) = thread.execute(block)
+	/** What still comes in once all is over is nobody's concern. */
+	override fun post(block: () -> Unit) {
+		if (!thread.isShutdown) {
+			thread.execute(block)
+		}
+	}
 
 	override fun ask(question: () -> Unit) = asker.execute(question)
 
