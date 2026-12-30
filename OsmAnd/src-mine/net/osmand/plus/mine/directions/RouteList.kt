@@ -278,8 +278,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val about = listOf(failure?.let { app.getString(it.about, OsmAndFormatter.getFormattedDistance(online.mostMetres(mode), app)) }.orEmpty(), needed)
 			.filter { it.isNotEmpty() }.joinToString("\n\n")
 		val ask = if (isOffered) RouteTrouble.Instead(app.getString(R.string.mine_ways_find), R.drawable.mine_ic_globe, ::askOnline) else null
-		// The first one that can help goes first
-		val all = if (failure != null && !failure.isPassing) listOfNotNull(download, again) else listOfNotNull(ask, if (failure != null || download == null) again else null, download)
+		// The first one that can help goes first. A server that has said no says so again
+		val all = if (failure != null && !failure.isPassing) listOf(download ?: again) else listOfNotNull(ask, if (failure != null || download == null) again else null, download)
 		return RouteTrouble(title, about, all[0].action, all[0].icon, all.getOrNull(1), if (isOffered) app.getString(R.string.mine_ways_offer) else "", all[0].act)
 	}
 

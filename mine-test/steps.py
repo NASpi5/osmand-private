@@ -2012,11 +2012,18 @@ def _():
     shot("things-with")
     are = rows_of(dump("things-with"))
     check("restaurants that have it are no butchers", there and got and got[2] == ["Restaurants with meat"] and are and all("utcher" not in a for a in are), (there, got, are))
-    # One of the first is a restaurant that nothing but its description speaks for
+    # Among those near by is a restaurant that nothing but its description speaks for: Dehesa in Soho, behind the delis on the way there
     there, got, pinned = looked_for("charcuterie", "Charcuterie")
+    said, found = [], []
+    for _ in range(10):
+        found = nodes()
+        said = [n.get("text") for n in shown(found, "“.*”", text_only=True)]
+        if said:
+            break
+        finger.move((540, 2000, 540, 900), ms=500, hold=200)
+        time.sleep(1.5)
     shot("things-said")
-    found = dump("things-said")
-    said = [n.get("text") for n in shown(found, "“.*”", text_only=True)]
+    dump("things-said")
     check("what the map says of a place in words is quoted where nothing else tells that it has it", there and got and got[0] == "list"
           and any("charcuterie" in text.lower() for text in said), (there, got, said, names_of(found)))
     there, got, pinned = looked_for("cargo pants", "Cargo pants")
@@ -5511,7 +5518,9 @@ def _():
         others = ways(found)
         check("the other two ways are in the list, and that one of them costs a toll", len(others) == 2 and sum("Tolls" in " ".join(texts) for _, texts in others) == 1, others)
         maps = [n.get("text") for n in shown(found, "With .* the phone finds a new way without a connection", text_only=True)]
-        check("and the maps that the way leads through", shown(found, "Download the maps for this way", text_only=True) and maps and "Greater London" not in maps[0] and "Yorkshire" in maps[0], maps)
+        # The motorway cuts through the South East too, so there are five of them: the row names three
+        check("and the maps that the way leads through", shown(found, "Download the maps for this way", text_only=True) and maps and "Greater London" not in maps[0]
+              and "East of England, South East England, East Midlands and 2 more" in maps[0], maps)
         for _ in range(3):
             finger.move((540, 1900, 540, 700), ms=400, hold=150)
             time.sleep(1)
@@ -5557,7 +5566,8 @@ def _():
         # Half a mile aside. The server has no time at first
         server.busy = True
         aside = near[-1][0], near[-1][1] + 0.011
-        travel([near[-1], aside], 14).join()
+        # So many metres a second, and as many knots
+        travel([near[-1], aside], 14, knots=27).join()
         refused = until(lambda: len(server.ways) > asked, 45)
         time.sleep(6)
         kept = find("Stop navigation")
@@ -5584,7 +5594,8 @@ def _():
         kinds = [set(given) - SENT for given in questions]
         check("no stop is near enough to walk: Transitous is asked once more, for journeys that end with a drive", listed and kinds[:2] == [set(), {"postTransitModes"}]
               and all(kind in kinds[:2] for kind in kinds) and SENT <= set(questions[0]) and questions[1]["postTransitModes"] == DRIVEN and questions[1]["maxPostTransitTime"] == "1800", questions[:4])
-        check("the card says so", shown(found, "Nothing was found that stops within walking distance of the destination. The way from the last stop is by car or taxi.", text_only=True))
+        # A bus goes right there, on the next day: so the words are not that nothing stops near by
+        check("the card says so", shown(found, "Some of these are hours faster, with a car or taxi for part of the way.", text_only=True))
         pull_up((540, 1900, 540, 900), WAYS)
         shot("far-night")
         found = dump("far-night")
@@ -5980,12 +5991,13 @@ def _():
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 
-def travel(points, metres):
-    """The phone goes along that way by so many metres a second, while the step looks at what comes of it. Gives the thread that sees to that."""
+def travel(points, metres, knots=0):
+    """The phone goes along that way by so many metres a second, while the step looks at what comes of it. Gives the thread that sees to that.
+    [knots]: what its fixes say of the speed; they are of one that stands still without that."""
     def go():
         for latitude, longitude in spots_along(points, metres):
             began = time.time()
-            adb("emu", "geo", "fix", f"{longitude:.6f}", f"{latitude:.6f}")
+            adb("emu", "geo", "fix", f"{longitude:.6f}", f"{latitude:.6f}", *(("0", "10", str(knots)) if knots else ()))
             time.sleep(max(0, began + 1 - time.time()))
     moving = threading.Thread(target=go, daemon=True)
     moving.start()
