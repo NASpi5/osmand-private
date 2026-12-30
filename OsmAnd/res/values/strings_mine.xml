@@ -358,6 +358,19 @@
 	<string name="mine_filter_show_doubtful" translatable="false">Show %1$d that may fit</string>
 	<string name="mine_filter_none" translatable="false">No place fits</string>
 	<string name="mine_list_map" translatable="false">Map</string>
+	<string name="mine_car" translatable="false">Parked car</string>
+	<string name="mine_car_since" translatable="false">Since %1$s</string>
+	<string name="mine_car_until" translatable="false">Until %1$s</string>
+	<string name="mine_car_change" translatable="false">Change where the car is</string>
+	<string name="mine_history" translatable="false">Recent places and searches</string>
+	<string name="mine_history_all" translatable="false">All recent places and searches</string>
+	<string name="mine_history_today" translatable="false">Today</string>
+	<string name="mine_history_yesterday" translatable="false">Yesterday</string>
+	<string name="mine_history_week" translatable="false">Last 7 days</string>
+	<string name="mine_history_two_weeks" translatable="false">Last 14 days</string>
+	<string name="mine_history_older" translatable="false">Older</string>
+	<string name="mine_results_instead" translatable="false">Search for “%1$s” instead</string>
+	<string name="mine_nothing_found_try" translatable="false">Try fewer or other words, or move the map to where it should be.</string>
 	<string name="mine_holiday_may_differ" translatable="false">%1$s: hours may differ</string>
 	<string name="mine_holiday_new_years_eve" translatable="false">New Year\'s Eve</string>
 	<string name="mine_holiday_new_years_day" translatable="false">New Year\'s Day</string>

@@ -54,6 +54,6 @@ class RecentSearches(private val app: OsmandApplication) {
 		const val SEARCHES = "searches"
 		const val TEXT = "text"
 		const val TIME = "time"
-		const val MOST = 30
+		const val MOST = 300
 	}
 }
