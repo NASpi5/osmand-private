@@ -103,7 +103,9 @@ data class BoardPlace(
 	/** Under which the service knows it. Null: it has to look for what stands around the spot. */
 	val stopId: String? = null,
 	/** The number on the post of a bus stop, where the map has it: in London those are TfL's. */
-	val code: String? = null
+	val code: String? = null,
+	/** Boats leave there. */
+	val isPier: Boolean = false
 )
 
 /** What leaves a station or a stop next. */

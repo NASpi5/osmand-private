@@ -84,8 +84,12 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	private var scope: CoroutineScope? = null
 	private var watching: Job? = null
 
-	/** The number of the last question: what comes for the page before is not for the one that is there now. */
-	private var request = 0
+	/** The number of the last question: what comes for the page before is not for the one that is there now, and what it has not asked for yet nobody needs. */
+	@Volatile private var request = 0
+
+	/** The question that is under way, and the page that it is for. */
+	private var question: Job? = null
+	private var asking: TransitPage? = null
 
 	private var opener = Opener.PLACE
 
@@ -147,6 +151,30 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		scope = null
 		main.removeCallbacksAndMessages(null)
 		onBack.remove()
+		request++
+		pages.clear()
+		// It is there for longer than this screen
+		layer.showRun(null, null, night)
+	}
+
+	/** What was looked for and all that it led to, for the screen after this one: the phone was turned. */
+	class Kept internal constructor(internal val title: String?, internal val pages: List<TransitPage>, internal val height: SheetHeight)
+
+	/** Null if there is nothing of the kind. */
+	fun keep(): Kept? = if (isOverMap && pages.isNotEmpty()) Kept(title, pages.toList(), sheet.height) else null
+
+	fun restore(kept: Kept, night: Boolean) {
+		this.night = night
+		title = kept.title
+		cover(Opener.SEARCH)
+		for (page in kept.pages) {
+			page.trouble = null
+			page.askedAt = 0
+			page.isLookedAt = false
+			pages.add(page)
+		}
+		sheet.moveTo(kept.height)
+		turnTo(pages.last())
 	}
 
 	/** Where in the window its upper edge is, for the buttons that stand on it. Null while it is away. */
@@ -199,15 +227,17 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	private fun openStop(source: StopSource, mode: String, line: String, stop: Stop) {
 		val at = stop.place ?: return
 		val isBus = mode == Leg.BUS || mode == COACH
-		val place = BoardPlace(at, stop.name, !isBus, isBus, stop.id)
+		val isPier = mode == Tfl.RIVER_BUS && source.service == TransitService.TFL
+		val place = BoardPlace(at, stop.name, !isBus && !isPier, isBus, stop.id, isPier = isPier)
 		open(BoardPage(sources.at(place, source), place, line, null, 0L), night)
 	}
 
 	fun openRun(from: BoardRow, departure: Departure) = open(RunPage(from.source, from.line, departure, from.departures), night)
 
-	/** A line of London by what TfL calls it. */
-	fun openLine(id: String, around: LatLon, night: Boolean = this.night) {
-		lines.find(id)?.let { open(LinePage(sources.lines, it, around), night) }
+	/** A line of London by what TfL calls it. False if there is none of that name. */
+	fun openLine(id: String, around: LatLon, night: Boolean = this.night): Boolean {
+		open(LinePage(sources.lines, lines.find(id) ?: return false, around), night)
+		return true
 	}
 
 	/** Another one of its stations. */
@@ -261,15 +291,18 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 	}
 
-	/** Called before each frame of the window: it goes with what it was opened from, and makes way for whatever comes over that. */
-	fun follow() {
+	/** Called before each frame of the window: it goes with what it was opened from, and makes way for whatever comes over that. [night]: the map is dark. */
+	fun follow(night: Boolean) {
 		if (!isOpen) {
 			return
 		}
 		if (isLeft()) {
-			uncover()
-		} else {
-			covered = coveredByTrip()
+			return uncover()
+		}
+		covered = coveredByTrip()
+		if (this.night != night) {
+			this.night = night
+			draw()
 		}
 	}
 
@@ -368,7 +401,7 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			// The place that was there before it may still be on its way down
 			Opener.SEARCH -> !(menu.isActive && menu.isVisible) && !activity.mapRouteInfoMenu.isVisible && !activity.app.routingHelper.isFollowingMode
 		}
-		return !isThere || screens() > screens
+		return !isThere || screens() > screens || activity.dashboard.isVisible
 	}
 
 	private fun screens(): Int = activity.supportFragmentManager.backStackEntryCount
@@ -384,15 +417,19 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 
 	/** Asks for what is on the page, at once if it is not there yet, and again when that is old. */
 	private fun watch(page: TransitPage) {
+		if (question?.isActive == true) {
+			// It is cut off: whoever comes back to that page has to ask again
+			asking?.askedAt = 0
+		}
 		watching?.cancel()
 		val id = ++request
 		watching = scope?.launch {
-			var question: Job? = null
 			while (true) {
 				now = System.currentTimeMillis()
 				val isSeen = view.isShown && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 				if (isSeen && question?.isActive != true && now - page.askedAt >= page.source.restMillis) {
 					page.askedAt = now
+					asking = page
 					question = launch { ask(page, id) }
 				}
 				delay(TICK_MS)
@@ -411,14 +448,14 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		try {
 			withContext(Dispatchers.IO) {
 				when (page) {
-					is RunPage -> askRun(page, ::tell)
+					is RunPage -> askRun(page, id, ::tell)
 					is BoardPage -> page.source.board(page.place) { told -> tell { hear(page) { page.hear(told) } } }
-					is LinePage -> askLine(page, ::tell)
+					is LinePage -> askLine(page, id, ::tell)
 					is StatesPage -> page.stops.states().let { told -> tell { hear(page) { page.hear(told) } } }
 				}
 			}
 		} catch (e: IOException) {
-			if (if (page is LinePage) page.due == null else page.toldAt == 0L) {
+			if (id == request && !page.isFilled(System.currentTimeMillis())) {
 				page.trouble = sourceTrouble(activity, e, R.string.mine_departures_failed) {
 					page.trouble = null
 					page.askedAt = 0
@@ -429,7 +466,7 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	}
 
 	@Throws(IOException::class)
-	private fun askRun(page: RunPage, tell: (() -> Unit) -> Unit) {
+	private fun askRun(page: RunPage, id: Int, tell: (() -> Unit) -> Unit) {
 		val source = page.source
 		var departure = page.departure
 		if (departure.run == null) {
@@ -441,14 +478,14 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 		source.run(page.line, departure) { run -> tell { hear(page) { page.hear(run) } } }
 		tell(page::hearNothing)
-		if (departure.run != null && (page.departures.size < 2 || source.service != TransitService.TRANSITOUS)) {
+		if (id == request && departure.run != null && (page.departures.size < 2 || source.service != TransitService.TRANSITOUS)) {
 			source.departures(page.line)?.let { due -> tell { page.hear(due) } }
 		}
 	}
 
 	/** First where it goes, then what comes next and how it runs, and at last how its tracks lie. */
 	@Throws(IOException::class)
-	private fun askLine(page: LinePage, tell: (() -> Unit) -> Unit) {
+	private fun askLine(page: LinePage, id: Int, tell: (() -> Unit) -> Unit) {
 		val stops = page.stops
 		val known = page.ways
 		val ways = known ?: stops.ways(page.asked)
@@ -458,17 +495,21 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			tell { hear(page) { page.hear(ways, near, paths) } }
 		}
 		val station = page.station ?: near.firstOrNull()
-		if (station != null) {
+		if (station != null && id == request) {
 			val due = stops.due(page.asked, station.stops)
 			tell { hear(page) { page.hear(station, due) } }
 		}
-		stops.stateOf(page.line.id)?.let { state -> tell { page.hear(state) } }
+		if (id == request) {
+			stops.stateOf(page.line.id)?.let { state -> tell { page.hear(state) } }
+		}
 		if (page.line.isBus) {
 			return
 		}
 		var tracks = page.tracks
 		for (way in ways.main(MOST_TRACKS).filter { it !in tracks }) {
-			tracks = tracks + (way to stops.track(page.asked, way))
+			// Not if another page is there by now. What is not to be had at the moment is asked for the next time
+			val track = (if (id == request) stops.track(page.asked, way) else null) ?: return
+			tracks = tracks + (way to track)
 			val told = tracks
 			val paths = ways.paths(told)
 			tell { hear(page) { page.hear(told, paths) } }

@@ -34,6 +34,7 @@ import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.JourneyTrip
 import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
+import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
@@ -54,6 +55,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** The search page of the screen before this one, which went because the phone was turned. */
 	internal var keptSearch: SearchPage.Kept? = null
+
+	/** And the page of a line that was looked for. */
+	internal var keptLine: TransitSheet.Kept? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
@@ -354,10 +358,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive }?.openTransit(page, night)
 	}
 
-	/** All of a line of London, by what TfL calls it. [around]: where one looks at it from. */
-	fun openLine(id: String, around: LatLon, night: Boolean) {
-		screen?.takeIf { isActive }?.openLine(id, around, night)
-	}
+	/** All of a line of London, by what TfL calls it. [around]: where one looks at it from. False if there is none of that name. */
+	fun openLine(id: String, around: LatLon, night: Boolean): Boolean = screen?.takeIf { isActive }?.openLine(id, around, night) == true
 
 	/** The page of saved places with one of its lists open, by OsmAnd's name for its group. */
 	fun openList(id: String, night: Boolean) {

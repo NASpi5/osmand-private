@@ -127,7 +127,7 @@ internal fun LineRows(sheet: TransitSheet, page: LinePage, below: Dp) {
 		if (trouble != null) {
 			item { Trouble(trouble) }
 		} else if (rows.isEmpty()) {
-			item { if (due == null) Waiting(Modifier.padding(start = SIDE)) else Note(stringResource(R.string.mine_departures_none), SIDE) }
+			item { if (due == null || page.isOld(now)) Waiting(Modifier.padding(start = SIDE)) else Note(stringResource(R.string.mine_departures_none), SIDE) }
 		}
 		items(rows.size) { index -> NextRow(sheet, rows[index], now) }
 		if (station != null && rows.isNotEmpty() && !page.line.isBus) {
