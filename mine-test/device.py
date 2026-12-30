@@ -1,6 +1,7 @@
 """The emulator over adb: what its screen shows, taps, typing, the app's log, and a finger on its touch screen."""
 import json, math, re, shlex, struct, subprocess, time, urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 
 PKG = "net.osmand.mapsand"
 
@@ -146,6 +147,18 @@ def tap_for(pattern, expected, seconds=20, tries=3, text_only=False):
             return True
         say("no", expected, "after a tap on", pattern)
     return False
+
+@contextmanager
+def time_to_act(seconds):
+    """Android's own setting for who needs more time: what goes by itself after some seconds stays as long as that. A look at the screen takes most of them here."""
+    names = ("accessibility_interactive_ui_timeout_ms", "accessibility_non_interactive_ui_timeout_ms")
+    for name in names:
+        sh(f"settings put secure {name} {seconds * 1000}")
+    try:
+        yield
+    finally:
+        for name in names:
+            sh(f"settings delete secure {name}")
 
 def back(wait=1.5):
     sh("input keyevent 4")

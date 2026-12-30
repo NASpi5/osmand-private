@@ -2227,3 +2227,61 @@ café con terraza | Coffee with outdoor seating | list
 supermarkt geöffnet | Supermarkets open now | list
 meat and fish | Meat and fish | list
 bacon and eggs in camden | Bacon and eggs in Camden.* | list
+
+# What neither the phone nor Wikipedia knows is looked for in all of the world, by all of what was typed: Photon has the answers
+[Anywhere in the world]
+trattoria mario firenze | Trattoria Mario | place | 43.7766,11.2545 300
+trattoria mario in firenze | Trattoria Mario | place | 43.7766,11.2545 300
+trattoria mario florence | Trattoria Mario | place | 43.7766,11.2545 300
+via toledo 256 napoli | Via Toledo 256 | place | 40.8386,14.2483 300
+via toledo 256, napoli | Via Toledo 256 | place | 40.8386,14.2483 300
+via toledo 256, 80134 napoli | Via Toledo 256 | place | 40.8386,14.2483 300
+via toledo 999 napoli | Via Toledo | place | 40.8425,14.2489 1000
+via san carlo 98 napoli | Via San Carlo 98 | place | 40.8374,14.2498 300
+hotel sacher wien | Hotel Sacher | place | 48.2040,16.3698 300
+hotel sacher vienna | Hotel Sacher | place | 48.2040,16.3698 300
+goldenes dachl innsbruck | Goldenes Dachl | place | 47.2686,11.3933 300
+goldenes dachel innsbruk | Goldenes Dachl | place | 47.2686,11.3933 300
+golden roof innsbruck | Golden Roof | place | 47.2686,11.3933 300
+calle mallorca 401 barcelona | Carrer de Mallorca 401 | place | 41.4032,2.1748 300
+casa batllo barcelona | Casa Batlló | place | 41.3915,2.1647 300
+marienplatz 8 munich | Marienplatz 8 | place | 48.1378,11.5754 300
+99 rue de rivoli paris | 99 Rue de Rivoli | place | 48.8627,2.3348 300
+rue de rivoli 99 paris | 99 Rue de Rivoli | place | 48.8627,2.3348 300
+piazza del campo 1 siena | Il Campo | place,list | 43.3187,11.3325 500
+piazza del duomo milano | Piazza del Duomo | place | 45.4642,9.1900 500
+bahnhofstrasse 1 zurich | Bahnhofstrasse 1 | place | 47.3673,8.5399 500
+12 high street oxford | (10-)?12 High Street | place,nothing
+hofbrauhaus am platzl munchen | Hofbräuhaus.* | place | 48.1376,11.5800 300
+hallstatt 101 | .* | place | 47.5630,13.6492 1000
+national museum tokyo | Tokyo National Museum | place | 35.7190,139.7760 1000
+goldenes dachl inns | Goldenes Dachl | place | 47.2686,11.3933 300
+trattoria maro firenze | Trattoria.* | online,nothing
+rifugio auronzo | Rifugio Auronzo.* | place | 46.6122,12.2956 800
+osteria francescana modena | Osteria Francescana | place | 44.6447,10.9213 400
+ospedale niguarda milano | .*Niguarda.* | place,list | 45.5107,9.1884 1000
+hotel danieli venezia | (Hotel )?Danieli | place | 45.4340,12.3420 400
+ristorante cracco milano | .*Cracco.* | place | 45.4656,9.1900 700
+hotel adlon berlin | .*Adlon.* | place | 52.5159,13.3801 400
+restaurant noma copenhagen | Noma | place | 55.6828,12.6105 800
+pub the eagle cambridge | The Eagle | place | 52.2041,0.1179 400
+pizzeria da michele napoli | .*Pizzeria da Michele | place | 40.8450,14.2500 4000
+corso buenos aires 10 milano | Corso Buenos Aires 10 | place | 45.4757,9.2060 600
+chez janou paris | Chez Janou | place | 48.8567,2.3677 400
+friedrichstrasse 43 berlin | Friedrichstraße 43 | place | 52.5076,13.3905 600
+gran via 28 madrid | (Calle )?Gran Vía 28 | place | 40.4201,-3.7017 500
+1600 pennsylvania avenue washington | 1600 Pennsylvania Avenue.* | place,nothing
+350 5th avenue new york | 350 5th Avenue | place | 40.7484,-73.9857 600
+bettys tea rooms york | Betty.?s.* | place,list | 53.9600,-1.0843 800
+the witchery edinburgh | The Witchery.* | place | 55.9489,-3.1955 500
+10 royal crescent bath | 10 Royal Crescent | place | 51.3871,-2.3687 500
+prinsengracht 263 amsterdam | Prinsengracht 263.* | place | 52.3752,4.8840 400
+getreidegasse 9 salzburg | Getreidegasse 9 | place | 47.8000,13.0436 400
+pasteis de belem lisboa | Past.is de Bel.m | place | 38.6975,-9.2032 400
+# The places of a kind in a street of another town
+parking via toledo napoli | Car parks near Via Toledo | list
+via toledo restaurants | Restaurants near Via Toledo | list
+restaurants via toledo napoli | Restaurants near Via Toledo | list
+restaurants in hallstatt | Restaurants in Hallstatt | list
+# And what is only a guess waits for that
+hotel miramonti corvara | .*Miramonti.* | place,list
