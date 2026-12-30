@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,7 +34,6 @@ import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.SheetRise
-import net.osmand.plus.mine.place.isJustArticle
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
@@ -1071,12 +1069,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 	}
 
-	fun icon(result: SearchResult): Drawable? = when (val thing = result.`object`) {
-		is KindSearch -> kindIcons.of(thing.kind)
-		is PlaceLink -> AppCompatResources.getDrawable(app, R.drawable.ic_action_link)
-		is Amenity -> if (isJustArticle(thing)) AppCompatResources.getDrawable(app, R.drawable.ic_action_marker_dark) else null
-		else -> null
-	} ?: QuickSearchListItem.getIcon(app, result)
+	fun icon(result: SearchResult): Drawable? = kindIcons.of(result)
 
 	/** Who has named the places from online that are in the list. */
 	fun showsOnlinePlaces(): Boolean = state.results.any { result ->
@@ -1120,9 +1113,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val favorites = app.favoritesHelper
 		state.shortcuts = listOf(
 			Shortcut(SpecialPointType.HOME, app.getString(R.string.mine_home), app.getString(R.string.mine_home_address),
-				R.drawable.ic_action_home_dark, favorites.getSpecialPoint(SpecialPointType.HOME)),
+				R.drawable.mine_ic_home, favorites.getSpecialPoint(SpecialPointType.HOME)),
 			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
-				R.drawable.ic_action_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
+				R.drawable.mine_ic_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
 		state.car = parkedCar(app)
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well

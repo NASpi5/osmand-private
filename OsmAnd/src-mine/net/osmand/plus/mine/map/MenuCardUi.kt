@@ -75,20 +75,20 @@ fun MenuCardUi(menu: MenuCard) {
 					Header(menu)
 					HorizontalDivider(color = colors.outlineVariant)
 					Spacer(Modifier.height(8.dp))
-					MenuRow(R.drawable.ic_action_bookmark, R.string.mine_saved, onClick = menu::openSaved)
-					MenuRow(R.drawable.ic_action_folder_tracks, R.string.mine_menu_tracks, onClick = menu::openTracks)
+					MenuRow(R.drawable.mine_ic_bookmark, R.string.mine_saved, onClick = menu::openSaved)
+					MenuRow(R.drawable.mine_ic_route, R.string.mine_menu_tracks, onClick = menu::openTracks)
 					if (state.recording) {
-						MenuRow(R.drawable.ic_action_track_recordable, R.string.mine_menu_record, onClick = menu::recordTrip)
+						MenuRow(R.drawable.mine_ic_record, R.string.mine_menu_record, onClick = menu::recordTrip)
 					}
-					MenuRow(R.drawable.ic_action_plan_route, R.string.mine_menu_plan, onClick = menu::planRoute)
-					MenuRow(R.drawable.ic_action_download, R.string.mine_menu_offline, state.mapUpdates,
+					MenuRow(R.drawable.mine_ic_ruler, R.string.mine_menu_plan, onClick = menu::planRoute)
+					MenuRow(R.drawable.mine_ic_download, R.string.mine_menu_offline, state.mapUpdates,
 						onClick = menu::openOfflineMaps)
 					if (state.engine) {
-						MenuRow(R.drawable.ic_action_map_download, R.string.mine_menu_areas, onClick = menu::saveArea)
+						MenuRow(R.drawable.mine_ic_save_area, R.string.mine_menu_areas, onClick = menu::saveArea)
 					}
 					HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-					MenuRow(R.drawable.ic_action_settings, R.string.mine_menu_settings, onClick = menu::openSettings)
-					MenuRow(R.drawable.ic_navigation_drawer, R.string.mine_menu_all, onClick = menu::openAllTools)
+					MenuRow(R.drawable.mine_ic_settings, R.string.mine_menu_settings, onClick = menu::openSettings)
+					MenuRow(R.drawable.mine_ic_menu, R.string.mine_menu_all, onClick = menu::openAllTools)
 					Text(
 						text = stringResource(R.string.mine_osm_attribution),
 						modifier = Modifier
@@ -109,11 +109,11 @@ private fun Header(menu: MenuCard) {
 	val colors = MaterialTheme.colorScheme
 	Box(Modifier.fillMaxWidth().height(60.dp)) {
 		IconButton(onClick = menu::close, modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp)) {
-			Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_close),
+			Icon(painterResource(R.drawable.mine_ic_close), stringResource(R.string.mine_close),
 				tint = colors.onSurfaceVariant)
 		}
 		Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.mine_icon_foreground), null, Modifier.size(40.dp), tint = colors.primary)
+			Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.mine_logo), null, tint = colors.primary) }
 			Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
 		}
 	}

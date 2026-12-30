@@ -62,7 +62,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.colorResource
@@ -82,7 +81,9 @@ import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.timeColor
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.map.BAR_HEIGHT
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.searchStyle
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -144,7 +145,7 @@ private fun SearchField(page: SearchPage) {
 		modifier = Modifier
 			.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
 			.fillMaxWidth()
-			.height(56.dp),
+			.height(BAR_HEIGHT),
 		shape = CircleShape,
 		color = colors.surface,
 		border = BorderStroke(1.dp, colors.outlineVariant)
@@ -159,7 +160,7 @@ private fun SearchField(page: SearchPage) {
 @Composable
 internal fun BackArrow(page: SearchPage) {
 	IconButton(onClick = { page.back() }) {
-		Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+		Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back),
 			tint = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
 }
@@ -191,14 +192,14 @@ private fun RowScope.Input(page: SearchPage) {
 	val label = if (hint == stringResource(R.string.mine_search_here)) stringResource(R.string.mine_search_field) else hint
 	Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
 		if (isEmpty) {
-			Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+			Text(hint, color = colors.onSurfaceVariant, style = searchStyle)
 		}
 		BasicTextField(
 			value = text,
 			onValueChange = page::onTextEdited,
 			modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }
 				.semantics { if (isEmpty) contentDescription = label },
-			textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+			textStyle = searchStyle.copy(color = colors.onSurface),
 			keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
 			keyboardActions = KeyboardActions(onSearch = { page.submit() }),
 			singleLine = true,
@@ -207,7 +208,7 @@ private fun RowScope.Input(page: SearchPage) {
 	}
 	if (text.text.isEmpty() && page.voice.isThere) {
 		IconButton(onClick = page.voice::listen) {
-			Icon(painterResource(R.drawable.ic_action_micro_dark), stringResource(R.string.mine_voice_search), tint = colors.primary)
+			Icon(painterResource(R.drawable.mine_ic_microphone), stringResource(R.string.mine_voice_search), tint = colors.primary)
 		}
 	}
 	if (text.text.isNotEmpty()) {
@@ -216,7 +217,7 @@ private fun RowScope.Input(page: SearchPage) {
 			focus.requestFocus()
 			keyboard?.show()
 		}) {
-			Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_clear), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_close), stringResource(R.string.mine_clear), tint = colors.onSurfaceVariant)
 		}
 	}
 }
@@ -243,13 +244,13 @@ private fun Suggestions(page: SearchPage) {
 		if (isPoint) {
 			if (myLocation) {
 				item {
-					ActionRow(R.drawable.ic_my_location, stringResource(R.string.mine_your_location)) {
+					ActionRow(R.drawable.mine_ic_location, stringResource(R.string.mine_your_location)) {
 						page.chooseMyLocation()
 					}
 				}
 			}
 			item {
-				ActionRow(R.drawable.ic_show_on_map, stringResource(R.string.mine_choose_on_map)) {
+				ActionRow(R.drawable.mine_ic_map, stringResource(R.string.mine_choose_on_map)) {
 					page.chooseOnMap()
 				}
 			}
@@ -273,7 +274,7 @@ private fun Suggestions(page: SearchPage) {
 			item { RowsHead(stringResource(R.string.mine_recent)) }
 			items(if (page.isChoosing) recents else recents.take(SOME_RECENTS)) { RecentRow(it, page) }
 			if (recents.size > SOME_RECENTS && !page.isChoosing) {
-				item { ActionRow(R.drawable.ic_action_history, stringResource(R.string.mine_history_all), page::openHistory) }
+				item { ActionRow(R.drawable.mine_ic_history, stringResource(R.string.mine_history_all), page::openHistory) }
 			}
 		}
 		if (state.isHistoryRead && recents.size <= FEW_RECENTS) {
@@ -281,7 +282,7 @@ private fun Suggestions(page: SearchPage) {
 		}
 		if (routePoint == null && state.newWay == null) {
 			item {
-				ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+				ActionRow(R.drawable.mine_ic_list, stringResource(R.string.mine_more_search_options)) {
 					page.openFullSearch()
 				}
 			}
@@ -296,7 +297,7 @@ internal fun RowsHead(text: String) = Text(text, Modifier.padding(start = 16.dp,
 
 @Composable
 internal fun RecentRow(recent: Recent, page: SearchPage) =
-	ResultRow(recent.result, page, page.describe(recent), R.drawable.ic_action_history, onLongClick = { page.askToRemove(recent) })
+	ResultRow(recent.result, page, page.describe(recent), R.drawable.mine_ic_history, onLongClick = { page.askToRemove(recent) })
 
 /** A tap leads back to it, and the pen opens its sheet: from there it can be moved, or forgotten. */
 @Composable
@@ -316,7 +317,7 @@ private fun CarCard(car: ParkedCar, page: SearchPage) {
 			}
 			if (!page.isChoosing) {
 				IconButton(onClick = { page.open(car.shortcut) }) {
-					Icon(painterResource(R.drawable.ic_action_edit_dark), stringResource(R.string.mine_car_change), tint = colors.onSurfaceVariant)
+					Icon(painterResource(R.drawable.mine_ic_edit), stringResource(R.string.mine_car_change), tint = colors.onSurfaceVariant)
 				}
 			}
 		}
@@ -416,7 +417,7 @@ private fun Results(page: SearchPage) {
 		}
 		if (state.online.canAsk) {
 			item {
-				ActionRow(R.drawable.ic_world_globe_dark,
+				ActionRow(R.drawable.mine_ic_globe,
 					stringResource(R.string.mine_search_online, state.text.text.trim())) { page.searchOnline() }
 			}
 		}
@@ -432,7 +433,7 @@ private fun Results(page: SearchPage) {
 			}
 			if (state.routePoint == null) {
 				item {
-					ActionRow(R.drawable.ic_action_list_flat, stringResource(R.string.mine_more_search_options)) {
+					ActionRow(R.drawable.mine_ic_list, stringResource(R.string.mine_more_search_options)) {
 						page.openFullSearch()
 					}
 				}
@@ -457,7 +458,7 @@ private fun StartRow(start: WayStart) {
 	val colors = MaterialTheme.colorScheme
 	Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
 		Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-			Icon(painterResource(R.drawable.ic_action_point_start), null, Modifier.size(20.dp), tint = colors.primary)
+			Icon(painterResource(R.drawable.mine_ic_from), null, Modifier.size(20.dp), tint = colors.primary)
 		}
 		Spacer(Modifier.width(12.dp))
 		Text(stringResource(if (start.isKnown) R.string.mine_way_from else R.string.mine_way_from_nowhere, start.title),
@@ -499,7 +500,7 @@ private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? 
 	if (page.isAlongRoute) {
 		LaunchedEffect(result) { page.askCost(result) }
 	}
-	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.ic_action_search_dark else iconId
+	val icon = if (iconId == 0 && result.objectType == ObjectType.SUGGESTION) R.drawable.mine_ic_search else iconId
 	ResultRow(says, typed, onLongClick, if (!page.takesMore(result, typed.isNotEmpty())) null else {{
 		page.fill(result, says.title)
 		keyboard?.show()
@@ -510,7 +511,7 @@ private fun ResultRow(result: SearchResult, page: SearchPage, text: ResultText? 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() -> Unit)? = null, onFill: (() -> Unit)? = null, isTinted: Boolean = false,
-	icon: @Composable () -> Unit = { RowIcon(R.drawable.ic_action_search_dark) }, onClick: () -> Unit) {
+	icon: @Composable () -> Unit = { RowIcon(R.drawable.mine_ic_search) }, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val title = remember(text, typed) { marked(text.title, typed) }
 	Row(
@@ -535,9 +536,7 @@ private fun ResultRow(text: ResultText, typed: List<String>, onLongClick: (() ->
 		}
 		if (onFill != null) {
 			IconButton(onClick = onFill) {
-				// OsmAnd's arrow points to the right
-				Icon(painterResource(R.drawable.ic_action_arrow_top_right_16), stringResource(R.string.mine_fill, text.title),
-					Modifier.size(20.dp).graphicsLayer { scaleX = -1f }, tint = colors.onSurfaceVariant)
+				Icon(painterResource(R.drawable.mine_ic_fill_in), stringResource(R.string.mine_fill, text.title), Modifier.size(20.dp), tint = colors.onSurfaceVariant)
 			}
 		}
 	}
@@ -564,7 +563,7 @@ private fun marked(title: String, typed: List<String>): AnnotatedString = buildA
 	}
 }
 
-/** OsmAnd's icon for the result, in our grey, or for a station in our blue. */
+/** The picture for what was found, in our grey, or for a station in our blue. */
 @Composable
 private fun ResultIcon(result: SearchResult, page: SearchPage) = TintedIcon(remember(result) { page.icon(result) },
 	MaterialTheme.colorScheme.run { if (isStation(result)) primary else onSurfaceVariant }, 20.dp)

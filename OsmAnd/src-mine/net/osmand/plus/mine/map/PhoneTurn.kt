@@ -71,6 +71,20 @@ internal class PhoneTurn(private val activity: MapActivity) {
 		}
 	}
 
+	/** A tap on the compass: north up and level again, whoever had turned the map. On a trip its profile goes on turning it after a while. */
+	fun setNorthUp() {
+		if (isOn && !app.routingHelper.isFollowingMode) {
+			end(keepTurn = false)
+			return
+		}
+		MapEngine.setLevel()
+		activity.mapView.resetRotation()
+		tracking.setLastResetRotationToNorth(System.currentTimeMillis())
+		if (settings.isCompassMode(CompassMode.MANUALLY_ROTATED)) {
+			settings.setManuallyMapRotation(0f)
+		}
+	}
+
 	private fun begin() {
 		val mode = settings.applicationMode
 		before = settings.getCompassMode(mode)

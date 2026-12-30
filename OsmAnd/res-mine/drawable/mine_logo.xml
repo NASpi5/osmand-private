@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pin of the app's icon without the room around it, for the search bar and the menu -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="18dp"
+	android:height="25.4dp"
+	android:viewportWidth="34"
+	android:viewportHeight="48">
+	<path
+		android:fillColor="#FFFFFF"
+		android:fillType="evenOdd"
+		android:pathData="M17,0a17,17 0,0 1,17 17c0,12 -11,22 -17,31c-6,-9 -17,-19 -17,-31a17,17 0,0 1,17 -17zM17,10.5a6.5,6.5 0,1 0,0.01 0z" />
+</vector>
