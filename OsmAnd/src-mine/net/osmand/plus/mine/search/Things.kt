@@ -31,7 +31,7 @@ internal class Things(private val open: () -> InputStream, private val kindOf: (
 	val all: List<PlaceKind> get() = lists.entries.map { it.kind }
 
 	/** What goes by just these words, one of it or many: "battery". */
-	fun named(text: String): PlaceKind? = lists.byTitle[stemOf(text)]?.kind
+	fun named(text: String): PlaceKind? = lists.byTitle[stemOf(inPlainLetters(text))]?.kind
 
 	/** The same, or a kind of places, by what they are called in another language: "carne", "farmacia". */
 	fun inOtherWords(text: String): PlaceKind? = lists.byOther[phraseOf(text)]?.kind
@@ -40,12 +40,12 @@ internal class Things(private val open: () -> InputStream, private val kindOf: (
 
 	/**
 	 * What the text is most of, or all: with "batt" somebody is on the way to Battersea, and with "batter" to batteries. Of what most people
-	 * look for three letters are enough.
+	 * look for three letters are enough. And "TV" has no more than two.
 	 */
 	fun begunBy(text: String): List<PlaceKind> {
 		val typed = phraseOf(text)
 		if (typed.length < LEAST_BEGINNING) {
-			return emptyList()
+			return listOfNotNull(named(text))
 		}
 		val begun = lists.entries.filter { entry -> entry.phrase.startsWith(typed) && (entry.isOften || isMostOf(typed, entry.phrase)) }
 			.sortedWith(compareBy({ !it.isOften }, { it.phrase.length }))
@@ -58,7 +58,7 @@ internal class Things(private val open: () -> InputStream, private val kindOf: (
 	/** [find] takes the one that is meant out of all the titles. */
 	fun nearestTo(find: (Set<String>) -> String?): PlaceKind? = lists.byTitle[find(lists.byTitle.keys)]?.kind
 
-	private fun phraseOf(text: String): String = wordsOf(text).joinToString(" ")
+	private fun phraseOf(text: String): String = wordsOf(inPlainLetters(text)).joinToString(" ")
 
 	private fun read(): Lists = open().bufferedReader().useLines { lines ->
 		val entries = ArrayList<Entry>()

@@ -2158,3 +2158,55 @@ scarpe | Shoe shops | list
 farmacia camden | Pharmacies .*Camden.* | list
 meat feast | .* | list,place,online
 oyster card | Oyster card | list
+tv | TV | list
+cd | CD | list
+cookie | Cookies | list
+hoodies | Hoodie | list
+bacon and eggs | Bacon and eggs | list
+steak and chips | Steak and chips | list
+restaurants with steak and chips | Restaurants with steak | list
+camden hat shop | Shops with hats in Camden.* | list
+hat shop camden | Shops with hats in Camden.* | list
+camden restaurants with meat | Restaurants with meat in Camden.* | list
+restaurants with meat in camden | Restaurants with meat in Camden.* | list
+shops with parking | Shops | list
+shops selling food | Groceries | list
+pubs with british food | Pubs with british food | list
+takeaways with chinese food | Takeaways with chinese food | list
+œufs | Eggs | list
+bœuf | Beef | list
+pie in the sky | .* | list,place,online
+park a car in camden | Car parks in Camden.* | list
+book a hotel in camden | Hotels in Camden.* | list
+buy meat in camden | Meat in Camden.* | list
+eat meat | Restaurants with meat | list
+où acheter du fromage | Cheese | list
+dove comprare la carne | Meat | list
+dove comprare carne a camden | Meat in Camden.* | list
+dove mangiare carne | Restaurants with meat | list
+ristorante carne | Restaurants with meat | list
+ristoranti con pesce | Restaurants with fish | list
+ristorante di carne | Restaurants with meat | list
+negozio di carne | Shops with meat | list
+restaurant viande | Restaurants with meat | list
+schuh | .*[Ss]chuh.* | list,place
+swimming costume | Swimming costume | list
+purses | Purses | list
+purse | Purses | list
+potato | Potatoes | list
+print | Copy shops | list
+phone | Phone shops | list
+water bottle | Water bottle | list
+milkshake | Milkshakes | list
+hotels trastevere | Hotels (in|near) Trastevere.* | list
+farmacia trastevere | Pharmacies (in|near) Trastevere.* | list
+plumber | Plumbers | list
+idraulico | Plumbers | list
+electrician | Electricians | list
+job centre | Job centres | list
+dermatologo | Dermatologist | list
+schloss | Castles | list
+rifugio | Mountain huts | list
+noleggio sci | Ski hire | list
+seggiovia | Ski lifts | list
+funivia | Cable cars | list

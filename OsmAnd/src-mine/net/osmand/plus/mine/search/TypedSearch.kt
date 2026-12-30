@@ -368,7 +368,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	private fun guess(): Boolean {
 		val isNameless = finds.found?.fitting == 0 && finds.tiled.isEmpty() && finds.atSpot.isEmpty() && !list().isCalledSo
 			&& finds.world.none(NameRanking(question.name)::isNamed)
-		if (!isNameless || isSpotAsked || question.isRoute || host.isChoosing || question.isGuess && question.where.isEmpty()) {
+		if (!isNameless || isSpotAsked || isAtPlace || question.isRoute || host.isChoosing || question.isGuess && question.where.isEmpty()) {
 			return false
 		}
 		question = host.questions.guess(question) ?: return false
@@ -387,6 +387,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** Nobody knows of the place that the kind is to be near to: "meat feast" is in no Feast. */
 	private val isNowhere: Boolean get() = question.kind != null && question.where.isNotEmpty() && asking == 0 && finds.spots?.finished == true
 		&& finds.found?.finished == true && list().spotPlaces.isEmpty()
+
+	/** A kind of places near to a place that is known is an answer: the car parks of "parking covent garden", though that may also be a garden called so. */
+	private val isAtPlace: Boolean get() = question.kind != null && question.where.isNotEmpty() && list().spotPlaces.isNotEmpty()
 
 	/** Somebody online may still tell where the place is that stands before the kind. */
 	private val isSpotAsked: Boolean get() = question.calledKind != null && asking > 0
@@ -456,7 +459,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			end()
 			return
 		}
-		if (question.isMaybeName) {
+		if (question.isMaybeName || question.isGuess) {
 			askForWorld(question.where, Service.WORLD_SPOTS)
 		}
 		// Soho of "Soho, London"

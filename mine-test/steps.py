@@ -1971,7 +1971,8 @@ def _():
         return [text for _, text in sorted((bounds(n)[1], n.get("text").split(" · ")[0]) for n in found
                                            if " · " in (n.get("text") or "") and bounds(n)[0] == 42 and not re.match("(Open|Closed)", n.get("text")))]
     def names_of(found):
-        return [n.get("text") for n in sorted(found, key=lambda n: bounds(n)[1]) if n.get("text") and bounds(n)[0] == 42 and " · " not in n.get("text")]
+        return [n.get("text") for n in sorted(found, key=lambda n: bounds(n)[1]) if n.get("text") and bounds(n)[0] == 42 and " · " not in n.get("text")
+                and not re.fullmatch(PLACES, n.get("text"))]
     def looked_for(text, title):
         since = typed(text)
         there = row(title, 30)
@@ -2011,12 +2012,13 @@ def _():
     shot("things-with")
     are = rows_of(dump("things-with"))
     check("restaurants that have it are no butchers", there and got and got[2] == ["Restaurants with meat"] and are and all("utcher" not in a for a in are), (there, got, are))
-    there, got, pinned = looked_for("okonomiyaki", "Okonomiyaki")
+    # One of the first is a restaurant that nothing but its description speaks for
+    there, got, pinned = looked_for("charcuterie", "Charcuterie")
     shot("things-said")
     found = dump("things-said")
     said = [n.get("text") for n in shown(found, "“.*”", text_only=True)]
     check("what the map says of a place in words is quoted where nothing else tells that it has it", there and got and got[0] == "list"
-          and any("okonomiyaki" in text.lower() for text in said), (there, got, said))
+          and any("charcuterie" in text.lower() for text in said), (there, got, said, names_of(found)))
     there, got, pinned = looked_for("cargo pants", "Cargo pants")
     shot("things-guessed")
     dump("things-guessed")

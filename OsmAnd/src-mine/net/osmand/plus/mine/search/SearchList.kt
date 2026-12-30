@@ -941,7 +941,8 @@ internal class SearchList(private val question: Question, private val around: La
 	/** What the search key does. [online]: how it stands with the search of a service online for the name. */
 	fun choose(online: Online): Choice {
 		points.firstOrNull()?.let { return Choice.Open(it) }
-		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing) {
+		// But nobody asks for the way to saffron where a restaurant is called so
+		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing && (question.kind.soldAt.isEmpty() || named.isEmpty())) {
 			return Choice.Open(knownEnd ?: words.rowOf(question.kind, question))
 		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
@@ -957,7 +958,13 @@ internal class SearchList(private val question: Question, private val around: La
 		if (question.isNameFirst && isNoName) {
 			// Somebody online may know of it
 			val known = typed.onlyMatch(finds.online)
-			return if (online == Online.OFFERED) Choice.AskOnline else Choice.Open(known ?: words.rowOf(question.kind!!, question))
+			return when {
+				online == Online.OFFERED -> Choice.AskOnline
+				known != null -> Choice.Open(known)
+				// There are several of that name, all of them in the list
+				finds.online.any(typed::fits) -> Choice.None
+				else -> Choice.Open(words.rowOf(question.kind!!, question))
+			}
 		}
 		if (question.isAddress && finds.atSpot.isNotEmpty()) {
 			return Choice.Open(finds.atSpot[0])
