@@ -63,6 +63,7 @@ public class SpatialTypoSuggestions {
 	static final int OMITTED_WEIGHT = 8;
 	// Mapsand: a word with fewer consonants, and the mark for its first vowel, is said like too many others
 	static final int LEAST_SOUND = 4;
+	static final int MOST_EDITS_SAID = 3;
 
 	private final SpatialSearchContext ctx;
 	// words one edit away from a token and the number of objects they name, counted while its atoms are read
@@ -77,8 +78,9 @@ public class SpatialTypoSuggestions {
 	}
 
 	private boolean isCandidate(SpatialSearchToken t) {
+		// Mapsand: a Chinese character is a word, and not a letter of one: the temple 清水寺 is no slip for the town 清水
 		return ctx.settings.TYPO_SUGGESTION && !t.broad && t.wordNoDot.length() >= MIN_LETTERS
-				&& SearchAlgorithms.letters(t.wordNoDot) == t.wordNoDot.length();
+				&& SearchAlgorithms.letters(t.wordNoDot) == t.wordNoDot.length() && t.wordNoDot.codePoints().noneMatch(Character::isIdeographic);
 	}
 
 	/**
@@ -309,7 +311,26 @@ public class SpatialTypoSuggestions {
 	// what people who have only heard it are least sure of
 	static boolean isSaidAlike(String typed, String sound, String name) {
 		return sound.length() >= LEAST_SOUND && !name.isEmpty() && name.charAt(0) == typed.charAt(0) && Math.abs(name.length() - typed.length()) <= 2
-				&& !name.equals(typed) && sound.equals(soundOf(name));
+				&& !name.equals(typed) && sound.equals(soundOf(name)) && isNearlyWritten(typed, name);
+	}
+
+	// Mapsand: most of the letters are the same all the same: Arnos Grove is no "auronzo", though both have an r, an n and an s
+	private static boolean isNearlyWritten(String typed, String name) {
+		int[] edits = new int[name.length() + 1];
+		for (int j = 0; j <= name.length(); j++) {
+			edits[j] = j;
+		}
+		for (int i = 1; i <= typed.length(); i++) {
+			int before = edits[0];
+			edits[0] = i;
+			for (int j = 1; j <= name.length(); j++) {
+				int put = Math.min(edits[j], edits[j - 1]) + 1;
+				int changed = before + (typed.charAt(i - 1) == name.charAt(j - 1) ? 0 : 1);
+				before = edits[j];
+				edits[j] = Math.min(put, changed);
+			}
+		}
+		return edits[name.length()] <= MOST_EDITS_SAID || edits[name.length()] * 2 < typed.length();
 	}
 
 	// Mapsand: the consonants, as they are said, and where the first vowel stands between them: Barkley is no Brockley

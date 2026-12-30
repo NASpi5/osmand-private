@@ -28,9 +28,12 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 	/** Places by the beginning of their names. [isAll]: there are no others to ask for. */
 	class Told(val places: List<OnlinePlace>, val isAll: Boolean)
 
-	/** What was said, by the beginning that was asked for. What is all for one beginning is all for any longer one. */
-	private val told = object : LinkedHashMap<String, Told>(16, 0.75f, true) {
-		override fun removeEldestEntry(eldest: Map.Entry<String, Told>) = size > MOST_KEPT
+	/** The beginning of a name, and the language that the names are to be in. */
+	private data class Asked(val text: String, val language: String)
+
+	/** What was said, by what was asked for. What is all for one beginning is all for any longer one. */
+	private val told = object : LinkedHashMap<Asked, Told>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: Map.Entry<Asked, Told>) = size > MOST_KEPT
 	}
 
 	/** When the last questions went out. */
@@ -51,13 +54,13 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 
 	/** What is known of such names without a question, from what was said to the name or to its first letters. */
 	@Synchronized
-	fun remembered(name: String): Told {
-		val key = keyOf(name)
-		told[key]?.let { return Told(it.places, true) }
-		val ranking = NameRanking(key)
+	fun remembered(name: String, language: String): Told {
+		val question = Asked(keyOf(name), language)
+		told[question]?.let { return Told(it.places, true) }
+		val ranking = NameRanking(question.text)
 		var places = emptyList<OnlinePlace>()
-		for (length in key.length - 1 downTo LEAST_LETTERS) {
-			val before = told[key.take(length)] ?: continue
+		for (length in question.text.length - 1 downTo LEAST_LETTERS) {
+			val before = told[question.copy(text = question.text.take(length))] ?: continue
 			val fitting = before.places.filter { place -> ranking.fits(place.name) || place.otherNames.any(ranking::fits) }
 			if (before.isAll) {
 				return Told(fitting, true)
@@ -70,14 +73,14 @@ class WorldPlaces(private val answers: OnlineAnswers, private val covers: (LatLo
 	/** Best known first. Waits for the answer; an IOException if none comes. What is [remembered] if it may not be asked now. */
 	@WorkerThread
 	fun begunBy(name: String, language: String): List<OnlinePlace> {
-		val key = keyOf(name)
-		val address = address(key, if (LANGUAGE.matches(language)) language else "en")
+		val question = Asked(keyOf(name), language)
+		val address = address(question.text, if (LANGUAGE.matches(language)) language else "en")
 		if (!answers.knows(address) && !mayAsk()) {
-			return remembered(name).places
+			return remembered(name, language).places
 		}
 		try {
 			val answer = read(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList())
-			synchronized(this) { told[key] = answer }
+			synchronized(this) { told[question] = answer }
 			return answer.places
 		} catch (e: RefusedException) {
 			quietUntil = SystemClock.elapsedRealtime() + (e.waitSeconds ?: QUIET_SECONDS).coerceIn(5, MOST_QUIET_SECONDS) * 1000L

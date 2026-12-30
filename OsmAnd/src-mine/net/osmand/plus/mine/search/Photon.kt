@@ -26,26 +26,27 @@ internal class FarPlace(val place: OnlinePlace, val match: Match)
  * middle of the map, to look there first, rounded to a tenth of a degree, some ten kilometres. Where the phone is, it is not told.
  *
  * It tells the names as they are on the spot, which is what stands on a door and on a letter. If these are not what was typed it is asked for those in the phone's
- * language as well: "Florence", "Golden Roof". If no map has the number of the house, for the same without that. And for a name without what kind of place it is,
- * which people say and few maps have: "ristorante cracco milano".
+ * language as well: "Florence", "Golden Roof". And then for what it may have by a text that says the same: see [askAgain].
  */
 class Photon(context: Context, private val answers: OnlineAnswers) {
 
-	/** What was said to a text. [isAll]: no more begins so. */
-	private class Told(val places: List<OnlinePlace>, val isAll: Boolean)
+	/** What is asked for, about where the map is, as it is told that, and the language of the phone. With another of these the answer is another one. */
+	private data class Subject(val text: String, val spot: String, val language: String)
+
+	/** What was said to a text, and what came first. [isAll]: no more begins so. [isDone]: no question about it is left. */
+	private class Told(val places: List<OnlinePlace>, val first: OnlinePlace?, val isAll: Boolean, val isDone: Boolean)
 
 	/** What is known without a question, the best first. [isAll]: none has to go out. */
 	internal class Known(val places: List<FarPlace>, val isAll: Boolean)
 
 	private val preferences = (context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-	/** By the text that was asked for. */
-	private val told = object : LinkedHashMap<String, Told>(16, 0.75f, true) {
-		override fun removeEldestEntry(eldest: Map.Entry<String, Told>) = size > MOST_KEPT
+	private val told = object : LinkedHashMap<Subject, Told>(16, 0.75f, true) {
+		override fun removeEldestEntry(eldest: Map.Entry<Subject, Told>) = size > MOST_KEPT
 	}
 
 	/** When the last questions went out. */
-	private val asked = ArrayDeque<Long>()
+	private val sent = ArrayDeque<Long>()
 	private var quietUntil = 0L
 
 	/** Another server than komoot's, if there is to be one. */
@@ -55,74 +56,102 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 	val pauseMillis: Long
 		@Synchronized get() {
 			val now = SystemClock.elapsedRealtime()
-			return PAUSE_MILLIS + asked.count { now - it <= MINUTE_MILLIS } * MORE_PAUSE_MILLIS
+			return PAUSE_MILLIS + sent.count { now - it <= MINUTE_MILLIS } * MORE_PAUSE_MILLIS
+		}
+
+	/** How long it is to be left alone: 0 if it may be asked now. */
+	val restMillis: Long
+		@Synchronized get() {
+			val now = SystemClock.elapsedRealtime()
+			val until = if (sent.size < MOST_A_MINUTE) 0L else sent[sent.size - MOST_A_MINUTE] + MINUTE_MILLIS + 1
+			return max(max(quietUntil, until) - now, 0L)
 		}
 
 	/** Whether that is something to ask for: less may be the beginning of anything, and more is none that somebody types. */
 	fun takes(text: String): Boolean =
-		text.count(Char::isLetterOrDigit) >= LEAST_LETTERS && text.any(Char::isLetter) && text.length <= MOST_LETTERS && "://" !in text
+		text.sumOf { if (isDense(it)) 2L else if (it.isLetterOrDigit()) 1L else 0L } >= LEAST_LETTERS && text.any(Char::isLetter) && text.length <= MOST_LETTERS && "://" !in text
 
-	/** What is known of a text from what was said to it, or to its first letters. */
+	/** What is known of a text from what was said to it, or to its first letters, with the map [around] there. */
 	@Synchronized
-	internal fun remembered(whole: WholeText): Known {
-		val key = keyOf(whole.text)
-		told[key]?.let { return Known(ranked(it.places, whole), true) }
-		val before = before(key) ?: return Known(emptyList(), false)
-		val places = ranked(before.places, whole).filter { it.match.fit.isSure }
+	internal fun remembered(whole: WholeText, around: LatLon, language: String): Known {
+		val about = subjectOf(whole, around, language)
+		told[about]?.let { return Known(ranked(it.places, whole, around, it.first), it.isDone) }
+		val before = before(about) ?: return Known(emptyList(), false)
+		val places = ranked(before.places, whole, around).filter { it.match.fit.isSure }
 		// Of an address the next number is another one
-		return Known(places, before.isAll && places.isNotEmpty() && whole.withoutNumbers == null)
+		return Known(places, before.isAll && before.isDone && places.isNotEmpty() && whole.withoutNumbers == null)
 	}
 
 	/** What was said to the most of its first letters. */
-	private fun before(key: String): Told? = (key.length - 1 downTo LEAST_LETTERS).firstNotNullOfOrNull { told[key.take(it)] }
+	private fun before(about: Subject): Told? =
+		(about.text.length - 1 downTo LEAST_LETTERS / 2).firstNotNullOfOrNull { told[about.copy(text = about.text.take(it))] }
 
-	/** The places that go best by the text first, and those [around] there. Waits for the answer; an IOException if none comes. What is [remembered] if it may not be asked now. */
+	/**
+	 * The places that go best by the text first, and those [around] there. Waits for the answer; an IOException if none comes. What is [remembered] if it may not be asked now.
+	 * [isWanted]: whether anybody waits for it still, else nothing more is asked.
+	 */
 	@WorkerThread
-	internal fun find(whole: WholeText, around: LatLon, language: String): List<FarPlace> {
-		val key = keyOf(whole.text)
-		val own = ask(key, LOCAL, around, language) ?: return remembered(whole).places
-		val others = askAgain(key, own, whole, around, language)
+	internal fun find(whole: WholeText, around: LatLon, language: String, isWanted: () -> Boolean = { true }): List<FarPlace> {
+		val about = subjectOf(whole, around, language)
+		val own = ask(about, LOCAL) ?: return remembered(whole, around, language).places
+		val others = ArrayList<OnlinePlace>()
+		val isDone = askAgain(about, own, others, whole, isWanted)
 		// By the names in the phone's language, if it was told these as well
 		val again = others.asReversed().associateBy(::keyOf)
 		val known = own.mapTo(HashSet(), ::keyOf)
 		val places = own.map { place -> again[keyOf(place)]?.let { inBoth(place, it, whole) } ?: place } + others.filter { keyOf(it) !in known }.distinctBy(::keyOf)
 		synchronized(this) {
-			val more = before(key)?.places.orEmpty().filter { whole.matchOf(it)?.fit?.isSure == true }
-			told[key] = Told(distinct(places + more), own.size <= MOST_OF_ALL)
+			val more = before(about)?.places.orEmpty().filter { whole.matchOf(it)?.fit?.isSure == true }
+			told[about] = Told(distinct(places + more), if (own.isEmpty()) null else places[0], own.size <= MOST_OF_ALL, isDone)
 		}
-		return remembered(whole).places
+		return remembered(whole, around, language).places
 	}
 
 	/**
-	 * Where none of its [own] answer goes well by the text: what it says to that without a number that nobody knows, by the names in the phone's language, or without
-	 * the word for the kind of place.
+	 * Puts into [others] what it says to one or two more questions, where its [own] answer to the text may not be the best: in the phone's language for a town that is called
+	 * otherwise on the spot, as Florence is, and for what comes first and has none of the words in its name; with "5th" for "fifth"; for a house that nobody knows
+	 * without what the map may not have, a "calle", the postcode, the letters of a county and at last its number; and for a name without the word for what it is, which people say and few
+	 * maps have: "ristorante cracco milano". False if there was one that could not be asked.
 	 */
-	private fun askAgain(key: String, own: List<OnlinePlace>, whole: WholeText, around: LatLon, language: String): List<OnlinePlace> {
-		val best = own.mapNotNull(whole::matchOf).minOrNull()
-		if (isGood(best, whole)) {
-			return emptyList()
+	private fun askAgain(about: Subject, own: List<OnlinePlace>, others: MutableList<OnlinePlace>, whole: WholeText, isWanted: () -> Boolean): Boolean {
+		val names = if (about.language in LANGUAGES) about.language else "en"
+		var left = MOST_QUESTIONS - 1
+		var isDone = true
+		fun best(): Match? = (own + others).mapNotNull(whole::matchOf).minOrNull()
+		fun isEnough(): Boolean = isGood(best(), whole)
+		fun askFor(text: WholeText?, names: String = LOCAL) {
+			if (text == null || left == 0 || !isDone) {
+				return
+			}
+			left--
+			val more = try {
+				if (isWanted()) ask(about.copy(text = keyOf(text.text)), names) else null
+			} catch (e: IOException) {
+				// What was said before is there all the same
+				null
+			}
+			if (more == null) isDone = false else others += more
 		}
-		val all = ArrayList<OnlinePlace>()
-		try {
-			if (isNumberUnknown(own, whole)) {
-				return ask(keyOf(whole.withoutNumbers!!.text), LOCAL, around, language).orEmpty()
-			}
-			// Unless each of the words is there: then no other language tells more
-			if (own.isNotEmpty() && best?.fit != Fit.MORE && best?.fit != Fit.THERE) {
-				all += ask(key, if (language in LANGUAGES) language else "en", around, language).orEmpty()
-			}
-			if (!isGood(all.mapNotNull(whole::matchOf).minOrNull(), whole)) {
-				whole.withoutKind?.let { all += ask(keyOf(it.text), LOCAL, around, language).orEmpty() }
-			}
-		} catch (e: IOException) {
-			// What was said before is there all the same
+		val isOtherwise = whole.hasEnglishTown || own.firstOrNull()?.let(whole::isCalledOtherwise) == true
+		if (isOtherwise) askFor(whole, names)
+		if (!isEnough()) askFor(whole.inOtherOrdinals)
+		if (!isEnough() && isNumberUnknown(own + others, whole)) {
+			askFor(whole.inShort)
+			if (!isEnough()) askFor(whole.withoutCodes)
+			if (!isEnough()) askFor(whole.withoutNumbers, if (whole.hasEnglishTown) names else LOCAL)
+			return isDone
 		}
-		return all
+		val best = best()
+		// Unless each of the words is there: then no other language tells more
+		if (!isEnough() && !isOtherwise && own.isNotEmpty() && best?.fit != Fit.MORE && best?.fit != Fit.THERE) askFor(whole, names)
+		if (!isEnough()) askFor(whole.withoutKind)
+		if (!isEnough()) askFor(whole.withoutCodes)
+		return isDone
 	}
 
 	/** It is what was meant, as far as anybody can tell: a hotel that is only in the county of Venice may not be the one in Venice. */
-	private fun isGood(best: Match?, whole: WholeText): Boolean = best != null
-		&& (best.fit <= Fit.MORE && (best.more < FARTHER || whole.withoutKind == null) || best.fit == Fit.WITHOUT_NUMBER && best.more == 0)
+	private fun isGood(best: Match?, whole: WholeText): Boolean = best != null && (best.fit <= Fit.MORE
+		&& (best.more < FARTHER || best.isAddress || whole.withoutKind == null) || best.fit == Fit.WITHOUT_NUMBER && best.more == 0)
 
 	/** It is only the number of the house that keeps the places from going by the text, or that keeps any from being found. */
 	private fun isNumberUnknown(places: List<OnlinePlace>, whole: WholeText): Boolean {
@@ -130,24 +159,27 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 		return places.isEmpty() || places.mapNotNull(rest::matchOf).any { it.fit != Fit.MISSPELT && it.fit != Fit.OTHERWISE }
 	}
 
+	private fun subjectOf(whole: WholeText, around: LatLon, language: String) =
+		Subject(keyOf(whole.text), String.format(Locale.US, "&lat=%.1f&lon=%.1f", around.latitude, around.longitude), language)
+
 	private fun keyOf(text: String): String = text.trim().lowercase(Locale.ROOT)
 
 	/** A place of one answer in another. All the houses of a street can have one number. */
 	private fun keyOf(place: OnlinePlace): Any = place.id to place.whereabouts?.address?.number
 
 	/** Null if it may not be asked now. [names]: the language to have the names in. */
-	private fun ask(text: String, names: String, around: LatLon, language: String): List<OnlinePlace>? {
+	private fun ask(about: Subject, names: String): List<OnlinePlace>? {
 		val server = server
-		val address = server + (if ('?' in server) '&' else '?') + "limit=$MOST_PLACES&lang=$names" +
-			String.format(Locale.US, "&lat=%.1f&lon=%.1f", around.latitude, around.longitude) + "&q=" + URLEncoder.encode(text, "UTF-8")
+		val address = server + (if ('?' in server) '&' else '?') + "limit=$MOST_PLACES&lang=$names${about.spot}&q=" + URLEncoder.encode(about.text, "UTF-8")
 		if (!answers.knows(address) && !mayAsk()) {
 			return null
 		}
 		try {
 			val found = JSONObject(answers.ask(address, TIMEOUT_MILLIS) ?: return emptyList()).optJSONArray("features") ?: return emptyList()
-			return List(found.length()) { found.getJSONObject(it) }.mapNotNull { read(it, language) }
+			return List(found.length()) { found.getJSONObject(it) }.mapNotNull { read(it, about.language) }
 		} catch (e: RefusedException) {
-			synchronized(this) { quietUntil = SystemClock.elapsedRealtime() + (e.waitSeconds ?: QUIET_SECONDS).coerceIn(10, MOST_QUIET_SECONDS) * 1000L }
+			synchronized(this) { quietUntil = SystemClock.elapsedRealtime() + (e.waitSeconds ?: if (e.code in HAD_ENOUGH) QUIET_SECONDS else LEAST_QUIET_SECONDS)
+				.coerceIn(LEAST_QUIET_SECONDS, MOST_QUIET_SECONDS) * 1000L }
 			throw e
 		} catch (e: JSONException) {
 			throw IOException("no answer that can be read", e)
@@ -157,21 +189,22 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 	@Synchronized
 	private fun mayAsk(): Boolean {
 		val now = SystemClock.elapsedRealtime()
-		while (asked.isNotEmpty() && now - asked.first() > MINUTE_MILLIS) {
-			asked.removeFirst()
+		while (sent.isNotEmpty() && now - sent.first() > MINUTE_MILLIS) {
+			sent.removeFirst()
 		}
-		if (now < quietUntil || asked.size >= MOST_A_MINUTE) {
+		if (now < quietUntil || sent.size >= MOST_A_MINUTE) {
 			return false
 		}
-		asked.addLast(now)
+		sent.addLast(now)
 		return true
 	}
 
 	/**
-	 * The best first, and what goes by the text only for a guess where there is no other. An address is there once, as whoever types one wants to go there, and right
-	 * after it, if it is the one that is meant, some of the places in that house.
+	 * The best first, of several that are as good those that are not as far away, and what goes by the text only for a guess where there is no other. An address is there
+	 * once, as whoever types one wants to go there, and right after it, if it is the one that is meant, some of the places in that house. [first]: what came first, which
+	 * the service may know by a name that it does not tell.
 	 */
-	private fun ranked(places: List<OnlinePlace>, whole: WholeText): List<FarPlace> {
+	private fun ranked(places: List<OnlinePlace>, whole: WholeText, around: LatLon, first: OnlinePlace? = null): List<FarPlace> {
 		val (there, others) = places.mapNotNull { place -> whole.matchOf(place)?.let { FarPlace(place, it) } }.partition { it.match.isAddress }
 		val addresses = ArrayList<FarPlace>()
 		for (found in there.sortedWith(compareBy({ it.match }, { !isAddress(it.place) }))) {
@@ -180,13 +213,19 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 				addresses.add(FarPlace(address, found.match))
 			}
 		}
-		val all = (addresses + others).sortedBy { it.match }
-		val sure = all.filter { it.match.fit.isSure }
-		val first = sure.firstOrNull() ?: return all.take(MOST_GUESSES)
-		val inside = if (!first.match.isAddress || sure.count { it.match.compareTo(first.match) == 0 } > 1) emptyList()
-			else there.filter { !isAddress(it.place) && isNear(it.place, first.place, SAME_PLACE_METRES) }.take(MOST_INSIDE).map { FarPlace(it.place, Match(Fit.THERE, 0)) }
-		return listOf(first) + inside + sure.drop(1)
+		val all = (addresses + others).sortedWith(compareBy({ it.match }, { circleOf(it.place, around) }))
+		val otherwise = first?.takeIf(whole::isCalledOtherwise)?.let { listOf(FarPlace(it, Match(Fit.OTHERWISE, 0, isPlaced = true))) }.orEmpty()
+		val (sure, guesses) = all.partition { it.match.fit.isSure }
+		val best = sure.firstOrNull() ?: return (otherwise + all).take(MOST_GUESSES)
+		val inside = if (!best.match.isAddress || sure.count { it.match.compareTo(best.match) == 0 } > 1) emptyList()
+			else there.filter { !isAddress(it.place) && isNear(it.place, best.place, SAME_PLACE_METRES) }.take(MOST_INSIDE).map { FarPlace(it.place, Match(Fit.THERE, 0)) }
+		// A house that has all but one word is as good as the street that lacks its number
+		val houses = if (best.match.fit < Fit.WITHOUT_NUMBER) emptyList() else guesses.filter { it.match.isAddress }.take(MOST_INSIDE)
+		return (if (best.match.fit == Fit.NAMED) emptyList() else otherwise) + best + inside + sure.drop(1) + houses
 	}
+
+	/** How wide the circle around the map is that has it. Of two towns that are both in another country nobody cares which is a little nearer. */
+	private fun circleOf(place: OnlinePlace, around: LatLon): Int = MapUtils.getDistance(place.location, around).let { metres -> CIRCLES.count { metres > it } }
 
 	/** It is called by its street and its number, as 10 Downing Street is, or has no other name. */
 	private fun isAddress(place: OnlinePlace): Boolean = place.name.equals(place.whereabouts?.address?.street, ignoreCase = true)
@@ -198,15 +237,18 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 			whereabouts = place.whereabouts)
 	}
 
-	/** A place can be on the map twice, as a point and as a building, and a road once for each of its parts. */
+	/** A place can be on the map twice, as a point and as a building, and a road once for each of its parts, which may go through all of a town. */
 	private fun distinct(places: List<OnlinePlace>): List<OnlinePlace> {
 		val all = ArrayList<OnlinePlace>()
 		places.forEach { place -> if (all.none { isSame(it, place) }) all.add(place) }
 		return all
 	}
 
-	private fun isSame(a: OnlinePlace, b: OnlinePlace): Boolean =
-		a.name.equals(b.name, ignoreCase = true) && isNear(a, b, if (a.isRoad && b.isRoad) SAME_ROAD_METRES else SAME_PLACE_METRES)
+	private fun isSame(a: OnlinePlace, b: OnlinePlace): Boolean {
+		val isRoad = a.isRoad && b.isRoad
+		return a.name.equals(b.name, ignoreCase = true) && (isNear(a, b, if (isRoad) SAME_ROAD_METRES else SAME_PLACE_METRES)
+			|| isRoad && a.whereabouts?.address?.town.orEmpty().let { it.isNotEmpty() && it == b.whereabouts?.address?.town } && isNear(a, b, SAME_TOWN_METRES))
+	}
 
 	private fun isNear(a: OnlinePlace, b: OnlinePlace, metres: Double): Boolean = MapUtils.getDistance(a.location, b.location) <= metres
 
@@ -251,7 +293,7 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 		return OnlinePlace(title, emptyList(), if (name.isEmpty()) "" else kindInWords(category, type, if (category == "place") type else level),
 			address.inShort(title), at, zoom, id = osmNumber(text(told, "osm_type"), told.optLong("osm_id")), address = if (isTown) "" else address.inFull(title),
 			isSpot = zoom < LEAST_CLOSE && !isTown, whereabouts = Whereabouts(address, set(listOf(road, if (isRoad) name else "")),
-				set(parts + town + address.code + land + text(told, "country") + SHORT_LANDS[landCode.uppercase(Locale.ROOT)].orEmpty()), set(wide)))
+				set(parts + town + address.code), set(wide), set(listOf(land, text(told, "country")) + SHORT_LANDS[landCode.uppercase(Locale.ROOT)].orEmpty())))
 	}
 
 	/** One that shows all of a park or a lake. [closest]: for one that is no larger than others of its kind. */
@@ -277,6 +319,8 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 		/** With more it may keep some to itself, also where it says fewer than it was asked for. */
 		const val MOST_OF_ALL = 4
 		const val MOST_GUESSES = 5
+		/** For one text. */
+		const val MOST_QUESTIONS = 3
 		/** From there on it goes by the text less well than one could wish. */
 		const val FARTHER = 2
 		const val MOST_KEPT = 40
@@ -284,6 +328,9 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 		const val MORE_PAUSE_MILLIS = 25L
 		const val MOST_A_MINUTE = 24
 		const val MINUTE_MILLIS = 60_000L
+		/** With one of these it says that there were too many questions, and is left alone for longer than after any other no. */
+		val HAD_ENOUGH = setOf(403, 429)
+		const val LEAST_QUIET_SECONDS = 10
 		const val QUIET_SECONDS = 120
 		const val MOST_QUIET_SECONDS = 1800
 		const val HOUSE_ZOOM = 17
@@ -295,10 +342,13 @@ class Photon(context: Context, private val answers: OnlineAnswers) {
 		const val MOST_INSIDE = 3
 		const val SAME_PLACE_METRES = 150.0
 		const val SAME_ROAD_METRES = 3000.0
+		const val SAME_TOWN_METRES = 30_000.0
+		/** Around here, in this country, in this part of the world, and beyond. */
+		val CIRCLES = doubleArrayOf(150_000.0, 700_000.0, 3_000_000.0, 12_000_000.0)
 		/** The names on the spot, and the languages that it has besides these. */
 		const val LOCAL = "default"
 		val LANGUAGES = setOf("en", "de", "fr")
-		val SHORT_LANDS = mapOf("GB" to listOf("UK"), "US" to listOf("USA"))
+		val SHORT_LANDS = mapOf("GB" to listOf("UK", "GB", "Great Britain"), "US" to listOf("USA", "US", "America"))
 		val WORST = Match(Fit.THERE, Int.MAX_VALUE)
 		/** As Nominatim ranks what it is: see [zoomOfRank]. */
 		val RANKS = mapOf("country" to 4, "state" to 8, "region" to 8, "province" to 8, "county" to 12, "municipality" to 14, "city" to 16, "island" to 17, "town" to 18,

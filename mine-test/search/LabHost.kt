@@ -43,7 +43,7 @@ internal class Outcome(
 internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: File, linesFile: File, private val answers: OnlineAnswers) : SearchHost {
 
 	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
-	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
+	private val asker = Executors.newSingleThreadScheduledExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
 	override val kinds = PlaceKinds({ kindsFile.inputStream() }, { thingsFile.inputStream() })
 	private val lines = TflLines { linesFile.bufferedReader() }
@@ -260,7 +260,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 		}
 	}
 
-	override fun ask(question: () -> Unit) = asker.execute(question)
+	override fun ask(pause: Long, question: () -> Unit) {
+		asker.schedule(Runnable { question() }, pause, TimeUnit.MILLISECONDS)
+	}
 
 	override fun isLate(search: TypedSearch) = Unit
 
