@@ -46,8 +46,10 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 		private set
 
 	/** Where the car stands is kept. */
-	var isParked by mutableStateOf(false)
-		private set
+	val isParked: Boolean get() = log.isParked
+
+	/** It is there, or on its way out. */
+	val hasScreen: Boolean get() = view.visibility == View.VISIBLE
 
 	private val view = ComposeView(activity).apply {
 		visibility = View.GONE
@@ -70,7 +72,6 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 			app.favoritesHelper.getSpecialPoint(type)?.let { MapUtils.getDistance(at, it.latitude, it.longitude) < SAME_METRES } == true
 		}
 		end = at
-		isParked = false
 		told = Told(target?.onlyName.orEmpty(), trip?.let { tripTime(activity, it.seconds) }.orEmpty(),
 			trip?.let { OsmAndFormatter.getFormattedDistance(it.metres.toFloat(), app) }.orEmpty(),
 			trip?.takeIf { it.seconds > 0 && !mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) }?.let { OsmAndFormatter.getFormattedSpeed(it.metres.toFloat() / it.seconds, app) }.orEmpty(),
@@ -95,6 +96,8 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 	fun gone() {
 		if (!isShown) {
 			view.visibility = View.GONE
+			// What it had put away is there again
+			activity.refreshMap()
 		}
 	}
 
@@ -120,7 +123,7 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 		parking.setParkingType(false)
 		parking.setParkingPickupDate(System.currentTimeMillis())
 		app.favoritesHelper.setParkingPoint(here, null, parking.parkingTime, false)
-		isParked = true
+		log.isParked = true
 		activity.refreshMap()
 		LOG.info("Trip: the place of the car is kept")
 	}

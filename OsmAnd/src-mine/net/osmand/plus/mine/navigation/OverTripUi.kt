@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -130,16 +131,24 @@ private fun Answer(iconId: Int, text: String, onClick: () -> Unit) =
 private fun OtherWay(ahead: TripTraffic) {
 	val offer = ahead.offer
 	val isTaken = ahead.before != null
+	DisposableEffect(ahead) {
+		ahead.seenBy++
+		onDispose { ahead.seenBy-- }
+	}
 	// What it said last, while it goes
 	var last by remember { mutableStateOf<TripTraffic.Offer?>(null) }
-	if (offer != null) {
+	var saysTaken by remember { mutableStateOf(false) }
+	if (isTaken) {
+		saysTaken = true
+	} else if (offer != null) {
+		saysTaken = false
 		last = offer
 	}
 	AnimatedVisibility(offer != null || isTaken, enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
 		val colors = MaterialTheme.colorScheme
 		Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), shape = RoundedCornerShape(20.dp), color = colors.surface, shadowElevation = 6.dp) {
 			Column(Modifier.padding(16.dp)) {
-				if (isTaken) {
+				if (saysTaken) {
 					Row(verticalAlignment = Alignment.CenterVertically) {
 						Text(stringResource(R.string.mine_trip_taken), Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleMedium)
 						Choice(stringResource(R.string.mine_trip_back), false, ahead::goBack)
@@ -149,7 +158,7 @@ private fun OtherWay(ahead: TripTraffic) {
 					Text(it.about, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
 					Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 						val gone = remember(it) { mutableFloatStateOf(0f) }
-						LaunchedEffect(it) { fill(TripTraffic.OFFER_MS) { share -> gone.floatValue = share } }
+						LaunchedEffect(it) { fill(it.madeAt, TripTraffic.OFFER_MS) { share -> gone.floatValue = share } }
 						Choice(stringResource(R.string.mine_trip_stay), false, ahead::refuse, Modifier.weight(1f)) { gone.floatValue }
 						Choice(stringResource(R.string.mine_trip_take), true, ahead::take, Modifier.weight(1f))
 					}
@@ -159,10 +168,9 @@ private fun OtherWay(ahead: TripTraffic) {
 	}
 }
 
-/** Tells how much of the time is over, in steps that are too small to be seen: with each frame of the screen it would keep the phone drawing all that time. */
-private suspend fun fill(millis: Long, tell: (Float) -> Unit) {
+/** Tells how much of the time since [began] is over, in steps that are too small to be seen: with each frame of the screen it would keep the phone drawing all that time. */
+private suspend fun fill(began: Long, millis: Long, tell: (Float) -> Unit) {
 	val step = if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) CALM_STEP_MS else STEP_MS
-	val began = SystemClock.elapsedRealtime()
 	do {
 		val share = (SystemClock.elapsedRealtime() - began).toFloat() / millis
 		tell(share.coerceAtMost(1f))

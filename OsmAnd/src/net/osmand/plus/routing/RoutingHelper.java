@@ -135,11 +135,11 @@ public class RoutingHelper {
 
 	/**
 	 * Mapsand: takes another route to the same place, picked while the trip is planned (mine.directions.OtherRoutes).
-	 * False if the trip has started or a route is being calculated.
+	 * False if the trip has started, is made another way by now, or a route is being calculated.
 	 */
 	public boolean chooseRoute(@NonNull RouteCalculationResult chosen) {
 		synchronized (this) {
-			if (isFollowingMode || !route.isCalculated() || isRouteBeingCalculated()) {
+			if (isFollowingMode || !route.isCalculated() || isRouteBeingCalculated() || chosen.getAppMode() != mode) {
 				return false;
 			}
 			route = chosen;

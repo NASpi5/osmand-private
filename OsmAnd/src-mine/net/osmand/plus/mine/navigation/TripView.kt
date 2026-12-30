@@ -10,6 +10,7 @@ import net.osmand.plus.mine.directions.RouteStep
 import net.osmand.plus.mine.directions.fitNorthUp
 import net.osmand.plus.mine.directions.withRoom
 import net.osmand.plus.mine.map.MapFingers
+import net.osmand.plus.settings.enums.CompassMode
 import net.osmand.plus.views.Zoom
 import net.osmand.util.MapUtils
 
@@ -33,15 +34,23 @@ class TripView(private val activity: MapActivity, private val free: () -> IntRan
 	var isHeld = false
 		private set
 
-	/** How near it was when it was with the phone last. */
+	/** How near it was when it was with the phone last: a whole zoom, and what is over or missing. */
 	private var zoom = 0
+	private var zoomPart = 0f
 	private val fingers = MapFingers(activity) { isWhole = false }
 
 	fun attach() = map.addTouchListener(fingers)
 
 	fun detach() {
 		map.removeTouchListener(fingers)
+		val wasHeld = isHeld
 		release()
+		if (wasHeld) {
+			// The next screen knows nothing of that. It begins where OsmAnd has noted that this one was, and goes with the phone from there
+			tracking.isMapLinkedToLocation = true
+			app.settings.setLastKnownMapZoom(maxOf(zoom, LEAST_ZOOM))
+			app.settings.setLastKnownMapZoomFloatPart(0f)
+		}
 	}
 
 	/**
@@ -52,6 +61,7 @@ class TripView(private val activity: MapActivity, private val free: () -> IntRan
 		val isLinked = tracking.isMapLinkedToLocation
 		if (isShown && isLinked && !tracking.isMovingToMyLocation) {
 			zoom = map.zoom
+			zoomPart = map.zoomFloatPart
 		}
 		if (isSearching) {
 			isHeld = false
@@ -111,10 +121,19 @@ class TripView(private val activity: MapActivity, private val free: () -> IntRan
 		return if (before != null) points[before].bearingTo(at) else points.getOrNull(index + 1)?.let { at.bearingTo(it) } ?: 0f
 	}
 
-	/** Back to whoever is on the trip. */
+	/** Back to whoever is on the trip. From something that was shown the map comes back as it was, as near and turned the same way. */
 	fun goBack() {
+		if (!isHeld || zoom == 0) {
+			release()
+			tracking.backToLocationImpl(maxOf(zoom, LEAST_ZOOM), true)
+			return
+		}
 		release()
-		tracking.backToLocationImpl(maxOf(zoom, LEAST_ZOOM), true)
+		if (app.settings.compassMode == CompassMode.NORTH_IS_UP || app.settings.compassMode == CompassMode.MANUALLY_ROTATED) {
+			// The others turn it with the next fix. First of all: OsmAnd's own renderer would break off the move for that
+			map.initMapRotationByCompassMode()
+		}
+		tracking.backToLocationAt(zoom, zoomPart)
 	}
 
 	private fun hold() {
