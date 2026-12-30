@@ -7365,6 +7365,78 @@ def _():
           and wait_gone("Museums", 20), (gone, asked))
     at_map()
 
+@step("saved search", 600, "saves-typed saves-slip saves-view saves-list saves-off saves-map saves-on", extra=True)
+def _():
+    """One field looks through all saved places, by their names and what is known of them, and chips leave those of one list or on the map. One switch takes all of them off the
+    map, and brings back those that were there."""
+    place, other = ".*National Gallery.*", ".*British Museum.*"
+    def save(list_):
+        return wait_for(SHEET, 40, text_only=True) and tap_for("Save|Saved", "Save to list|Saved in") and tap(list_, 2, text_only=True) \
+            and wait_gone("Save to list|Saved in", 30)
+    def page():
+        over(51.5081, -0.1281, 17)
+        wait_map(seconds=40)
+        tap_for("Menu", "All tools")
+        return tap_for("Saved", "Your lists")
+    def names(found):
+        return [bool(shown(found, p, text_only=True)) for p in (place, other)]
+    def asked(text):
+        """The field with that text, and which of the two places are there."""
+        if find("Clear"):
+            tap("Clear", 1)
+        tap("Search saved places", 1)
+        type_text(text)
+        until(lambda: sum(names(nodes())) == 1, 15)
+        time.sleep(1)
+        return names(nodes())
+    first = open_gallery() and save("Want to go")
+    typed("british museum")
+    second = row(other) and tap_row(other) and save("Starred places")
+    at_map()
+    opened = page()
+    got = asked("brit")
+    shot("saves-typed")
+    found = dump("saves-typed")
+    check("one field looks for a place in all lists, by the beginning of its name", first and second and opened and got == [False, True] and shown(found, "1 place", text_only=True),
+          (first, second, opened, got))
+    got = asked("galery")
+    shot("saves-slip")
+    dump("saves-slip")
+    check("a slip in the name is no matter", got == [True, False], got)
+    tap("Clear", 2)
+    tap("On this map", 3, text_only=True)
+    shot("saves-view")
+    got = names(dump("saves-view"))
+    check("a chip leaves those on the part of the map that was to be seen", got == [True, False], got)
+    back(2)
+    lists = wait_for("Your lists", 10, text_only=True)
+    tap_for("List", "All lists", text_only=True)
+    tap("Starred places", 3, text_only=True)
+    shot("saves-list")
+    got = names(dump("saves-list"))
+    check("another those of one list, and Back leads to all lists first", lists and got == [False, True], (lists, got))
+    back(2)
+
+    back(2)
+    sign = until(lambda: screen().dot_of((LIST_GREEN,), (100, 500, 900, 1900), radius=24), 20) if on_engine() else True
+    page()
+    tap("Saved places on the map", 2, text_only=True)
+    said = wait_for("Turn it on to see.*", 10)
+    shot("saves-off")
+    dump("saves-off")
+    back(3)
+    def left():
+        return screen().count(LIST_GREEN, (sign[0] - 30, sign[1] - 30, sign[0] + 30, sign[1] + 30), near=12) if on_engine() and sign else 0
+    gone = until(lambda: left() < 10, 20)
+    shot("saves-map")
+    page()
+    tap("Saved places on the map", 2, text_only=True)
+    back(3)
+    again_ = until(lambda: not on_engine() or left() >= 10, 20)
+    shot("saves-on")
+    check("one switch takes all of them off the map, and brings them back", sign and said and gone and again_, (sign, said, gone, again_))
+    at_map()
+
 @step("list ways", 900, "ways-planned ways-list ways-undo ways-link ways-note ways-address", extra=True)
 def _():
     """In and out of an open list: over the directions to one of its places, out of a list that a place's sheet had opened, and by a link from another app. What was taken out by

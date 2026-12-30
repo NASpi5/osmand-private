@@ -18,6 +18,7 @@ import net.osmand.plus.mine.place.placeSavedWith
 import net.osmand.plus.myplaces.favorites.FavoriteGroup
 import net.osmand.plus.myplaces.favorites.FavouritesHelper
 import net.osmand.plus.myplaces.favorites.SaveOption
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.views.layers.PlaceDetailsObject
 import net.osmand.shared.favorites.FavoriteFolderPath
 import net.osmand.util.MapUtils
@@ -46,6 +47,11 @@ class SavedPlaces(private val app: OsmandApplication) {
 	}
 
 	private val favourites: FavouritesHelper get() = app.favoritesHelper
+
+	/** Whether saved places are on the map at all. Each list has its own say besides, see [show], and keeps it meanwhile. */
+	var areShown: Boolean
+		get() = app.settings.SHOW_FAVORITES.get()
+		set(shown) = ApplicationMode.allPossibleValues().forEach { app.settings.SHOW_FAVORITES.setModeValue(it, shown) }
 
 	/** All of them, the three first, then the others by name. Home, work and the parked car are in none. */
 	fun lists(): List<SavedList> {
@@ -86,7 +92,13 @@ class SavedPlaces(private val app: OsmandApplication) {
 		} else if (thing is RenderedObject) {
 			point.amenityOriginName = thing.toStringEn()
 		}
-		return point.takeIf { favourites.addFavourite(it) }
+		return point.takeIf(::add)
+	}
+
+	/** OsmAnd puts all of them on the map again with each new one. */
+	private fun add(point: FavouritePoint): Boolean {
+		val were = app.settings.SHOW_FAVORITES.get()
+		return favourites.addFavourite(point).also { app.settings.SHOW_FAVORITES.set(were) }
 	}
 
 	/**
@@ -156,7 +168,7 @@ class SavedPlaces(private val app: OsmandApplication) {
 
 	/** Puts a removed place back where it was. */
 	fun restore(point: FavouritePoint) {
-		favourites.addFavourite(point)
+		add(point)
 	}
 
 	/** Another name for a place, and a note on it. */

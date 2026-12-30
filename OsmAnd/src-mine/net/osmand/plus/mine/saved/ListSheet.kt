@@ -80,6 +80,9 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 	/** Its name, for the search bar. */
 	val title: String? get() = if (isOpen) state.list?.name else null
 
+	/** Saved places are on the map at all, also without the list. */
+	val areShown: Boolean get() = saved.areShown
+
 	/** It is all the way up, and only the search bar is left of the map. */
 	val isFull: Boolean get() = sheet.isShown && sheet.height == SheetHeight.FULL
 

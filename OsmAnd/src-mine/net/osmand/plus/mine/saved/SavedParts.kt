@@ -53,11 +53,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.data.FavouritePoint
 import net.osmand.plus.R
 import net.osmand.plus.mine.place.PlaceGlyphs
+import net.osmand.plus.mine.place.hoursText
 import net.osmand.plus.mine.place.inkOn
 import net.osmand.plus.mine.search.TintedIcon
 import net.osmand.plus.render.RenderingIcons
@@ -154,6 +156,34 @@ internal fun PlaceDialog(point: FavouritePoint, onDone: (String, String) -> Unit
 	)
 }
 
+/** The row of a saved place: its name, what it is, how far and where, whether it is open, and the note on it. */
+@Composable
+internal fun SavedTexts(place: SavedPlace, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	val type = MaterialTheme.typography
+	val found = place.known?.found
+	Column(modifier) {
+		Text(place.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		val about = place.about
+		if (about.isNotEmpty()) {
+			Text(about, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		found?.isOpen?.let { isOpen ->
+			Text(hoursText(isOpen, found.next.orEmpty()), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium,
+				maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		if (place.note.isNotEmpty()) {
+			Text(place.note, Modifier.padding(top = 6.dp), style = type.bodyMedium, maxLines = NOTE_LINES, overflow = TextOverflow.Ellipsis)
+		}
+	}
+}
+
+/** What can be done with a saved place. */
+internal fun placeOptions(place: SavedPlace, edits: SavedEdits, night: Boolean): List<Pair<Int, () -> Unit>> = listOf(
+	R.string.mine_saved_describe to { edits.askDescription(place.point) },
+	R.string.mine_saved_move to { edits.move(place.point, night) },
+	R.string.mine_saved_remove to { edits.remove(place.point) })
+
 /** The three dots at the end of a row, and the menu they open. [about]: the name of what it is for. */
 @Composable
 internal fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
@@ -237,3 +267,4 @@ private fun DialogButton(@StringRes titleId: Int, onClick: () -> Unit) {
 }
 
 private const val UNDO_MILLIS = 7000L
+private const val NOTE_LINES = 3

@@ -106,6 +106,12 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		tell("a list is ${if (shown) "shown" else "hidden"} on the map")
 	}
 
+	/** All saved places come off the map, or those of the lists that are not hidden are back. */
+	fun showAny(shown: Boolean) {
+		saved.areShown = shown
+		tell("saved places are ${if (shown) "on" else "off"} the map")
+	}
+
 	/** The list as a file for other apps, by OsmAnd's own way of sharing a group of favourites. */
 	fun share(list: SavedList) {
 		val group = app.favoritesHelper.getGroup(list.id) ?: return

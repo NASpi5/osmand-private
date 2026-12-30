@@ -120,7 +120,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
 	private val saveSheet = SaveSheet(activity, savedPlaces)
-	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, { list, removed ->
+	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, placeKinds, { list, removed ->
 		openList(list.id, state.night, null)
 		listSheet.edits.takeOver(removed)
 	}) { point -> searchPage.open("", state.night, point) }
