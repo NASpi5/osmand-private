@@ -113,7 +113,7 @@ private fun Header(menu: MenuCard) {
 				tint = colors.onSurfaceVariant)
 		}
 		Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-			Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.mine_logo), null, tint = colors.primary) }
+			Logo(Modifier.size(40.dp))
 			Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
 		}
 	}

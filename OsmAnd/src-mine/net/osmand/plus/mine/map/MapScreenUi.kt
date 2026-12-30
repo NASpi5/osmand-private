@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -146,8 +147,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	) {
 		Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 			if (title == null) {
-				// Our pin where Google Maps has its logo
-				Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.mine_logo), null, tint = colors.primary) }
+				Logo(Modifier.size(44.dp))
 			} else {
 				BarButton(R.drawable.mine_ic_back, stringResource(R.string.mine_back)) { screen.backFromTitle() }
 			}
@@ -168,6 +168,15 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				AccountButton { screen.openMenu() }
 			}
 		}
+	}
+}
+
+/** Our pin where Google Maps has its logo: that of the app's icon in its two blues, and at night in one that is light enough. */
+@Composable
+internal fun Logo(modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Box(modifier, contentAlignment = Alignment.Center) {
+		Icon(painterResource(R.drawable.mine_logo), null, tint = if (colors.surface.luminance() < 0.5f) colors.primary else Color.Unspecified)
 	}
 }
 
