@@ -5,11 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.utils.AndroidUtils
 
-/** What the sheet of the parked car has under its buttons: until when it may stand there, and what one has noted down. [onChange]: the sheet has a line to tell anew. */
-internal class ParkingCard(private val activity: MapActivity, private val spot: ParkingSpot, private val onChange: () -> Unit) {
+/** What the sheet of the parked car, the open [menu], has under its buttons: until when it may stand there, and what one has noted down. */
+internal class ParkingCard(private val spot: ParkingSpot, private val menu: MapContextMenu) {
 
 	/** 0 without a limit. */
 	var until by mutableLongStateOf(spot.until)
@@ -29,9 +29,10 @@ internal class ParkingCard(private val activity: MapActivity, private val spot: 
 		until = spot.until
 		if (until > 0) {
 			// Without that nobody is told
-			AndroidUtils.requestNotificationPermissionIfNeeded(activity)
+			menu.mapActivity?.let { AndroidUtils.requestNotificationPermissionIfNeeded(it) }
 		}
-		onChange()
+		// Its head tells the time as well
+		menu.updateMenuUI()
 	}
 
 	fun write(text: String) {

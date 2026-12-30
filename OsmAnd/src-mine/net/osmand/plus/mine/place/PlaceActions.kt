@@ -147,8 +147,8 @@ class PlaceActions {
 		val activity = menu.mapActivity ?: return
 		val spot = ParkingSpot(activity.app)
 		// The sheet builds itself anew now and then: a question that is open stays
-		val which = Triple(activity, menu.latLon, spot.since)
-		val card = parking?.takeIf { it.first == which }?.second ?: ParkingCard(activity, spot, menu::updateMenuUI).also { parking = which to it }
+		val which = menu.latLon to spot.since
+		val card = parking?.takeIf { it.first == which }?.second ?: ParkingCard(spot, menu).also { parking = which to it }
 		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { ParkingCardUi(card) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 	}
 
