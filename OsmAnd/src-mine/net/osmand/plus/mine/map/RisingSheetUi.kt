@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -39,11 +41,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import net.osmand.plus.R
 import kotlin.math.roundToInt
 
 /**
@@ -118,6 +122,18 @@ fun SheetButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn:
 		color = if (isOn) colors.secondaryContainer else colors.surfaceVariant) {
 		Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
 			Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (isOn) colors.onSecondaryContainer else colors.onSurfaceVariant)
+		}
+	}
+}
+
+/** Over a list that has the whole screen: back to the map. */
+@Composable
+fun MapPill(sheet: RisingSheet) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = { sheet.moveTo(SheetHeight.LOW) }, shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
+		Row(Modifier.height(48.dp).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+			Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(20.dp))
+			Text(stringResource(R.string.mine_list_map), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }
