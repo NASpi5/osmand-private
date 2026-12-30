@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.ModalSheetHandle
 
 /** The lists, one under the other, the place's own with a tick. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,7 +51,7 @@ fun SaveSheetUi(sheet: SaveSheet) {
 			scope.launch { sheetState.hide() }.invokeOnCompletion { sheet.close() }
 		}
 		ModalBottomSheet(onDismissRequest = sheet::close, sheetState = sheetState, containerColor = colors.surface,
-			contentColor = colors.onSurface) {
+			contentColor = colors.onSurface, dragHandle = { ModalSheetHandle() }) {
 			Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 				Text(stringResource(if (state.point == null) R.string.mine_save_to_list else R.string.mine_saved_in),
 					Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

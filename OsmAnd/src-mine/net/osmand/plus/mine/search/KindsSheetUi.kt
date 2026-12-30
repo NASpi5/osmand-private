@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.map.ModalSheetHandle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,7 +47,8 @@ fun KindsSheetUi(sheet: KindsSheet) {
 			onDismissRequest = { sheet.close() },
 			sheetState = rememberModalBottomSheetState(),
 			containerColor = colors.surface,
-			contentColor = colors.onSurface
+			contentColor = colors.onSurface,
+			dragHandle = { ModalSheetHandle() }
 		) {
 			LazyColumn(Modifier.padding(horizontal = 12.dp)) {
 				if (sheet.forTrip.isNotEmpty()) {

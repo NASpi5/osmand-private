@@ -49,7 +49,8 @@ internal fun AreasSheetUi(sheet: AreasSheet) {
 			onDismissRequest = { sheet.close() },
 			sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 			containerColor = colors.surface,
-			contentColor = colors.onSurface
+			contentColor = colors.onSurface,
+			dragHandle = { ModalSheetHandle() }
 		) {
 			Column(
 				Modifier

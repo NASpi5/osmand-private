@@ -76,7 +76,7 @@ fun RisingSheetUi(sheet: RisingSheet, night: Boolean, low: Dp, above: Dp = 0.dp,
 			if (room > 0) {
 				if (above > 0.dp) {
 					// All the way up, the sheet goes on behind the search bar to the top of the screen
-					Box(Modifier.fillMaxWidth().height(with(density) { highest.toDp() } + CORNER)
+					Box(Modifier.fillMaxWidth().height(with(density) { highest.toDp() } + SHEET_CORNER)
 						.graphicsLayer { alpha = sheet.fullness.let { it * it } }
 						.background(colors.surface)
 						.then(if (sheet.isShown && sheet.height == SheetHeight.FULL) Modifier.pointerInput(Unit) { } else Modifier))
@@ -86,7 +86,7 @@ fun RisingSheetUi(sheet: RisingSheet, night: Boolean, low: Dp, above: Dp = 0.dp,
 						.offset { IntOffset(0, minOf(sheet.top, room.toFloat()).roundToInt()) }
 						.widthIn(max = WIDEST).fillMaxWidth()
 						.height(with(density) { (room - highest).toDp() }),
-					shape = RoundedCornerShape(topStart = CORNER, topEnd = CORNER),
+					shape = RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER),
 					color = colors.surface,
 					shadowElevation = 8.dp
 				) {
@@ -122,8 +122,13 @@ fun SheetButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn:
 /** A finger can take the sheet by it. */
 @Composable
 fun SheetHandle(modifier: Modifier = Modifier) =
-	Box(modifier.padding(top = 10.dp).size(32.dp, 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+	Box(modifier.padding(top = 10.dp).size(40.dp, 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
 
-private val CORNER = 20.dp
+/** The same for the sheets of Material, which have the space below it as well. */
+@Composable
+fun ModalSheetHandle() = SheetHandle(Modifier.padding(bottom = 10.dp))
+
+/** All sheets are rounded like that: those of Material by themselves. */
+val SHEET_CORNER = 28.dp
 /** On a screen on its side there is map to both sides of it. */
 private val WIDEST = 640.dp
