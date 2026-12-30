@@ -197,7 +197,7 @@ private fun Day(window: TimeWindow) {
 	val day = window.day
 	val name = when {
 		day == 0 -> stringResource(if (window.page == TimeWindow.Page.LAST) R.string.mine_when_tonight else R.string.today)
-		day == 1 -> stringResource(R.string.tomorrow)
+		day == 1 && !window.isLate -> stringResource(R.string.tomorrow)
 		else -> DateUtils.formatDateTime(LocalContext.current, window.date.time, DAY_FORMAT)
 	}
 	Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -66,7 +66,7 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 		val said = words.of(journey, progress, hitch, trip.to, trip.now)
 		// What is wrong further ahead stands under what there is to do now
 		val text = hitch?.takeIf { !said.isHitch }?.let { words.of(it, journey).title } ?: said.text
-		val about = words.arrival(journey, trip.now)
+		val about = if (hitch == null) words.arrival(journey, trip.now) else null
 		val bar = bar(journey, progress)
 		val seen = listOf(said.title, text, said.short, about, said.icon, hitch != null, bar.done.toLong() * STEPS / bar.length)
 		val clock = SystemClock.elapsedRealtime()

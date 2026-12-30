@@ -35,15 +35,16 @@ class Recent(
 class RecentPlaces(private val app: OsmandApplication, private val online: OnlinePlaces, private val searches: RecentSearches,
 	private val texts: RowTexts) {
 
-	/** The last ones first. For a point of a route also what routes went to. */
+	/** The last ones first. For a point of a route also what routes went to. [isAll]: however many there are. */
 	@WorkerThread
-	fun list(forRoute: Boolean): List<Recent> {
-		val places = places(forRoute)
+	fun list(forRoute: Boolean, isAll: Boolean = false): List<Recent> {
+		val most = if (isAll) Int.MAX_VALUE else MOST
+		val places = places(forRoute, most)
 		if (forRoute) {
 			return places
 		}
 		val words = searches.list().map { Recent(result(it), it.text, "", it.time) }
-		return (places + words).sortedByDescending { it.time }.take(MOST)
+		return (places + words).sortedByDescending { it.time }.take(most)
 	}
 
 	/** Takes it out of the history. */
@@ -59,13 +60,13 @@ class RecentPlaces(private val app: OsmandApplication, private val online: Onlin
 		localeName = words.text
 	}
 
-	private fun places(forRoute: Boolean): List<Recent> {
+	private fun places(forRoute: Boolean, most: Int): List<Recent> {
 		val history = app.searchHistoryHelper
 		val all = if (forRoute) history.getHistoryResults(null, true, false)
 			else history.getHistoryResults(HistorySource.SEARCH, false, false)
 		val rows = ArrayList<Recent>()
 		for (result in all) {
-			if (rows.size == MOST) {
+			if (rows.size == most) {
 				break
 			}
 			// What was written there once must not keep the page from opening ever again

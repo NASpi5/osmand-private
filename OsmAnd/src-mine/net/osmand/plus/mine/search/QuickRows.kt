@@ -87,6 +87,9 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	private fun row(search: KindSearch): QuickRow = result(search).let { QuickRow(it, texts.describe(it)) }
 
+	/** For those in view. */
+	fun rowOf(kind: PlaceKind): QuickRow = row(search(kind, false, emptySet()))
+
 	/** Home or work, by that name. */
 	fun placeOf(shortcut: Shortcut): SearchResult = result(shortcut.point!!).apply { localeName = shortcut.title }
 

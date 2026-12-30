@@ -6,6 +6,7 @@ import android.text.format.DateUtils
 import net.osmand.plus.R
 import net.osmand.plus.mine.transit.TripTime
 import java.util.Date
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val HOUR = 60
@@ -75,7 +76,7 @@ internal fun clockHour(context: Context, at: Date): String = if (DateFormat.is24
 /** How a day is told: not at all if it is today. */
 private fun dayOf(at: Date): Int = when {
 	DateUtils.isToday(at.time) -> 0
-	at.time - System.currentTimeMillis() < WEEK_MS -> WEEKDAY
+	abs(at.time - System.currentTimeMillis()) < WEEK_MS -> WEEKDAY
 	else -> WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
 }
 
