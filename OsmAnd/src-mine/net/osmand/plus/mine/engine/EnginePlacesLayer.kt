@@ -12,6 +12,7 @@ import net.osmand.data.RotatedTileBox
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
 import net.osmand.plus.views.layers.MapSelectionResult
 import net.osmand.plus.views.layers.MapSelectionRules
+import net.osmand.plus.views.layers.PointLocationLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer
 import net.osmand.plus.views.layers.base.OsmandMapLayer.DrawSettings
 import net.osmand.search.AmenitySearcher
@@ -23,17 +24,19 @@ import net.osmand.search.AmenitySearcher
  * the place is looked up in OsmAnd's maps by its OpenStreetMap number or its name, as OsmAnd does for its own
  * map. Where OsmAnd has no map of the area, the place opens with what the tiles tell of it.
  *
- * Draws nothing. It comes after the layers that know of things on the map, and speaks when none of them does.
+ * Draws nothing. It comes after the layers that know of things on the map, and speaks when none of them does. The dot of the
+ * location is one of them and reaches further than it is wide, for a fingertip: a sign close by is meant when the finger is on that.
  */
 class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMenuProvider {
 
 	private val words by lazy { TileWords(application.poiTypes) }
 
 	override fun collectObjectsFromPoint(result: MapSelectionResult, rules: MapSelectionRules) {
-		if (rules.isOnlyTouchableObjects || !result.isEmpty) {
+		if (rules.isOnlyTouchableObjects || !result.isEmpty && !isBesideDot(result)) {
 			return
 		}
 		val place = MapEngine.placeAt(result.point) ?: return
+		result.allObjects.clear()
 		val location = LatLon(place.latitude, place.longitude)
 		val told = describe(place)
 		val known = find(told, place.names)
@@ -47,6 +50,14 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 		result.objectLatLon = location
 		LOG.info("Map engine: tap on a place of the map, "
 				+ if (known != null) "known to OsmAnd" else "known from the map alone")
+	}
+
+	/** Nothing but the dot of the location was found under the finger, and that is only near it. */
+	private fun isBesideDot(result: MapSelectionResult): Boolean {
+		val found = result.allObjects
+		val dot = found.singleOrNull()?.takeIf { it.provider() is PointLocationLayer }?.`object`() as? LatLon ?: return false
+		val far = MapEngine.farFromSign(dot.latitude, dot.longitude, result.point, result.tileBox, false) ?: return false
+		return far > DOT_DP * result.tileBox.density
 	}
 
 	/** The place in OsmAnd's own maps, with all they tell of it. On the main thread, as OsmAnd looks it up. */
@@ -86,5 +97,8 @@ class EnginePlacesLayer(context: Context) : OsmandMapLayer(context), IContextMen
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(EnginePlacesLayer::class.java)
+
+		/** So near to its middle a finger means the dot of the location, whatever lies there as well. */
+		const val DOT_DP = 11f
 	}
 }

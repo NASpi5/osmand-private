@@ -17,6 +17,19 @@ internal class PinSpace(private val art: PinArt, private val sides: List<PinLook
 	private val dots = ArrayList<RectF>()
 
 	/**
+	 * The place that is open has its room before all of them: its pin is larger, and the engine writes its name at the right of it, since
+	 * nothing has taken the room there before ("mapsand-mark" in the style). [nameSize]: null without a name.
+	 */
+	fun keep(x: Float, y: Float, nameSize: PointF?) {
+		val half = art.chosenWidth * PIN_CORE / 2
+		taken.add(RectF(x - half, y - art.chosenHeight, x + half, y))
+		if (nameSize != null) {
+			val top = y - art.chosenHeadHeight - nameSize.y / 2
+			taken.add(RectF(x + art.chosenNameGap, top, x + art.chosenNameGap + nameSize.x, top + nameSize.y))
+		}
+	}
+
+	/**
 	 * [x], [y]: where the place is on the screen, which is where the foot of its pin goes. Without [pinLeft]
 	 * it is a dot at most.
 	 */

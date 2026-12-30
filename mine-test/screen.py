@@ -101,7 +101,8 @@ class Screen:
             first = sorted(cells.values(), key=len, reverse=True)[:12]
         for cell in first:
             inner = cell
-            for _ in range(3):
+            # A cell can have a corner of the disc only: from there it takes some steps to the middle
+            for _ in range(8):
                 cx, cy = sum(x for x, _ in inner) / len(inner), sum(y for _, y in inner) / len(inner)
                 inner = [(x, y) for x, y in hits if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2]
                 if not inner:

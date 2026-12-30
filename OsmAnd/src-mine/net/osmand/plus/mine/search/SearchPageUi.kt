@@ -77,7 +77,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.timeColor
@@ -85,10 +84,6 @@ import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.BAR_HEIGHT
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.searchStyle
-import net.osmand.plus.mine.transit.LineTitle
-import net.osmand.plus.mine.transit.NamedLine
-import net.osmand.plus.mine.transit.TransitLine
-import net.osmand.plus.mine.transit.modeIcon
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
@@ -240,7 +235,6 @@ private fun Suggestions(page: SearchPage) {
 	val shortcuts = if (routePoint == PointType.HOME || routePoint == PointType.WORK) emptyList() else state.shortcuts
 	val isPoint = routePoint != null && state.choosing == null
 	val myLocation = remember(state.open, routePoint) { page.offersMyLocation() }
-	val lines = remember(state.open, page.isChoosing) { page.rowOfLines() }
 	// What is chosen is a place: a type of places looked at before is none
 	val recents = remember(state.recents, page.isChoosing) {
 		if (page.isChoosing) state.recents.filter { page.isPlace(it.result) } else state.recents
@@ -286,7 +280,6 @@ private fun Suggestions(page: SearchPage) {
 		if (state.isHistoryRead && recents.size <= FEW_RECENTS) {
 			items(page.firstKinds()) { ResultRow(it.result, page, it.text) }
 		}
-		lines?.let { row -> item { ResultRow(row.result, page, row.text, row.icon) } }
 		if (routePoint == null && state.newWay == null) {
 			item {
 				ActionRow(R.drawable.mine_ic_list, stringResource(R.string.mine_more_search_options)) {
@@ -399,9 +392,7 @@ private fun Results(page: SearchPage) {
 	LazyColumn(Modifier.fillMaxSize(), list) {
 		state.start?.let { start -> item { StartRow(start) } }
 		items(state.quick) { row ->
-			val named = row.result.`object` as? NamedLine
-			if (named != null) LineRow(named.line, row.text.detail) { page.open(row.result) }
-			else ResultRow(row.result, page, row.text, row.icon, typed) {
+			ResultRow(row.result, page, row.text, row.icon, typed) {
 				if (row.shortcut != null) page.open(row.shortcut) else page.open(row.result)
 			}
 		}
@@ -496,23 +487,6 @@ private fun ActionRow(@DrawableRes iconId: Int, title: String, onClick: () -> Un
 		Spacer(Modifier.width(12.dp))
 		Text(title, color = colors.primary, style = MaterialTheme.typography.titleSmall, maxLines = 2,
 			overflow = TextOverflow.Ellipsis)
-	}
-}
-
-/** A line of public transport in the colours that it has at its stations. */
-@Composable
-private fun LineRow(line: TransitLine, about: String, onClick: () -> Unit) {
-	val colors = MaterialTheme.colorScheme
-	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-		Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-			Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-				Icon(painterResource(modeIcon(line.mode)), null, Modifier.size(20.dp), tint = colors.primary)
-			}
-		}
-		Column(Modifier.weight(1f).padding(start = 12.dp)) {
-			LineTitle(line, 16.sp)
-			Text(about, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-		}
 	}
 }
 

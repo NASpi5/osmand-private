@@ -74,8 +74,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 	/** The new map engine draws the map, and the pins with it: see [prepareForEngine]. */
 	private var onEngine = false
 
-	/** Where the place is whose sheet is open. It has a pin of its own there, with its name. */
+	/** Where the place is whose sheet is open. It has a pin of its own there, with its name: the others keep out of their way. */
 	private var openAt: LatLon? = null
+	private var openName: String? = null
 
 	// Markers that others took the place of, hidden once those had the time to show: nothing blinks
 	private val replaced = ArrayList<MapMarker>()
@@ -218,8 +219,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			arrangedAt = 0L
 		}
 		val open = mapActivity?.contextMenu?.takeIf { it.isActive }?.latLon
-		if (open != openAt) {
+		val name = if (open == null) null else EngineOverlays.openName
+		if (open != openAt || name != openName) {
 			openAt = open
+			openName = name
+			arrangedCenter = null
 			changed = true
 		}
 		if (hasMoved(tileBox)) {
@@ -330,6 +334,11 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		arrangedZoom = box.fullZoom
 		arrangedRotation = box.rotate
 		val space = PinSpace(art, if (onEngine) NAME_SIDES else NAME_BELOW)
+		val open = if (onEngine) openAt else null
+		if (open != null) {
+			space.keep(box.getPixXFromLatLon(open.latitude, open.longitude), box.getPixYFromLatLon(open.latitude, open.longitude),
+				openName?.takeIf { it.isNotBlank() }?.let { art.chosenNameSize(it) })
+		}
 		val edgeX = box.pixWidth * EDGE
 		val edgeY = box.pixHeight * EDGE
 		// The best matches in view have the pins, as in Google Maps, and the rest are dots, however much room
@@ -337,6 +346,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		var pinsInView = 0
 		var pinsAround = 0
 		for (spot in spots) {
+			if (spot.location == open) {
+				continue
+			}
 			val x = box.getPixXFromLatLon(spot.location.latitude, spot.location.longitude)
 			val y = box.getPixYFromLatLon(spot.location.latitude, spot.location.longitude)
 			// Those further off get their turn when the map comes near them

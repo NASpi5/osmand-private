@@ -42,18 +42,16 @@ import java.io.IOException
  * a stop, over the directions, or over the journey that somebody is on, wherever a departure was tapped. As in Google Maps one leads to the next, from a
  * bus to one of its stops and from there to the next bus, and Back goes the same way back. The map above shows where that bus or train goes.
  *
- * A line that was looked for has a page as well, and so has the state of all lines. Those lie over the bare map.
- *
  * The page on top is asked for again and again as long as it is to be seen.
  *
  * [coveredByTrip]: how much of the top of the screen the next turn of a trip takes, in pixels; 0 without a trip. [isOnJourney]: somebody is on a journey by
  * public transport.
  */
-class TransitSheet(private val activity: MapActivity, private val sources: TransitSources, private val lines: TflLines, private val layer: TransitLayer,
-	private val mapFit: MapFit, private val planner: TransitPlanner, private val coveredByTrip: () -> Int, private val isOnJourney: () -> Boolean) {
+class TransitSheet(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val mapFit: MapFit,
+	private val planner: TransitPlanner, private val coveredByTrip: () -> Int, private val isOnJourney: () -> Boolean) {
 
 	/** What it was opened from. */
-	private enum class Opener { PLACE, DIRECTIONS, JOURNEY, SEARCH }
+	private enum class Opener { PLACE, DIRECTIONS, JOURNEY }
 
 	val sheet = RisingSheet(onGone = ::onGone)
 
@@ -126,16 +124,6 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	/** It lies over the sheet of a place. */
 	val isOverPlace: Boolean get() = isOpen && opener == Opener.PLACE
 
-	/** What it is about was looked for, and it lies over the bare map. */
-	val isOverMap: Boolean get() = isOpen && opener == Opener.SEARCH
-
-	/** What stands in the search bar then. */
-	var title: String? = null
-		private set
-
-	/** Back leads from its first page to where that was looked for. */
-	var onSearchAgain: () -> Unit = {}
-
 	/** Over all that OsmAnd puts on its map. */
 	fun attach() {
 		scope = MainScope()
@@ -158,32 +146,12 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		return spot[1] + minOf(sheet.edge, view.height.toFloat()).toInt()
 	}
 
-	/** Comes up with that page, or turns to it if it is there already. Not if there is nothing that it could be opened from. */
+	/** Comes up with that page, or turns to it if it is there already. */
 	fun open(next: TransitPage, night: Boolean) {
 		this.night = night
-		if (!isOpen) {
-			cover(when {
-				activity.contextMenu.isVisible -> Opener.PLACE
-				activity.mapRouteInfoMenu.isVisible -> Opener.DIRECTIONS
-				isOnJourney() -> Opener.JOURNEY
-				else -> return
-			})
+		if (!isOpen && !cover()) {
+			return
 		}
-		add(next)
-	}
-
-	/** Over the bare map with a line that was looked for, or with how all of them run. [around]: where the nearest stations are to be. */
-	fun search(line: TransitLine?, around: LatLon, night: Boolean) {
-		if (isOpen) {
-			uncover()
-		}
-		this.night = night
-		title = line?.title ?: activity.getString(R.string.mine_lines_state)
-		cover(Opener.SEARCH)
-		add(if (line == null) StatesPage(sources.lines, around) else LinePage(sources.lines, line, around))
-	}
-
-	private fun add(next: TransitPage) {
 		pages.add(next)
 		if (pages.size > MOST_PAGES) {
 			pages.removeAt(0)
@@ -192,37 +160,14 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	}
 
 	/** One of the stops of a bus or a train: all that leaves there, of the same line at first. */
-	fun openStop(from: RunPage, stop: Stop) = openStop(from.source, from.line.mode, from.line.name, stop)
-
-	internal fun openStop(from: LinePage, stop: Stop) = openStop(from.source, from.line.mode, from.asked.name, stop)
-
-	private fun openStop(source: StopSource, mode: String, line: String, stop: Stop) {
+	fun openStop(from: RunPage, stop: Stop) {
 		val at = stop.place ?: return
-		val isBus = mode == Leg.BUS || mode == COACH
+		val isBus = from.line.mode == Leg.BUS || from.line.mode == COACH
 		val place = BoardPlace(at, stop.name, !isBus, isBus, stop.id)
-		open(BoardPage(sources.at(place, source), place, line, null, 0L), night)
+		open(BoardPage(sources.at(place, from.source), place, from.line.name, null, 0L), night)
 	}
 
 	fun openRun(from: BoardRow, departure: Departure) = open(RunPage(from.source, from.line, departure, from.departures), night)
-
-	/** A line of London by what TfL calls it. */
-	fun openLine(id: String, around: LatLon, night: Boolean = this.night) {
-		lines.find(id)?.let { open(LinePage(sources.lines, it, around), night) }
-	}
-
-	/** Another one of its stations. */
-	internal fun turnTo(page: LinePage, station: LineStation) {
-		if (station !== page.station) {
-			page.turnTo(station)
-			turnTo(page)
-		}
-	}
-
-	/** Another one of its ways. */
-	internal fun turnTo(page: LinePage, way: LineWay) {
-		page.turnTo(way)
-		draw()
-	}
 
 	/** Another one of the same line. */
 	fun turnTo(page: RunPage, departure: Departure) {
@@ -232,15 +177,10 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 	}
 
-	/** Back to the page before, or to what lies under the first one, or led to it. */
+	/** Back to the page before, or to what lies under the first one. */
 	fun back() {
 		if (pages.size < 2) {
-			val isSearched = isOverMap
-			close()
-			if (isSearched) {
-				onSearchAgain()
-			}
-			return
+			return close()
 		}
 		pages.removeAt(pages.lastIndex)
 		turnTo(pages.last().also { it.isLookedAt = false })
@@ -273,13 +213,6 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 	}
 
-	/** Something else has the map now, and it stays where it is. */
-	fun leave() {
-		if (isOpen) {
-			uncover()
-		}
-	}
-
 	/** The location button: that spot in the middle of the map above it. */
 	fun lookAt(spot: LatLon, metres: Double) = fit(listOf(spot), metres)
 
@@ -300,11 +233,11 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	/** Whether the journey of the directions can go by it: one is at the stop by then. */
 	fun canTake(page: RunPage): Boolean = opener == Opener.DIRECTIONS && page.isOther && !page.departure.isCancelled && planner.reaches(page.ride, page.departure, now)
 
-	/** What is there makes way for it. */
-	private fun cover(from: Opener) {
+	/** What is there makes way for it. False if there is nothing that it could be opened from. */
+	private fun cover(): Boolean {
 		val menu = activity.contextMenu
-		val isPlace = from == Opener.PLACE
-		opener = from
+		val isPlace = menu.isVisible
+		opener = if (isPlace) Opener.PLACE else if (activity.mapRouteInfoMenu.isVisible) Opener.DIRECTIONS else if (isOnJourney()) Opener.JOURNEY else return false
 		place = if (isPlace) menu.latLon else null
 		screens = screens()
 		before = null
@@ -322,7 +255,7 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		under = when (opener) {
 			Opener.PLACE -> R.id.fragmentContainer
 			Opener.DIRECTIONS -> R.id.routeMenuContainer
-			Opener.JOURNEY, Opener.SEARCH -> null
+			Opener.JOURNEY -> null
 		}?.let { id -> activity.findViewById(id) }
 		under?.let { other ->
 			other.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
@@ -333,6 +266,7 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 		// The search bar may have been away
 		activity.refreshMap()
+		return true
 	}
 
 	private fun uncover() {
@@ -365,8 +299,6 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			Opener.PLACE -> menu.isVisible && menu.latLon.let { it != null && place != null && MapUtils.getDistance(it, place) < SAME_PLACE_M }
 			Opener.DIRECTIONS -> activity.mapRouteInfoMenu.isVisible && !menu.isVisible
 			Opener.JOURNEY -> isOnJourney() && !activity.mapRouteInfoMenu.isVisible && !menu.isVisible
-			// The place that was there before it may still be on its way down
-			Opener.SEARCH -> !(menu.isActive && menu.isVisible) && !activity.mapRouteInfoMenu.isVisible && !activity.app.routingHelper.isFollowingMode
 		}
 		return !isThere || screens() > screens
 	}
@@ -413,12 +345,10 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 				when (page) {
 					is RunPage -> askRun(page, ::tell)
 					is BoardPage -> page.source.board(page.place) { told -> tell { hear(page) { page.hear(told) } } }
-					is LinePage -> askLine(page, ::tell)
-					is StatesPage -> page.stops.states().let { told -> tell { hear(page) { page.hear(told) } } }
 				}
 			}
 		} catch (e: IOException) {
-			if (if (page is LinePage) page.due == null else page.toldAt == 0L) {
+			if (page.toldAt == 0L) {
 				page.trouble = sourceTrouble(activity, e, R.string.mine_departures_failed) {
 					page.trouble = null
 					page.askedAt = 0
@@ -446,35 +376,6 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		}
 	}
 
-	/** First where it goes, then what comes next and how it runs, and at last how its tracks lie. */
-	@Throws(IOException::class)
-	private fun askLine(page: LinePage, tell: (() -> Unit) -> Unit) {
-		val stops = page.stops
-		val known = page.ways
-		val ways = known ?: stops.ways(page.asked)
-		val near = if (known == null) ways.near(page.around, NEAREST) else page.near
-		if (known == null) {
-			val paths = ways.paths(emptyMap())
-			tell { hear(page) { page.hear(ways, near, paths) } }
-		}
-		val station = page.station ?: near.firstOrNull()
-		if (station != null) {
-			val due = stops.due(page.asked, station.stops)
-			tell { hear(page) { page.hear(station, due) } }
-		}
-		stops.stateOf(page.line.id)?.let { state -> tell { page.hear(state) } }
-		if (page.line.isBus) {
-			return
-		}
-		var tracks = page.tracks
-		for (way in ways.main(MOST_TRACKS).filter { it !in tracks }) {
-			tracks = tracks + (way to stops.track(page.asked, way))
-			val told = tracks
-			val paths = ways.paths(told)
-			tell { hear(page) { page.hear(told, paths) } }
-		}
-	}
-
 	private fun hear(page: TransitPage, change: () -> Unit) {
 		change()
 		now = System.currentTimeMillis()
@@ -484,17 +385,13 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 			is RunPage -> page.run.let { run -> "a page of one ${page.line.mode} has ${run?.stops?.size ?: 0} stops, ${run?.stops?.count { it.isLive } ?: 0} of them live, " +
 				"${run?.away ?: "nobody knows how many"} to go until here, ${run?.path?.size ?: 0} points of its way" }
 			is BoardPage -> "a page of a stop has ${page.board?.rows?.sumOf { it.departures.size } ?: 0} departures of ${page.board?.rows?.size ?: 0} lines"
-			is LinePage -> "a page of a line has ${page.ways?.all?.size ?: 0} ways and ${page.near.size} stations near here, ${page.due?.sumOf { it.departures.size } ?: "no"} departures for " +
-				"${page.due?.size ?: 0} places, ${page.paths.sumOf { it.size }} points of its way"
-			is StatesPage -> "the page of all lines has ${page.lines?.size ?: 0} of them, ${page.lines?.count { it.notices.isNotEmpty() } ?: 0} with a trouble"
 		})
 	}
 
-	/** On the map is the bus, the train or the line that was looked at last. */
-	private fun draw() = when (val page = pages.lastOrNull { it is RunPage || it is LinePage }) {
-		is RunPage -> layer.showRun(page.run, page.line, night)
-		is LinePage -> layer.showLine(page, night)
-		else -> layer.showRun(null, null, night)
+	/** On the map is the bus or the train that was looked at last. */
+	private fun draw() {
+		val page = pages.lastOrNull { it is RunPage } as? RunPage
+		layer.showRun(page?.run, page?.line, night)
 	}
 
 	/** The map goes to where the bus or the train is ahead of here, or to the stop. Once: somebody may move it then. */
@@ -514,22 +411,11 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 				run.stops.subList(from, (page.off ?: run.stops.lastIndex) + 1).mapNotNull { it.place }
 			}.orEmpty()
 			is BoardPage -> listOf(page.place.latLon)
-			is LinePage -> spotsOf(page)
-			is StatesPage -> emptyList()
 		}
 		if (spots.isNotEmpty()) {
 			page.isLookedAt = true
-			fit(spots, if (page is BoardPage) STOP_METRES else RUN_METRES)
+			fit(spots, if (page is RunPage) RUN_METRES else STOP_METRES)
 		}
-	}
-
-	/** All that the line comes by, or a station that was turned to, with some of those on both sides of it. */
-	private fun spotsOf(page: LinePage): List<LatLon> {
-		val ways = page.ways ?: return emptyList()
-		val station = page.station
-		val stops = page.way?.stops.orEmpty()
-		val at = if (page.isWhole || station == null) -1 else stops.indexOfFirst { ways.isAt(it, station) }
-		return (if (at < 0) ways.all.flatMap { it.stops } else stops.subList(maxOf(0, at - BESIDE), minOf(stops.size, at + BESIDE + 1))).mapNotNull { it.place }
 	}
 
 	/** All of these [spots] in the part of the map above the sheet, with at least so many [metres] around their middle. */
@@ -557,12 +443,6 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 		const val MOST_PAGES = 20
 		/** One that is further away than so many stops is not to be seen on the map. */
 		const val MOST_BEFORE = 4
-		/** So many stations near here a line has on its page. */
-		const val NEAREST = 3
-		/** Each of them is a question to TfL. */
-		const val MOST_TRACKS = 4
-		/** So many stops on each side of a station are on the map with it. */
-		const val BESIDE = 2
 		const val RUN_METRES = 250.0
 		const val STOP_METRES = 200.0
 		const val SEARCH_BAR_DP = 72f

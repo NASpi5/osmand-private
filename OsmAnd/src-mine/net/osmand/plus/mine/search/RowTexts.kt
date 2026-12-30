@@ -9,9 +9,6 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.helpers.FileNameTranslationHelper
 import net.osmand.plus.mine.place.placeKind
-import net.osmand.plus.mine.transit.AllLines
-import net.osmand.plus.mine.transit.NamedLine
-import net.osmand.plus.mine.transit.aboutLine
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.search.core.ObjectType
@@ -32,8 +29,6 @@ class RowTexts(private val app: OsmandApplication, private val lastFix: LastFix)
 		val (title, detail) = when {
 			found is KindSearch -> found.title to found.detail
 			found is PlaceLink -> app.getString(R.string.mine_open_link) to found.site
-			found is NamedLine -> found.line.title to aboutLine(app, found.line)
-			found is AllLines -> app.getString(R.string.mine_lines_state) to app.getString(R.string.mine_lines_state_about)
 			found is OnlinePlace -> found.name to line(found.kind, found.detail)
 			found is Amenity -> describe(found, result)
 			found is City -> QuickSearchListItem.getName(app, result).orEmpty() to line(

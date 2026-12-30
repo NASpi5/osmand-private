@@ -191,17 +191,27 @@ private fun OwnStop(sheet: TransitSheet, page: RunPage, run: Run?, above: Rail?,
 /** Another stop of it, with the time if anybody knows one. [isStrong]: the first or the last one, or the one where one gets off. */
 @Composable
 private fun RunStop(sheet: TransitSheet, page: RunPage, run: Run, index: Int, above: Rail?, below: Rail?, isStrong: Boolean) {
+	val colors = MaterialTheme.colorScheme
 	val line = page.line
 	val stop = run.stops[index]
 	val isPale = (above ?: below)?.isPale == true
-	Box {
-		RailStop(stop, line.color, above, below, isStrong, { sheet.openStop(page, stop) }) {
+	Box(Modifier.fillMaxWidth().heightIn(min = STOP).clickable(enabled = stop.place != null, onClickLabel = stringResource(R.string.mine_run_stop_open)) { sheet.openStop(page, stop) }
+		.rail(above, below, STOP / 2)) {
+		if (isStrong) {
+			EndDot(line.color, STOP / 2)
+		} else {
+			Box(Modifier.offset(RAIL_X - 4.dp, STOP / 2 - 4.dp).size(8.dp).background(Color.White.copy(alpha = 0.8f), CircleShape))
+		}
+		Row(Modifier.padding(start = WORDS_X, end = SIDE, top = 9.dp, bottom = 9.dp)) {
+			Text(stop.name, Modifier.weight(1f), fontSize = if (isStrong) 16.sp else 15.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+				fontWeight = if (isStrong && !isPale) FontWeight.Medium else null, color = if (isPale) colors.onSurfaceVariant else colors.onSurface,
+				textDecoration = if (stop.isCancelled) TextDecoration.LineThrough else null)
 			stop.at?.let {
 				Text(clockAt(it, line.zone), Modifier.padding(start = 12.dp), fontSize = 14.sp, lineHeight = 22.sp, maxLines = 1,
-					color = if (stop.isLive && !isPale) colorOf(stop.punctuality) else MaterialTheme.colorScheme.onSurfaceVariant)
+					color = if (stop.isLive && !isPale) colorOf(stop.punctuality) else colors.onSurfaceVariant)
 			}
 		}
-		VehicleBefore(sheet, page, run, index, STOP_HEIGHT / 2)
+		VehicleBefore(sheet, page, run, index, STOP / 2)
 	}
 }
 
@@ -211,7 +221,7 @@ private fun VehicleBefore(sheet: TransitSheet, page: RunPage, run: Run, index: I
 	if (run.next == index) {
 		val left = 1 - (run.progress(sheet.now) ?: 1f)
 		// Folded, the row above this one stands for all that it has come by
-		Vehicle(page.line, knot - STOP_HEIGHT * left)
+		Vehicle(page.line, knot - STOP * left)
 	}
 }
 
@@ -254,6 +264,8 @@ internal fun TakeFoot(sheet: TransitSheet, page: RunPage) {
 
 internal val TAKE_FOOT = 60.dp
 private val VEHICLE = 26.dp
+/** A stop with a name of one line, from one dot to the next. */
+private val STOP = 40.dp
 private val EARLIER = 48.dp
 /** Where on the row of the own stop its dot is. */
 private val OWN_KNOT = 24.dp

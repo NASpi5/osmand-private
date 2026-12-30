@@ -71,6 +71,8 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 	private final RoutingHelper routingHelper;
 	private final MapDisplayPositionManager mapDisplayPositionManager;
 	private final AutoZoomBySpeedHelper autoZoomBySpeedHelper;
+	// Mapsand: which way it goes on a trip while the phone stands still
+	private final net.osmand.plus.mine.navigation.TripBearing tripBearing;
 
 	private OsmandMapTileView mapView;
 	private DashboardOnMap dashboard;
@@ -102,6 +104,7 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 		routingHelper = app.getRoutingHelper();
 		mapDisplayPositionManager = new MapDisplayPositionManager(app);
 		autoZoomBySpeedHelper = new AutoZoomBySpeedHelper(app);
+		tripBearing = new net.osmand.plus.mine.navigation.TripBearing(app);
 		myLocation = app.getLocationProvider().getLastKnownLocation();
 		app.getLocationProvider().addLocationListener(this);
 		app.getLocationProvider().addCompassListener(this);
@@ -323,6 +326,11 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 						if (distDp > SKIP_ANIMATION_DP_THRESHOLD) {
 							movingTime = 0;
 						}
+					}
+					// Mapsand: a phone that stands still tells no bearing. On a trip the map is turned along the route then, as in Google Maps
+					if (rotation == null) {
+						Float alongRoute = tripBearing.ofRoute();
+						rotation = alongRoute != null ? Float.valueOf(-alongRoute) : null;
 					}
 				} else if (currentMapRotation == OsmandSettings.ROTATE_MAP_COMPASS) {
 					showViewAngle = routePlanningMode; // disable compass rotation in that mode

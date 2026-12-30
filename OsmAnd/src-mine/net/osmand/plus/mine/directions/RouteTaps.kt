@@ -9,8 +9,6 @@ import net.osmand.plus.views.layers.MapSelectionRules
 /**
  * What a finger does on the map while the directions are open, as in Google Maps: a tap on the sign of a place opens that beside
  * them, a long press drops a pin, and a tap on nothing leaves the whole map to the route, until the next one brings the sheet back.
- *
- * The page of a line that was looked for has the map in the same way: a place takes its room, and a tap on nothing lowers it.
  */
 class RouteTaps(private val activity: MapActivity, private val screen: Screen) : OtherRoutesLayer.Taps {
 
@@ -22,9 +20,6 @@ class RouteTaps(private val activity: MapActivity, private val screen: Screen) :
 		/** Where a bus or a train goes lies over them. */
 		val isCovered: Boolean
 
-		/** A line of public transport does, and no directions. */
-		val hasLine: Boolean
-
 		/** They are of a trip that has not begun. */
 		val isPlanning: Boolean
 
@@ -34,10 +29,9 @@ class RouteTaps(private val activity: MapActivity, private val screen: Screen) :
 		fun onNothing()
 	}
 
-	override val areAsked: Boolean get() = screen.hasDirections || screen.hasLine
+	override val areAsked: Boolean get() = screen.hasDirections
 
 	override fun onPlace(point: PointF, box: RotatedTileBox): Boolean = when {
-		screen.hasLine -> activity.mapLayers.contextMenuLayer.showContextMenu(point, box, false)
 		screen.isCovered -> true
 		!screen.isPlanning || isOnRoute(point, box) -> false
 		else -> screen.openBeside { activity.mapLayers.contextMenuLayer.showContextMenu(point, box, false) }

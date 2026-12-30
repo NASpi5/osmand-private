@@ -38,17 +38,15 @@ import kotlinx.coroutines.flow.first
 import net.osmand.plus.R
 import java.util.TimeZone
 
-/** The lines of a station or stop, in badges of their colours, under its name. A tap on one shows all of it. */
+/** The lines of a station or stop, in badges of their colours, under its name. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LinesRow(lines: List<StopLine>, onLine: (StopLine) -> Unit, resized: () -> Unit) {
+internal fun LinesRow(lines: List<StopLine>, resized: () -> Unit) {
 	Box(Modifier.fillMaxWidth().onResize(resized)) {
 		if (lines.isNotEmpty()) {
 			FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
 				verticalArrangement = Arrangement.spacedBy(6.dp)) {
-				lines.take(MAX_LINES).forEach { line ->
-					Box(Modifier.clickable(onClickLabel = stringResource(R.string.mine_line_open)) { onLine(line) }) { LineBadge(line.shortName, line.color) }
-				}
+				lines.take(MAX_LINES).forEach { LineBadge(it.shortName, it.color) }
 				if (lines.size > MAX_LINES) {
 					Text(stringResource(R.string.mine_more_lines, lines.size - MAX_LINES), Modifier.align(Alignment.CenterVertically),
 						style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

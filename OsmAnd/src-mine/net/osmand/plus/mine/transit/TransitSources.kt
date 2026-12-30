@@ -15,9 +15,6 @@ class TransitSources(private val app: OsmandApplication) {
 	class OfRide(val source: StopSource, val line: LineAtStop)
 
 	private val tfl by lazy { Tfl.forApp(app) }
-
-	/** What TfL knows of whole lines. */
-	internal val lines: TflStops get() = tfl.lineStops
 	val transitous by lazy { Transitous(app) }
 	val rail = NationalRail(app)
 	private val liveTrains by lazy { LiveTrains(rail.stops) }

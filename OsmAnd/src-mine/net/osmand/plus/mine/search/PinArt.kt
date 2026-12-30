@@ -35,6 +35,12 @@ internal class PinArt(
 	val nameGap = NAME_X_EM * NAME_SIZE_DP * density
 	val dotSize = DOT_SIZE_DP * density
 
+	/** The same of the one place that is open. */
+	val chosenWidth = (2 * PinShape.CHOSEN.radius + EDGE_DP) * density
+	val chosenHeight = (PinShape.CHOSEN.radius + PinShape.CHOSEN.height + EDGE_DP) * density
+	val chosenHeadHeight = PinShape.CHOSEN.height * density
+	val chosenNameGap = CHOSEN_NAME_X_EM * CHOSEN_NAME_SIZE_DP * density
+
 	/** How OsmAnd's engine writes a place's name under its pin. Not made for the new map engine, which has no use for it. */
 	val nameStyle: TextRasterizer.Style by lazy(LazyThreadSafetyMode.NONE) {
 		MapTextLayer.getTextStyle(context, night, textScale, density).apply {
@@ -87,6 +93,16 @@ internal class PinArt(
 		val shown = nameLines(name)
 		return PointF(shown.maxOf { namePaint.measureText(it) } + 2 * NAME_MARGIN_DP * density,
 			shown.size * namePaint.fontSpacing)
+	}
+
+	/** The room that the name of the open place takes, about: the engine breaks it into lines by itself. */
+	fun chosenNameSize(name: String): PointF {
+		val width = namePaint.measureText(name) * CHOSEN_NAME_SIZE_DP / NAME_SIZE_DP / textScale
+		val most = CHOSEN_LINE_EM * CHOSEN_NAME_SIZE_DP * density
+		val lines = ceil(width / most)
+		// Lines are about as long as one another, and none is longer than it may be
+		val longest = if (lines <= 1) width else minOf(most, width / lines * UNEVEN)
+		return PointF(longest + 2 * NAME_MARGIN_DP * density, lines * LINE_HEIGHT_EM * CHOSEN_NAME_SIZE_DP * density)
 	}
 
 	private fun drawPin(bitmap: Bitmap, shape: PinShape, scale: Float, picture: String) {
@@ -154,6 +170,13 @@ internal class PinArt(
 		/** As in the style of the new engine's map ("mapsand-pin"). */
 		const val NAME_X_EM = 1.15f
 		const val NAME_MARGIN_DP = 2f
+
+		/** And those of the open place ("mapsand-mark"). */
+		const val CHOSEN_NAME_SIZE_DP = 14f
+		const val CHOSEN_NAME_X_EM = 1.32f
+		const val CHOSEN_LINE_EM = 9f
+		const val LINE_HEIGHT_EM = 1.2f
+		const val UNEVEN = 1.25f
 		const val LINE_LETTERS = 20
 		const val NAME_LINES = 2
 	}

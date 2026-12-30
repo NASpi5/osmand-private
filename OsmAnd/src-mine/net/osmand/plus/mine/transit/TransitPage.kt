@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import net.osmand.data.LatLon
 import net.osmand.plus.mine.directions.RouteTrouble
 
 /** What lies on the [TransitSheet]. */
@@ -161,112 +160,5 @@ class BoardPage(source: StopSource, val place: BoardPlace, line: String?, board:
 
 	fun showAll() {
 		chosen = emptySet()
-	}
-}
-
-/**
- * A line of London's public transport: what it has next at its stations near here, how it runs, and all that it comes by. [around]: where
- * near is.
- */
-internal class LinePage(val stops: TflStops, val line: TransitLine, val around: LatLon) : TransitPage(stops) {
-
-	/** What the service knows it by, and its colour. */
-	val asked = StopLine(line.id, line.name, line.mode)
-
-	/** Null as long as it is not known where it goes. */
-	var ways by mutableStateOf<LineWays?>(null)
-		private set
-
-	/** The nearest one first. */
-	var near by mutableStateOf<List<LineStation>>(emptyList())
-		private set
-
-	/** That one of them whose departures are there. */
-	var station by mutableStateOf<LineStation?>(null)
-		private set
-
-	/** A row for each place that it goes to from there. Null as long as nobody has told. */
-	var due by mutableStateOf<List<BoardRow>?>(null)
-		private set
-
-	/** Which of its ways has its stops there. */
-	var way by mutableStateOf<LineWay?>(null)
-		private set
-
-	/** What the service has to say of it: nothing if it runs as it should. Null as long as nobody has told. */
-	var notices by mutableStateOf<List<Notice>?>(null)
-		private set
-
-	/** The tracks of its ways, as far as they are known. Empty for one that the service has none of. */
-	var tracks: Map<LineWay, List<LatLon>> = emptyMap()
-		private set
-
-	/** It on the map, see [LineWays.paths]. */
-	var paths: List<List<LatLon>> = emptyList()
-		private set
-
-	/** The map goes to all of it at first, and to a station once that is turned to. */
-	var isWhole = true
-		private set
-
-	/** Those that were looked at before are there at once. */
-	private val boards = HashMap<LineStation, List<BoardRow>>()
-
-	fun hear(told: LineWays, near: List<LineStation>, paths: List<List<LatLon>>) {
-		ways = told
-		this.near = near
-		this.paths = paths
-		station = near.firstOrNull()
-		way = station?.let(told::wayBy) ?: told.all.first()
-	}
-
-	fun hear(at: LineStation, told: List<BoardRow>) {
-		boards[at] = told
-		if (at === station) {
-			due = told
-			trouble = null
-			toldAt = System.currentTimeMillis()
-		}
-	}
-
-	fun hear(told: List<Notice>) {
-		notices = told
-	}
-
-	fun hear(told: Map<LineWay, List<LatLon>>, paths: List<List<LatLon>>) {
-		tracks = told
-		this.paths = paths
-	}
-
-	fun turnTo(next: LineStation) {
-		station = next
-		due = boards[next]
-		trouble = null
-		askedAt = 0
-		isLookedAt = false
-		isWhole = false
-		val ways = ways ?: return
-		if (way?.stops.orEmpty().none { ways.isAt(it, next) }) {
-			way = ways.wayBy(next) ?: way
-		}
-	}
-
-	fun turnTo(next: LineWay) {
-		way = next
-	}
-}
-
-/** How all the lines of London run but the buses: those first that have a trouble. [around]: where the stations are to be near of one that is looked at from here. */
-internal class StatesPage(val stops: TflStops, val around: LatLon) : TransitPage(stops) {
-
-	/** Null as long as nobody has told. */
-	var lines by mutableStateOf<List<LineState>?>(null)
-		private set
-
-	fun hear(told: List<LineState>) {
-		lines = told.sortedWith(compareByDescending<LineState> { line -> line.notices.maxOfOrNull { it.weight.ordinal } ?: -1 }
-			.thenBy(TflStops.LINE_ORDER) { StopLine(it.id, it.name, it.mode) })
-		trouble = null
-		toldAt = System.currentTimeMillis()
 	}
 }

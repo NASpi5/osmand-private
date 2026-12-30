@@ -359,13 +359,21 @@ object MapEngine {
 	 * look only around the foot. [reach]: how far from the middle of the head it may be, in pixels. Never on OsmAnd's own map.
 	 */
 	@JvmStatic
-	fun isOnHead(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, reach: Float): Boolean {
-		val host = current ?: return false
+	fun isOnHead(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, reach: Float): Boolean =
+		farFromSign(latitude, longitude, tapped, box, true)?.let { it <= reach } == true
+
+	/**
+	 * How far a finger is, in pixels, from the middle of the sign that this engine has at a place: over it if the sign [stands] on its
+	 * foot there. Null on OsmAnd's own map.
+	 */
+	fun farFromSign(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, stands: Boolean): Float? {
+		val host = current ?: return null
 		val x = box.getPixXFromLatLon(latitude, longitude)
 		val y = box.getPixYFromLatLon(latitude, longitude)
 		val foot = host.onScreen(x, y) ?: PointF(x, y)
 		val tap = host.onScreen(tapped.x, tapped.y) ?: tapped
-		return hypot(tap.x - foot.x, tap.y - foot.y + PinShape.SIGN.height * box.density) <= reach
+		val height = if (stands) PinShape.SIGN.height * box.density else 0f
+		return hypot(tap.x - foot.x, tap.y - foot.y + height)
 	}
 
 	/**

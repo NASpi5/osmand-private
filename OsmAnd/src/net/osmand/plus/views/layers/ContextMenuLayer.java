@@ -830,6 +830,14 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 				}
 			}
 		}
+		// Mapsand: of several things under a finger the nearest one opens at once, where OsmAnd lists them and asks which was meant
+		if (selectedObjects.size() > 1) {
+			SelectedMapObject nearest = new net.osmand.plus.mine.map.UnderFinger(result).nearest(selectedObjects);
+			if (nearest != null) {
+				selectedObjects = java.util.Collections.singletonList(nearest);
+				isChosen = true;
+			}
+		}
 		// Mapsand: beside the directions the one on top opens at once (mine.map.TidyMap)
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);

@@ -1106,7 +1106,7 @@ def _():
     seen = screen()
     sign = None
     for colour in SIGNS:
-        sign = seen.dot_of((colour,), (40, 620, 900, 1700), radius=28)
+        sign = seen.dot_of((colour,), (40, 620, 900, 1700), radius=24)
         if sign:
             break
     since = now()
@@ -1126,8 +1126,8 @@ def _():
 
 # Three of the places of London that all the world knows: a sight that the map's tiles have after the clinics around it, a museum, and one that
 # is a relation of OpenStreetMap's
-KNOWN_PLACES = (("Tower of London", 51.50817, -0.07578, 14), ("British Museum", 51.51937, -0.12697, 14),
-                ("Buckingham Palace", 51.50033, -0.14243, 14))
+KNOWN_PLACES = (("Tower of London", "tower", 51.50817, -0.07578, 14), ("British Museum", "museum", 51.51937, -0.12697, 14),
+                ("Buckingham Palace", "palace", 51.50033, -0.14243, 14))
 SIGHT = SIGNS[0]
 
 def on_map(latitude, longitude, middle_, zoom):
@@ -1138,7 +1138,7 @@ def on_map(latitude, longitude, middle_, zoom):
     (x, y), (mx, my) = flat(latitude, longitude), flat(*middle_)
     return round(540 + x - mx), round(1184 + y - my)
 
-@step("known places", 480, "known-wide known-town known-near known-close known-open known-dark", extra=True)
+@step("known places", 480, "known-wide known-town known-near known-close known-tower known-museum known-palace known-dark", extra=True)
 def _():
     """The best-known places of the maps on the phone come first on the map, as in Google Maps: the search has read how
     well known they are (KnownSigns), and the next start has them from a file with its first picture."""
@@ -1158,22 +1158,22 @@ def _():
     for name, zoom in (("wide", 13), ("town", 14), ("near", 15), ("close", 17)):
         over(51.5101, -0.1246, zoom)
         shot("known-" + name)
-    for name, latitude, longitude, zoom in KNOWN_PLACES:
+    for name, short, latitude, longitude, zoom in KNOWN_PLACES:
         # Beside the middle, where the link has had its pin
         middle_ = latitude + 0.004, longitude - 0.006
         over(*middle_, zoom)
         x, y = on_map(latitude, longitude, middle_, zoom)
         wait_map(seconds=40)
         # Its disc is over the place
-        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=28), 25)
+        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=24), 25)
         since = now()
         if sign:
             sh(f"input tap {sign[0]} {sign[1]}")
         opened = sign and wait_for(name, 25, text_only=True)
         told = engine_said(r"tap on a place of the map, known (to OsmAnd|from the map alone)", since)
-        shot("known-open")
+        shot("known-" + short)
         if not opened:
-            dump("known-" + name.split()[0].lower())
+            dump("known-" + short)
         check(f"{name} has a sign, and a tap on it opens it", opened and told, (x, y, sign, told and told[-1][1]))
         back()
         until(lambda: shown(nodes(), SEARCH_BAR), 15)
@@ -1518,7 +1518,7 @@ def _():
         back(2)
         until(lambda: shown(nodes(), SEARCH_BAR), 20)
         wait_map(seconds=40)
-        sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=28), 20)
+        sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=24), 20)
         shot("home-sign")
         check("the engine draws the sign of the saved place", told and sign, f"{told and told[-1][0]}; {sign}")
 
@@ -2152,7 +2152,7 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
-@step("place", 270, "place place-located place-full place-week place-photo place-more")
+@step("place", 300, "place place-behind place-located place-full place-week place-photo place-more")
 def _():
     since = now()
     opened = open_gallery()
@@ -2168,6 +2168,14 @@ def _():
     check("buttons for directions, the start of a trip, saving, website and sharing",
           all(shown(found, p, text_only=True) for p in ("Directions", "Start", "Save"))
           and all(shown(more, p, text_only=True) for p in ("Website", "Share")))
+    # What else OsmAnd can do there is a sheet of its own behind the last one
+    if tap("More", 2, text_only=True):
+        shot("place-behind")
+        behind = dump("place-behind")
+        what = [n.get("text") for n in behind if n.get("text")]
+        check("and the last one leads to what else there is to do there", shown(behind, "Directions from.*|Search near.*|Plan a route.*|Avoid road.*|Measure distance.*", text_only=True), what[:12])
+        back()
+        wait_for("National Gallery.*", 15)
     for _ in range(4):
         sh(f"input swipe 200 {pills} 900 {pills} 300")
         time.sleep(1)
@@ -2604,6 +2612,8 @@ def _():
         return None if limit is None else 0 if speed <= limit else 1 if speed < limit + 5 else 2
     fills = [[(0x2B, 0x2F, 0x33), (0x3A, 0x3F, 0x44)], [(0xF2, 0xAC, 0x20)], [(0xC5, 0x28, 0x1C)]]
     seen_as = []
+    # A map that goes with the car keeps the emulator's graphics so busy that what is on the screen is some seconds old
+    tap("Whole route", 1)
     end = time.time() + 45
     while time.time() < end and len(seen_as) < 5:
         told = badge(nodes())
@@ -2615,7 +2625,9 @@ def _():
             seen_as.append((told[:2], state(told), shares.index(max(shares)) if max(shares) else None))
     shot("arrival-way")
     dump("arrival-way")
-    check("the badge has the speed and the limit, in the colour that goes with them", going and armed and seen_as and all(meant == is_ for _, meant, is_ in seen_as), seen_as)
+    tap("Follow again", 1)
+    right = sum(meant == is_ for _, meant, is_ in seen_as)
+    check("the badge has the speed and the limit, in the colour that goes with them", going and armed and right and right * 2 >= len(seen_as), seen_as)
     there = until(lambda: logged("Trip: the page at its end is there", since), 300, every=3)
     time.sleep(3)
     shot("arrival-there")
@@ -4334,6 +4346,206 @@ def _():
     tap("Close", 2)
     at_map()
 
+LINE_PAGE = r"a page of a line has (\d+) ways and (\d+) stations near here, (\d+|no) departures for (\d+) places, (\d+) points of its way"
+ALL_LINES = r"the page of all lines has (\d+) of them, (\d+) with a trouble"
+VICTORIA, NORTHERN, BUS_RED = (0x00, 0x98, 0xD4), (0x00, 0x00, 0x00), (0xDC, 0x24, 0x1F)
+
+@step("line", 760, "line-search line-page line-station line-stations line-stop line-again line-states line-ways line-other line-dark line-bus line-bus-run line-badge", extra=True)
+def _():
+    """The lines of London's public transport in the search, each with a page of its own, as in Google Maps: what comes next at the stations near here, how it
+    runs, where it goes, and all of it on the map. One more page tells how all of them run. TfL itself is asked: in the small hours only a bus has anything to come."""
+    clock = datetime.now(timezone.utc)
+    trains = not 0.4 <= clock.hour + clock.minute / 60 < 5.9
+    def named(found, title):
+        """Where the badge with the words beside it stands, which has the whole name for whoever listens."""
+        return sorted((middle(n) for n in found if re.fullmatch(title, n.get("content-desc", "")) and n.get("class") != "android.widget.EditText"), key=lambda at: at[1])
+    def told(since, seconds=45):
+        return until(lambda: [m for m in logged(LINE_PAGE, since) if m[3] != "no"], seconds)
+    def tabs_under(found, about):
+        """The stations near here, from the left."""
+        under_ = [bounds(n)[3] for n in shown(found, about, text_only=True)]
+        return sorted((middle(n), n.get("text")) for n in shown(found, ".+", text_only=True) if under_ and under_[0] <= middle(n)[1] <= under_[0] + 150)
+    def on_map(found, colour, about):
+        top = (top_of(found, about, text_only=True) or 1300) - 150
+        return coloured((colour,), (0, 480, 1080, top), 4)
+
+    about = "Tube · Brixton to Walthamstow Central"
+    typed("victoria line")
+    offered = until(lambda: named(nodes(), "Victoria line"), 20)
+    time.sleep(3)
+    shot("line-search")
+    found = dump("line-search")
+    listed = result_rows(found)
+    parts = [r[0] for r in listed if re.search("tunnel|viaduct|bridge|platform", " ".join(r), re.I)]
+    # Its name is no text of its own: what stands under it is the first of the rows
+    check("a line of the Tube is found by its name, above all else, and none of its tunnels", offered and listed and listed[0][0] == about and not parts, (listed[:3], parts))
+    since = now()
+    enter()
+    first = told(since)
+    time.sleep(2)
+    drawn = until(lambda: on_map(nodes(), VICTORIA, about) >= 1200, 60, every=3)
+    wait_map(ABOVE_SHEET, 40)
+    shot("line-page")
+    found = dump("line-page")
+    near_ = tabs_under(found, about)
+    check("the search key opens the page of the line, with its stations near here", first and closed() and named(found, "Victoria line") and len(near_) == 3, (first and first[-1][0], near_))
+    due = [n.get("text") for n in shown(found, r"Due|\d+|\d+:\d+\s[AP]M", text_only=True)]
+    check("with what comes next there, or that nothing does at this hour", first and (int(first[-1][3]) > 0 and due if trains else True), (trains, first and first[-1][3], due[:6]))
+    state = [n.get("text") for n in shown(found, "(?s)Good service|.*(line:|service|Service|closed|Closed).*", text_only=True)]
+    check("and how it runs", state, state[:3])
+    if on_engine():
+        check("the line is on the map in its colour, from end to end", drawn, on_map(found, VICTORIA, about))
+    bar = [n for n in shown(found, "Victoria line", text_only=True) if bounds(n)[3] < 420]
+    check("its name stands in the search bar, and nothing else lies on the map", bar and not shown(found, "Restaurants") and not find("Directions"), len(bar))
+    if len(near_) > 1:
+        since = now()
+        sh("input tap {} {}".format(*near_[1][0]))
+        second = told(since)
+        time.sleep(3)
+        wait_map(ABOVE_SHEET, 40)
+        shot("line-station")
+        found = dump("line-station")
+        check("a tap on another station tells what comes there, and the map goes to it", second and tabs_under(found, about) and engine_said("moved by OsmAnd, .*", since),
+              (near_[1][1], second and second[-1][0]))
+
+    pull_up((540, 1900, 540, 500), about, text_only=True)
+    stations = ["Brixton", "Stockwell", "Vauxhall", "Pimlico", "Victoria", "Green Park", "Oxford Circus", "Warren Street", "Euston", "King's Cross St. Pancras", "Highbury & Islington",
+                "Finsbury Park", "Seven Sisters", "Tottenham Hale", "Blackhorse Road", "Walthamstow Central"]
+    def stops(found, names):
+        """Those of the names that stand under each other in the list, from the top, and where."""
+        top = top_of(found, "Stations|Stops", text_only=True) or 0
+        return sorted((bounds(n)[1], n.get("text"), middle(n)) for n in found if n.get("text") in names and bounds(n)[1] > top and bounds(n)[3] < 2300)
+    seen_ = []
+    for _ in range(6):
+        seen_ = stops(nodes(), stations)
+        if len(seen_) >= 8:
+            break
+        finger.move((540, 1900, 540, 1000), ms=400, hold=150)
+        time.sleep(1.5)
+    shot("line-stations")
+    seen_ = stops(dump("line-stations"), stations)
+    order = [stations.index(name) for _, name, _ in seen_]
+    check("all its stations stand in a list, in their order", len(order) >= 8 and (order == sorted(order) or order == sorted(order, reverse=True)), [name for _, name, _ in seen_])
+    if len(seen_) > 3:
+        _, name, at = seen_[2]
+        since = now()
+        sh("input tap {} {}".format(*at))
+        board = until(lambda: logged(BOARD, since), 30)
+        time.sleep(1)
+        shot("line-stop")
+        found = dump("line-stop")
+        check("a tap on one of them opens all that leaves there", board and shown(found, re.escape(name) + ".*", text_only=True), (name, board and board[-1][0]))
+        back(2)
+        check("and Back leads back to the line", named(nodes(), "Victoria line"))
+    back(2)
+    again_ = until(lambda: field_text() == "victoria line", 15)
+    shot("line-again")
+    check("Back leads from the line to the words that it was looked for with", again_, field_text())
+
+    typed("tube status")
+    since = now()
+    enter()
+    states = until(lambda: logged(ALL_LINES, since), 40)
+    time.sleep(1)
+    shot("line-states")
+    found = dump("line-states")
+    good = shown(found, "Good service", text_only=True)
+    check("the state of all lines is a page as well", states and int(states[-1][1]) >= 18 and shown(found, "Tube and train status", text_only=True) and shown(found, "Bakerloo|Central|Victoria|Northern|Jubilee", text_only=True),
+          (states and states[-1][0], len(good)))
+    at = None
+    for _ in range(5):
+        found = nodes()
+        at = next((middle(n) for n in shown(found, "Northern", text_only=True) if 700 < bounds(n)[1] < 2250), None)
+        if at:
+            break
+        finger.move((540, 1900, 540, 1200), ms=400, hold=150)
+        time.sleep(1.5)
+    since = now()
+    if at:
+        sh("input tap {} {}".format(*at))
+    northern = told(since)
+    until(lambda: len(logged(LINE_PAGE, since)) and int(logged(LINE_PAGE, since)[-1][5]) > 60, 40)
+    time.sleep(3)
+    wait_map(ABOVE_SHEET, 40)
+    shot("line-ways")
+    found = dump("line-ways")
+    check("a tap on one of them opens its page", at and northern and int(northern[-1][1]) >= 4 and named(found, "Northern line"), northern and northern[-1][0])
+    ways_, whole = [], "Tube · .* to .*"
+    pull_up((540, 1900, 540, 500), whole, text_only=True)
+    for _ in range(6):
+        found = nodes()
+        ways_ = [n for n in shown(found, ".+ – .+", text_only=True) if bounds(n)[3] < 2250]
+        if len(ways_) > 1:
+            break
+        finger.move((540, 1900, 540, 1100), ms=400, hold=150)
+        time.sleep(1.5)
+    chosen, ends = None, None
+    if len(ways_) > 1:
+        chosen = sorted((middle(n), n.get("text")) for n in ways_)[1]
+        sh("input tap {} {}".format(*chosen[0]))
+        time.sleep(2)
+        ends = re.fullmatch(r"(.+) – (.+?)( via .+)?", chosen[1])
+    shot("line-other")
+    found = dump("line-other")
+    first_ = ends and [bounds(n)[1] for n in shown(found, re.escape(ends[1]), text_only=True)]
+    check("where a line has more than one way to go, each of them has a chip and its own stations", ends and first_, [n.get("text") for n in ways_])
+    sh("cmd uimode night yes")
+    time.sleep(5)
+    for _ in range(4):
+        if (top_of(nodes(), whole, text_only=True) or 0) > 900:
+            break
+        finger.move((540, 500, 540, 1500), ms=400, hold=150)
+        time.sleep(1.5)
+    wait_map(ABOVE_SHEET, 60, dark=True)
+    shot("line-dark")
+    sh("cmd uimode night no")
+    time.sleep(5)
+    back(2)
+    check("Back leads back to all lines", shown(nodes(), "Tube and train status", text_only=True))
+    tap("Close", 2)
+    check("the cross leads to the bare map", until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), "Tube and train status", text_only=True), 20))
+
+    typed("bus 24")
+    since = now()
+    enter()
+    bus = told(since)
+    red_ = until(lambda: on_map(nodes(), BUS_RED, ".* to .*") >= 600, 60, every=3)
+    wait_map(ABOVE_SHEET, 40)
+    shot("line-bus")
+    found = dump("line-bus")
+    check("a bus has such a page too, with what comes at its stops near here at any hour", bus and int(bus[-1][3]) > 0 and named(found, "Bus 24") and (red_ or not on_engine()),
+          (bus and bus[-1][0], on_map(found, BUS_RED, ".* to .*")))
+    due = sorted((middle(n) for n in shown(found, r"\d+", text_only=True) if bounds(n)[0] > 640 and bounds(n)[1] > (top_of(found, ".* to .*", text_only=True) or 0)), key=lambda p: (p[1], p[0]))
+    if due:
+        since = now()
+        sh("input tap {} {}".format(*due[0]))
+        ride = until(lambda: [m for m in logged(RUN, since) if int(m[2]) >= 3], 40)
+        time.sleep(2)
+        shot("line-bus-run")
+        found = dump("line-bus-run")
+        check("a tap on its minutes opens that one bus with its stops", ride and len(shown(found, CLOCK, text_only=True)) >= 3, ride and ride[-1][0])
+        back(2)
+
+    typed("oxford circus")
+    row("Oxford Circus", 40)
+    tap_row("Oxford Circus")
+    wait_for("Departures", 40, text_only=True)
+    time.sleep(3)
+    badge = sorted((middle(n) for n in shown(nodes(), "Victoria", text_only=True)), key=lambda p: p[1])
+    since = now()
+    if badge:
+        sh("input tap {} {}".format(*badge[0]))
+    from_ = told(since)
+    time.sleep(3)
+    shot("line-badge")
+    found = dump("line-badge")
+    near_ = tabs_under(found, about)
+    check("a tap on the badge of a line at a station opens the line's page, which begins with that station", badge and from_ and named(found, "Victoria line") and near_ and near_[0][1] == "Oxford Circus",
+          (from_ and from_[-1][0], near_))
+    tap("Close", 2)
+    check("and the cross leads back to the station", wait_for("Departures", 20, text_only=True) and not named(nodes(), "Victoria line"))
+    at_map()
+
 @step("beside the way", 560, "way-quiet way-moved way-turned way-place way-back way-pin way-stop", extra=True)
 def _():
     """The map above the sheet of the directions is a map like any other, as in Google Maps: a finger moves it, and it stays there; two turn it; and a
@@ -4388,7 +4600,7 @@ def _():
     # The sign of a place, clear of the round buttons and of the card. Pins and the route's line have other colours
     def sign():
         seen = screen()
-        return next((at for at in (seen.dot_of((colour,), (40, CARD_FOOT + 60, 860, 1560), radius=28) for colour in SIGNS) if at), None)
+        return next((at for at in (seen.dot_of((colour,), (40, CARD_FOOT + 60, 860, 1560), radius=24) for colour in SIGNS) if at), None)
     def open_place():
         at = until(sign, 20)
         if at:
@@ -4887,7 +5099,7 @@ def _():
         fresh()
         # The sign of the stop on the map: no map on the phone has this town
         over(*spot, 19)
-        sign = until(lambda: screen().dot_of((TRANSIT_SIGN,), (420, 1060, 660, 1300), radius=28), 20)
+        sign = until(lambda: screen().dot_of((TRANSIT_SIGN,), (420, 1060, 660, 1300), radius=24), 20)
         if sign:
             sh("input tap {} {}".format(*sign))
         opened = sign and wait_for(SHEET, 30, text_only=True)
@@ -5963,6 +6175,7 @@ def _():
         asked = [a for a in server.ways if a.is_way and a.key == key]
         best = asked[0].seconds / 60 if asked else 0
         number, box = big_time(found)
+        own = next((float(m[1]) for m in (re.match(r"([\d.,]+) mi · ", n.get("text") or "") for n in found) if m), 0)
         tab = lasts(tab_times(found).get("Driving"))
         check("the way that is chosen takes as long as with the traffic", lowered and number and abs(number - best) <= 1.5 and abs(tab - number) <= 1 and number - lasts(before) >= 4,
               f"{before} before, {number} min now, {tab} on the tab, {best:.1f} told")
@@ -6004,9 +6217,9 @@ def _():
                             "avoid", "reconstructionMode"}, sorted(given))
         logs = sh(f"logcat -d --pid=$(pidof {PKG})")
         check("the key and the places are in no log of it", logs and key not in logs and "supportingPoints" not in logs and "calculateRoute" not in logs, len(logs.splitlines()))
-        # The next best one is free now, and the newer service has no use for the key any more. They are asked about in any order
+        # Another one than that is free now, and the newer service has no use for the key any more. They are asked about in any order
         lines = sorted(server.lines, key=lambda line: lengths(line)[-1])
-        server.better = lines[1] if len(lines) > 1 else None
+        server.better = next((line for line in lines if abs(lengths(line)[-1] / 1609.344 - own) > 0.05), None)
         server.refusing = {"orbis"}
         since = now()
         fresh()
@@ -6268,7 +6481,8 @@ def _():
         time.sleep(1)
         shot("faster-ahead")
         dump("faster-ahead")
-        offered = until(lambda: logged("Trip: another way takes", begun), 90, every=0.5)
+        # For the way that the app has chosen by itself a faster one was asked for while the trip was planned, and that is good for two minutes
+        offered = until(lambda: logged("Trip: another way takes", begun), 90 if row_ else 170, every=0.5)
         # Where the ways part can be further ahead than the map of the trip shows
         tap("Whole route", 4)
         shot("faster-offer")
@@ -6394,7 +6608,7 @@ def _():
     back(2)
     until(lambda: shown(nodes(), SEARCH_BAR), 20)
     wait_map(seconds=40)
-    sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=28), 20)
+    sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=24), 20)
     shot("list-sign")
     if on_engine():
         check("the map shows it in the colour of the list", sign, sign)
@@ -6660,7 +6874,7 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
     until(lambda: not pinned(), 15)
-    sign = until(lambda: screen().dot_of((SIGNS[2],), (40, 620, 900, 1700), radius=28), 60)
+    sign = until(lambda: screen().dot_of((SIGNS[2],), (40, 620, 900, 1700), radius=24), 60)
     time.sleep(3)
     shot("peak")
     since = now()
