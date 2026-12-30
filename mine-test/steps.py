@@ -5496,8 +5496,8 @@ def _():
         check("the map has it with its stops, its line and where it goes", drawn and int(drawn[-1][1]) == 3 and signs and int(signs[-1][1]) == 4,
               (drawn and drawn[-1][0], signs and signs[-1][0]))
         walk, ride, end = map(way, server.soonest)
-        # The last 150 m of it: from further away nobody would catch that bus
-        moving = travel(list(spots_along(walk, 50))[-4:], 5)
+        # The last 150 m of it: from further away nobody would catch that bus. Not faster, or it is over before the app is sure that somebody set off
+        moving = travel(list(spots_along(walk, 50))[-4:], 3)
         walking = wait_for(TO_STOP, 40, text_only=True)
         time.sleep(2)
         shot("follow-walk")

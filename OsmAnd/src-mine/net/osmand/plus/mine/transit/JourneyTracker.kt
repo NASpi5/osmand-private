@@ -58,7 +58,7 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 	private var hasSetOff = false
 	private var leavesAt = 0L
 
-	/** Since when the phone is not where the journey begins, with time left yet; 0 if it is there. */
+	/** The first fix by which the phone is not where the journey begins, with time left yet; 0 if it is there. */
 	private var awaySince = 0L
 
 	/** Somebody was told to get off: that stays so, whatever the next fix says. */
@@ -174,8 +174,8 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 				hasSetOff = false
 				return Progress(Doing.LEAVE, index, 0f, leg.metres)
 			}
-			awaySince = if (awaySince == 0L) now else awaySince
-			if (!hasSetOff && now - awaySince < SETS_OFF_MS) {
+			awaySince = if (awaySince == 0L) here.at else awaySince
+			if (!hasSetOff && here.at - awaySince < SETS_OFF_MS) {
 				// One fix can be wrong
 				return Progress(Doing.LEAVE, index, 0f, leg.metres)
 			}
@@ -417,8 +417,8 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		/** A time of the timetable is a full minute, and what it stands for leaves within that. */
 		private const val EARLY_MS = 90_000L
 		private const val AHEAD_MS = 60_000L
-		/** So long somebody has to be away before it counts as gone too early. More than a fix is good for. */
-		private const val SETS_OFF_MS = 45_000L
+		/** From one fix to another that both have somebody on the way: then it is no slip of one of them, and the walk has begun. */
+		private const val SETS_OFF_MS = 12_000L
 		/** So late one is still there in time: see [asOf]. */
 		private const val SPARE_MS = 60_000L
 		private const val LEAVES_MS = 20_000L
