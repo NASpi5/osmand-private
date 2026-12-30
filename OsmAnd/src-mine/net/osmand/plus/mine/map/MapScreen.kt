@@ -133,7 +133,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
 	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
-	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes), transit, plugin.askedTime)
+	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes, plugin.onlineWays), transit, plugin.askedTime)
 	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
@@ -413,6 +413,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val directionsPart: QuadRect? get() = mapFit.part
 
 	fun routesChanged() = routeList.refresh()
+
+	fun mapsChanged() = routeList.mapsCame()
 
 	/** How long it takes to the place whose sheet is open, after how far it is. */
 	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) {

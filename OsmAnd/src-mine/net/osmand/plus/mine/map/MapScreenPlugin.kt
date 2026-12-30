@@ -39,6 +39,7 @@ import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
+import net.osmand.plus.resources.ResourceManager
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.settings.backend.ApplicationMode
@@ -139,6 +140,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		plannedTimes.onChange = { otherRoutes.timesChanged() }
 		otherRoutes.onChange = { screen?.routesChanged() }
 		otherRoutesLayer.taps = { screen?.routeTaps }
+		app.resourceManager.addResourceListener(object : ResourceManager.ResourceListener {
+			// On the thread that has fetched a map
+			override fun onMapsIndexed() {
+				app.runInUIThread { screen?.mapsChanged() }
+			}
+		})
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)

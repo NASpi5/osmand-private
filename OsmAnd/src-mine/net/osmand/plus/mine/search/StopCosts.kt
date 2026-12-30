@@ -12,6 +12,8 @@ import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.map.MapScreenPlugin
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
@@ -59,6 +61,10 @@ class StopCosts(private val app: OsmandApplication) {
 		}
 		// Along a track the trip goes by that, whatever the router would do
 		if (routing.appMode.routeService != RouteService.OSMAND || routing.isPublicTransportMode || routing.currentGPXRoute != null) {
+			return null
+		}
+		// A server has other speeds than the phone: what is less by the one and more by the other would say nothing
+		if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.onlineWays?.hasTold(routing.route) == true) {
 			return null
 		}
 		val stops = app.targetPointsHelper.intermediatePoints.map { it.latLon }

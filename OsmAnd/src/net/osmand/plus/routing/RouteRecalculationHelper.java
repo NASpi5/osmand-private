@@ -47,6 +47,10 @@ class RouteRecalculationHelper {
 	private static final int RECALCULATE_THRESHOLD_COUNT_CAUSING_FULL_RECALCULATE = 3;
 	private static final int RECALCULATE_THRESHOLD_CAUSING_FULL_RECALCULATE_INTERVAL = 2 * 60 * 1000;
 	private static final long SUGGEST_MAPS_ONLINE_SEARCH_WAITING_TIME = 60000;
+	// Mapsand: a server that finds the ways (mine.ways.OnlineWays) is not asked every few seconds for as long as the phone is off the roads, on a ferry or in a train
+	private static final int LEAST_REST_MILLIS = 10_000;
+	private static final int MOST_REST_MILLIS = 60_000;
+	private static final int FOLLOWED_MILLIS = 30_000;
 
 	private final OsmandApplication app;
 	private final RoutingHelper routingHelper;
@@ -62,6 +66,7 @@ class RouteRecalculationHelper {
 	private long recalculateCountInInterval;
 	private int evalWaitInterval;
 	private boolean memoryLimitExceeded; // the last navigation calculation was stopped by NativeRoutingMemoryGuard
+	private long followedSince; // Mapsand: the phone is on the route; 0 if it is not
 
 	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
 
@@ -208,14 +213,42 @@ class RouteRecalculationHelper {
 
 	void onRouteFollowed(long now) {
 		suppressedRecalculationPrompt.onRouteFollowed(now);
+		// Mapsand: each new route begins at the phone, which is on it for a moment wherever it goes
+		if (followedSince == 0) {
+			followedSince = now;
+		} else if (now - followedSince > FOLLOWED_MILLIS) {
+			evalWaitInterval = 0;
+		}
 	}
 
 	void onRouteNotFollowed() {
 		suppressedRecalculationPrompt.onRouteNotFollowed();
+		followedSince = 0; // Mapsand
 	}
 
 	void onRouteCleared() {
 		suppressedRecalculationPrompt.onRouteCleared();
+		followedSince = 0; // Mapsand
+	}
+
+	/** Mapsand: the server that finds a way where the phone finds none. Null while our plugin is off. */
+	@Nullable
+	private net.osmand.plus.mine.ways.OnlineWays getOnlineWays() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return mine == null ? null : mine.getOnlineWays();
+	}
+
+	/** Mapsand: the route comes from there. */
+	private boolean isTold(@NonNull RouteCalculationResult route) {
+		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
+		return online != null && online.hasTold(route);
+	}
+
+	/** Mapsand: the server may still find the route of the last task: until then no maps are missing for it. */
+	private boolean isLooking() {
+		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
+		return online != null && lastTask != null && online.isLooking(lastTask.params.calculationProgress);
 	}
 
 	private boolean shouldAnnounceNewRoute(RouteCalculationResult res) {
@@ -283,19 +316,24 @@ class RouteRecalculationHelper {
 		if (known != null) {
 			return known;
 		}
-		net.osmand.plus.mine.map.MapScreenPlugin mine =
-				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
-		RouteCalculationResult result = mine == null ? routingHelper.getProvider().calculateRouteImpl(params)
-				: mine.getOnlineWays().find(params, mayAsk, () -> routingHelper.getProvider().calculateRouteImpl(params));
+		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
+		RouteCalculationResult result = online == null ? routingHelper.getProvider().calculateRouteImpl(params)
+				: online.find(params, mayAsk, () -> routingHelper.getProvider().calculateRouteImpl(params));
 		if (!params.calculationProgress.isCancelled) {
 			knownRoutes.keep(params, result);
 		}
 		return result;
 	}
 
-	/** Mapsand: a trip begins. */
+	/** Mapsand: something has changed that they all go by. */
 	void forgetKnownRoutes() {
 		knownRoutes.forget();
+	}
+
+	/** Mapsand: whoever has left the planned way by now gets a new one at once, see LEAST_REST_MILLIS. */
+	void beginTrip() {
+		forgetKnownRoutes();
+		evalWaitInterval = 0;
 	}
 
 	void startRouteCalculationThread(RouteCalculationParams params, boolean paramsChanged, boolean updateProgress) {
@@ -445,12 +483,12 @@ class RouteRecalculationHelper {
 	protected boolean hasCurrentMissingMaps() {
 		return lastTask != null
 				&& lastTask.params.calculationProgress != null
-				&& lastTask.params.calculationProgress.hasMixedOrMissingMaps();
+				&& lastTask.params.calculationProgress.hasMixedOrMissingMaps() && !isLooking(); // Mapsand
 	}
 
 	@Nullable
 	protected FastRoutingState.Status getCurrentFastRoutingComplication() {
-		return lastTask != null && lastTask.params.calculationProgress != null
+		return lastTask != null && lastTask.params.calculationProgress != null && !isLooking() // Mapsand
 				? lastTask.params.calculationProgress.getFastRoutingStatus() : null;
 	}
 
@@ -546,8 +584,16 @@ class RouteRecalculationHelper {
 					if (!routingHelper.setRoute(res, params.calculationProgress)) {
 						return; // stopped while waiting for a location update, e.g. one that reached the destination
 					}
+					int waited = routingThreadHelper.evalWaitInterval; // Mapsand
 					routingThreadHelper.setNewRoute(prev, res, params.start);
 					showMixedMapsWarning(app, prev, res);
+					if (routingThreadHelper.isTold(res)) { // Mapsand: the phone found none
+						app.getSettings().IGNORE_MISSING_MAPS = false;
+						if (params.onlyStartPointChanged) {
+							evalWaitInterval = routingThreadHelper.isFollowingMode()
+									? Math.min(Math.max(LEAST_REST_MILLIS, waited * 2), MOST_REST_MILLIS) : MOST_REST_MILLIS;
+						}
+					}
 				}
 			} else {
 				if (params.alternateResultListener == null) { // only the navigation route is recalculated on location updates
@@ -561,6 +607,7 @@ class RouteRecalculationHelper {
 					routeCalcErrorShort = app.getString(R.string.error_calculating_route);
 					app.showToastMessage(routeCalcError);
 				} else {
+					String last = routingThreadHelper.lastRouteCalcError; // Mapsand
 					if (res.getErrorMessage() != null) {
 						routeCalcError = app.getString(R.string.error_calculating_route) + ":\n" + res.getErrorMessage();
 						routeCalcErrorShort = app.getString(R.string.error_calculating_route);
@@ -569,7 +616,9 @@ class RouteRecalculationHelper {
 						routeCalcErrorShort = app.getString(R.string.empty_route_calculated);
 					}
 					app.getSettings().IGNORE_MISSING_MAPS = false; // reset on routing error
-					app.showToastMessage(routeCalcError);
+					if (!routeCalcError.equals(last)) { // Mapsand: once is enough while it goes on trying
+						app.showToastMessage(routeCalcError);
+					}
 				}
 			}
 			if (!updateProgress) {

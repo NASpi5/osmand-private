@@ -23,10 +23,15 @@ internal class WayQuestion(
 	/** Which way one goes already, in degrees from north: nobody turns round on a motorway. Null for who stands. */
 	val heading: Float? = null,
 	val avoided: Set<Avoided> = emptySet(),
+	/** No stairs if that can be, and no border. */
+	val avoidsStairs: Boolean = false,
+	val avoidsBorders: Boolean = false,
 	/** The fewest kilometres instead of the least time. */
 	val isShortest: Boolean = false,
 	/** On foot or by bicycle on a flat road, in metres a second. */
 	val pace: Double? = null,
+	/** Of a car that is no usual one: "height", "width" and "length" in metres, "weight" in tonnes. */
+	val size: Map<String, Double> = emptyMap(),
 	/** So many other ways to go are wanted beside the best one. */
 	val others: Int = 0
 ) {
@@ -54,16 +59,22 @@ internal class WayQuestion(
 
 	private fun options(): JSONObject {
 		val options = JSONObject()
-		if (isShortest) {
-			options.put("shortest", true)
-		}
 		if (Avoided.FERRIES in avoided) {
 			options.put("use_ferry", 0)
 		}
+		if (isShortest && means == Means.CAR) {
+			options.put("use_distance", AS_MUCH_AS_TIME)
+		} else if (isShortest && avoided.isEmpty() && !avoidsStairs && !avoidsBorders) {
+			// This one makes it forget all other wishes
+			options.put("shortest", true)
+		}
+		if (means != Means.FOOT) {
+			// It counts ten minutes for each border. As a reason to stay in a country that is good, as a time it is wrong at most of them
+			options.put("country_crossing_cost", 0).put("country_crossing_penalty", if (avoidsBorders) NEVER_S else BORDER_S)
+		}
 		when (means) {
 			Means.CAR -> {
-				// It counts ten minutes for each border. As a reason to stay in a country that is good, as a time it is wrong at most of them
-				options.put("country_crossing_cost", 0).put("country_crossing_penalty", BORDER_S)
+				size.forEach { (name, much) -> options.put(name, much) }
 				if (Avoided.TOLLS in avoided) {
 					options.put("use_tolls", 0)
 				}
@@ -77,10 +88,21 @@ internal class WayQuestion(
 			Means.BICYCLE -> {
 				pace?.let { options.put("cycling_speed", kilometresAnHour(it)) }
 				if (Avoided.UNPAVED in avoided) {
-					options.put("avoid_bad_surfaces", 1)
+					options.put("avoid_bad_surfaces", HARDLY_EVER)
+				}
+				if (avoidsStairs) {
+					options.put("steps_factor", STAIRS_FACTOR)
 				}
 			}
-			Means.FOOT -> pace?.let { options.put("walking_speed", kilometresAnHour(it)) }
+			Means.FOOT -> {
+				pace?.let { options.put("walking_speed", kilometresAnHour(it)) }
+				if (Avoided.UNPAVED in avoided) {
+					options.put("use_tracks", 0)
+				}
+				if (avoidsStairs) {
+					options.put("step_penalty", STAIRS_S)
+				}
+			}
 		}
 		return options
 	}
@@ -94,5 +116,13 @@ internal class WayQuestion(
 		/** Roads that go so far to the left or the right of where one goes are the one that one is on. */
 		const val EITHER_SIDE = 60
 		const val BORDER_S = 600
+		/** The most that it takes. */
+		const val NEVER_S = 43_200
+		const val AS_MUCH_AS_TIME = 0.5
+		/** 1 forbids such roads, also those that somebody lives at. */
+		const val HARDLY_EVER = 0.9
+		/** One goes a long way round for a flight of stairs, and takes it where there is no other way. */
+		const val STAIRS_S = 3600
+		const val STAIRS_FACTOR = 1000
 	}
 }
