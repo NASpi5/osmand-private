@@ -33,6 +33,8 @@ import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
 import net.osmand.plus.mine.clientNameFor
 import net.osmand.plus.mine.directions.AskedWay
+import net.osmand.plus.mine.directions.QuickStart
+import net.osmand.plus.mine.directions.leadingMode
 import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.SheetRise
@@ -59,6 +61,7 @@ import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
+import net.osmand.util.MapUtils
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -139,7 +142,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. [onLine]: opens the page of a line of public transport; null for that of all lines. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
-	internal val drives: ShortcutDrives, lines: TflLines, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
+	internal val drives: ShortcutDrives, lines: TflLines, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -937,6 +940,48 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return true
 	}
 
+	/**
+	 * Whether the first place of the list has the way there right under it, as in Google Maps. That is for a place that one travels to: for none round the corner and
+	 * none at the other end of the country, and not for a town or a street without a number.
+	 */
+	fun offersWay(result: SearchResult): Boolean {
+		if (isChoosing || state.isOnTrip || result.location == null || read(query).isRoute) {
+			return false
+		}
+		val isPlace = when (val place = result.`object`) {
+			is OnlinePlace -> !place.isArea
+			is Amenity -> !isTown(place) && !place.isRouteTrack
+			is FavouritePoint, is HistoryEntry -> true
+			else -> result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET_INTERSECTION || result.objectType == ObjectType.LOCATION
+		}
+		return isPlace && lastFix.get()?.let { MapUtils.getDistance(it, result.location) in WAY_METRES } == true
+	}
+
+	/** Whether a trip there can begin at once: it goes by the way to travel that is set, and by car one knows what that is. */
+	fun offersStart(result: SearchResult): Boolean = activity.leadingMode.isDerivedRoutingFrom(ApplicationMode.CAR) && quickStart.isPossible(result.location)
+
+	/** The way to the place of that row, without its sheet. */
+	fun openWay(result: SearchResult) {
+		LOG.info("Search page: the way to the first place is asked for")
+		leaveFor(result) { at, name -> onDirections(AskedWay(at, name)) }
+	}
+
+	/** The trip there begins with that one tap. */
+	fun startWay(result: SearchResult) {
+		LOG.info("Search page: the trip to the first place begins")
+		leaveFor(result, quickStart::start)
+	}
+
+	/** The page makes room for what [go] shows. The place was looked for, so it is among those before. */
+	private fun leaveFor(result: SearchResult, go: (LatLon, PointDescription) -> Unit) {
+		val at = result.location
+		val name = PointDescription(PointDescription.POINT_TYPE_POI, titleOf(result))
+		app.searchHistoryHelper.addNewItemToHistory(at.latitude, at.longitude, name, HistorySource.SEARCH, null)
+		close()
+		mapSearch.clear()
+		go(at, name)
+	}
+
 	private fun openPlace(result: SearchResult) {
 		if (findWay(result.location, titleOf(result))) {
 			return
@@ -1210,6 +1255,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private const val EXIT_MILLIS = 250L
 		private const val PAST_MILLIS = 500L
 		private const val PLACE_ZOOM = 16
+		/** So far away is a place that one travels to and need not first look up how. */
+		private val WAY_METRES = 1000.0..100_000.0
 		/** By their titles in mine_kinds.txt. */
 		private val FIRST_KINDS = listOf("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
 	}

@@ -109,8 +109,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val lines = TflLines { app.resources.openRawResource(R.raw.mine_lines).bufferedReader() }
+	private val quickStart = QuickStart(activity)
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
-		ShortcutDrives(app, plugin.trafficTimes), lines, ::findWay, ::showLine)
+		ShortcutDrives(app, plugin.trafficTimes), lines, quickStart, ::findWay, ::showLine)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
 	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
@@ -154,7 +155,6 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		placeTime.trafficChanged(route)
 		searchPage.drives.trafficChanged(route)
 	}
-	private val quickStart = QuickStart(activity)
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 

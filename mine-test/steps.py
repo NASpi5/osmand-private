@@ -1572,6 +1572,51 @@ def _():
         # With OsmAnd's engine there is nothing of ours to be seen
         taken.add("home-sign")
 
+@step("first way", 300, "way-first way-none way-led way-begun", extra=True)
+def _():
+    """Under the first place that is found there are buttons for the way there and for setting out at once, as in Google Maps, if it is one that one travels to: one round the
+    corner has none, and no street has."""
+    def first(text, name):
+        """The row on top if it is that place, and whether the buttons are right under it."""
+        typed(text)
+        top = row(name, 40, first=1)
+        time.sleep(3)
+        found = nodes()
+        rows_ = sorted(bounds(n)[1] for n in shown(found, name, text_only=True) if n.get("class") != "android.widget.EditText")
+        at = [top_of(found, p, text_only=True) for p in (WAY_THERE, START_THERE)]
+        return top, all(at) and rows_ and at[0] == at[1] and 0 < at[0] - rows_[0] < 260, at
+    far = "royal observatory greenwich", ".*Royal Observatory.*"
+    there, has, at = first(*far)
+    shot("way-first")
+    dump("way-first")
+    check("the first place has the way there under it, and one can set out from there", there and has, (there, at))
+    near_, has, at = first("national gallery", ".*National Gallery.*")
+    shot("way-none")
+    dump("way-none")
+    check("a place round the corner has not", near_ and not any(at), (near_, at))
+    street, has, at = first("baker street", "Baker Street")
+    check("nor has a street, without the number of a house", street and (not any(at) or street[1:2] and "station" in street[1].lower()), (street, at))
+
+    first(*far)
+    since = now()
+    tap(WAY_THERE, 1, text_only=True)
+    led = until(lambda: closed() and find("Driving"), 40) and wait_for(ROUTE, 90)
+    shot("way-led")
+    found = dump("way-led")
+    check("a tap leads to the directions, without the sheet of the place", led and logged("Search page: the way to the first place is asked for", since)
+          and shown(found, ".*Royal Observatory.*", text_only=True), led)
+    at_map()
+    locate(True)
+    first(*far)
+    since = now()
+    tap(START_THERE, 1, text_only=True)
+    going = wait_for("Stop navigation", 120)
+    shot("way-begun")
+    dump("way-begun")
+    check("the other sets out at once", going and logged("Search page: the trip to the first place begins", since), going)
+    if going:
+        end_trip()
+
 @step("search page", 620, "page-kinds page-instead page-typed page-street page-place page-turned page-recent page-history page-forgotten", extra=True)
 def _():
     """What the search page has before anything is typed and beside what is found, as in Google Maps: kinds of places as long as little was looked for, a page with all that was,
