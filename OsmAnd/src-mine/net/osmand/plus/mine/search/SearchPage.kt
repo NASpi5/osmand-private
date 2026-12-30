@@ -972,24 +972,36 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		leaveFor(result, quickStart::start)
 	}
 
-	/** The page makes room for what [go] shows. The place was looked for, so it is among those before. */
+	/** The page makes room for what [go] shows, and so does the sheet of another place that was open under it. */
 	private fun leaveFor(result: SearchResult, go: (LatLon, PointDescription) -> Unit) {
-		val at = result.location
-		val name = PointDescription(PointDescription.POINT_TYPE_POI, titleOf(result))
-		app.searchHistoryHelper.addNewItemToHistory(at.latitude, at.longitude, name, HistorySource.SEARCH, null)
 		close()
 		mapSearch.clear()
-		go(at, name)
+		activity.contextMenu.close()
+		go(result.location, PointDescription(PointDescription.POINT_TYPE_POI, titleOf(result)))
+		noteDown(result)
 	}
 
-	private fun openPlace(result: SearchResult) {
-		if (findWay(result.location, titleOf(result))) {
+	/** It was looked for, so it is among the places before, with all that a tap on its row would have told of it there. */
+	private fun noteDown(result: SearchResult) {
+		val at = result.location
+		val place = result.`object`
+		if (place is Amenity && result is KnownPlace) {
+			withAll(place, ::noteDown)
 			return
 		}
-		when (val place = result.`object`) {
-			is OnlinePlace -> return openOnlinePlace(place)
-			is Amenity -> if (result is KnownPlace) return openKnownPlace(place)
+		val told = when {
+			place !is OnlinePlace -> tell(result)
+			place.isPostcode -> Told(null, describePostcode(place), null)
+			else -> onlinePlaces.open(place).let { Told(it, shared.describe(it), it) }
 		}
+		app.searchHistoryHelper.addNewItemToHistory(at.latitude, at.longitude, told.description, HistorySource.SEARCH,
+			if (place is OnlinePlace) told.place else SearchHistoryHelper.createHistoryObject(told.place, result))
+	}
+
+	/** What is known of a found [place], and what its sheet calls it. [kept]: that again, if it is one from online which the history had. */
+	private class Told(val place: Any?, val description: PointDescription, val kept: Amenity?)
+
+	private fun tell(result: SearchResult): Told {
 		val told = QuickSearchListItem.getPointDescriptionObject(app, result)
 		// Oxford Street has an article, and that has pictures
 		val article = result.spatialResult?.unitedObject?.syntheticAmenity?.takeIf {
@@ -998,36 +1010,50 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		// The history has the name of a place from online, and where it is
 		val known = (result.`object` as? HistoryEntry ?: result.relatedObject as? HistoryEntry)?.let(onlinePlaces::find)
 		val place = known ?: article ?: told.second
-		val description = when {
+		return Told(place, when {
 			place is Amenity && !place.isRouteTrack && place !== article -> shared.describe(place)
 			result.objectType == ObjectType.HOUSE || result.objectType == ObjectType.STREET -> addressOf(result, told.first)
 			else -> told.first
+		}, known)
+	}
+
+	private fun openPlace(result: SearchResult) {
+		if (findWay(result.location, titleOf(result))) {
+			return
 		}
+		when (val place = result.`object`) {
+			is OnlinePlace -> return openOnlinePlace(place)
+			is Amenity -> if (result is KnownPlace) {
+				close()
+				mapSearch.clear()
+				return withAll(place, ::openPlace)
+			}
+		}
+		val told = tell(result)
+		val place = told.place
 		close()
 		mapSearch.clear()
-		showPlace(result.location, known?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, description,
+		showPlace(result.location, told.kept?.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: whole.zoomOf(place) ?: result.preferredZoom, told.description,
 			SearchHistoryHelper.createHistoryObject(place, result))
-		if (known != null) {
-			details.complete(known)
+		if (told.kept != null) {
+			details.complete(told.kept)
 		} else if (place is Amenity && isTown(place)) {
 			whole.zoomOf(place)?.let { details.round(place, placeKind(place), it) }
 		}
 	}
 
 	/** Of a well-known place no more is in memory than its row tells. The rest is on its map. */
-	private fun openKnownPlace(place: Amenity) {
-		close()
-		mapSearch.clear()
-		Thread({
-			val all = shared.complete(place)
-			app.runInUIThread { openPlace(host.toResult(all)) }
-		}, "Known place").start()
-	}
+	private fun withAll(place: Amenity, then: (SearchResult) -> Unit) = Thread({
+		val all = shared.complete(place)
+		app.runInUIThread { then(host.toResult(all)) }
+	}, "Known place").start()
 
 	/** As its row says it: OsmAnd calls 48 Doughty Street "Doughty Street (Camden Town) 48". */
 	private fun addressOf(result: SearchResult, told: PointDescription): PointDescription = texts.describe(result).let { said ->
 		PointDescription(PointDescription.POINT_TYPE_ADDRESS, said.detail.ifEmpty { null }, said.title).apply { iconName = told.iconName }
 	}
+
+	private fun describePostcode(place: OnlinePlace) = PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name)
 
 	/**
 	 * A place from online opens as the map's own where the maps on the phone have it: they know more of its lines and
@@ -1044,8 +1070,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			app.runInUIThread {
 				when {
 					known != null -> showPlace(known.location, place.zoom, shared.describe(known), known)
-					place.isPostcode ->
-						showPlace(at, place.zoom, PointDescription(PointDescription.POINT_TYPE_ADDRESS, place.kind, place.name), null)
+					place.isPostcode -> showPlace(at, place.zoom, describePostcode(place), null)
 					else -> onlinePlaces.open(place).let { showPlace(at, place.zoom, shared.describe(it), it) }
 				}
 			}

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +115,15 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					exit = fadeOut()
 				) {
 					AreaPill(state, screen)
+				}
+				// A trip that was begun from the search page: no sheet says that its way is still looked for
+				AnimatedVisibility(
+					visible = state.isBare && screen.isStarting,
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					enter = fadeIn(),
+					exit = fadeOut()
+				) {
+					StartingPill()
 				}
 				AnimatedContent(
 					targetState = state.notice,
@@ -226,6 +236,18 @@ private fun AreaPill(state: MapScreenState, screen: MapScreen) {
 			Spacer(Modifier.width(8.dp))
 			Text(stringResource(if (state.searchingArea) R.string.mine_searching else R.string.mine_search_area),
 				color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+		}
+	}
+}
+
+@Composable
+private fun StartingPill() {
+	val colors = MaterialTheme.colorScheme
+	Surface(Modifier.padding(vertical = 6.dp), shape = CircleShape, color = colors.surfaceBright, shadowElevation = 4.dp) {
+		Row(Modifier.height(40.dp).padding(start = 14.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+			CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+			Spacer(Modifier.width(10.dp))
+			Text(stringResource(R.string.mine_rerouting), color = colors.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
 		}
 	}
 }

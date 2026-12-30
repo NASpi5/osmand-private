@@ -1621,6 +1621,11 @@ def _():
     check("the other sets out at once", going and logged("Search page: the trip to the first place begins", since), going)
     if going:
         end_trip()
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    before = until(lambda: [r for r in result_rows(nodes()) if re.fullmatch(far[1], r[0])], 20)
+    check("it is among the places before then, with what it is", before and len(before[0]) > 1 and re.match("[A-Z][a-z ]+", before[0][1]), before)
+    at_map()
 
 @step("search page", 620, "page-kinds page-instead page-typed page-street page-place page-turned page-recent page-history page-forgotten", extra=True)
 def _():
