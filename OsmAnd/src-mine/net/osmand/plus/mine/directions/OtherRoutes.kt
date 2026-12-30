@@ -7,6 +7,7 @@ import net.osmand.data.ValueHolder
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.traffic.ToldWay
 import net.osmand.plus.mine.traffic.TrafficTimes
+import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.routing.IRouteInformationListener
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
@@ -22,11 +23,12 @@ import kotlin.math.max
  * The ways to go for a trip that is being planned: the route, and next to it others, for car and bicycle. On a
  * trip there is one at most, which is offered for a while (mine.navigation.TripTraffic).
  * OsmAnd's native router returns one route; its Java router can find more ([PhoneRoutes]), so that one searches
- * once the route is there, and the route itself comes as fast as before. Where the [traffic] is known each of
+ * once the route is there, and the route itself comes as fast as before. A server that is asked for a way ([OnlineWays]) has told the others with it. Where the [traffic] is known each of
  * them takes as long as it does now, and one that is faster than the route by that is among them. What they take
  * at the time that the trip is [planned] for is what is said of them.
  */
-class OtherRoutes(private val app: OsmandApplication, private val traffic: TrafficTimes, private val planned: PlannedTimes) : IRouteInformationListener, TrafficTimes.Listener {
+class OtherRoutes(private val app: OsmandApplication, private val traffic: TrafficTimes, private val planned: PlannedTimes, private val online: OnlineWays) :
+	IRouteInformationListener, TrafficTimes.Listener {
 
 	/** A trip that is planned, by the [route] that was found first. Only for the UI thread, but for what stops a search. */
 	private class Trip(val route: RouteCalculationResult) {
@@ -259,7 +261,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		}
 		val began = System.currentTimeMillis()
 		val found = try {
-			phone.others(trip.route, mode, end, MAX_OTHERS, trip.search)
+			online.others(trip.route, end, MAX_OTHERS)?.filterNot { phone.isAlike(it, trip.route) } ?: phone.others(trip.route, mode, end, MAX_OTHERS, trip.search)
 		} catch (e: Exception) {
 			LOG.error("No other routes", e)
 			return

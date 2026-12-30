@@ -36,6 +36,7 @@ import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.mine.transit.TransitSources
+import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -85,8 +86,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val timeWindow = TimeWindowState()
 	val plannedTimes = PlannedTimes(app, trafficTimes, askedTime)
 
+	/** Who finds a way by road where the phone has no map. */
+	val onlineWays = OnlineWays(app)
+
 	/** The ways to go for that trip. */
-	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes)
+	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes, onlineWays)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes, trafficTimes)
 

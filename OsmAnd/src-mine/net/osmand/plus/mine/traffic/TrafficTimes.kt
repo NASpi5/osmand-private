@@ -9,6 +9,7 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.plus.settings.backend.OsmandSettings
 import net.osmand.router.GeneralRouter
 import java.io.IOException
 import java.util.Collections
@@ -147,7 +148,7 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		if (fasterAfter != null) {
 			known.comparedAt = now
 		}
-		val avoided = if (fasterAfter != null) avoidedBy(route.appMode) else emptySet()
+		val avoided = if (fasterAfter != null) app.settings.avoidedBy(route.appMode) else emptySet()
 		background.execute {
 			var told = emptyList<ToldWay>()
 			var traffic: RouteTraffic? = null
@@ -268,10 +269,6 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		app.osmandMap.refreshMap()
 	}
 
-	/** What the phone's own routes keep away from, another one has to as well. */
-	private fun avoidedBy(mode: ApplicationMode): Set<Avoided> = mapOf(GeneralRouter.AVOID_MOTORWAY to Avoided.MOTORWAYS, GeneralRouter.AVOID_TOLL to Avoided.TOLLS,
-		GeneralRouter.AVOID_FERRIES to Avoided.FERRIES).filterKeys { app.settings.getCustomRoutingBooleanProperty(it, false).getModeValue(mode) }.values.toSet()
-
 	companion object {
 		private val LOG = PlatformUtil.getLog(TrafficTimes::class.java)
 		private const val AT_ONCE = 2
@@ -284,7 +281,7 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		private const val CLOSED_SECONDS = 86_400
 		private const val LEAST_METRES = 150
 		/** Nobody drives further in one go, and the traffic there is another by then. */
-		private const val MOST_METRES = 900_000
+		private const val MOST_METRES = 1_500_000
 
 		/** A route of the phone's own that a car takes. TomTom counts a truck by rules of its own, which nobody has told it. */
 		fun isByCar(route: RouteCalculationResult): Boolean {
@@ -293,3 +290,8 @@ class TrafficTimes(private val app: OsmandApplication, private val tomtom: TomTo
 		}
 	}
 }
+
+/** What the phone's own routes keep away from by the profile of a mode. A way from somewhere else has to as well. */
+internal fun OsmandSettings.avoidedBy(mode: ApplicationMode): Set<Avoided> = mapOf(GeneralRouter.AVOID_MOTORWAY to Avoided.MOTORWAYS, GeneralRouter.AVOID_TOLL to Avoided.TOLLS,
+	GeneralRouter.AVOID_FERRIES to Avoided.FERRIES, GeneralRouter.AVOID_UNPAVED to Avoided.UNPAVED)
+	.filterKeys { getCustomRoutingBooleanProperty(it, false).getModeValue(mode) }.values.toSet()

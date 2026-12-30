@@ -37,7 +37,7 @@ internal enum class TomTomFamily {
 }
 
 /** What routes are to keep away from, by TomTom's names. */
-internal enum class Avoided(val key: String) { MOTORWAYS("motorways"), TOLLS("tollRoads"), FERRIES("ferries") }
+internal enum class Avoided(val key: String) { MOTORWAYS("motorways"), TOLLS("tollRoads"), FERRIES("ferries"), UNPAVED("unpavedRoads") }
 
 /**
  * How long a way takes with the traffic. [way]: its outline, or only its two ends for the best way between them. [wantsFaster]: whether there is a faster way, too,

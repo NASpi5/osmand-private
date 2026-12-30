@@ -44,6 +44,7 @@ class SettingsState {
 	var photos by mutableStateOf(true)
 	/** Public transport outside London. */
 	var transitous by mutableStateOf(false)
+	var onlineWays by mutableStateOf(false)
 	/** The key for National Rail is being typed. */
 	var editingRailKey by mutableStateOf(false)
 	/** That for TomTom, and whether driving times go by the traffic. */
@@ -68,6 +69,7 @@ class SettingsPage(private val activity: MapActivity) {
 	private val onlineSearch = OnlineSearch(activity)
 	private val plugin get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
 	private val transitous get() = plugin?.transitSources?.transitous
+	private val onlineWays get() = plugin?.onlineWays
 	private val wikipedia get() = plugin?.wikipedia
 
 	/** Who tells where the trains of Great Britain are, with a key. */
@@ -97,6 +99,7 @@ class SettingsPage(private val activity: MapActivity) {
 		state.onlineServer = onlineSearch.server
 		state.photos = wikipedia?.isOn == true
 		state.transitous = transitous?.isOn == true
+		state.onlineWays = onlineWays?.isOn == true
 		state.trafficTimes = tomtom?.givesTimes == true
 		state.version = Version.getFullVersion(app)
 		state.open = true
@@ -212,6 +215,13 @@ class SettingsPage(private val activity: MapActivity) {
 		transitous?.isOn = on
 		state.transitous = transitous?.isOn == true
 		LOG.info("Settings: Transitous ${if (on) "on" else "off"}")
+	}
+
+	/** Ways by road where the phone has no map: see [net.osmand.plus.mine.ways.OnlineWays] for what is sent, and to whom. */
+	fun setOnlineWays(on: Boolean) {
+		onlineWays?.isOn = on
+		state.onlineWays = onlineWays?.isOn == true
+		LOG.info("Settings: ways online ${if (on) "on" else "off"}")
 	}
 
 	/** Live trains of Great Britain: see [NationalRail] for what is sent, and to whom. Nothing [typed]: the key that is there stays. */

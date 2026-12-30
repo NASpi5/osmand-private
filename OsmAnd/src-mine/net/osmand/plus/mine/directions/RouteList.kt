@@ -21,6 +21,7 @@ import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.TripTime
+import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.routepreparationmenu.AddPointBottomSheetDialog
 import net.osmand.plus.routepreparationmenu.ChooseRouteFragment
 import net.osmand.plus.routepreparationmenu.RequiredMapsController
@@ -57,9 +58,12 @@ class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val d
 /** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. */
 class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
 
-/** Why there is no way to list, and what can be done about it. */
-class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.mine_ic_directions,
-	val act: () -> Unit)
+/** Why there is no way to list, and what can be done about it: one thing first, and perhaps something [instead]. */
+class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.mine_ic_directions, val instead: Instead? = null,
+	val act: () -> Unit) {
+
+	class Instead(val action: String, @DrawableRes val icon: Int, val act: () -> Unit)
+}
 
 /** What the list of ways shows. */
 class RouteListState {
@@ -77,6 +81,9 @@ class RouteListState {
 	var isLow by mutableStateOf(false)
 	/** The times are without the traffic, and would not be with a key for it. */
 	var lacksTraffic by mutableStateOf(false)
+	/** The way is from a server, see [OnlineWays], and so many maps are missing for the phone to find it itself. */
+	var isTold by mutableStateOf(false)
+	var lacking by mutableStateOf(emptyList<String>())
 	/** Somebody tells how the traffic will be at another time. */
 	var knowsLater by mutableStateOf(false)
 	/** And what the chosen way takes at the hours around the time that the trip is planned for. */
@@ -91,8 +98,8 @@ class RouteListState {
  *
  * [chooseStart]: where the trip begins is asked for. [askTrafficKey]: and the key that TomTom tells of the traffic for.
  */
-class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val tomtom: TomTom, private val planned: PlannedTimes, val asked: AskedTime,
-	private val mapFit: MapFit, private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
+class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val online: OnlineWays, private val tomtom: TomTom, private val planned: PlannedTimes,
+	val asked: AskedTime, private val mapFit: MapFit, private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
 
 	val state = RouteListState()
 
@@ -109,6 +116,9 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** The route whose hills and steps are in the list, or on their way into it. */
 	private var told: RouteCalculationResult? = null
+
+	/** The maps that it would take to find that route on the phone, for OsmAnd's page of them. */
+	private var maps: MissingMapsCalculationResult? = null
 
 	/** Where the trip in the list ends, and where it begins. */
 	private var end: LatLon? = null
@@ -158,6 +168,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val lacksTraffic = !tomtom.hasKey && isByCar
 		val hasHours = planned.hasHours(route)
 		state.knowsLater = isByCar && tomtom.canTell
+		state.isTold = online.hasTold(route)
 		if (state.lacksTraffic != lacksTraffic || state.hasHours != hasHours || state.lines.sumOf { it.height } != high) {
 			state.lacksTraffic = lacksTraffic
 			state.hasHours = hasHours
@@ -230,29 +241,64 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.steps = emptyList()
 		state.climb = null
 		told = null
-		val missing = routing.route.missingMapsCalculationResult
-		state.trouble = when {
-			routing.lastFixedLocation == null -> RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
-				app.getString(R.string.mine_choose_start), act = chooseStart)
-			missing != null && missing.hasMissingMaps() -> mapsMissing(missing)
-			else -> RouteTrouble(app.getString(R.string.mine_way_not_found), routing.lastRouteCalcErrorShort.orEmpty(),
-				app.getString(R.string.mine_way_try_again)) { routing.onSettingsChanged(true) }
-		}
+		state.trouble = if (routing.lastFixedLocation != null) noWay() else RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+			app.getString(R.string.mine_choose_start), act = chooseStart)
 		// The sheet makes room for it
 		activity.mapRouteInfoMenu.updateMenu()
 	}
 
-	/** The way leads over parts of the world that the phone has no map of, or an old one. OsmAnd's page has them to download. */
-	private fun mapsMissing(missing: MissingMapsCalculationResult): RouteTrouble {
-		val lacking = missing.getMissingMaps().orEmpty()
-		val names = (lacking + missing.getMapsToUpdate().orEmpty()).map { it.localeName }.distinct()
-		LOG.info("Directions: the phone has no map for the way, ${lacking.size} are missing")
-		return RouteTrouble(app.getString(if (lacking.isEmpty()) R.string.mine_way_old_maps else R.string.mine_way_no_maps),
-			if (names.isEmpty()) app.getString(R.string.route_calculation_missing_maps_desc) else app.getString(R.string.mine_way_no_maps_about, names.joinToString(", ")),
-			app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download) {
-			app.settings.setStopOnMissingMaps(true)
-			RequiredMapsController.showDialog(activity)
+	/**
+	 * The phone has found no way, most often because the trip leads over parts of the world that it has no map of, or an old one: OsmAnd's page has them to download. A server can find
+	 * it instead, once somebody has said yes to that.
+	 */
+	private fun noWay(): RouteTrouble {
+		val mode = routing.appMode
+		val missing = routing.route.missingMapsCalculationResult?.takeIf { it.hasMissingMaps() }
+		val lacking = missing?.getMissingMaps().orEmpty()
+		val names = namesOf(missing)
+		val failure = if (online.isOn) routing.finalLocation?.let { online.failureOf(mode, it) } else null
+		LOG.info("Directions: the phone finds no way, ${lacking.size} maps are missing; online: ${if (!online.isOn) "off" else failure ?: "not asked"}")
+		val download = missing?.let { RouteTrouble.Instead(app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download, ::getMaps) }
+		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh) { routing.onSettingsChanged(true) }
+		val title = app.getString(when {
+			failure != null -> failure.title
+			missing == null -> R.string.mine_way_not_found
+			lacking.isEmpty() -> R.string.mine_way_old_maps
+			else -> R.string.mine_way_no_maps
+		})
+		val needed = when {
+			missing == null -> if (failure == null) routing.lastRouteCalcErrorShort.orEmpty() else ""
+			names.isEmpty() -> app.getString(R.string.route_calculation_missing_maps_desc)
+			else -> app.getString(if (failure == null) R.string.mine_way_no_maps_about else R.string.mine_ways_maps_about, names.joinToString(", "))
 		}
+		val isOffered = !online.isOn && online.canFind(mode)
+		val about = listOf(failure?.let { app.getString(it.about, OsmAndFormatter.getFormattedDistance(online.mostMetres(mode), app)) }.orEmpty(), needed,
+			if (isOffered) app.getString(R.string.mine_ways_offer) else "").filter { it.isNotEmpty() }.joinToString("\n\n")
+		val ask = if (isOffered) RouteTrouble.Instead(app.getString(R.string.mine_ways_find), R.drawable.mine_ic_globe, ::askOnline) else null
+		// The first one that can help goes first
+		val all = if (failure != null && !failure.isPassing) listOfNotNull(download, again) else listOfNotNull(ask, if (failure != null || download == null) again else null, download)
+		return RouteTrouble(title, about, all[0].action, all[0].icon, all.getOrNull(1), all[0].act)
+	}
+
+	private fun namesOf(missing: MissingMapsCalculationResult?): List<String> =
+		(missing?.getMissingMaps().orEmpty() + missing?.getMapsToUpdate().orEmpty()).map { it.localeName }.distinct()
+
+	private fun askOnline() {
+		LOG.info("Directions: ways are looked for online from now on")
+		online.isOn = true
+		routing.onSettingsChanged(true)
+	}
+
+	/** OsmAnd's page with the maps for the trip. */
+	private fun getMaps() {
+		app.settings.setStopOnMissingMaps(true)
+		RequiredMapsController.showDialog(activity)
+	}
+
+	/** The maps for a way that a server has found: with them the phone finds the next one itself. */
+	fun getMapsForWay() {
+		maps?.let { routing.route.setMissingMapsCalculationResult(it) } ?: return
+		getMaps()
 	}
 
 	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
@@ -295,7 +341,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app),
 			if (isLater) "${timeAndDay(activity, start)} – $arrives" else app.getString(R.string.mine_way_arrive, arrives),
 			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, timeBeside(activity, start, end)) else arrives, rank,
-			way.via?.let { app.getString(R.string.mine_way_via, it) }, planned.wordsFor(way.route, app))
+			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, if (way.hasTolls) app.getString(R.string.mine_way_tolls) else null,
+				if (way.hasFerry) app.getString(R.string.mine_way_ferry) else null).joinToString(" · ").ifEmpty { null }, planned.wordsFor(way.route, app))
 	}
 
 	/** How long the chosen way takes at other hours, once those were asked about. */
@@ -320,9 +367,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		worker.execute {
 			var climb: RouteClimb? = null
 			var all = emptyList<RouteStep>()
+			var maps: MissingMapsCalculationResult? = null
 			try {
 				climb = if (hills) climbOf(route) else null
 				all = steps.of(route, destination)
+				maps = online.mapsFor(route)
 			} catch (e: RuntimeException) {
 				LOG.error("No steps for the route", e)
 			}
@@ -331,6 +380,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 					state.climb = climb
 					state.steps = all
 					state.allSteps = false
+					this.maps = maps
+					state.lacking = namesOf(maps)
 					fitSheet()
 				}
 			}

@@ -127,7 +127,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		underWay = true
 		val asking = trip
 		val began = SystemClock.elapsedRealtime()
-		routing.calculateAside(params) { route: RouteCalculationResult? ->
+		routing.calculateAside(params, true) { route: RouteCalculationResult? ->
 			val took = SystemClock.elapsedRealtime() - began
 			// Given up for a route of the trip's own: that one calls update() when it is there
 			val givenUp = params.calculationProgress.isCancelled
@@ -154,7 +154,11 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 			return false
 		}
 		// Walks are found by the slow router, and a longer one is of no use to anybody
-		val most = if (mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN)) MOST_METRES_ON_FOOT else MOST_METRES
+		val most = when {
+			mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN) -> MOST_METRES_ON_FOOT
+			mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) -> MOST_METRES_BY_BICYCLE
+			else -> MOST_METRES
+		}
 		return from.distanceTo(Location("", to.latitude, to.longitude)) < most
 	}
 
@@ -163,6 +167,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		/** The start of a trip from the phone's own place may move so far with the numbers still good. */
 		const val MOVED_METRES = 150f
 		const val MOST_METRES_ON_FOOT = 20_000f
-		const val MOST_METRES = 400_000f
+		const val MOST_METRES_BY_BICYCLE = 400_000f
+		const val MOST_METRES = 1_500_000f
 	}
 }

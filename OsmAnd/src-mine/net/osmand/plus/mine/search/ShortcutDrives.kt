@@ -122,7 +122,7 @@ class ShortcutDrives(private val app: OsmandApplication, private val traffic: Tr
 		underWay = true
 		val asking = ++round
 		val began = SystemClock.elapsedRealtime()
-		routing.calculateAside(params) { route: RouteCalculationResult? ->
+		routing.calculateAside(params, false) { route: RouteCalculationResult? ->
 			val took = SystemClock.elapsedRealtime() - began
 			// Given up for a route that somebody waits for
 			val givenUp = params.calculationProgress.isCancelled
