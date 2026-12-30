@@ -88,7 +88,8 @@ class PlaceTime(private val activity: MapActivity, private val traffic: TrafficT
 		update()
 	}
 
-	private fun update() {
+	/** What it says is told anew: also when the app comes back to the screen, after who knows how long. */
+	fun update() {
 		val line = line ?: return
 		val from = app.locationProvider.lastKnownLocation
 		if (from == null) {

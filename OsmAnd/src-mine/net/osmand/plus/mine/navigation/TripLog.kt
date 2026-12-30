@@ -1,14 +1,16 @@
 package net.osmand.plus.mine.navigation
 
 import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import net.osmand.Location
 import net.osmand.data.ValueHolder
-import net.osmand.plus.OsmAndLocationProvider.OsmAndLocationListener
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.routing.IRouteInformationListener
 
 /** How long a trip has taken by now and how far it went, for the page at its end. It is written down nowhere. */
-class TripLog(private val app: OsmandApplication) : OsmAndLocationListener, IRouteInformationListener {
+class TripLog(private val app: OsmandApplication) : IRouteInformationListener {
 
 	/** So many [seconds] and [metres]. */
 	class Trip(val seconds: Int, val metres: Int)
@@ -22,17 +24,17 @@ class TripLog(private val app: OsmandApplication) : OsmAndLocationListener, IRou
 	val trip: Trip? get() = if (beganAt == 0L) null else Trip(((endedAt.takeIf { it > 0 } ?: SystemClock.elapsedRealtime()) - beganAt).toInt() / 1000, metres.toInt())
 	private var endedAt = 0L
 
-	fun attach() {
-		app.locationProvider.addLocationListener(this)
-		app.routingHelper.addListener(this)
-	}
+	/** The place where the car was left at its end is kept. */
+	var isParked by mutableStateOf(false)
+
+	fun attach() = app.routingHelper.addListener(this)
 
 	fun detach() {
-		app.locationProvider.removeLocationListener(this)
 		app.routingHelper.removeListener(this)
 	}
 
-	override fun updateLocation(location: Location?) {
+	/** The phone is there now. To be told with the app in the background too, where OsmAnd's listeners hear of nothing. */
+	fun onFix(location: Location?) {
 		if (location == null || !app.routingHelper.isFollowingMode) {
 			return
 		}
@@ -59,7 +61,13 @@ class TripLog(private val app: OsmandApplication) : OsmAndLocationListener, IRou
 		}
 	}
 
-	override fun newRouteIsCalculated(newRoute: Boolean, showToast: ValueHolder<Boolean>) = Unit
+	/** Another trip is planned: one that is over as soon as it begins has nothing to tell, and not what the one before was like. */
+	override fun newRouteIsCalculated(newRoute: Boolean, showToast: ValueHolder<Boolean>) {
+		if (!isOn) {
+			beganAt = 0L
+			isParked = false
+		}
+	}
 
 	/** Also said when the trip only gets another stop. */
 	override fun routeWasCancelled() {

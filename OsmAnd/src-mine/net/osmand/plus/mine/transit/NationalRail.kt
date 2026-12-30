@@ -99,6 +99,13 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		state = if (isOn) State.ON else State.OFF
 	}
 
+	/** Whoever typed the last key does not see any more what comes of it. If there was one before, that is worth more than one that is refused, or is still being tried. */
+	fun endTrial() {
+		if (before?.first?.isNotEmpty() == true && (state == State.CHECKING || state == State.KEY_REFUSED)) {
+			takeBack()
+		}
+	}
+
 	/** It is off the phone from then on, and nothing is asked any more. */
 	fun removeKey() {
 		before = null

@@ -29,6 +29,9 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 	/** Who tells what leaves the stop does not have this one any more. */
 	var hasLeft = false
 
+	/** When the one before it should have left, if somebody waits for the next one by now. It can stand there longer than anybody says, and one can sit in it. */
+	var leftBefore = Long.MAX_VALUE
+
 	private val legs: List<Leg> get() = journey.legs
 
 	/** The last part that there is something to do in. */
@@ -50,6 +53,13 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 
 	/** Since when the phone is somewhere else; 0 if it is not. */
 	private var astraySince = 0L
+
+	/** The first walk has begun, and when one has to go for it, as it was before that: the journey has it from when it began. */
+	private var hasSetOff = false
+	private var leavesAt = 0L
+
+	/** Since when the phone is not where the journey begins, with time left yet; 0 if it is there. */
+	private var awaySince = 0L
 
 	/** Somebody was told to get off: that stays so, whatever the next fix says. */
 	private var isTold = false
@@ -83,6 +93,7 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		index = next
 		isAboard = false
 		hasLeft = false
+		leftBefore = Long.MAX_VALUE
 		along = 0.0
 		seenAt = 0
 		begunAt = now
@@ -104,6 +115,9 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 
 	/** The part that one really is on, if it is another one: whoever sits in the bus already, or still in the train that the clock has at its end. */
 	private fun find(now: Long, here: Fix) {
+		if (isBack(now, here)) {
+			return turnTo(0, now)
+		}
 		val next = (index + 1..legs.lastIndex).firstOrNull { !legs[it].isWalk }
 		if (next != null && isRiding(next, now, here) && !(isAboard && isOn(index, here))) {
 			turnTo(next, now)
@@ -117,11 +131,16 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		}
 	}
 
+	/** Somebody went out long before it was time to, and is where the journey begins again. */
+	private fun isBack(now: Long, here: Fix): Boolean = hasSetOff && index > 0 && now < leavesAt - AHEAD_MS && legs.take(index).all { it.isWalk } && track(0).length > AT_START_M * 4 &&
+		MapUtils.getDistance(here.place, track(0).start) < AT_START_M + min(here.accuracy, MOST_ROUGH_M)
+
 	/** It goes along with that bus or train: at its speed, on its way, and not before it leaves. */
 	private fun isRiding(at: Int, now: Long, here: Fix): Boolean {
 		val leg = legs[at]
 		val track = track(at)
-		if (!track.isKnown || !leg.from.isHeld && now < leg.from.at.time - EARLY_MS || !isOn(at, here)) {
+		val leaves = if (at == index) min(leg.from.at.time, leftBefore) else leg.from.at.time
+		if (!track.isKnown || !leg.from.isHeld && now < leaves - EARLY_MS || !isOn(at, here)) {
 			return false
 		}
 		val before = trail.first()
@@ -140,14 +159,28 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 
 	private fun walk(now: Long, leg: Leg, here: Fix?): Progress? {
 		val track = track(index)
-		val isEarly = index == 0 && now < leg.from.at.time - AHEAD_MS
+		if (index == 0 && !hasSetOff) {
+			leavesAt = leg.from.at.time
+		}
+		val isEarly = index == 0 && now < leavesAt - AHEAD_MS
 		if (here == null || !track.isKnown) {
-			return if (isEarly && seenAt == 0L) Progress(Doing.LEAVE, index, 0f, leg.metres, isByClock = true) else walkOn(now, leg)
+			awaySince = 0
+			return if (isEarly && !hasSetOff) Progress(Doing.LEAVE, index, 0f, leg.metres, isByClock = true) else walkOn(now, leg)
 		}
-		if (isEarly && MapUtils.getDistance(here.place, track.start) < AT_START_M + here.accuracy) {
-			seenAt = 0
-			return Progress(Doing.LEAVE, index, 0f, leg.metres)
+		if (isEarly) {
+			if (MapUtils.getDistance(here.place, track.start) < AT_START_M + here.accuracy) {
+				seenAt = 0
+				awaySince = 0
+				hasSetOff = false
+				return Progress(Doing.LEAVE, index, 0f, leg.metres)
+			}
+			awaySince = if (awaySince == 0L) now else awaySince
+			if (!hasSetOff && now - awaySince < SETS_OFF_MS) {
+				// One fix can be wrong
+				return Progress(Doing.LEAVE, index, 0f, leg.metres)
+			}
 		}
+		hasSetOff = true
 		val left = MapUtils.getDistance(here.place, track.end)
 		if (left <= reach(here)) {
 			return null
@@ -184,7 +217,12 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 
 	private fun ride(now: Long, leg: Leg, here: Fix?): Progress? {
 		if (!isAboard) {
-			isAboard = if (here == null) !leg.from.isHeld && now >= leg.from.at.time + LEAVES_MS else isRiding(index, now, here)
+			val isTimed = !leg.from.isHeld && !leg.isCancelled
+			if (here == null && isTimed && begunAt > leg.from.at.time + SPARE_MS) {
+				// It had gone before one was there
+				return Progress(Doing.WAIT, index, 0f, isByClock = true, isLeft = true)
+			}
+			isAboard = if (here == null) isTimed && now >= leg.from.at.time + LEAVES_MS else isRiding(index, now, here)
 			if (!isAboard) {
 				return if (here == null) Progress(Doing.WAIT, index, 0f, isByClock = true) else waiting(now, leg, here)
 			}
@@ -220,11 +258,13 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		}
 		// As late as it was where somebody saw it last
 		val clock = if (seenAt == 0L) now else now - (seenAt - timeAt(leg, track)).coerceIn(-MOST_EARLY_MS, MOST_LATE_MS)
-		if (clock >= leg.to.at.time + (if (index >= last) LINGER_MS else GETS_OFF_MS)) {
+		// It is late, and nobody says how much: then its time is no reason to get off. Not for ever, for that can be the last word of it
+		val comes = leg.to.at.time + if (leg.to.isHeld) MOST_LATE_MS else 0L
+		if (clock >= comes + (if (index >= last) LINGER_MS else GETS_OFF_MS)) {
 			return null
 		}
 		val next = timesOf(leg).indexOfFirst { it > clock }.let { if (it < 0) max(end, 0) else it }
-		val isSoon = isTold || next >= end && leg.to.at.time - clock < SOON_MS
+		val isSoon = isTold || next >= end && comes - clock < SOON_MS
 		return Progress(if (isSoon) Doing.GET_OFF else Doing.RIDE, index, share(clock, leg), next = next, isByClock = true,
 			isAstray = isAstray(now, here != null && track.isKnown, if (leg.isRail) RAIL_ASTRAY_MS else ROAD_ASTRAY_MS))
 	}
@@ -243,7 +283,7 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		val away = track(index).takeIf { it.isKnown }?.let { MapUtils.getDistance(here.place, it.start) } ?: 0.0
 		val isThere = away < (if (leg.isRail) STATION_M else STOP_M) * 2 + here.accuracy
 		val late = now - leg.from.at.time
-		val isGone = isThere && !leg.from.isHeld && late > (if (hasLeft) GONE_MS else LONG_GONE_MS)
+		val isGone = isThere && !leg.from.isHeld && !leg.isCancelled && late > (if (hasLeft) GONE_MS else LONG_GONE_MS)
 		return Progress(Doing.WAIT, index, 0f, isAstray = isAstray(now, away > AWAY_FROM_STOP_M, ROAD_ASTRAY_MS), isLeft = isGone)
 	}
 
@@ -377,6 +417,10 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 		/** A time of the timetable is a full minute, and what it stands for leaves within that. */
 		private const val EARLY_MS = 90_000L
 		private const val AHEAD_MS = 60_000L
+		/** So long somebody has to be away before it counts as gone too early. More than a fix is good for. */
+		private const val SETS_OFF_MS = 45_000L
+		/** So late one is still there in time: see [asOf]. */
+		private const val SPARE_MS = 60_000L
 		private const val LEAVES_MS = 20_000L
 		private const val GETS_OFF_MS = 20_000L
 		/** Nobody has seen one arrive, and the clock can be wrong. */

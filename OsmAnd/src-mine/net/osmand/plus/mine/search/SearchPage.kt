@@ -984,6 +984,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return way.isFromHere && state.routePoint != PointType.START && state.travel?.isDerivedRoutingFrom(ApplicationMode.CAR) == true
 	}
 
+	/** The app is on the screen again, perhaps after hours and somewhere else. */
+	fun onResume() {
+		if (state.open) {
+			tellDrives()
+		}
+	}
+
 	private fun tellDrives() = if (state.choosing == null && tellsDrives && query.isBlank()) drives.show(state.shortcuts) else drives.stop()
 
 	/**

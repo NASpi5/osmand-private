@@ -84,7 +84,8 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 		val isTurned = this.room != room
 		this.room = room
 		low = room - foot
-		half = room * (1 - halfShare)
+		// In a window that is hardly higher than its head all three are one
+		half = (room * (1 - halfShare)).coerceAtMost(low)
 		full = bar.coerceAtMost(half)
 		if (first) {
 			top = room
