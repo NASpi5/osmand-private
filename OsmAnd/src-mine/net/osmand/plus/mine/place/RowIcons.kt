@@ -9,8 +9,9 @@ import net.osmand.plus.R
 import net.osmand.plus.utils.AndroidUtils
 
 /**
- * The signs before OsmAnd's rows of all that the map knows about a place, which come after "More details". OsmAnd's own are drawings in two
- * tones. These are of the same hand as those of the rows above them, and as the signs on the map.
+ * The signs before OsmAnd's rows of all that the map knows about a place, which come after "More details", and those of what else can be done
+ * with it, behind the button "More". OsmAnd's own are drawings in two tones. These are of the same hand as the rest of the sheet, and as the
+ * signs on the map.
  */
 class RowIcons(private val context: Context) {
 
@@ -77,7 +78,22 @@ class RowIcons(private val context: Context) {
 			"ic_action_marker" to R.drawable.mine_ic_flag,
 			"ic_action_street_name" to R.drawable.mine_ic_route,
 			"ic_action_altitude" to R.drawable.mine_ic_up,
-			"access_" to R.drawable.mine_ic_person)
+			"access_" to R.drawable.mine_ic_person,
+			// Behind "More"
+			"ic_action_gshare" to R.drawable.mine_ic_share,
+			"ic_action_route_direction_from_here" to R.drawable.mine_ic_from,
+			"ic_action_search" to R.drawable.mine_ic_search,
+			"ic_action_edit" to R.drawable.mine_ic_edit,
+			"ic_action_gnew_label" to R.drawable.mine_ic_bookmark,
+			"ic_action_ruler" to R.drawable.mine_ic_ruler,
+			"ic_action_alert" to R.drawable.mine_ic_alert,
+			"ic_action_parking" to R.drawable.mine_ic_parking,
+			"ic_action_refresh" to R.drawable.mine_ic_refresh,
+			"ic_action_import" to R.drawable.mine_ic_download,
+			"ic_show_on_map" to R.drawable.mine_ic_map,
+			"ic_action_micro" to R.drawable.mine_ic_microphone,
+			"ic_action_plus" to R.drawable.mine_ic_plus,
+			"ic_action_delete" to R.drawable.mine_ic_delete)
 
 		val LINES = mapOf(
 			"fee" to R.drawable.mine_ic_cash,
