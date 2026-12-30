@@ -182,7 +182,11 @@ internal class EngineHost private constructor(
 	init {
 		// The first style has them as the last run of the app left them
 		KnownSigns(app).restore()
+		PhoneLetters.begin(app)
 	}
+
+	/** How often a style has waited for the first letters of the phone's own font. */
+	private var lettersAwaited = 0
 
 	private var styleText: String? = readStyle(night)
 
@@ -1852,9 +1856,19 @@ internal class EngineHost private constructor(
 	}
 
 	private fun loadStyle(map: MapLibreMap) {
+		if (PhoneLetters.isBeingMade && !PhoneLetters.areThere && lettersAwaited < LETTERS_TRIES) {
+			// The first start after the app was installed: in a moment the map can be written in them
+			lettersAwaited++
+			handler.postDelayed({
+				if (!destroyed) {
+					loadStyle(map)
+				}
+			}, LETTERS_MILLIS)
+			return
+		}
 		val forNight = night
 		val forSatellite = satellite
-		val text = styleText ?: readStyle(forNight)
+		val text = PhoneLetters.into(styleText ?: readStyle(forNight))
 		styleText = null
 		placeLayers = emptyArray()
 		detailLayers = emptyList()
@@ -1915,7 +1929,8 @@ internal class EngineHost private constructor(
 		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forSatellite) "satellite" else if (forNight) "dark" else "light"}, "
 				+ "${layers.size} layers, "
-				+ "${places.size} of places, after ${sinceCreated()} ms")
+				+ "${places.size} of places, after ${sinceCreated()} ms"
+				+ (if (PhoneLetters.areThere) ", in the phone's own letters" else ""))
 	}
 
 	override fun onLines() {
@@ -2481,6 +2496,10 @@ internal class EngineHost private constructor(
 
 		/** A map that fingers moved is at rest when it has not moved for this long. */
 		private const val REST_MILLIS = 150L
+
+		/** So often, and so long each time, the first map after the app was installed waits for its letters. */
+		private const val LETTERS_TRIES = 16
+		private const val LETTERS_MILLIS = 50L
 
 		/** A glide this fast shows, in pixels a second; and the engine moved its map itself within this time. */
 		private const val GLIDE_SHOWS = 150f

@@ -6893,6 +6893,41 @@ def _():
     back(3)
     at_map()
 
+# Squares that everybody knows, in cities that write other letters than the Latin ones: from Bangkok and Delhi on, letters
+# that change with their neighbours, which the engine writes itself with the phone's own fonts
+OTHER_LETTERS = (("athens", 37.9761, 23.7257), ("moscow", 55.7558, 37.6178), ("cairo", 30.0444, 31.2357), ("tel-aviv", 32.0780, 34.7741),
+                 ("tbilisi", 41.6934, 44.8015), ("bangkok", 13.7567, 100.5018), ("delhi", 28.6315, 77.2167), ("tokyo", 35.6595, 139.7005))
+
+@step("letters", 560, "letters-near letters-town letters-far letters-dark letters-athens letters-moscow letters-cairo letters-tel-aviv "
+      "letters-tbilisi letters-bangkok letters-delhi letters-tokyo", extra=True)
+def _():
+    """The names on the map are written in the phone's own font, as all else in the app is: its letters are made at the
+    app's first start. The names of other scripts are there as well."""
+    fresh()
+    said = until(lambda: engine_said(r"style loaded, \w+, .*, after (\d+) ms, in the phone's own letters", started), 40)
+    # From the log's first line on: they are made once, at the first start of all
+    made = engine_said(r"(\d+) letters made from the phone's own font, the first of them in (\d+) ms, all in (\d+) ms", "01-01 00:00:00.000")
+    check("the letters of the map are made from the phone's own font", made and int(made[0][1]) > 1500, made and made[0][0])
+    check("and the map is written in them from its first picture on", said, said and said[0][0])
+    since = now()
+    for name, zoom in (("near", 16), ("town", 13), ("far", 9)):
+        over(51.5117, -0.1300, zoom)
+        shot(f"letters-{name}")
+    sh("cmd uimode night yes")
+    until(lambda: engine_said("style loaded, dark", since), 30)
+    wait_map(dark=True)
+    shot("letters-dark")
+    sh("cmd uimode night no")
+    until(lambda: engine_said("style loaded, light", since), 30)
+    wait_map()
+    for name, latitude, longitude in OTHER_LETTERS:
+        over(latitude, longitude, 17)
+        time.sleep(2)
+        shot(f"letters-{name}")
+    failed = [line.strip() for line in sh(f"logcat -d -v brief -T '{since}' 'Mbgl:W' '*:S'").splitlines() if re.search("glyph|font|letter", line, re.I)]
+    check("the engine misses no file of letters", not failed, failed[:3])
+    at_map()
+
 @step("trip look", 330, "trip-look trip-look-later", extra=True)
 def _():
     """A finger looks around on a trip: the map keeps its lean under it. A drag used to set the map level, and

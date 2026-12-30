@@ -158,6 +158,8 @@ jobs:
         if: matrix.part == 3
         run: |
           bash android/mine-test/roads/build.sh jars roads.jar
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.engine.LettersLabKt > out/letters.txt 2>&1 || { echo "::error::the files of letters are not as wanted"; tail -30 out/letters.txt; exit 1; }
+          cat out/letters.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.HoursLabKt > out/hours.txt 2>&1 || { echo "::error::the hours on holidays are not as wanted"; tail -60 out/hours.txt; exit 1; }
           tail -1 out/hours.txt
           java -Xmx3g -cp "roads.jar:jars/*" net.osmand.plus.mine.directions.RoadsLabKt maps > out/roads.txt 2> out/roads-log.txt || { echo "::error::the roads along a way are not found as wanted"; tail -80 out/roads.txt; tail -40 out/roads-log.txt; exit 1; }
