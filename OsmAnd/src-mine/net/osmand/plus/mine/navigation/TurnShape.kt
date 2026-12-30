@@ -7,18 +7,15 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.annotation.ColorInt
 import androidx.core.graphics.withTranslation
 import net.osmand.plus.views.TurnPathHelper
 import net.osmand.router.TurnType
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.tan
 import kotlin.math.withSign
 
 /**
@@ -75,7 +72,7 @@ internal class TurnShape(turn: TurnType) {
 		val line = Path()
 		line.moveTo(MIDDLE, FOOT)
 		line.lineTo(MIDDLE, 80f)
-		addArrow(line, MIDDLE, 18f, 0.0)
+		arrow.set(PEN.arrow(line, MIDDLE, 18f, 0.0))
 	}
 
 	private fun right() {
@@ -84,7 +81,7 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(64f, 122f)
 		line.arc(106f, 122f, 42f, 180f, 90f)
 		line.lineTo(165f, 80f)
-		addArrow(line, 222f, 80f, 90.0)
+		arrow.set(PEN.arrow(line, 222f, 80f, 90.0))
 	}
 
 	private fun slightlyRight() {
@@ -93,7 +90,7 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(80f, 146f)
 		line.arc(155f, 146f, 75f, 180f, 45f)
 		line.lineTo(144f, 51f)
-		addArrow(line, 171f, 24f, 45.0)
+		arrow.set(PEN.arrow(line, 171f, 24f, 45.0))
 	}
 
 	private fun sharplyRight() {
@@ -102,7 +99,7 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(56f, 64f)
 		line.arc(82f, 64f, 26f, 180f, 135f)
 		line.lineTo(161f, 107f)
-		addArrow(line, 191f, 137f, 135.0)
+		arrow.set(PEN.arrow(line, 191f, 137f, 135.0))
 	}
 
 	private fun back() {
@@ -111,7 +108,7 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(56f, 84f)
 		line.arc(105f, 84f, 49f, 180f, 180f)
 		line.lineTo(154f, 140f)
-		addArrow(line, 154f, 200f, 180.0)
+		arrow.set(PEN.arrow(line, 154f, 200f, 180.0))
 	}
 
 	private fun keepRight() {
@@ -120,12 +117,12 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(104f, 184f)
 		line.cubicTo(104f, 136f, 162f, 140f, 162f, 94f)
 		line.lineTo(162f, 76f)
-		addArrow(line, 162f, 18f, 0.0)
+		arrow.set(PEN.arrow(line, 162f, 18f, 0.0))
 		val other = Path()
 		other.moveTo(104f, 184f)
 		other.cubicTo(104f, 136f, 50f, 140f, 50f, 94f)
 		other.lineTo(50f, 54f)
-		rest.addPath(other.drawn(LINE))
+		rest.addPath(PEN.plain(other))
 	}
 
 	/** In at the foot and round as the traffic goes, to where the exit is. */
@@ -150,41 +147,8 @@ internal class TurnShape(turn: TurnType) {
 		line.lineTo(MIDDLE, MIDDLE + RING)
 		line.arc(MIDDLE, MIDDLE, RING, 90f, round)
 		line.lineTo(MIDDLE + x * 75, MIDDLE + y * 75)
-		addArrow(line, MIDDLE + x * 118, MIDDLE + y * 118, round + 180.0, RING_LINE, 41f, 52f)
-		rest.addPath(Path().apply { addCircle(MIDDLE, MIDDLE, RING, Path.Direction.CW) }.drawn(RING_LINE))
-	}
-
-	private fun Path.arc(x: Float, y: Float, radius: Float, from: Float, by: Float) =
-		arcTo(RectF(x - radius, y - radius, x + radius, y + radius), from, by, false)
-
-	/** The [line] with a head, whose tip is at [x], [y] and points [heading] degrees off straight up. */
-	private fun addArrow(line: Path, x: Float, y: Float, heading: Double, width: Float = LINE, half: Float = HEAD_HALF, length: Float = HEAD_LENGTH) {
-		val angle = Math.toRadians(heading)
-		val alongX = sin(angle).toFloat()
-		val alongY = -cos(angle).toFloat()
-		// A smaller head within it, with a line around it that makes its corners round
-		val pointed = atan2(half, length)
-		val tip = CORNER / sin(pointed)
-		val foot = length - CORNER
-		val side = half - CORNER / tan((Math.PI / 2 - pointed) / 2).toFloat()
-		val head = Path()
-		head.moveTo(x - alongX * tip, y - alongY * tip)
-		head.lineTo(x - alongX * foot - alongY * side, y - alongY * foot + alongX * side)
-		head.lineTo(x - alongX * foot + alongY * side, y - alongY * foot - alongX * side)
-		head.close()
-		arrow.set(line.drawn(width))
-		arrow.op(head.drawn(2 * CORNER, true), Path.Op.UNION)
-	}
-
-	/** What a pen of that width leaves on the paper, as an area. */
-	private fun Path.drawn(width: Float, isFilled: Boolean = false): Path {
-		val pen = Paint().apply {
-			style = if (isFilled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
-			strokeWidth = width
-			strokeCap = Paint.Cap.ROUND
-			strokeJoin = Paint.Join.ROUND
-		}
-		return Path().also { pen.getFillPath(this, it) }
+		arrow.set(RING_PEN.arrow(line, MIDDLE + x * 118, MIDDLE + y * 118, round + 180.0))
+		rest.addPath(RING_PEN.plain(Path().apply { addCircle(MIDDLE, MIDDLE, RING, Path.Direction.CW) }))
 	}
 
 	private companion object {
@@ -194,13 +158,10 @@ internal class TurnShape(turn: TurnType) {
 
 		/** The lower end of the line. */
 		const val FOOT = 214f
-		const val LINE = 31f
-		const val HEAD_HALF = 51f
-		const val HEAD_LENGTH = 69f
-		const val CORNER = 7f
+		val PEN = ArrowPen(31f, 51f, 69f)
 
 		const val RING = 47f
-		const val RING_LINE = 27f
+		val RING_PEN = ArrowPen(27f, 41f, 52f)
 		/** Degrees between the way in and the first or the last way out. */
 		const val LEAST_ROUND = 42f
 		const val EXIT_SIZE = 56f
