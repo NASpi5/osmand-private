@@ -358,9 +358,9 @@ def launch(wait=8):
     time.sleep(wait)
 
 def stop():
-    """Ends the app at once. Not in the first seconds of a start with the new map engine, though: a start that is
-    cut off there counts against the engine, and the app draws OsmAnd's own map from then on (MapEngine.read).
-    The engine says when it has got through its start, five seconds after its first frame."""
+    """Ends the app at once. Not in the first seconds of a start with the new map engine, though: up to v5.5.0-246 a
+    start that was cut off there counted against the engine, and the app drew OsmAnd's own map from then on. The
+    engine says when it has got through its start, five seconds after its first frame, and writes it down then."""
     def through():
         said = logged(r"\(\s*(\d+)\): .*Map engine: (attached|started well|off the screen in good order|turned off)",
                       asked)
@@ -371,6 +371,7 @@ def stop():
         return bool(logged(rf"\(\s*{said[-1][1]}\): .*Map engine: started well", first))
     if asked and not until(through, 25):
         say("the new map engine has not said that it started well")
+    time.sleep(1)
     sh(f"am force-stop {PKG}")
 
 def view(link):

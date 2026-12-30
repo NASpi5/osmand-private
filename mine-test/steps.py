@@ -503,7 +503,7 @@ def _():
                          r"\d+ px beside it off by ([\d.]+) px", since)
     check("its map is where OsmAnd has the map",
           camera and float(camera[-1][3]) <= 3 and float(camera[-1][4]) <= 3, camera and camera[-1][0])
-    trouble = engine_said(r"(did not start|the map did not load|no picture|off, the app did not|could not|does not).*",
+    trouble = engine_said(r"(did not start|the map did not load|no picture|off[^,]*, the app did not|could not|does not).*",
                           since)
     check("no trouble in its log", not trouble, trouble and trouble[-1][0])
     # The dot is the engine's own: OsmAnd tells it where the phone is
@@ -552,6 +552,45 @@ def _():
     tap("My location", 4)
     wait_map()
 
+@step("cut short", 420, "cut-short", extra=True)
+def _():
+    """A start of the app that is ended from outside is not held against the new map engine: it draws the map at the next one. A start in which the app dies
+    leaves the map to OsmAnd's renderer for one run, and then the engine is tried again. Only the second death in a row turns it off."""
+    def cut(end):
+        """Starts the app, and ends it in that way while the engine still starts. True if that was in time."""
+        sh(f"am force-stop {PKG}")
+        since = now()
+        launch(0)
+        begun = until(lambda: engine_said("attached", since), 60, every=0.3)
+        sh(end.format(sh(f"pidof {PKG}").strip()))
+        return bool(begun) and not engine_said("started well", since)
+    def start():
+        """What the engine says of the start after that."""
+        global started, launched
+        started, launched = now(), time.time()
+        launch(6)
+        wait_for(SEARCH_BAR, 60)
+        said = until(lambda: engine_said("(attached|off for this run|off,)", started), 30)
+        return said and said[-1][1]
+    dies = "kill -9 {}"
+    try:
+        fresh()
+        until(lambda: engine_said("started well", started), 60)
+        check("a start that is ended from outside is not held against the engine", cut(f"am force-stop {PKG}") and start() == "attached")
+        until(lambda: engine_said("started well", started), 60)
+        time.sleep(2)
+        check("one that the app does not live through leaves the map to OsmAnd's for a run", cut(dies) and start() == "off for this run")
+        wait_map(seconds=120)
+        shot("cut-short")
+        sh(f"am force-stop {PKG}")
+        check("and then the engine is tried again", start() == "attached" and until(lambda: engine_said("started well", started), 60))
+        time.sleep(2)
+        check("a second one in a row turns it off", cut(dies) and start() == "off for this run" and cut(dies) and start() == "off,")
+    finally:
+        sh(f"am force-stop {PKG}")
+        sh(f"rm -f /data/data/{PKG}/shared_prefs/mapsand_engine.xml")
+        fresh()
+
 @step("old engine", 150, "old-engine-switch old-engine-map", extra=True)
 def _():
     """The switch in the layers sheet goes back to OsmAnd's own renderer: at once, and for the starts after. Asked
@@ -580,7 +619,7 @@ def _():
     drawn = wait_map()
     shot("old-engine-map")
     dump("old-engine-map")
-    said = engine_said("(attached|off, the app did not).*", started)
+    said = engine_said("(attached|off[^,]*, the app did not).*", started)
     check("OsmAnd's own map is drawn after a new start, and the new engine stays off", drawn and not said,
           said and said[-1][0])
 
@@ -6891,6 +6930,41 @@ def _():
     seen = [n.get("text") for n in dump("country-name") if n.get("text")][:8]
     check("a tap on a country's name opens the country", opened, None if opened else seen)
     back(3)
+    at_map()
+
+# Squares that everybody knows, in cities that write other letters than the Latin ones: from Bangkok and Delhi on, letters
+# that change with their neighbours, which the engine writes itself with the phone's own fonts
+OTHER_LETTERS = (("athens", 37.9761, 23.7257), ("moscow", 55.7558, 37.6178), ("cairo", 30.0444, 31.2357), ("tel-aviv", 32.0780, 34.7741),
+                 ("tbilisi", 41.6934, 44.8015), ("bangkok", 13.7567, 100.5018), ("delhi", 28.6315, 77.2167), ("tokyo", 35.6595, 139.7005))
+
+@step("letters", 560, "letters-near letters-town letters-far letters-dark letters-athens letters-moscow letters-cairo letters-tel-aviv "
+      "letters-tbilisi letters-bangkok letters-delhi letters-tokyo", extra=True)
+def _():
+    """The names on the map are written in the phone's own font, as all else in the app is: its letters are made at the
+    app's first start. The names of other scripts are there as well."""
+    fresh()
+    said = until(lambda: engine_said(r"style loaded, \w+, .*, after (\d+) ms, in the phone's own letters", started), 40)
+    # From the log's first line on: they are made once, at the first start of all
+    made = engine_said(r"(\d+) letters made from the phone's own font, the first of them in (\d+) ms, all in (\d+) ms", "01-01 00:00:00.000")
+    check("the letters of the map are made from the phone's own font", made and int(made[0][1]) > 1500, made and made[0][0])
+    check("and the map is written in them from its first picture on", said, said and said[0][0])
+    since = now()
+    for name, zoom in (("near", 16), ("town", 13), ("far", 9)):
+        over(51.5117, -0.1300, zoom)
+        shot(f"letters-{name}")
+    sh("cmd uimode night yes")
+    until(lambda: engine_said("style loaded, dark", since), 30)
+    wait_map(dark=True)
+    shot("letters-dark")
+    sh("cmd uimode night no")
+    until(lambda: engine_said("style loaded, light", since), 30)
+    wait_map()
+    for name, latitude, longitude in OTHER_LETTERS:
+        over(latitude, longitude, 17)
+        time.sleep(2)
+        shot(f"letters-{name}")
+    failed = [line.strip() for line in sh(f"logcat -d -v brief -T '{since}' 'Mbgl:W' '*:S'").splitlines() if re.search("glyph|font|letter", line, re.I)]
+    check("the engine misses no file of letters", not failed, failed[:3])
     at_map()
 
 @step("trip look", 330, "trip-look trip-look-later", extra=True)

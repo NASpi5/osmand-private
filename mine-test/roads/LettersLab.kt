@@ -83,8 +83,8 @@ private class LettersLab {
 				val wanted = (255 - 255 * (away / 8 + 0.25f)).coerceIn(0f, 255f)
 				most = maxOf(most, abs(wanted - (field[at].toInt() and 0xFF)))
 			}
-			// One pixel is 32
-			check("and tells how far the edge is, to a sixth of a pixel", most <= 6, most)
+			// One pixel is 32. Where the edge runs between two of the drawn pixels it counts as half of one further off, on both sides
+			check("and tells how far the edge is, to a quarter of a pixel", most <= 8, most)
 		}
 		val began = System.nanoTime()
 		val many = LetterFile("plain", 0)
