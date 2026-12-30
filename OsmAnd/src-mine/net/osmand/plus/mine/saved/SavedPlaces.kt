@@ -10,12 +10,15 @@ import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
+import net.osmand.osm.MapPoiTypes
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.place.placeSavedWith
 import net.osmand.plus.myplaces.favorites.FavoriteGroup
 import net.osmand.plus.myplaces.favorites.FavouritesHelper
 import net.osmand.plus.myplaces.favorites.SaveOption
+import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.views.layers.PlaceDetailsObject
 import net.osmand.shared.favorites.FavoriteFolderPath
 import net.osmand.util.MapUtils
@@ -44,6 +47,11 @@ class SavedPlaces(private val app: OsmandApplication) {
 	}
 
 	private val favourites: FavouritesHelper get() = app.favoritesHelper
+
+	/** Whether saved places are on the map at all. Each list has its own say besides, see [show], and keeps it meanwhile. */
+	var areShown: Boolean
+		get() = app.settings.SHOW_FAVORITES.get()
+		set(shown) = ApplicationMode.allPossibleValues().forEach { app.settings.SHOW_FAVORITES.setModeValue(it, shown) }
 
 	/** All of them, the three first, then the others by name. Home, work and the parked car are in none. */
 	fun lists(): List<SavedList> {
@@ -84,27 +92,58 @@ class SavedPlaces(private val app: OsmandApplication) {
 		} else if (thing is RenderedObject) {
 			point.amenityOriginName = thing.toStringEn()
 		}
-		return point.takeIf { favourites.addFavourite(it) }
+		return point.takeIf(::add)
+	}
+
+	/** OsmAnd puts all of them on the map again with each new one. */
+	private fun add(point: FavouritePoint): Boolean {
+		val were = app.settings.SHOW_FAVORITES.get()
+		return favourites.addFavourite(point).also { app.settings.SHOW_FAVORITES.set(were) }
 	}
 
 	/**
 	 * The saved place that a sheet is of: its [thing] itself, or the one that was saved from there, in whichever list and shown on the map or not. A place
-	 * that was looked for, or tapped among the map's own, is none by itself.
+	 * that was looked for, or tapped among the map's own, is none by itself, and neither is an address or a pin: that is known by what its sheet calls it,
+	 * its [title], and by where it is.
 	 */
-	fun of(thing: Any?): FavouritePoint? {
+	fun of(thing: Any?, at: LatLon?, title: String): FavouritePoint? {
 		savedIn(thing)?.let { return it }
-		val place = thing as? Amenity ?: (thing as? BaseDetailsObject)?.syntheticAmenity ?: return null
-		val at = place.location ?: return null
+		val place = thing as? Amenity ?: (thing as? BaseDetailsObject)?.syntheticAmenity
+		if (place == null) {
+			val spot = at.takeIf { thing !is LatLon } ?: return null
+			return (if (thing == null) null else nearest(spot, SAME_SPOT_METRES) { it.name.equals(title, ignoreCase = true) })
+				// It may have another name by now, or never had one
+				?: nearest(spot, SAME_PIN_METRES) { it.amenityOriginName.isNullOrEmpty() }
+		}
 		val name = place.name.orEmpty()
-		// The museum is somewhere else in its building with each source. But there are two benches side by side, and the stops of a bus on both sides of the road
-		val isBroad = name.isNotEmpty() && place.type?.keyName != TRANSPORT
-		val origin = if (isBroad) "${Amenity.ORIGIN_PREFIX}:${place.getEnName(true)}: " else place.toStringEn()
-		return favourites.favouritePoints.asSequence()
-			.filter { !it.isSpecialPoint && abs(it.latitude - at.latitude) < NEAR_DEGREES }
-			.filter { it.amenityOriginName.orEmpty().startsWith(origin) || isBroad && it.name.equals(name, ignoreCase = true) }
-			.map { it to MapUtils.getDistance(at, it.latitude, it.longitude) }
-			.filter { (_, metres) -> metres < if (isBroad) SAME_PLACE_METRES else SAME_SPOT_METRES }
-			.minByOrNull { (_, metres) -> metres }?.first
+		val spot = place.location ?: return null
+		// Two benches stand side by side, and the stops of a bus on both sides of the road
+		if (name.isEmpty() || place.type?.keyName == TRANSPORT) {
+			val origin = place.toStringEn()
+			return nearest(spot, SAME_SPOT_METRES) { it.amenityOriginName == origin }
+		}
+		// But the museum is somewhere else in its building with each source, which may also have its name in another language
+		val origin = "${Amenity.ORIGIN_PREFIX}:${place.getEnName(true)}: "
+		return nearest(spot, SAME_PLACE_METRES) {
+			(it.amenityOriginName.orEmpty().startsWith(origin) || it.name.equals(name, ignoreCase = true)) && !isOther(place, it)
+		}
+	}
+
+	private fun nearest(at: LatLon, within: Double, isIt: (FavouritePoint) -> Boolean): FavouritePoint? = favourites.favouritePoints.asSequence()
+		.filter { !it.isSpecialPoint && abs(it.latitude - at.latitude) < NEAR_DEGREES && isIt(it) }
+		.map { it to MapUtils.getDistance(at, it.latitude, it.longitude) }
+		.filter { (_, metres) -> metres < within }
+		.minByOrNull { (_, metres) -> metres }?.first
+
+	/** What is [saved] near a [place] of the same name, and is not that: the station beside the pub, the cash machine of the bank, the next café of a chain. */
+	private fun isOther(place: Amenity, saved: FavouritePoint): Boolean {
+		val other = placeSavedWith(saved) ?: return false
+		fun isOne(test: (Amenity) -> Boolean): Boolean = test(place) != test(other)
+		fun differ(of: (Amenity) -> String?): Boolean = of(place).orEmpty().let { one -> of(other).orEmpty().let { one.isNotEmpty() && it.isNotEmpty() && one != it } }
+		// Not every source knows of what kind a place is
+		val isKnown = listOf(place, other).none { it.type == null || it.type.keyName in VAGUE_TYPES }
+		return isKnown && isOne { it.type.keyName == TRANSPORT } || isOne { it.subType == CASH_MACHINE } || differ { it.wikidata }
+				|| differ { if (it.housenumber.isNullOrEmpty() || it.streetName.isNullOrEmpty()) null else "${it.housenumber} ${it.streetName}" }
 	}
 
 	/** To another list, and to its colour and sign too, unless the place was given its own. */
@@ -129,7 +168,7 @@ class SavedPlaces(private val app: OsmandApplication) {
 
 	/** Puts a removed place back where it was. */
 	fun restore(point: FavouritePoint) {
-		favourites.addFavourite(point)
+		add(point)
 	}
 
 	/** Another name for a place, and a note on it. */
@@ -205,10 +244,13 @@ class SavedPlaces(private val app: OsmandApplication) {
 		private const val OWN_ICON = "special_bookmark"
 		private const val SAME_PLACE_METRES = 60.0
 		private const val SAME_SPOT_METRES = 10.0
+		private const val SAME_PIN_METRES = 1.0
 		/** Farther to the north or south it is none of both. */
 		private const val NEAR_DEGREES = 0.001
-		/** OsmAnd's word for stops and stations. */
+		// OsmAnd's words for stops and stations, for what is of no kind that it knows, and for what has just an article
 		private const val TRANSPORT = "transportation"
+		private val VAGUE_TYPES = setOf("user_defined_other", MapPoiTypes.OSM_WIKI_CATEGORY)
+		private const val CASH_MACHINE = "atm"
 
 		/** The colours a list can have, the first unless another is chosen. */
 		val OWN_COLOURS = listOf(0xFF2F6FDE, 0xFF0E8C8C, 0xFF23893F, 0xFFE09B00, 0xFFDE6A1F, 0xFFCF3B30, 0xFFDB3A6B, 0xFF8A4FD3)

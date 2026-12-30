@@ -2,12 +2,15 @@ package net.osmand.plus.mine.map
 
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.plugins.PluginsHelper
 
 /**
  * The part of the map that a list of places is about, while the sheet of one of them is open: with the list the map is there again, as in Google Maps,
  * unless a finger or the button for the location has moved it on from the place.
+ *
+ * [isOurs]: the place that is open is one of that list, and not of another one which lies over it.
  */
-class MapBefore(private val activity: MapActivity) {
+class MapBefore(private val activity: MapActivity, private val isOurs: () -> Boolean = { true }) {
 
 	private val map get() = activity.mapView
 
@@ -16,10 +19,15 @@ class MapBefore(private val activity: MapActivity) {
 		private set
 
 	private val fingers = MapFingers(activity) {
-		if (left?.isOver == true) {
+		if (left?.isOver == true && isAtPlace && isOurs()) {
 			forget()
 		}
 	}
+
+	/** Its sheet has the map: no directions there, which have one of their own, and no page of a line. */
+	private val isAtPlace: Boolean
+		get() = activity.contextMenu.isVisible && !activity.app.routingHelper.isRoutePlanningMode
+				&& PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.isPlaceCovered != true
 
 	/** A place of the list is opened, and the map goes there. */
 	fun leave() = restore(Left(map.rotatedTileBox))

@@ -72,13 +72,14 @@ class PlaceDetails {
 		// The sheet builds itself anew now and then: what has been loaded and opened stays. A place from online may have
 		// more to tell by now
 		val state = state?.takeIf { it.latLon == latLon && it.name == name && it.told == toldOf(place) }
-			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia, holidaysAround(context))
+			?: PlaceState(context, place, latLon, name, wikipedia, holidaysAround(context))
 		if (state.isEmpty) {
 			return false
 		}
 		this.state = state
 		state.address = addressOf(place, menu)
 		state.list = savedOf(menu)?.let { listOf(context, it) }
+		state.note = noteOf(menu)
 		val sheet = PlaceSheet(context, menu, state, nightMode)
 		val view = ComposeView(context).apply {
 			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
@@ -147,7 +148,7 @@ class PlaceDetails {
 	}
 
 	/** The saved place that the sheet is of, also if it was not opened as one: a search finds the museum, and not that it is saved. */
-	fun savedOf(menu: MapContextMenu): FavouritePoint? = menu.mapActivity?.let { SavedPlaces(it.app).of(menu.`object`) }
+	fun savedOf(menu: MapContextMenu): FavouritePoint? = menu.mapActivity?.let { SavedPlaces(it.app).of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) }
 
 	/** The list that it is in. Home, work and the parked car are in none. */
 	private fun listOf(context: Context, point: FavouritePoint): SavedList? =
@@ -286,9 +287,8 @@ internal fun onlineAddress(place: Amenity): String {
 }
 
 /** What there is to say about a place, and what of it is open. */
-class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String,
-	/** What the user wrote about it. */
-	val note: String, val wikipedia: Wikipedia, private val holidays: HolidaysAround) {
+class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String, val wikipedia: Wikipedia,
+	private val holidays: HolidaysAround) {
 
 	/** What was known of the place when its sheet was opened. */
 	val told: Set<String> = place.additionalInfoKeys.toSet()
@@ -308,8 +308,9 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	val phone = first(place.phone)
 	val site = first(place.site)
 	var address by mutableStateOf("")
-	/** The one that it is saved in. */
+	/** The one that it is saved in, and what the user wrote about it there. */
 	var list by mutableStateOf<SavedList?>(null)
+	var note by mutableStateOf("")
 
 	/** The sheet has been pulled up so far that some of this is on the screen. */
 	var seen by mutableStateOf(false)

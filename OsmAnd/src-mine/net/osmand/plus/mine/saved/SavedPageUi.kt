@@ -11,18 +11,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -49,7 +53,7 @@ fun SavedPageUi(page: SavedPage) {
 	if (!state.open) {
 		return
 	}
-	Dialog(onDismissRequest = page::close,
+	Dialog(onDismissRequest = page::leave,
 		properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
 		// The window is the page's own: dark icons in its status bar by day, light ones by night
 		val view = LocalView.current
@@ -60,10 +64,17 @@ fun SavedPageUi(page: SavedPage) {
 		MineTheme(state.night) {
 			val colors = MaterialTheme.colorScheme
 			Surface(Modifier.fillMaxSize(), color = colors.surface, contentColor = colors.onSurface) {
-				Box(Modifier.systemBarsPadding()) {
+				Box(Modifier.systemBarsPadding().imePadding()) {
 					Column {
 						TopBar(page)
-						Lists(page)
+						if (state.lists.any { it.points.isNotEmpty() }) {
+							SavedField(page)
+						}
+						if (state.wish.isEmpty || state.found == null) {
+							Lists(page)
+						} else {
+							FoundSaved(page)
+						}
 					}
 					Removed(page.edits, state.night, Modifier.align(Alignment.BottomCenter))
 				}
@@ -76,7 +87,7 @@ fun SavedPageUi(page: SavedPage) {
 @Composable
 private fun TopBar(page: SavedPage) {
 	Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-		IconButton(onClick = page::close, modifier = Modifier.padding(start = 4.dp)) {
+		IconButton(onClick = page::leave, modifier = Modifier.padding(start = 4.dp)) {
 			Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back),
 				tint = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
@@ -114,12 +125,15 @@ private fun Lists(page: SavedPage) {
 				}
 			}
 		}
+		if (state.lists.any { it.points.isNotEmpty() }) {
+			item { OnMap(state.areShown, page.edits::showAny) }
+		}
 		items(state.lists) { list ->
 			val count = pluralStringResource(R.plurals.mine_saved_places, list.points.size, list.points.size)
 			SavedRow({ ListSign(list) }, list.name,
 				if (list.isShown) count else count + " · " + stringResource(R.string.mine_saved_hidden), "",
 				{ page.open(list) }) {
-				Options(list.name, listOptions(list, page.edits))
+				Options(list.name, listOptions(list, page.edits, state.areShown))
 			}
 		}
 		item {
@@ -130,10 +144,30 @@ private fun Lists(page: SavedPage) {
 	}
 }
 
-/** What can be done with a list. The three that are always there keep their names, and stay. */
-private fun listOptions(list: SavedList, edits: SavedEdits): List<Pair<Int, () -> Unit>> = buildList {
+/** All of them on the map or none. Google Maps shows every list again after that, also those that were hidden. */
+@Composable
+private fun OnMap(isOn: Boolean, onChange: (Boolean) -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Row(Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically) {
+		Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { LabelIcon(R.drawable.mine_ic_map, false) }
+		Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+			Text(stringResource(R.string.mine_saved_on_map), style = MaterialTheme.typography.bodyLarge)
+			if (!isOn) {
+				Text(stringResource(R.string.mine_saved_off_map), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+			}
+		}
+		// The whole row is the switch
+		Switch(checked = isOn, onCheckedChange = null)
+	}
+}
+
+/** What can be done with a list. The three that are always there keep their names, and stay. [areShown]: saved places are on the map at all. */
+private fun listOptions(list: SavedList, edits: SavedEdits, areShown: Boolean): List<Pair<Int, () -> Unit>> = buildList {
 	if (list.points.isNotEmpty()) {
-		add((if (list.isShown) R.string.mine_list_hide else R.string.mine_list_show) to { edits.show(list, !list.isShown) })
+		if (areShown) {
+			add((if (list.isShown) R.string.mine_list_hide else R.string.mine_list_show) to { edits.show(list, !list.isShown) })
+		}
 		add(R.string.mine_list_share to { edits.share(list) })
 	}
 	if (list.isOwn) {

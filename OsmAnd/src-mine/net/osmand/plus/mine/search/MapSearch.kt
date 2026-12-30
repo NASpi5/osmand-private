@@ -99,7 +99,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
-	private val before = MapBefore(activity)
+	private val before = MapBefore(activity) { !isUnderList() }
 
 	/** The offer to search the part of the map that was in view when a place of the list was opened: that had been moved by then. */
 	private var wasAreaOffered = false

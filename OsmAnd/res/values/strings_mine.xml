@@ -70,6 +70,16 @@
 	<string name="mine_saved_lists" translatable="false">Your lists</string>
 	<string name="mine_saved_hidden" translatable="false">hidden on the map</string>
 	<string name="mine_list_hidden" translatable="false">hidden</string>
+	<string name="mine_saved_search" translatable="false">Search saved places</string>
+	<string name="mine_saved_in_view" translatable="false">On this map</string>
+	<string name="mine_saved_list" translatable="false">List</string>
+	<string name="mine_saved_any_list" translatable="false">All lists</string>
+	<string name="mine_saved_kind" translatable="false">Kind of place</string>
+	<string name="mine_saved_any_kind" translatable="false">All kinds</string>
+	<string name="mine_saved_none_fits" translatable="false">No saved place fits</string>
+	<string name="mine_saved_show_all" translatable="false">Show all</string>
+	<string name="mine_saved_on_map" translatable="false">Saved places on the map</string>
+	<string name="mine_saved_off_map" translatable="false">Turn it on to see your lists there again, but for those that you have hidden</string>
 	<string name="mine_saved_manage" translatable="false">Manage saved places</string>
 	<string name="mine_saved_manage_detail" translatable="false">Folders, imports, icons, many places at once</string>
 	<string name="mine_saved_nearest" translatable="false">Nearest</string>

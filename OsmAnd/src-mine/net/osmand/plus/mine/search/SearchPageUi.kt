@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.search
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -462,10 +463,13 @@ private fun PlaceRow(result: SearchResult, page: SearchPage, typed: List<String>
 	Column {
 		ResultRow(result, page, typed = typed)
 		if (isLead) {
+			// More is found while a finger is on its way. A trip begins without a question, and it should not be one to the place that has just come first
+			val since = remember(result.location, result.localeName) { SystemClock.uptimeMillis() }
+			fun isSeen() = SystemClock.uptimeMillis() - since > SEEN_MILLIS
 			Row(Modifier.padding(start = SIGNS + SIGN + AFTER_SIGN, end = 20.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				Pill(R.drawable.mine_ic_directions, stringResource(R.string.mine_directions)) { page.openWay(result) }
+				Pill(R.drawable.mine_ic_directions, stringResource(R.string.mine_directions)) { if (isSeen()) page.openWay(result) }
 				if (page.offersStart(result)) {
-					Pill(R.drawable.mine_ic_start, stringResource(R.string.shared_string_control_start)) { page.startWay(result) }
+					Pill(R.drawable.mine_ic_start, stringResource(R.string.shared_string_control_start)) { if (isSeen()) page.startWay(result) }
 				}
 			}
 		}
@@ -632,5 +636,7 @@ private const val SOME_RECENTS = 10
 private const val FEW_RECENTS = 3
 private const val APOSTROPHES = "'’ʼ"
 private val WORD = Regex("[\\p{L}\\p{M}\\p{N}$APOSTROPHES]+")
+/** Since the first place of the list is another one: until then a finger may have been on its way to what was there before. */
+private const val SEEN_MILLIS = 500L
 private const val FOCUS_TRIES = 5
 private const val FOCUS_CHECK_MS = 120L

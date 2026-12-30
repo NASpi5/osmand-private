@@ -152,13 +152,16 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		activity.supportFragmentManager.executePendingTransactions()
 	}
 
+	/** OsmAnd is about to show a place, that of a link for one. */
+	val isPlaceComing: Boolean
+		get() = app.settings.run { settingsAPI.contains(globalPreferences, OsmandSettings.MAP_LAT_TO_SHOW) }
+
 	/**
-	 * OsmAnd is about to show a place, that of a link for one. Directions that are open make room for it, as in Google Maps:
-	 * OsmAnd leaves their sheet up and only moves the map under it. True if there are any: the place comes once they are gone.
+	 * Directions that are open make room for such a place, as in Google Maps: OsmAnd leaves their sheet up and only moves the
+	 * map under it. True if there are any: the place comes once they are gone.
 	 */
 	fun makeRoom(): Boolean {
-		val settings = app.settings
-		if (!isPlanning || !settings.settingsAPI.contains(settings.globalPreferences, OsmandSettings.MAP_LAT_TO_SHOW)) {
+		if (!isPlanning || !isPlaceComing) {
 			return false
 		}
 		LOG.info("Tidy map: the directions make room for a place")

@@ -17,6 +17,7 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.place.onlineAddress
+import net.osmand.plus.mine.place.placeSavedWith
 
 /** What the sheet "Save to list" shows. */
 class SaveState {
@@ -63,7 +64,7 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	/** For the place whose sheet is open. False for home, work and the parked car: OsmAnd's form has those. */
 	fun open(menu: MapContextMenu, night: Boolean): Boolean {
-		val point = places.of(menu.`object`)
+		val point = places.of(menu.`object`, menu.latLon, menu.titleStr.orEmpty())
 		if (point?.isSpecialPoint == true) {
 			return false
 		}
@@ -159,6 +160,7 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 		}
 		// No longer a saved place
 		val amenity = menu.menuController?.builder?.amenity ?: menu.`object`.let { it as? Amenity ?: (it as? BaseDetailsObject)?.syntheticAmenity }
+			?: placeSavedWith(saved)
 		menu.update(menu.latLon, describeUnsaved(activity, saved, amenity), amenity)
 	}
 

@@ -120,7 +120,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
 	private val saveSheet = SaveSheet(activity, savedPlaces)
-	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, { list, removed ->
+	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, placeKinds, { list, removed ->
 		openList(list.id, state.night, null)
 		listSheet.edits.takeOver(removed)
 	}) { point -> searchPage.open("", state.night, point) }
@@ -552,8 +552,17 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// The place may be one of another list
 		if (opener.id != null && listSheet.open(opener.id, state.night)) {
 			listOpener = opener.before
+			listSheet.edits.takeOver(removed)
+		} else if (removed != null) {
+			state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo) {
+				listSheet.edits.takeOver(removed)
+				listSheet.edits.undo()
+				activity.contextMenu.updateMenuUI()
+			}
 		}
 		opener.place.show(activity, sheetRise)
+		// Else what is under it takes the map for free, and goes where it was before
+		activity.supportFragmentManager.executePendingTransactions()
 	}
 
 	/** A place of the open list: the map goes there, and comes back with the list. */
@@ -730,7 +739,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.WAY, routing.isRoutePlanningMode || transitSheet.isOpen || journey.isOn)
 		EngineOverlays.setQuiet(EngineOverlays.Quiet.TRIP, following && routing.appMode.isDerivedRoutingFrom(ApplicationMode.CAR))
 		quickStart.follow()
-		tidyMap.follow(isBare && !hasPage)
+		tidyMap.follow(isBare && !hasPage && !quickStart.isWaiting)
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
 		mapSearch.follow(hasRoom)
@@ -1081,10 +1090,15 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun placeClosed() = tidyMap.placeClosed()
 
-	/** Whether a place that is to be shown waits for the directions to make room for it. */
-	fun makeRoomForPlace(): Boolean = tidyMap.makeRoom().also { isWaiting ->
-		if (isWaiting) {
-			leaveWholeRoute()
+	/** Whether a place that is to be shown waits for the directions to make room for it. An open list goes: that is not one of its places. */
+	fun makeRoomForPlace(): Boolean {
+		if (tidyMap.isPlaceComing) {
+			closeList()
+		}
+		return tidyMap.makeRoom().also { isWaiting ->
+			if (isWaiting) {
+				leaveWholeRoute()
+			}
 		}
 	}
 

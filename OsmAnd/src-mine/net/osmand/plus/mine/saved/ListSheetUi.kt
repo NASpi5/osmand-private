@@ -52,7 +52,6 @@ import net.osmand.plus.mine.map.SheetButton
 import net.osmand.plus.mine.map.SheetHandle
 import net.osmand.plus.mine.map.SheetHeight
 import net.osmand.plus.mine.place.Picture
-import net.osmand.plus.mine.place.hoursText
 import net.osmand.plus.mine.search.FoundPlace
 
 @Composable
@@ -106,7 +105,7 @@ private fun Head(list: SavedList, sheet: ListSheet, modifier: Modifier) {
 				SheetButton(R.drawable.mine_ic_edit, stringResource(R.string.mine_list_edit), { edits.askChange(list) })
 			}
 			Options(list.name, buildList {
-				if (list.points.isNotEmpty()) {
+				if (list.points.isNotEmpty() && sheet.areShown) {
 					add((if (list.isShown) R.string.mine_list_hide else R.string.mine_list_show) to { edits.show(list, !list.isShown) })
 				}
 				if (list.isOwn) {
@@ -146,35 +145,17 @@ private fun Rows(list: SavedList, sheet: ListSheet, below: Dp) {
 /** What the place is, how far and where, whether it is open, and the note on it, with its picture and what can be done with it. */
 @Composable
 private fun PlaceRow(place: SavedPlace, sheet: ListSheet) {
-	val colors = MaterialTheme.colorScheme
-	val type = MaterialTheme.typography
-	val edits = sheet.edits
 	val found = place.known?.found
 	LaunchedEffect(place) { sheet.read(place) }
 	Column(Modifier.fillMaxWidth().clickable { sheet.open(place) }) {
 		Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
-			Column(Modifier.weight(1f)) {
-				Text(place.name, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-				val about = place.about
-				if (about.isNotEmpty()) {
-					Text(about, Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-				}
-				found?.isOpen?.let { isOpen ->
-					Text(hoursText(isOpen, found.next.orEmpty()), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant, style = type.bodyMedium,
-						maxLines = 1, overflow = TextOverflow.Ellipsis)
-				}
-				if (place.note.isNotEmpty()) {
-					Text(place.note, Modifier.padding(top = 6.dp), style = type.bodyMedium, maxLines = NOTE_LINES, overflow = TextOverflow.Ellipsis)
-				}
-			}
+			SavedTexts(place, Modifier.weight(1f))
 			if (found != null && sheet.photos.mayHave(found)) {
 				Photo(found, place.name, sheet)
 			}
-			Options(place.name, listOf(R.string.mine_saved_describe to { edits.askDescription(place.point) },
-				R.string.mine_saved_move to { edits.move(place.point, sheet.state.night) },
-				R.string.mine_saved_remove to { edits.remove(place.point) }))
+			Options(place.name, placeOptions(place, sheet.edits, sheet.state.night))
 		}
-		HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.outlineVariant)
+		HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 	}
 }
 
@@ -192,4 +173,3 @@ private fun Photo(found: FoundPlace, name: String, sheet: ListSheet) {
 private val HEAD = 76.dp
 /** The search bar with the space around it. */
 private val SEARCH_BAR = 72.dp
-private const val NOTE_LINES = 3
