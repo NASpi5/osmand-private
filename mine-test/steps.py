@@ -6765,15 +6765,20 @@ def _():
         check("it is offered again once it saves much more", again_ and shown(found, offer, text_only=True), [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
         tap("Take it", 0.5, text_only=True)
         taken = until(lambda: logged("Trip: the route is another now", since), 20, every=0.5)
-        time.sleep(1)
-        # The way back is there for ten seconds, and a look at the screen takes some of them here
-        after = screen()
+        # The way back is there for ten seconds, and a look at the screen takes some of them here. The map comes some seconds after its lines have changed
+        turned = 0
+        for _ in range(3):
+            time.sleep(1)
+            after = screen()
+            if on_engine():
+                blue = set(spots(after, ROUTE_LINE, (0, 480, 1080, 1600)))
+                turned = sum(spot in blue for spot in pale)
+            if not on_engine() or turned >= len(pale) * 0.6:
+                break
         back_ = tap("Undo", 1, text_only=True)
         shot("faster-taken", after)
         check("a tap takes it, and for a moment there is a way back", taken and back_, [m[0] for m in logged("Trip: .*", since)])
         if on_engine():
-            blue = set(spots(after, ROUTE_LINE, (0, 480, 1080, 1600)))
-            turned = sum(spot in blue for spot in pale)
             check("the way that was pale is the route on the map now", len(pale) >= 15 and turned >= len(pale) * 0.6, f"{turned} of {len(pale)}")
         returned = until(lambda: len(logged("Trip: the route is another now", since)) >= 2, 20)
         time.sleep(3)

@@ -3,7 +3,6 @@ package net.osmand.plus.mine.directions
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateFormat
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.DrawableRes
@@ -291,11 +290,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		}
 		val start = Date(if (isOver) now else leaves)
 		val end = Date(start.time + seconds * 1000L)
-		val clock = DateFormat.getTimeFormat(activity)
+		val arrives = timeBeside(activity, end, start)
 		val isLater = time != null && !isOver
 		return RouteLine(way, isRoute, seconds, OsmAndFormatter.getFormattedDistance(metres.toFloat(), app),
-			if (isLater) "${timeAndDay(activity, start)} – ${clock.format(end)}" else app.getString(R.string.mine_way_arrive, clock.format(end)),
-			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, clock.format(start)) else clock.format(end), rank,
+			if (isLater) "${timeAndDay(activity, start)} – $arrives" else app.getString(R.string.mine_way_arrive, arrives),
+			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, timeBeside(activity, start, end)) else arrives, rank,
 			way.via?.let { app.getString(R.string.mine_way_via, it) }, planned.wordsFor(way.route, app))
 	}
 
