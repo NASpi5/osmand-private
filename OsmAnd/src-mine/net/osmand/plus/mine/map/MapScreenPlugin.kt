@@ -350,6 +350,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive }?.openTransit(page, night)
 	}
 
+	/** All of a line of London, by what TfL calls it. [around]: where one looks at it from. */
+	fun openLine(id: String, around: LatLon, night: Boolean) {
+		screen?.takeIf { isActive }?.openLine(id, around, night)
+	}
+
 	/** Asks for the key that National Rail tells of its trains for. */
 	fun askRailKey() {
 		screen?.takeIf { isActive }?.askRailKey()

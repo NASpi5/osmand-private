@@ -313,7 +313,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	private fun findNames() {
-		host.find(name, around, !submitted, !isAsTyped) { news ->
+		// "District line status" is no misspelling
+		host.find(name, around, !submitted, !isAsTyped && above.none { isLineMeant(it.result) }) { news ->
 			finds.found = withKnown(news, !isSpotFirst)
 			if (!isCurrent()) {
 				return@find host.isLate(this)

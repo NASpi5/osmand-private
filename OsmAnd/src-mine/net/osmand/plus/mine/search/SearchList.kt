@@ -7,6 +7,8 @@ import net.osmand.data.LatLon
 import net.osmand.data.MapObject
 import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
+import net.osmand.plus.mine.transit.AllLines
+import net.osmand.plus.mine.transit.NamedLine
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -108,6 +110,12 @@ internal fun isAirport(result: SearchResult): Boolean =
 /** Where a bus or a train stops: it has its name from what it stops at. But Westminster Pier is a pier as well. */
 private fun isStop(result: SearchResult): Boolean =
 	typesOf(result).filter { it != "tunnel" && it != "bridge" }.let { all -> all.isNotEmpty() && all.all { "stop" in it || "platform" in it } }
+
+/** A line of public transport is what the text says, and there is a row for that above the list. */
+internal fun isLineMeant(result: SearchResult): Boolean = result.`object` is AllLines || (result.`object` as? NamedLine)?.isMeant == true
+
+/** A tunnel, a bridge or a platform of a line has the name of that. */
+private fun isPartOfLine(result: SearchResult): Boolean = isStop(result) || typesOf(result).let { all -> all.isNotEmpty() && all.all { it == "tunnel" || it == "bridge" } }
 
 /** What a place is by the map: not that it has an article, or wifi. */
 private fun typesOf(result: SearchResult): List<String> = withoutFacts((result.`object` as? Amenity)?.subType.orEmpty().split(';'))
@@ -228,6 +236,8 @@ internal class SearchList(private val question: Question, private val around: La
 	private class Sight(val result: SearchResult, val isNamed: Boolean, val length: Int = 0, val fame: Int = fameOf(result)) {
 		val isTold: Boolean get() = length > 0
 	}
+
+	private val isLine = above.any { isLineMeant(it.result) }
 
 	/** The places of the world are asked for as it was typed. */
 	private val asTyped = NameRanking(question.name)
@@ -1419,7 +1429,7 @@ internal class SearchList(private val question: Question, private val around: La
 			val row = kind?.let { words.rowOf(it, question) } ?: result
 			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
 			val isAbove = isAbove(row)
-			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row)) {
+			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row) || isLine && isPartOfLine(row)) {
 				return
 			}
 			things.add(thing)
