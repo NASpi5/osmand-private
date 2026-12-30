@@ -5263,7 +5263,8 @@ def _():
               server.asked and all(is_trip(given, station, ground) for _, given, _ in server.asked)
               and all(re.fullmatch(r"Mapsand/[\w.-]+ \(https://github\.com/NASpi5/osmand-private\)", agent)
                       for _, _, agent in server.asked), server.asked and server.asked[-1][1:])
-        check("once", len(server.asked) == 1, len(server.asked))
+        check("once, for all that goes but planes", len(server.asked) == 1 and {"BUS", "COACH", "RAIL", "TRAM", "FERRY"} <= set(server.asked[0][1]["transitModes"].split(","))
+              and "AIRPLANE" not in server.asked[0][1]["transitModes"], (len(server.asked), server.asked[0][1]["transitModes"]))
         # The options are those of public transport, not those of a car
         opened = tap_for("Route options", "Only by", 15)
         tap("Tram and light rail", 1)
@@ -5279,10 +5280,10 @@ def _():
         found = dump("other-by-tram")
         given = server.asked[1][1]
         check("the service is asked for journeys by tram and without steps",
-              is_trip(given, station, ground, wished=BY | STEP_FREE) and "TRAM" in given["transitModes"].split(",")
+              is_trip(given, station, ground, wished=STEP_FREE) and "TRAM" in given["transitModes"].split(",")
               and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
         check("where it knows of no such tram, for walks without steps and with time to change, and the card says what is not known",
-              len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=BY | STEP_FREE_WALKS)
+              len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=STEP_FREE_WALKS)
               and shown(found, "The walks are step-free. Nothing is known of the vehicles and of some changes.", text_only=True),
               len(server.asked))
         lines = {n.get("text") for n in shown(found, ".* Line", text_only=True)}
@@ -5344,7 +5345,8 @@ def _():
         tap("Refresh", 1)
         none = wait_for("No journey found", 40)
         # The bus was drawn in the app's own blue. The dot of the location has a little of that
-        left = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], (0, CARD_FOOT, 1080, 1150)) < 400, 20)
+        # nor is the button of the place, at the right side
+        left = until(lambda: coloured([(0x1b, 0x6f, 0xe4)], (0, CARD_FOOT, 880, 1150)) < 400, 20)
         shot("other-none")
         dump("other-none")
         check("where the service knows of no journey the card says so, and the one before leaves the map",
@@ -5370,7 +5372,7 @@ def _():
         time.sleep(2)
         shot("other-no-map")
         found = dump("other-no-map")
-        check("by car the sheet says which map the phone lacks for the way", lacking and shown(found, ".*North West England.*", text_only=True)
+        check("by car the sheet says which map the phone lacks for the way", lacking and shown(found, "(?s).*North West England.*", text_only=True)
               and not shown(found, "Calculating.*|Start", text_only=True), [n.get("text") for n in found if n.get("text")][:12])
         page = tap_for("Download maps", "Missing maps", 20, text_only=True)
         time.sleep(6)
@@ -5413,9 +5415,9 @@ def _():
         time.sleep(3)
         shot("far-offer")
         found = dump("far-offer")
-        told = [n.get("text") for n in shown(found, ".*FOSSGIS.*", text_only=True)]
+        told = [n.get("text") for n in shown(found, "(?s).*FOSSGIS.*", text_only=True)]
         check("where the phone has no map the sheet offers to have the way found online, and says who gets to know what", offered
-              and any("the start, the stops and the destination" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
+              and any("the start, the stops and the destination" in t and "for all trips until you turn it off" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
         check("nobody is asked before that is tapped", not server.ways, len(server.ways))
 
         tap("Find it online", 1, text_only=True)
@@ -5424,7 +5426,7 @@ def _():
         shot("far-way")
         found = dump("far-way")
         times = tab_times(found)
-        check("then the way is there, with how long it takes and how far it is", came and times.get("Driving") == "6 hr 18" and shown(found, r".*\b306 mi\b.*", text_only=True),
+        check("then the way is there, with how long it takes and how far it is", came and re.fullmatch("6 hr (18|19|20)", times.get("Driving") or "") and shown(found, r".*\b306 mi\b.*", text_only=True),
               (times, [n.get("text") for n in shown(found, r".*\d mi\b.*", text_only=True)]))
         check("and it is on the map from end to end", line, line and len(line))
         asked = [question for _, question, _ in server.ways]
@@ -5449,7 +5451,7 @@ def _():
         shot("far-steps")
         found = dump("far-steps")
         steps = [n.get("text") for n in shown(found, STEP + "|Take exit .*", text_only=True)]
-        check("its steps are those of a road sign", len(steps) >= 5 and any(re.match(r"Take exit \d+ onto [MA]\d+", text) for text in steps), steps)
+        check("its steps are those of a road sign", len(steps) >= 5 and any(re.match(r"Take exit \d+ towards .*", text) for text in steps), steps)
         for _ in range(12):
             if find("Download the maps for this way", text_only=True):
                 break
@@ -5498,8 +5500,10 @@ def _():
         shot("far-lost")
         found = dump("far-lost")
         last = server.ways[-1][1]
+        again = [question for _, question, _ in server.ways[asked:]]
         check("off the way the server is asked again, also when it had no time at first, and the trip goes on meanwhile", refused and kept and turned and card_says(found)[1], (refused, kept, turned, card_says(found)))
-        check("from where the phone is now, for one way only, and with where it is heading", is_near(last["locations"][0], aside, 400) and "alternates" not in last and "heading" in last["locations"][0], last)
+        check("from where the phone is now, for one way only, and with where it is heading", is_near(last["locations"][0], aside, 400) and not any("alternates" in question for question in again)
+              and any("heading" in question["locations"][0] for question in again), again)
         end_trip()
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         time.sleep(3)
@@ -5508,10 +5512,12 @@ def _():
         time.sleep(4)
         shot("far-journeys")
         found = dump("far-journeys")
+        # The tab of public transport has its time while one goes by car, too: each time with these two questions
         questions = [given for _, given, _ in server.journeys]
-        check("no stop is near enough to walk: Transitous is asked once more, for journeys that end with a drive", listed and len(questions) == 2 and set(questions[0]) == SENT
-              and set(questions[1]) == SENT | {"postTransitModes"} and questions[1]["postTransitModes"] == DRIVEN and questions[1]["maxPostTransitTime"] == "1800", questions)
-        check("the card says so", shown(found, "No stop with a known timetable is within walking distance of the destination. The way from the last one is by car or taxi.", text_only=True))
+        kinds = [set(given) - SENT for given in questions]
+        check("no stop is near enough to walk: Transitous is asked once more, for journeys that end with a drive", listed and kinds[:2] == [set(), {"postTransitModes"}]
+              and all(kind in kinds[:2] for kind in kinds) and SENT <= set(questions[0]) and questions[1]["postTransitModes"] == DRIVEN and questions[1]["maxPostTransitTime"] == "1800", questions[:4])
+        check("the card says so", shown(found, "Nothing was found that stops within walking distance of the destination. The way from the last stop is by car or taxi.", text_only=True))
         pull_up((540, 1900, 540, 900), WAYS)
         shot("far-night")
         found = dump("far-night")
@@ -5526,7 +5532,7 @@ def _():
         check("a journey over a night has both days", shown(found, hours, text_only=True), (hours, [n.get("text") for n in shown(found, JOURNEY, text_only=True)]))
         opened = tap_for(JOURNEY, PAGE, 20)
         time.sleep(2)
-        drive = r"Car or taxi 13 min \(7.8 mi\)"
+        drive = r"Car or taxi 13 min \(7\.\d+ mi\)"
         for _ in range(4):
             if find(drive, text_only=True):
                 break

@@ -44,6 +44,20 @@ private class OnlineWaysLab(private val folder: File) {
 		check("with a stop there is one way", !ridden.has("alternates") && ridden.getJSONArray("locations").length() == 3, ridden)
 		val walked = JSONObject(WayQuestion(Means.FOOT, listOf(from, to), pace = 1.34, isShortest = true).write()).getJSONObject("costing_options").getJSONObject("pedestrian")
 		check("on foot, the shortest way", walked.getDouble("walking_speed") == 4.8 && walked.getBoolean("shortest") && !walked.has("country_crossing_cost"), walked)
+		fun wishes(question: WayQuestion) = JSONObject(question.write()).getJSONObject("costing_options").getJSONObject(question.means.costing)
+		wishes(WayQuestion(Means.CAR, listOf(from, to), avoided = setOf(Avoided.TOLLS), avoidsBorders = true, isShortest = true, size = mapOf("height" to 2.6, "weight" to 3.0))).let {
+			check("the shortest way by car is one that it does not forget the tolls for", it.getDouble("use_distance") == 0.5 && !it.has("shortest") && it.getInt("use_tolls") == 0, it)
+			check("a car that is higher than others", it.getDouble("height") == 2.6 && it.getDouble("weight") == 3.0 && !it.has("width"), it)
+			check("over no border if that can be", it.getInt("country_crossing_penalty") == 43_200, it)
+		}
+		wishes(WayQuestion(Means.BICYCLE, listOf(from, to), avoided = setOf(Avoided.UNPAVED), avoidsStairs = true, avoidsBorders = true, isShortest = true)).let {
+			check("by bicycle on good roads, not the shortest at any price", it.getDouble("avoid_bad_surfaces") == 0.9 && !it.has("shortest") && !it.has("exclude_unpaved"), it)
+			check("and round the stairs and the borders", it.getInt("steps_factor") == 1000 && it.getInt("country_crossing_penalty") == 43_200, it)
+		}
+		wishes(WayQuestion(Means.FOOT, listOf(from, to), avoided = setOf(Avoided.UNPAVED), avoidsStairs = true, isShortest = true)).let {
+			check("on foot without stairs and tracks", it.getInt("step_penalty") == 3600 && it.getInt("use_tracks") == 0 && !it.has("shortest"), it)
+		}
+		check("without a wish there is none", wishes(WayQuestion(Means.FOOT, listOf(from, to))).length() == 0 && !wishes(WayQuestion(Means.CAR, listOf(from, to))).has("use_distance"), wishes(WayQuestion(Means.CAR, listOf(from, to))))
 		check("too far for one trip", WayQuestion(Means.CAR, listOf(from, LatLon(41.9, 12.5), LatLon(40.8, 14.3))).isTooFar && !WayQuestion(Means.CAR, listOf(from, to)).isTooFar
 			&& WayQuestion(Means.FOOT, listOf(from, to)).isTooFar, "")
 	}
@@ -163,6 +177,25 @@ private class OnlineWaysLab(private val folder: File) {
 		check("back from a stop, and cut where one turns round", back.size == 3 && told.getOrNull(0) == "C 0° 5th Avenue (US 1)" && told.getOrNull(1).orEmpty().startsWith("TU ") && "Rue 1er Mai" in told[1], told)
 	}
 
+	/** Over the water, and through a station: made up. */
+	private fun afloat() {
+		fun way(goesOn: Int): List<RouteSegmentResult> {
+			val line = listOf(LatLon(51.1200, 1.3100), LatLon(51.1250, 1.3100), LatLon(51.1250, 1.3500), LatLon(51.1300, 1.3500), LatLon(51.1300, 1.3600), LatLon(51.1250, 1.3600))
+			val tasks = """{"type":1,"bearing_after":0,"time":60,"length":0.5,"begin_shape_index":0,"end_shape_index":1,"street_names":["Harbour Road"]},
+				{"type":28,"bearing_before":0,"bearing_after":90,"time":900,"length":2.8,"begin_shape_index":1,"end_shape_index":2,"street_names":["Port to Port"]},
+				{"type":29,"bearing_before":90,"bearing_after":$goesOn,"time":60,"length":0.5,"begin_shape_index":2,"end_shape_index":3,"street_names":["Quay Street"]},
+				{"type":40,"bearing_before":0,"bearing_after":90,"time":60,"length":0.7,"begin_shape_index":3,"end_shape_index":4},
+				{"type":43,"bearing_before":90,"bearing_after":92,"time":60,"length":0.5,"begin_shape_index":4,"end_shape_index":5},
+				{"type":4,"bearing_before":180,"time":0,"length":0,"begin_shape_index":5,"end_shape_index":5}"""
+			return WayReader(true).read(JSONObject("""{"trip":{"legs":[{"shape":${JSONObject.quote(written(line))},"maneuvers":[$tasks]}]}}""")).first()
+		}
+		val told = told(way(0))
+		check("onto a ferry, off it, up the stairs and out", told == listOf("C 0° Harbour Road", "C 90° Port to Port", "TL -90° Quay Street", "TR 90°", "~C 2°"), told)
+		check("where the crossing ends is told although one goes straight on", told(way(95))[2] == "C 5° Quay Street", told(way(95)))
+		val roads = way(0).map { it.getObject() }
+		check("a ferry is no road", roads[1].let { it.route == "ferry" && it.highway == null } && roads[0].let { it.route == null && it.highway == "unclassified" }, roads.map { it.route to it.highway })
+	}
+
 	/** The other way round, see readPolyline. */
 	private fun written(line: List<LatLon>): String {
 		val text = StringBuilder()
@@ -188,6 +221,7 @@ private class OnlineWaysLab(private val folder: File) {
 		far()
 		alps()
 		odd()
+		afloat()
 		println("$right right, $wrong wrong")
 		if (wrong > 0) {
 			exitProcess(1)

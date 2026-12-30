@@ -41,7 +41,7 @@ def road(answer):
     return decoded(answer["trip"]["legs"][0]["shape"], 6)
 
 def from_here(answer, place):
-    """The same way for somebody who is at that place: straight to where the way is nearest, and on along it."""
+    """The same way for somebody who is at that place: from where the road is nearest, for the real one tells ways on roads only, and on along it."""
     leg = answer["trip"]["legs"][0]
     points = road(answer)
     at = min(range(len(points)), key=lambda i: metres(place, points[i]))
@@ -51,9 +51,9 @@ def from_here(answer, place):
         if end <= at and left == [] and end < len(points) - 1:
             continue
         # As long as it is: the piece that is over already is short
-        left.append({**step, "begin_shape_index": max(0, begin - at + 1) if left else 0, "end_shape_index": end - at + 1})
+        left.append({**step, "begin_shape_index": max(0, begin - at) if left else 0, "end_shape_index": end - at})
     left[0] = {**left[0], "type": 1}
-    leg = {**leg, "shape": encoded([place, *points[at:]], 6), "maneuvers": left}
+    leg = {**leg, "shape": encoded(points[at:], 6), "maneuvers": left}
     total = {**answer["trip"]["summary"], "time": sum(step["time"] for step in left), "length": sum(step["length"] for step in left)}
     return {"trip": {**answer["trip"], "legs": [{**leg, "summary": total}], "summary": total}}
 
