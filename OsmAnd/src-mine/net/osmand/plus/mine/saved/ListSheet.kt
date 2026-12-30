@@ -57,7 +57,7 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 
 	/** What the screen before this one had open, which went because the phone was turned. */
 	class Kept internal constructor(internal val id: String, internal val height: SheetHeight, internal val order: SavedOrder, internal val before: MapBefore.Left?,
-		internal val removed: FavouritePoint?)
+		internal val removed: RemovedPlace?)
 
 	val state = ListState()
 	val edits = SavedEdits(activity, saved, saveSheet, ::onChanged)
@@ -275,10 +275,13 @@ class ListSheet(private val activity: MapActivity, private val saved: SavedPlace
 
 	/** [changed]: the list as it is now, which has another id with another name. */
 	private fun onChanged(changed: SavedList?) {
+		if (!isOpen) {
+			return
+		}
 		val list = changed ?: state.list?.let { find(it.id) }
 		if (list != null) {
 			show(list)
-		} else if (isOpen) {
+		} else {
 			close()
 			onDeleted()
 		}

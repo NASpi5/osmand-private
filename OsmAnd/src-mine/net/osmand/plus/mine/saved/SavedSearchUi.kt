@@ -144,6 +144,7 @@ private fun FoundRow(found: SavedFound, page: SavedPage) {
 		Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) { ListSign(found.list) }
 		Spacer(Modifier.width(12.dp))
 		SavedTexts(place, Modifier.weight(1f))
-		Options(place.name, placeOptions(place, page.edits, page.state.night))
+		// Among those of one list it is that which the place is taken out of
+		Options(place.name, placeOptions(place, found.list.takeIf { it.id == page.state.wish.list }, page.edits, page.state.night))
 	}
 }

@@ -138,13 +138,13 @@ private fun Rows(list: SavedList, sheet: ListSheet, below: Dp) {
 				Text(stringResource(R.string.mine_list_empty), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 			}
 		}
-		items(state.places) { PlaceRow(it, sheet) }
+		items(state.places) { PlaceRow(it, list, sheet) }
 	}
 }
 
 /** What the place is, how far and where, whether it is open, and the note on it, with its picture and what can be done with it. */
 @Composable
-private fun PlaceRow(place: SavedPlace, sheet: ListSheet) {
+private fun PlaceRow(place: SavedPlace, list: SavedList, sheet: ListSheet) {
 	val found = place.known?.found
 	LaunchedEffect(place) { sheet.read(place) }
 	Column(Modifier.fillMaxWidth().clickable { sheet.open(place) }) {
@@ -153,7 +153,7 @@ private fun PlaceRow(place: SavedPlace, sheet: ListSheet) {
 			if (found != null && sheet.photos.mayHave(found)) {
 				Photo(found, place.name, sheet)
 			}
-			Options(place.name, placeOptions(place, sheet.edits, sheet.state.night))
+			Options(place.name, placeOptions(place, list, sheet.edits, sheet.state.night))
 		}
 		HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 	}

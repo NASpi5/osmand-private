@@ -377,7 +377,9 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 				|| !update
 				|| thisObject == null && object != null
 				|| thisObject != null && object == null
-				|| (thisObject != null && !thisObject.getClass().equals(object.getClass()));
+				|| (thisObject != null && !thisObject.getClass().equals(object.getClass()))
+				// Mapsand: a place in several lists has a favourite for each, and the rows of one keep what was written about it there
+				|| net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(thisObject) != net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(object);
 
 		this.latLon = latLon;
 		this.object = object;
@@ -387,6 +389,8 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 		shouldUpdateMapDisplayPosition = true;
 
 		if (needAcquireMenuController) {
+			// Mapsand: the sheet stays as high as it is when its place gets saved, or is in another list. It fell back to its first height
+			int menuState = update && menuController != null ? menuController.getCurrentMenuState() : 0;
 			if (menuController != null) {
 				menuController.setMapContextMenu(null);
 			}
@@ -396,6 +400,9 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 				return false;
 			}
 			menuController = getMenuController();
+			if (menuController != null && (menuController.getSupportedMenuStates() & menuState) != 0) {
+				menuController.setCurrentMenuState(menuState);
+			}
 		} else {
 			menuController.update(this.pointDescription, object, latLon);
 		}

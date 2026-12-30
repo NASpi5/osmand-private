@@ -86,7 +86,7 @@
 	<string name="mine_saved_describe" translatable="false">Edit name and note</string>
 	<string name="mine_saved_name" translatable="false">Name</string>
 	<string name="mine_saved_note" translatable="false">Note</string>
-	<string name="mine_saved_move" translatable="false">Move to another list</string>
+	<string name="mine_saved_edit_lists" translatable="false">Edit lists</string>
 	<string name="mine_saved_remove" translatable="false">Remove</string>
 	<string name="mine_saved_removed" translatable="false">Removed</string>
 	<string name="mine_saved_change_location" translatable="false">Change location</string>
@@ -102,6 +102,10 @@
 	</plurals>
 	<string name="mine_moved_to" translatable="false">Moved to %1$s</string>
 	<string name="mine_removed_from" translatable="false">Removed from %1$s</string>
+	<plurals name="mine_removed_from_lists" translatable="false">
+		<item quantity="one">Removed from %d list</item>
+		<item quantity="other">Removed from %d lists</item>
+	</plurals>
 	<string name="mine_save_failed" translatable="false">Not saved to %1$s</string>
 	<string name="mine_list_favourites" translatable="false">Favourites</string>
 	<string name="mine_list_want_to_go" translatable="false">Want to go</string>

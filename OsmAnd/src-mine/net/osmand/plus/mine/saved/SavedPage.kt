@@ -51,7 +51,7 @@ class SavedState {
  * one row away.
  */
 class SavedPage(private val activity: MapActivity, private val saved: SavedPlaces, sheet: SaveSheet, lastFix: LastFix, private val placeKinds: PlaceKinds,
-	private val onList: (SavedList, FavouritePoint?) -> Unit, private val choosePoint: (PointType) -> Unit) {
+	private val onList: (SavedList, RemovedPlace?) -> Unit, private val choosePoint: (PointType) -> Unit) {
 
 	val state = SavedState()
 	val edits = SavedEdits(activity, saved, sheet) { load() }
@@ -71,7 +71,7 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 	}
 
 	/** [removed]: what was removed from a list a moment ago. */
-	fun open(night: Boolean, removed: FavouritePoint? = null) {
+	fun open(night: Boolean, removed: RemovedPlace? = null) {
 		state.night = night
 		edits.takeOver(removed)
 		edits.dismiss()
@@ -100,7 +100,7 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 		val lists = state.lists
 		val wish = state.wish
 		val map = activity.mapView.rotatedTileBox
-		val search = search?.takeIf { it.lists === lists } ?: SavedSearch(lists, rows, placeKinds).also { search = it }
+		val search = search?.takeIf { it.lists === lists } ?: SavedSearch(lists, rows, placeKinds, search).also { search = it }
 		val (kinds, found) = withContext(Dispatchers.Default) { search.kindsThere to (if (wish.isEmpty) null else search.find(wish, map)) }
 		state.kinds = kinds
 		state.found = found

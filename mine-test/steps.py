@@ -7412,8 +7412,8 @@ def _():
     tap_for("Options for Museums", "Hide on the map")
     tap("Hide on the map", 2)
     hidden = wait_for("2 places · hidden", 20, text_only=True)
-    tap_for("Options for " + place, "Move to another list")
-    tap_for("Move to another list", "Saved in")
+    tap_for("Options for " + place, "Edit lists")
+    tap_for("Edit lists", "Saved in")
     tap("Museums", 1, text_only=True)
     tap("Want to go", 1, text_only=True)
     tap("Done", 2, text_only=True)
@@ -7472,11 +7472,13 @@ def _():
           and wait_gone("Museums", 20), (gone, asked))
     at_map()
 
-@step("two lists", 480, "two-boxes two-rows two-note two-list two-one", extra=True)
+@step("two lists", 720, "two-boxes two-rows two-note two-list two-one two-gone two-back two-pin", extra=True)
 def _():
-    """A place can be in several lists: each has a box, and those that are ticked count with "Done". Its sheet has a row for each, with a note of its own, and the map one sign."""
+    """A place can be in several lists: each has a box, and those that are ticked count with "Done". Its sheet has a row for each, with a note of its own, and the map one sign.
+    Taken out of all of them it can come back for a while, and a mere spot on the map has its lists as well."""
     place = ".*National Gallery.*"
-    opened = open_gallery() and tap_for("Save|Saved", "Save to list|Saved in")
+    # An earlier step or an earlier try may have left it in one of them
+    opened = open_gallery() and save_to() and tap_for("Save|Saved", "Save to list|Saved in")
     tap("Want to go", 1, text_only=True)
     tap("Starred places", 1, text_only=True)
     shot("two-boxes")
@@ -7529,6 +7531,32 @@ def _():
     shot("two-one")
     dump("two-one")
     check("taken out of one list, it is still in the other", left and find("Saved"), left)
+
+    # Its sheet is all the way up, where a word on the map would be under it
+    with time_to_act(60):
+        out = save_to()
+        told = wait_for("Removed from Starred places", 10, text_only=True)
+        time.sleep(1)
+        shot("two-gone")
+        bare = find("Save")
+        undone = tap("Undo", 2, text_only=True)
+    whole_sheet()
+    again_ = [wait_for(p, 15, text_only=True) for p in (lists[1], "Sunflowers")]
+    shot("two-back")
+    dump("two-back")
+    check("taken out of the last one it can come back for a while, with what was written about it", out and told and bare and undone and all(again_), (out, told, bare, undone, again_))
+
+    save_to()
+    follow("geo:51.50790,-0.12870?z=17")
+    until(lambda: find(SHEET, text_only=True) and not find(place, text_only=True), 40)
+    kept = save_to("Want to go", "Starred places")
+    whole_sheet()
+    rows_ = [wait_for(one, 15, text_only=True) for one in lists]
+    shot("two-pin")
+    dump("two-pin")
+    check("a mere spot on the map that is in two lists has a row for each on its sheet too", kept and all(rows_), (kept, rows_))
+    half_sheet()
+    save_to()
     at_map()
 
 @step("saved search", 600, "saves-typed saves-slip saves-view saves-list saves-off saves-map saves-on", extra=True)

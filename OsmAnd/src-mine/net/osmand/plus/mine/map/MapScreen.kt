@@ -61,6 +61,7 @@ import net.osmand.plus.mine.search.shownName
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.mine.saved.ListSheet
+import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
@@ -119,7 +120,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
 	private val areasSheet = AreasSheet(activity)
 	private val savedPlaces = SavedPlaces(app)
-	private val saveSheet = SaveSheet(activity, savedPlaces)
+	private val saveSheet = SaveSheet(activity, savedPlaces, ::offerBack)
 	private val savedPage = SavedPage(activity, savedPlaces, saveSheet, lastFix, placeKinds, { list, removed ->
 		openList(list.id, state.night, null)
 		listSheet.edits.takeOver(removed)
@@ -558,15 +559,21 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			listOpener = opener.before
 			listSheet.edits.takeOver(removed)
 		} else if (removed != null) {
-			state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo) {
-				listSheet.edits.takeOver(removed)
-				listSheet.edits.undo()
-				activity.contextMenu.updateMenuUI()
-			}
+			offerBack(removed)
 		}
 		opener.place.show(activity, sheetRise)
 		// Else what is under it takes the map for free, and goes where it was before
 		activity.supportFragmentManager.executePendingTransactions()
+	}
+
+	/** A place was taken out of lists, and for a while it can come back to them. */
+	private fun offerBack(removed: RemovedPlace) {
+		val menu = activity.contextMenu
+		if (menu.isVisible && menu.currentMenuState == MenuState.FULL_SCREEN) {
+			// Nobody would see it under a sheet that is all the way up
+			menu.openMenuHalfScreen()
+		}
+		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }
 	}
 
 	/** A place of the open list: the map goes there, and comes back with the list. */
