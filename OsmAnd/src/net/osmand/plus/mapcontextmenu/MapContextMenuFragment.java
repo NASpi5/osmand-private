@@ -174,6 +174,12 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	// Mapsand: takes the sheet to its place (mine.map.SheetSwap)
 	@Nullable
 	private net.osmand.plus.mine.map.SheetGlide glide;
+	// Mapsand: the finger on it, and how it looks at each height, on an upright screen
+	@Nullable
+	private net.osmand.plus.mine.map.SheetHand hand;
+	@Nullable
+	private net.osmand.plus.mine.place.SheetLook look;
+	private boolean hasNewState;
 
 	private boolean transportBadgesCreated;
 
@@ -232,6 +238,13 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		ImageView toolbarBackButton = view.findViewById(R.id.context_menu_toolbar_back);
 		toolbarTextView = view.findViewById(R.id.context_menu_toolbar_text);
 		updateVisibility(toolbarContainer, 0);
+		if (glide != null && !menu.isLandscapeLayout()) {
+			OnSheet onSheet = new OnSheet();
+			hand = new net.osmand.plus.mine.map.SheetHand(mainView, glide, onSheet);
+			((net.osmand.plus.mine.place.SheetLayout) mainView).setHand(hand);
+			look = new net.osmand.plus.mine.place.SheetLook(view, mainView, nightMode, onSheet,
+					() -> placeActions.getRestState() == MenuState.HALF_SCREEN);
+		}
 		toolbarBackButton.setOnClickListener(v -> lowerSheet());
 		toolbarBackButton.setImageResource(AndroidUtils.getNavigationIconResId(mapActivity));
 
@@ -490,8 +503,11 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		AndroidUtils.setBackground(mapActivity, topShadowAllView, nightMode, R.drawable.bg_map_context_menu_light,
 				R.drawable.bg_map_context_menu_dark);
 
-		mainView.setListener(slideTouchListener);
-		mainView.setOnTouchListener(slideTouchListener);
+		// Mapsand: not where the sheet has a hand of its own
+		if (hand == null) {
+			mainView.setListener(slideTouchListener);
+			mainView.setOnTouchListener(slideTouchListener);
+		}
 
 		buildHeader();
 
@@ -800,6 +816,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	}
 
 	private void updateToolbar() {
+		// Mapsand: that goes by the page then
+		if (look != null) {
+			return;
+		}
 		float a = getToolbarAlpha(getViewY());
 		updateVisibility(toolbarContainer, a);
 	}
@@ -859,6 +879,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	@Override
 	public int getStatusBarColorId() {
+		// Mapsand: the map goes on above a full sheet, as in Google Maps
+		if (look != null) {
+			return -1;
+		}
 		if (menu != null && (menu.getCurrentMenuState() == MenuState.FULL_SCREEN || menu.isLandscapeLayout())) {
 			// Mapsand: white like the sheet's own toolbar, as in Google Maps
 			return nightMode ? R.color.status_bar_main_dark : R.color.card_and_list_background_light;
@@ -1046,6 +1070,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	private void applyPosY(int currentY, boolean needCloseMenu, boolean needMapAdjust,
 	                       int previousMenuState, int newMenuState, int dZoom) {
+		if (hand != null) {
+			applyPosY(currentY, needCloseMenu, needMapAdjust, previousMenuState != newMenuState);
+			return;
+		}
 		int posY = getPosY(currentY, needCloseMenu, previousMenuState);
 		if (glide != null) {
 			glide.stop();
@@ -1128,6 +1156,67 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 				}
 				adjustMapPosition(mapPosY, true, centered, dZoom);
 			}
+		}
+	}
+
+	/** Mapsand: the same from where a finger or a tap has left the sheet, as fast as that was. A place in the page is kept */
+	private void applyPosY(int currentY, boolean needCloseMenu, boolean needMapAdjust, boolean isNewState) {
+		int posY = needCloseMenu ? viewHeight : getPosY(currentY, false, menu.getCurrentMenuState());
+		hasNewState |= isNewState;
+		updateMainViewLayout(posY);
+		glide.carry(posY, needCloseMenu ? () -> menu.close(false) : null);
+		if (needMapAdjust) {
+			adjustMapPosition(menu.getCurrentMenuState() == MenuState.FULL_SCREEN ? minHalfY : posY, true, centered, 0);
+		}
+	}
+
+	/** Mapsand: what a finger does with this sheet, and where that can be */
+	private class OnSheet implements net.osmand.plus.mine.map.SheetHand.Held {
+
+		@NonNull
+		@Override
+		public net.osmand.plus.mine.map.SheetStops getStops() {
+			MenuController controller = menu.getMenuController();
+			int states = controller == null ? menu.getCurrentMenuState() : controller.getSupportedMenuStates();
+			Integer half = (states & MenuState.HALF_SCREEN) == 0 ? null : (Integer) minHalfY;
+			Integer low = (states & MenuState.HEADER_ONLY) == 0 ? null : (Integer) getHeaderOnlyTopY();
+			boolean canBeFull = (states & MenuState.FULL_SCREEN) != 0;
+			int full = canBeFull ? getFullScreenTopPosY() : half != null ? half : getHeaderOnlyTopY();
+			int bar = look == null ? 0 : look.getBarHeight();
+			int head = getViewY() + menuTitleHeight - menuButtonsHeight;
+			return new net.osmand.plus.mine.map.SheetStops(full, half, low, canBeFull ? viewHeight - menuFullHeightMax : full, viewHeight,
+					bar > 0 ? full + bar : head, bar > 0 ? full + bar : 0, menu.getCurrentMenuState() == MenuState.FULL_SCREEN, menu.isClosable());
+		}
+
+		@Override
+		public void moveTo(int y) {
+			setViewY(y, false, false, 0);
+		}
+
+		@Override
+		public void letGo(int y) {
+			changeMenuState(y, false, false);
+		}
+
+		@Override
+		public void throwAway() {
+			applyPosY(viewHeight, true, false, false);
+		}
+
+		@Override
+		public void onHeadTapped() {
+			int state = menu.getCurrentMenuState();
+			if (state == MenuState.HALF_SCREEN || state == MenuState.FULL_SCREEN && getViewY() < getFullScreenTopPosY()) {
+				openMenuFullScreen();
+			} else {
+				openMenuHalfScreen();
+			}
+		}
+
+		@Override
+		public void onRest() {
+			hasNewState = true;
+			onNewState();
 		}
 	}
 
@@ -1454,6 +1543,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	@Override
 	public void onDestroyView() {
 		super.onDestroyView();
+		if (hand != null) {
+			hand.end();
+		}
 		destroyed = true;
 		if (glide != null) {
 			glide.stop();
@@ -1781,6 +1873,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 						menuBottomViewHeight = view.findViewById(R.id.context_menu_bottom_view).getHeight();
 
 						menuFullHeightMax = menuTitleHeight + menuBottomViewHeight;
+						if (look != null) {
+							menuFullHeightMax += look.roomAtFoot(viewHeight - menuFullHeightMax, getFullScreenTopPosY());
+						}
 
 						if (origMarkerX == 0 && origMarkerY == 0) {
 							origMarkerX = view.getWidth() / 2;
@@ -1790,7 +1885,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 						if (initLayout && centered) {
 							centerMarkerLocation();
 						}
-						if (!moving) {
+						if (!moving && (hand == null || !hand.isBusy())) {
 							doLayoutMenu();
 						}
 						initLayout = false;
@@ -2069,10 +2164,15 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	}
 
 	private int getHeaderOnlyTopY() {
-		return viewHeight - menuTitleHeight - navBarHeight;
+		// Mapsand: low, some have no more than their name and their buttons
+		return viewHeight - menuTitleHeight - navBarHeight + (look != null ? look.getHidden() : 0);
 	}
 
 	private int getFullScreenTopPosY() {
+		// Mapsand: with all of its head, and some map above it
+		if (look != null) {
+			return statusBarHeight + look.getStrip();
+		}
 		return -menuTitleHeight + menuButtonsHeight + bottomToolbarPosY;
 	}
 
@@ -2176,6 +2276,15 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			menuFullHeight = view.getHeight() - posY;
 			menuTopShadowAllHeight = menuTitleHeight;
 			ViewGroup.LayoutParams lp = mainView.getLayoutParams();
+			if (hand != null) {
+				// Mapsand: as high as it is at the end of its page: it is moved then, and not laid out anew
+				int height = view.getHeight() - Math.min(viewHeight - menuFullHeightMax, getFullScreenTopPosY());
+				if (lp.height != height) {
+					lp.height = height;
+					mainView.setLayoutParams(lp);
+				}
+				return;
+			}
 			// Mapsand: on its way down the sheet is as high as it takes to reach the foot of the screen
 			lp.height = Math.max(glide != null ? view.getHeight() - glide.reach(posY) : menuFullHeight, menuTitleHeight);
 			mainView.setLayoutParams(lp);
@@ -2186,8 +2295,20 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	/** Mapsand: the sheet is where it was to go. Cut: OsmAnd's own animation was under way, and its end is still to come */
 	private void onGlideEnd(int y, boolean isCut) {
 		updateMainViewLayout(y);
-		if (isCut) {
+		if (hand != null) {
+			hand.onArrival();
+			onNewState();
+		} else if (isCut) {
 			runLayoutListener();
+		}
+	}
+
+	/** Mapsand: what is to be done once the sheet stands at another of its heights */
+	private void onNewState() {
+		if (hasNewState) {
+			hasNewState = false;
+			doAfterMenuStateChange(0, menu.getCurrentMenuState());
+			mainView.requestLayout();
 		}
 	}
 

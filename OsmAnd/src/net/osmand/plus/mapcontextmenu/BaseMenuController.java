@@ -77,7 +77,7 @@ public abstract class BaseMenuController {
 
 	public float getHalfScreenMaxHeightKoef() {
 		// Mapsand: .75f, which left a strip of the map under the search bar with hardly room for the pin
-		return .6f;
+		return .53f;
 	}
 
 	public int getSlideInAnimation() {

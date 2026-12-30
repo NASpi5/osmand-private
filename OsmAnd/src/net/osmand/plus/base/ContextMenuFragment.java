@@ -990,7 +990,7 @@ public abstract class ContextMenuFragment extends BaseFullScreenFragment impleme
 						}
 						calculateLayout(view, initLayout);
 
-						if (!moving) {
+						if (!isMoving()) {
 							doLayoutMenu();
 						}
 						initLayout = false;
