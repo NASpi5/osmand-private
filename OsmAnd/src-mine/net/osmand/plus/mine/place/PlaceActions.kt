@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +104,12 @@ class PlaceActions {
 
 	/** What that line says after its kind. */
 	fun street(menu: MapContextMenu): String = details.street(menu)
+
+	/** What it says of a saved place. False for all others. */
+	fun showList(line: TextView, menu: MapContextMenu): Boolean = details.showList(line, menu)
+
+	/** Whether the place is open, and until when, in the line under that one. */
+	fun hours(menu: MapContextMenu): CharSequence? = details.hours(menu)
 
 	/**
 	 * Called when the sheet lays out its title: a London station or stop lists its lines there by name. False

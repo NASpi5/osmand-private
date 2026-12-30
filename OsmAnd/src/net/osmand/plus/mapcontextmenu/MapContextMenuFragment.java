@@ -501,8 +501,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		if (menuLine2 != null) {
 			menuLine2.setTextColor(ColorUtilities.getSecondaryTextColor(view.getContext(), nightMode));
 		}
-		((TextView) view.findViewById(R.id.distance)).setTextColor(ContextCompat.getColor(mapActivity,
-				nightMode ? R.color.icon_color_active_dark : R.color.icon_color_active_light));
+		// Mapsand: how far it is, in the colour of the rest of its line
+		((TextView) view.findViewById(R.id.distance)).setTextColor(ColorUtilities.getSecondaryTextColor(mapActivity, nightMode));
 
 		AndroidUtils.setTextSecondaryColor(mapActivity,
 				view.findViewById(R.id.progressTitle), nightMode);
@@ -1888,11 +1888,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 				StringBuilder line2Str = new StringBuilder();
 				if (!Algorithms.isEmpty(typeStr)) {
 					line2Str.append(typeStr);
-					// Mapsand: no folder before the kind of a place, as in Google Maps; a saved place has its list there
-					Drawable icon = menu.getObject() instanceof net.osmand.data.FavouritePoint ? menu.getTypeIcon() : null;
-					AndroidUtils.setCompoundDrawablesWithIntrinsicBounds(
-							line2, icon, null, null, null);
-					line2.setCompoundDrawablePadding(dpToPx(5f));
+					// Mapsand: no folder before the kind of a place, as in Google Maps
 				}
 				if (!Algorithms.isEmpty(streetStr) && !menu.displayStreetNameInTitle()) {
 					if (line2Str.length() > 0) {
@@ -1901,10 +1897,11 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 					line2Str.append(streetStr);
 				}
 				if (!TextUtils.isEmpty(line2Str)) {
-					if (!setFavoriteFolderPathText(line2)) {
+					// Mapsand: a saved place has the sign and the name of its list there, what it is and where
+					if (!placeActions.showList(line2, menu) && !setFavoriteFolderPathText(line2)) {
 						line2.setText(line2Str.toString());
 					}
-					line2.setVisibility(View.VISIBLE);
+					line2.setVisibility(line2.length() > 0 ? View.VISIBLE : View.GONE);
 				} else {
 					line2.setVisibility(View.GONE);
 				}
@@ -1912,9 +1909,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 			TextView line3 = view.findViewById(R.id.context_menu_line3);
 			CharSequence subtypeStr = menu.getSubtypeStr();
-			// Mapsand: with opening hours beside it, the address of a saved place took two lines. It is in the details
-			if (TextUtils.isEmpty(subtypeStr) || menu.getObject() instanceof net.osmand.data.FavouritePoint
-					&& menu.getAdditionalInfoIconRes() == R.drawable.ic_action_opening_hour_16) {
+			// Mapsand: the address of a saved place is in the line over this one
+			if (TextUtils.isEmpty(subtypeStr) || menu.getMenuController() instanceof FavouritePointMenuController) {
 				line3.setVisibility(View.GONE);
 			} else {
 				line3.setVisibility(View.VISIBLE);
@@ -1931,12 +1927,15 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			// Mapsand: on the sheet of a place not the size of a map to download (PlaceActions has a button for that)
 			boolean mapSize = menu.getAdditionalInfoIconRes() == R.drawable.ic_sdcard_16
 					&& !(menu.getMenuController() instanceof net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController);
-			CharSequence additionalInfoStr = mapSize ? null : menu.getAdditionalInfo();
+			// Mapsand: "Closed · Opens 10 am" as in the lists, and no clock before it. A parked car has that clock too, for the time that is left
+			boolean hasClock = menu.getAdditionalInfoIconRes() == R.drawable.ic_action_opening_hour_16;
+			boolean isHours = hasClock && !(menu.getMenuController() instanceof net.osmand.plus.plugins.parking.ParkingPositionMenuController);
+			CharSequence additionalInfoStr = mapSize ? null : isHours ? placeActions.hours(menu) : menu.getAdditionalInfo();
 			boolean showAdditionalImage = false;
 			boolean showAdditionalInfo = !TextUtils.isEmpty(additionalInfoStr);
 			if (showAdditionalInfo) {
-				int colorId = menu.getAdditionalInfoColor();
-				int additionalInfoIconRes = menu.getAdditionalInfoIconRes();
+				int colorId = isHours ? ColorUtilities.getSecondaryTextColorId(nightMode) : menu.getAdditionalInfoColor();
+				int additionalInfoIconRes = hasClock ? 0 : menu.getAdditionalInfoIconRes();
 				if (colorId != 0) {
 					additionalInfoTextView.setTextColor(ContextCompat.getColor(additionalInfoTextView.getContext(), colorId));
 					if (additionalInfoIconRes != 0) {
@@ -2044,8 +2043,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		FragmentActivity activity = getActivity();
 		if (activity != null && view != null) {
 			TextView distanceText = view.findViewById(R.id.distance);
-			ImageView direction = view.findViewById(R.id.direction);
-			UpdateLocationUtils.updateLocationView(app, updateLocationViewCache, direction, distanceText, menu.getLatLon());
+			// Mapsand: no arrow that turns with the phone, and no colour
+			updateLocationViewCache.paintTxt = false;
+			UpdateLocationUtils.updateLocationView(app, updateLocationViewCache, null, distanceText, menu.getLatLon());
 		}
 	}
 

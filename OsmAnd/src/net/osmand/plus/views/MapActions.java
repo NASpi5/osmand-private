@@ -246,6 +246,11 @@ public class MapActions {
 					settings.LAST_ROUTING_APPLICATION_MODE != ApplicationMode.DEFAULT) {
 				mode = settings.LAST_ROUTING_APPLICATION_MODE;
 			}
+			// Mapsand: the way of travelling that directions had the last time, as in Google Maps
+			ApplicationMode last = settings.LAST_ROUTE_APPLICATION_MODE.get();
+			if (last != ApplicationMode.DEFAULT && ApplicationMode.values(app).contains(last)) {
+				mode = last;
+			}
 		}
 		return mode;
 	}

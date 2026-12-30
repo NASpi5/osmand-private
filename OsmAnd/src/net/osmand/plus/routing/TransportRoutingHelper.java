@@ -209,6 +209,7 @@ public class TransportRoutingHelper {
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
 		if (mine != null && mine.plansTransit(start, end)) {
+			app.getSettings().LAST_ROUTE_APPLICATION_MODE.set(routingHelper.getAppMode());
 			return;
 		}
 		TransportRouteCalculationParams params = new TransportRouteCalculationParams();

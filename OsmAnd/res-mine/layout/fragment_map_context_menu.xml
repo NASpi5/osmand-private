@@ -98,7 +98,7 @@
 					android:background="@drawable/mine_round_button"
 					android:contentDescription="@string/mine_close"
 					android:scaleType="center"
-					app:srcCompat="@drawable/ic_action_close"
+					app:srcCompat="@drawable/mine_ic_close"
 					app:tint="?android:textColorSecondary" />
 
 			</LinearLayout>
@@ -198,7 +198,7 @@
 						android:id="@+id/additional_info_row"
 						android:layout_width="wrap_content"
 						android:layout_height="wrap_content"
-						app:horizontalItemsSpacing="@dimen/content_padding_half"
+						app:horizontalItemsSpacing="4dp"
 						app:verticalItemsSpacing="@dimen/content_padding_small_half">
 
 						<net.osmand.plus.widgets.TextViewEx
@@ -241,8 +241,8 @@
 							android:id="@+id/info_compass_separator"
 							android:layout_width="wrap_content"
 							android:layout_height="wrap_content"
-							android:text="•"
-							android:textColor="@color/icon_color_default_light"
+							android:text="·"
+							android:textColor="?android:textColorSecondary"
 							android:visibility="gone"
 							tools:visibility="visible" />
 
@@ -258,6 +258,7 @@
 								android:layout_height="@dimen/directionIconSize"
 								android:layout_gravity="center_vertical"
 								android:layout_marginTop="1sp"
+								android:visibility="gone"
 								tools:src="@drawable/ic_direction_arrow" />
 
 							<TextView
@@ -265,7 +266,6 @@
 								android:layout_width="wrap_content"
 								android:layout_height="wrap_content"
 								android:layout_gravity="center_vertical"
-								android:layout_marginStart="2dp"
 								android:textSize="@dimen/default_desc_text_size"
 								tools:text="100500 km"
 								tools:textColor="?android:textColorSecondary" />
@@ -276,8 +276,8 @@
 							android:id="@+id/info_altitude_separator"
 							android:layout_width="wrap_content"
 							android:layout_height="wrap_content"
-							android:text="•"
-							android:textColor="@color/icon_color_default_light"
+							android:text="·"
+							android:textColor="?android:textColorSecondary"
 							android:visibility="gone"
 							tools:visibility="visible" />
 

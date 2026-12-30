@@ -37,10 +37,9 @@ class QuickStart(private val activity: MapActivity) {
 	}
 	private val tooLate = Runnable { giveUp() }
 
-	/** Whether a trip can begin from here at once: the phone knows where it is, and goes by a mode that it finds ways for. */
+	/** Whether a trip can begin from here at once: the phone knows where it is. */
 	val isPossible: Boolean
 		get() = app.locationProvider.lastKnownLocation != null && !routing.isFollowingMode && !routing.isPauseNavigation
-			&& !activity.mapActions.routeMode.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT)
 
 	fun start(to: LatLon, description: PointDescription?) {
 		if (isWaiting) {
@@ -48,11 +47,12 @@ class QuickStart(private val activity: MapActivity) {
 		}
 		LOG.info("Quick start: the route is asked for")
 		destination = to
-		mode = activity.mapActions.routeMode
+		val mode = activity.leadingMode
+		this.mode = mode
 		val targets = app.targetPointsHelper
 		targets.removeAllWayPoints(false, true)
 		targets.navigateToPoint(to, true, -1, description)
-		activity.mapActions.enterRoutePlanningModeGivenGpx(null, null, null, true, false, MenuState.HEADER_ONLY)
+		activity.mapActions.enterRoutePlanningModeGivenGpx(null, mode, null, null, true, false, MenuState.HEADER_ONLY, null)
 		isWaiting = true
 		handler.postDelayed(late, LATE_MILLIS)
 		handler.postDelayed(tooLate, TOO_LATE_MILLIS)
