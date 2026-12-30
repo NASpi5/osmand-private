@@ -85,6 +85,9 @@ class TimeWindow(private val activity: MapActivity, private val asked: AskedTime
 	/** The day, counted from the one it is now. */
 	val day: Int get() = max(first, chosen?.let(::daysTo) ?: 0)
 
+	/** The night is not over yet: "tomorrow" could be the day it is by the clock as well as the one after it. */
+	val isLate: Boolean get() = page == Page.LAST && Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < NIGHT_HOURS
+
 	val hasBefore: Boolean get() = day > first
 	val hasAfter: Boolean get() = day < MOST_DAYS
 
@@ -138,6 +141,9 @@ class TimeWindow(private val activity: MapActivity, private val asked: AskedTime
 	private fun daysTo(at: Date): Int {
 		val noon = Calendar.getInstance().apply {
 			time = at
+			if (page == Page.LAST) {
+				add(Calendar.HOUR_OF_DAY, -NIGHT_HOURS)
+			}
 			set(Calendar.HOUR_OF_DAY, NOON)
 		}
 		return ((noon.timeInMillis - startOf(0, NOON).timeInMillis) / DAY_MS).roundToInt()

@@ -532,6 +532,9 @@ object FollowLab {
 			check("they are asked for without the buses", Ride.BUS !in both.asked.first().rides && Ride.METRO in both.asked.first().rides, both.asked.first())
 			check("then what goes later", it.more(trains) == buses && both.asked.last().isNone && it.more(trains) == null && both.others == 0)
 		}
+		val slow = Journey(way("tube", 800, 0).legs.dropLast(1) + ride("tube", 6600, 7000, listOf(p(4000, 0), p(4900, 0))) + walk(7000, 7100, p(4900, 0), to))
+		val waiting = Answers(trains + slow, buses)
+		search(waiting).let { check("nor one with such a long wait that one is there sooner on foot", slow.minutes > 100 && it.first() == trains.take(3), listOf(slow.minutes, it.first().size)) }
 		val none = Answers(null, buses)
 		search(none).let { check("where there is no train all is asked for at once", it.first() == buses && it.more(buses) == null && none.asked.size == 2) }
 		val walked = Answers(listOf(onFoot), buses)
