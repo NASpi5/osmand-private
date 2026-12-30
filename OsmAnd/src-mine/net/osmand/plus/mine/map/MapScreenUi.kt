@@ -59,16 +59,23 @@ import net.osmand.plus.mine.engine.MapEngine
 fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
 	val base = if (night) darkColorScheme() else lightColorScheme()
 	val surface = colorResource(if (night) R.color.mine_surface_dark else R.color.mine_surface_light)
+	val soft = colorResource(if (night) R.color.mine_surface_variant_dark else R.color.mine_surface_variant_light)
+	val grey = colorResource(if (night) R.color.mine_on_surface_variant_dark else R.color.mine_on_surface_variant_light)
 	MaterialTheme(
 		colorScheme = base.copy(
 			primary = colorResource(if (night) R.color.mine_accent_dark else R.color.mine_accent_light),
 			onPrimary = colorResource(if (night) R.color.mine_on_accent_dark else R.color.mine_on_accent_light),
 			surface = surface,
 			onSurface = colorResource(if (night) R.color.mine_on_surface_dark else R.color.mine_on_surface_light),
-			onSurfaceVariant = colorResource(
-				if (night) R.color.mine_on_surface_variant_dark else R.color.mine_on_surface_variant_light),
-			surfaceVariant = colorResource(
-				if (night) R.color.mine_surface_variant_dark else R.color.mine_surface_variant_light),
+			onSurfaceVariant = grey,
+			surfaceVariant = soft,
+			// Of its own the ground of a dialog and the track of a switch have some lilac in them
+			surfaceContainerLowest = surface,
+			surfaceContainerLow = surface,
+			surfaceContainer = surface,
+			surfaceContainerHigh = surface,
+			surfaceContainerHighest = soft,
+			outline = grey,
 			outlineVariant = colorResource(if (night) R.color.mine_outline_dark else R.color.mine_outline_light),
 			secondaryContainer = colorResource(
 				if (night) R.color.mine_accent_soft_dark else R.color.mine_accent_soft_light),

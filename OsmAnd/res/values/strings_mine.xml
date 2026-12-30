@@ -48,9 +48,12 @@
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
 	<string name="mine_settings_engine_detail" translatable="false">Smoother. Turn it off for OsmAnd\'s own map</string>
 	<string name="mine_settings_photos" translatable="false">Photos of places</string>
-	<string name="mine_settings_photos_detail" translatable="false">On the sheet of a place, with a few words on it, and small ones in the list of places found. They are from Wikipedia, which learns which places those were when you pull up the sheet or see the list.</string>
+	<string name="mine_settings_photos_detail" translatable="false">From Wikipedia, with a few words on the place</string>
+	<string name="mine_settings_photos_sent" translatable="false">Wikipedia learns which places you pull up the sheet of, and which you see in a list.</string>
+	<string name="mine_settings_sent" translatable="false">What is sent</string>
 	<string name="mine_settings_online" translatable="false">Online search</string>
-	<string name="mine_settings_online_detail" translatable="false">Finds places that are not in your offline maps. As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. Where you have no offline map, shops, cafés and the like come out of the same tiles as the map: their server learns which part of the map that was, not what you typed. OpenStreetMap is asked only when you tap “Search online”, press search and nothing else has that name, or open a place that is not in your offline maps.</string>
+	<string name="mine_settings_online_detail" translatable="false">Finds what is not in your offline maps</string>
+	<string name="mine_settings_online_sent" translatable="false">As you type a name, Wikipedia is asked for the towns and sights that begin with it, and a postcode goes to postcodes.io. A text with a number in it, such as an address, does not go to Wikipedia. Where you have no offline map, shops, cafés and the like come out of the same tiles as the map: their server learns which part of the map that was, not what you typed. OpenStreetMap is asked only when you tap “Search online”, press search and nothing else has that name, or open a place that is not in your offline maps.</string>
 	<string name="mine_settings_online_server" translatable="false">Search server</string>
 	<string name="mine_settings_online_server_about" translatable="false">Online search asks this server for places. It can be any that works like Nominatim, OpenStreetMap\'s own. Leave it empty for that one.</string>
 	<string name="mine_settings_online_server_address" translatable="false">Address</string>
@@ -566,7 +569,8 @@
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
-	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times from Transitous. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code.</string>
+	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times, from Transitous</string>
+	<string name="mine_transitous_sent" translatable="false">Transitous is a free service run by volunteers. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days.</string>
 	<string name="mine_departures" translatable="false">Departures</string>
 	<string name="mine_departures_loading" translatable="false">Loading departures</string>
 	<string name="mine_departures_failed" translatable="false">Departures unavailable</string>

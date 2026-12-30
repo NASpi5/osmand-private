@@ -137,6 +137,9 @@ internal fun isNamedAfter(result: SearchResult): Boolean {
 		it in NAMED_AFTER || it.startsWith("seamark") || isOnRoad(it) || isUnknown && (it in NAMED_AFTER_IF_UNKNOWN || it.startsWith("artwork")) } }
 }
 
+/** A lift, or a way into a station: no place of its own. */
+private fun isDoor(result: SearchResult): Boolean = typesOf(result).let { all -> all.isNotEmpty() && all.all { it in DOORS } }
+
 /** What is left of something, or what was: people go to see that, but Crystal Palace is a part of London now, and Heathrow an airport. */
 private fun isPast(result: SearchResult): Boolean = (result.`object` as? OnlinePlace)?.isPast
 	?: isPast(result.localeName.orEmpty(), (result.`object` as? Amenity)?.subType.orEmpty().split(';'))
@@ -180,6 +183,9 @@ private val NAMED_AFTER = setOf("information", "information_guidepost", "bicycle
 	"emergency_access_point", "ticket", "ticket_validator", "elevator", "toilets", "atm", "entrance", "entrance_main")
 
 private val NAMED_AFTER_IF_UNKNOWN = setOf("tunnel", "bridge", "memorial")
+
+private val DOORS = setOf("elevator", "subway_entrance", "entrance", "entrance_main")
+private val DOOR_WORDS = setOf("exit", "exits", "entrance", "entrances", "entry", "lift", "lifts", "elevator", "elevators", "gate", "door")
 
 private val RUINS = setOf("historic_ruins", "archaeological_site", "abandoned_poi")
 
@@ -276,12 +282,17 @@ internal class SearchList(private val question: Question, private val around: La
 	/** Those that may be meant: with "london museums" that is not the London Museum. */
 	private val world: List<SearchResult> = finds.world.filter { !typed.begins(it) || isWhole(it) }
 
-	private val fitting: List<SearchResult> = finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0)
-		.filter { isWanted(it) && (it !is KnownPlace || isWhole(it)) }
+	/** The lifts of a station and its ways in and out have its name. They are of use to who asks for one, and else only in the way. */
+	private val isDoorMeant = wordsOf(question.name).any { it in DOOR_WORDS }
+
+	private fun withoutDoors(places: List<SearchResult>): List<SearchResult> = if (isDoorMeant) places else places.filterNot(::isDoor)
+
+	private val fitting: List<SearchResult> = (finds.tiled + own?.results.orEmpty().take(own?.fitting ?: 0)
+		.filter { isWanted(it) && (it !is KnownPlace || isWhole(it)) }).let { all -> withoutDoors(all).ifEmpty { all } }
 
 	/** What does not have all of the words in its name, and is only for a list that would be empty: the most likely of it first. */
-	private val others: List<SearchResult> = own?.results.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted)
-	private val likely: List<SearchResult> = own?.best.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted)
+	private val others: List<SearchResult> = withoutDoors(own?.results.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted))
+	private val likely: List<SearchResult> = withoutDoors(own?.best.orEmpty().drop(own?.fitting ?: 0).filter(::isWanted))
 
 	/** What the text itself tells the place of: coordinates, a plus code. */
 	private val points: List<SearchResult> = own?.results.orEmpty().filter { isWanted(it) && isPoint(it) }
