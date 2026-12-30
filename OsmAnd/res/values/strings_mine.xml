@@ -749,7 +749,7 @@
 	<string name="mine_privacy_way_open" translatable="false">Directly</string>
 	<string name="mine_privacy_way_tor" translatable="false">Through Tor</string>
 	<string name="mine_privacy_way_vpn" translatable="false">VPN only</string>
-	<string name="mine_privacy_way_shut" translatable="false">Not at all</string>
+	<string name="mine_privacy_way_shut" translatable="false">Never</string>
 	<string name="mine_privacy_way_open_about" translatable="false">The fastest way. Every service sees your phone\'s IP address, and by that your provider and roughly where you are.</string>
 	<string name="mine_privacy_way_tor_about" translatable="false">Every service sees an IP address somewhere in the world instead of yours. That is slower, and some services may turn it away. It needs the free app Orbot, which brings Tor along. While Tor is not running, nothing goes out.</string>
 	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN instead of yours. While no VPN is on, nothing goes out.</string>

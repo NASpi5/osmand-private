@@ -8035,13 +8035,20 @@ class WaysOut:
 def _():
     """Who is asked for what, on a page of its own with a switch for each, and how the app goes online. Through Tor (tor.py stands for it) all of it goes there and nothing past it. Where that or a
     VPN is missing, or nothing is to go out, nothing does, and the app says why."""
+    # What is kept of the map goes first, by the page's own button: a second try of this step would else have on the phone what is to be asked for here
+    kept = "Delete kept pieces of the map and photos"
+    opened = open_privacy() and to_row(kept, 40)
+    deleted = opened and tap_for(kept, "Delete", text_only=True) and tap_for("Delete", "Deleted", 60, text_only=True)
+    check("privacy: what is kept of the map and of photos can be deleted there", deleted)
     over(51.5081, -0.1281, 16)
     opened = open_privacy()
     time.sleep(3)
     shot("privacy")
     found = dump("privacy")
     check("privacy: a row of the settings opens the page, and the app goes online directly", opened and chip_on(found, "Directly"),
-          [n.get("text") for n in shown(found, "Directly|Through Tor|VPN only|Not at all")])
+          [n.get("text") for n in shown(found, "Directly|Through Tor|VPN only|Never")])
+    ways_out = [bounds(n) for n in shown(found, "Directly|Through Tor|VPN only|Never", text_only=True)]
+    check("privacy: the four ways to go online stand in one line", len(ways_out) == 4 and max(b[1] for b in ways_out) - min(b[1] for b in ways_out) < 20, ways_out)
     found = to_row("OpenFreeMap · .*") or []
     told = [n.get("text") for n in shown(found, "OpenFreeMap · .*")]
     check("privacy: it tells how often the map's server was asked", told and re.fullmatch(r"OpenFreeMap · Asked (once|\d+ times), (last )?at \d.*", told[0]), told)
@@ -8050,17 +8057,29 @@ def _():
     time.sleep(1)
     shot("privacy-service")
     found = dump("privacy-service")
-    check("privacy: a tap tells who a service is, what it keeps and how it is without it", whole and all(shown(found, p, text_only=True) for p in (
-        "Who that is", "Its privacy policy", "When it is off", "Less about Photon, by komoot")))
+    # More than a screen of it, with letters as large as these
+    told, wanted = set(), ("Who that is", "What it keeps, by its own words", "Its privacy policy", "When it is off", "The last questions", "Less about Photon, by komoot")
+    for _ in range(5):
+        told |= {p for p in wanted if shown(found, p, text_only=True)}
+        if len(told) == len(wanted):
+            break
+        finger.move((540, 1700, 540, 1000), ms=500, hold=200)
+        time.sleep(1)
+        found = nodes()
+    check("privacy: a tap tells who a service is, what it keeps and how it is without it", whole and told >= set(wanted) - {"The last questions"}, sorted(told))
 
     # One service less
     def photon_switch():
-        return next((n for n in nodes() if n.get("content-desc") == "Photon, by komoot" and n.get("checkable") == "true"), None)
-    there = until(photon_switch, 10)
-    was = there is not None and there.get("checked") == "true"
-    if there is not None:
-        sh("input tap {} {}".format(*middle(there)))
-    off = until(lambda: [n for n in [photon_switch()] if n is not None and n.get("checked") == "false"], 10)
+        return [n for n in nodes() if n.get("content-desc") == "Photon, by komoot" and n.get("checkable") == "true"]
+    def press_photon():
+        """Its switch, from the head of the page on. What it was before."""
+        page = open_privacy() and to_row("More about Photon, by komoot")
+        there = until(photon_switch, 10) if page else None
+        if there:
+            sh("input tap {} {}".format(*middle(there[0])))
+        return there and there[0].get("checked")
+    was = press_photon() == "true"
+    off = until(lambda: [n for n in photon_switch() if n.get("checked") == "false"], 10)
     begun = len(photon.asked)
     typed("rifugio auronzo")
     time.sleep(7)
@@ -8068,11 +8087,8 @@ def _():
     dump("privacy-off")
     check("privacy: a service that is switched off there is not asked any more", was and off and len(photon.asked) == begun, (was, bool(off), photon.asked[begun:]))
     # The questions of today are there to be read, also those to a server that is none of the services
-    opened = open_privacy()
-    to_row("More about Photon, by komoot")
-    there = until(photon_switch, 10)
-    if there is not None:
-        sh("input tap {} {}".format(*middle(there)))
+    press_photon()
+    on = until(lambda: [n for n in photon_switch() if n.get("checked") == "true"], 10)
     typed("trattoria mario firenze")
     asked = until(lambda: len(photon.asked) > begun, 30)
     opened = open_privacy()
@@ -8081,15 +8097,15 @@ def _():
     shot("privacy-others")
     dump("privacy-others")
     seen = " ".join(n.get("text") for n in shown(found, r"(?s).*/api/\?.*"))
-    check("privacy: what was asked last can be read there", asked and "trattoria mario firenze" in seen, seen[:200])
+    check("privacy: what was asked last can be read there", on and asked and "trattoria mario firenze" in seen, (bool(on), bool(asked), seen[:200]))
     found = to_row("Clear the counts and questions above", 30) or []
     shot("privacy-end")
     dump("privacy-end")
     check("privacy: at its end it has what stays on the phone, to be deleted", all(shown(found, p, text_only=True) for p in (
         "Recent searches and places", "Delete kept pieces of the map and photos")))
 
-    # Not at all
-    page = open_privacy() and tap_for("Not at all", "Nothing goes out.*", text_only=True)
+    # Never
+    page = open_privacy() and tap_for("Never", "Nothing goes out.*", text_only=True)
     shot("privacy-shut")
     dump("privacy-shut")
     out = WaysOut()
@@ -8138,7 +8154,7 @@ def _():
         begun = len(photon.asked)
         typed("getreidegasse 9 salzburg")
         found_far = until(lambda: len(photon.asked) > begun, 30)
-        follow("geo:51.5074,-0.1223?z=17&q=Embankment+Underground+Station")
+        follow("geo:51.5074,-0.1223?q=51.5074,-0.1223(Embankment)")
         wait_for(SHEET, 60, text_only=True)
         until(lambda: any(host == "api.tfl.gov.uk" for host, _ in tor.servers(since)), 40)
         time.sleep(3)
