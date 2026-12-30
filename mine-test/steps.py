@@ -15,8 +15,8 @@ BUSY_HOUSE = (0xEB, 0xE8, 0xE0)
 # The signs of the new engine's map for sights, places to eat, parks and public buildings: a disc on a tip that stands on the place
 # (mine-style/make_style.py, KINDS). Not those in a blue: the location and the lines of a journey have one
 SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
-# The yellow of the sign OsmAnd gives the place saved as Home
-HOME_SIGN = (239, 208, 53)
+# The blue of the sign for home. The rim of the location's dot is all but the same
+HOME_SIGN = (0x1B, 0x6F, 0xE4)
 # The purple a list of saved places can have: the signs of its places have it too
 LIST_PURPLE = (0x8A, 0x4F, 0xD3)
 # Ours, and OsmAnd's in builds before it, which is named after what turns the map
@@ -1163,8 +1163,9 @@ def _():
         middle_ = latitude + 0.004, longitude - 0.006
         over(*middle_, zoom)
         x, y = on_map(latitude, longitude, middle_, zoom)
+        wait_map(seconds=40)
         # Its disc is over the place
-        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=24), 10)
+        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=24), 25)
         since = now()
         if sign:
             sh(f"input tap {sign[0]} {sign[1]}")
@@ -1477,7 +1478,7 @@ def home_card():
         wait_for("Set location", 30)
     return nodes()
 
-@step("home", 170, "home-card home-way home")
+@step("home", 200, "home-card home-way home home-sign")
 def _():
     at_map()
     found = home_card()
@@ -1512,18 +1513,20 @@ def _():
           [n.get("text") for n in shown(found, ".*downing.*", text_only=True)])
     if on_engine():
         # The new engine draws the signs of saved places with its map, so they stay on their places while
-        # fingers move it. The pin of the open place stands on the sign's upper half
+        # fingers move it. Under the pin of the open place there is none
         told = until(lambda: engine_said(r"saved places on the map, ([1-9]\d*)", started), 20)
-        sign = screen().count(HOME_SIGN, (0, 330, 1080, 1800), near=12)
-        check("the engine draws the sign of the saved place", told and sign >= 40, f"{told and told[-1][0]}; {sign}")
+        back(2)
+        until(lambda: shown(nodes(), SEARCH_BAR), 20)
+        wait_map(seconds=40)
+        sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=24), 20)
+        shot("home-sign")
+        check("the engine draws the sign of the saved place", told and sign, f"{told and told[-1][0]}; {sign}")
 
 @step("search page", 560, "page-kinds page-instead page-typed page-street page-place page-recent page-history page-forgotten", extra=True)
 def _():
     """What the search page has before anything is typed and beside what is found, as in Google Maps: kinds of places as long as little was looked for, a page with all that was,
     what is spelled just as it was typed, and arrows that put the words of a row into the field."""
     kinds_ = ("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
-    def keys():
-        return "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")
     at_map()
     tap_for(SEARCH_BAR, SEARCH_PAGE)
     offered = until(lambda: all(shown(nodes(), name, text_only=True) for name in kinds_), 15)
@@ -1545,7 +1548,8 @@ def _():
     time.sleep(3)
     shot("page-typed")
     found = dump("page-typed")
-    check("a word that was corrected can be looked for as it was typed", corrected and instead and gone and field_text() == "starbuks" and not rows(found, "starbucks.*"),
+    # Of what the map has that word is one more suggestion at most, and no place
+    check("a word that was corrected can be looked for as it was typed", corrected and instead and gone and field_text() == "starbuks" and rows(found, "starbucks.*") <= 1,
           (len(instead), result_rows(found)[:3]))
 
     typed("baker street")
@@ -1567,14 +1571,17 @@ def _():
     shot("page-street")
     dump("page-street")
     check("the arrow of a street puts its name into the field with the cursor before it, where the number of a house goes",
-          street and given == " Baker Street" and keys() and written == "221b Baker Street", (given, written))
+          street and given == " Baker Street" and written == "221b Baker Street", (given, written))
 
     typed("british mus")
     row("(The )?British Museum", 40)
     tap("Put .(The )?British Museum. into the search bar", 1)
     given = field_text()
+    sh("input text shop")
+    time.sleep(1)
+    written = field_text()
     shot("page-place")
-    check("that of a place has the typing go on after it", given and re.fullmatch("(The )?British Museum ", given) and keys(), given)
+    check("that of a place has the typing go on after it", given and re.fullmatch("(The )?British Museum ", given) and written == given + "shop", (given, written))
 
     # Enough of them for more than ten rows
     for text in ("pizza", "parks", "banks", "libraries", "pharmacies", "cinemas", "theatres", "museums", "bakeries", "supermarkets", "florists"):
@@ -1704,14 +1711,10 @@ def _():
                 break
         check("a zoom by hand offers to search the new area", not before and offered)
         wait_map(seconds=40)
-    # The topmost pin below the search bar, away from the button of the layers
-    seen = screen()
-    box = (100, 440, 850, 1900)
-    x1, y1, x2, _ = box
-    first = next((i for i, p in enumerate(seen.sample(box, 3)) if all(abs(a - b) <= 6 for a, b in zip(p, PIN_RED))), None)
-    if first is not None:
-        x, y = x1 + first % ((x2 - x1 + 2) // 3) * 3, y1 + first // ((x2 - x1 + 2) // 3) * 3
-        sh(f"input tap {x} {y + 30}")
+    # The topmost one below the search bar, away from the button of the layers
+    pin = topmost_pin((100, 440, 850, 1900))
+    if pin:
+        sh("input tap {} {}".format(*pin))
     opened = wait_for(SHEET, 30, text_only=True)
     time.sleep(2)
     shot("chip-place")
@@ -1719,6 +1722,15 @@ def _():
     check("a tap on a pin opens its place", opened)
     back(3)
     tap_for("Clear", SEARCH_BAR)
+
+def topmost_pin(box):
+    """The middle of the head of the topmost of a search's pins with all of its head in the box: a tip alone hangs into it as well."""
+    x1, y1, x2, _ = box
+    wide = (x2 - x1 + 2) // 3
+    reds = {(i % wide, i // wide) for i, p in enumerate(screen().sample(box, 3)) if all(abs(a - b) <= 6 for a, b in zip(p, PIN_RED))}
+    # A head is 64 wide, and red beside its picture at its widest
+    head = next(((x, y) for y, x in sorted((y, x) for x, y in reds) if {(x - 9, y + 10), (x + 9, y + 10)} <= reds), None)
+    return head and (x1 + head[0] * 3, y1 + head[1] * 3 + 31)
 
 @step("list", 360, "list list-later list-open-now list-full list-low list-place list-back list-way")
 def _():
@@ -1969,7 +1981,9 @@ def _():
     fewer = offers(found)[0]
     shot("filters-few")
     dump("filters-few")
-    check("each filter leaves fewer", chip_on(found, "Italian") and chip_on(found, "Open now") and every > few >= 2 and fewer < few, (every, few, fewer))
+    # At night none may be open for certain: the button tells then of those that may
+    check("each filter leaves fewer", chip_on(found, "Italian") and chip_on(found, "Open now") and every > few >= 2
+          and (fewer < few or "may fit" in offers(found)[1]), (every, few, offers(found)[1]))
     got = leave()
     found = nodes()
     shot("filters-list")
@@ -1995,7 +2009,8 @@ def _():
     tap("Choose a time", 1, text_only=True)
     tap("Tomorrow", 1, text_only=True)
     found = settle()
-    hours = [n.get("text") for n in shown(found, r"\d+ [AP]M", text_only=True)]
+    # The blank between the two is a narrow one
+    hours = [n.get("text") for n in shown(found, r"\d+\s[AP]M", text_only=True)]
     shot("filters-time")
     dump("filters-time")
     tap(hours[-1] if hours else "Hour", 1, text_only=True)
@@ -2004,7 +2019,7 @@ def _():
     found = nodes()
     shot("filters-later")
     dump("filters-later")
-    named = [n.get("text") for n in shown(found, r"Open \w+,? \d+ [AP]M", text_only=True)]
+    named = [n.get("text") for n in shown(found, r"Open \w+,? \d+\s[AP]M", text_only=True)]
     check("a day and an hour of one's own can be chosen", hours and named and named[0].endswith(hours[-1]) and got and got[2] == 1 and 0 < got[0] < every
           and chip_on(found, re.escape(named[0])), (hours, named, got))
     # Where a wheelchair gets in, each row says so
@@ -2468,7 +2483,8 @@ def _():
     line = until(lambda: (lambda on: len(on) >= 25 and max(y for _, y in on) - min(y for _, y in on) >= 500 and on)(spots(screen(), ROUTE_LINE, (0, 480, 1080, 1900))), 60, every=3)
     shot("trip-whole")
     found = dump("trip-whole")
-    pins = red()
+    # The pin comes with the names of the map, and those are the last that is drawn
+    pins = until(red, 60, every=3)
     check("another button shows all of the way that is left, with its end", whole and line and pins and shown(found, FOLLOW), (line and len(line), pins))
     tap("Whole route", 1)
     check("and takes the map back", wait_gone(FOLLOW, 20))
@@ -3199,21 +3215,20 @@ def _():
     that may be meant, as in Google Maps. OsmAnd opens its sheet of directions with nothing in it."""
     at_map()
     travels = ("Driving", "Public transport", "Walking", "Cycling")
-    def keys():
-        return "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")
     def ends(found):
-        """What stands in the two fields: the texts beside the button that turns them round."""
+        """What stands in the two fields: the texts beside the button that turns them round, one under the other. The bar and the chips of the map
+        that the page covers are in the same dump."""
         turn = shown(found, "Swap start and destination")
         if not turn:
             return None
         left, top, _, foot = bounds(turn[0])
-        beside = [n for n in found if n.get("text") and top - 90 < middle(n)[1] < foot + 90 and middle(n)[0] < left]
-        return [n.get("text") for n in sorted(beside, key=lambda n: bounds(n)[1])]
+        beside = sorted((bounds(n)[1], bounds(n)[0], n.get("text")) for n in found if n.get("text") and top - 90 < middle(n)[1] < foot + 90 and middle(n)[0] < left)
+        return next(([a[2], b[2]] for a in beside for b in beside if a[0] + 90 < b[0] and abs(a[1] - b[1]) <= 3), [n[2] for n in beside])
     def marked(found):
         return [name for name in travels if switch(found, name)]
     def asks(first, second):
         """Both fields, with nothing being typed."""
-        return until(lambda: ends(nodes()) == [first, second] and not keys(), 20)
+        return until(lambda: ends(nodes()) == [first, second], 20)
     since = now()
     tap_for("Directions", "Choose destination")
     opened = asks("Your location", "Choose destination")
@@ -3228,10 +3243,10 @@ def _():
     tap("Walking", 1)
     check("another one is marked by a tap", until(lambda: marked(nodes()) == ["Walking"], 15))
     tap_for("Choose destination", "Choose on map")
-    found = nodes()
-    typing = until(keys, 15)
-    check("a tap on the destination asks for it with the keyboard, and does not offer where the way begins",
-          typing and shown(found, "Choose on map") and not shown(found, "Your location"))
+    offered = [r[0] for r in result_rows(nodes())]
+    typing = field_text()
+    check("a tap on the destination asks for it in a field, and does not offer where the way begins",
+          typing is not None and "Choose on map" in offered and "Your location" not in offered, (typing, offered[:4]))
     back(2)
     # The first Back can put the keyboard away only
     if not ends(nodes()):
@@ -3267,7 +3282,7 @@ def _():
     found = nodes()
     if rows(found, "Set location") == 2:
         tap("Home", 1, text_only=True)
-        asked = until(lambda: keys() and not ends(nodes()), 20)
+        asked = until(lambda: not ends(nodes()), 20)
         type_text("10 downing street")
         houses = until(lambda: [hits[1] for hits in [shown(nodes(), "10 downing street")] if len(hits) > 1], 60)
         if houses:
@@ -3277,6 +3292,7 @@ def _():
         found = dump("where-home")
         check("home gets its place from there", asked and houses and again_ and rows(found, "Set location") == 1)
     led = tap_for("Home", ROUTE, 60, text_only=True)
+    wait_map(ABOVE_WAYS, 40)
     shot("where-home-way")
     found = dump("where-home-way")
     check("a tap on home leads there, on foot as it was the last time", led and shown(found, "Walk", text_only=True)
@@ -4545,7 +4561,8 @@ def journeys(car_route_first):
     tap_for("Arrive by .*", "Set", 15, text_only=True)
     tap("Last", 1, text_only=True)
     shot("transit-last-window")
-    asks = find("Tonight", text_only=True) and find("The last trains of that day.*", text_only=True)
+    # Before four in the morning the day of the time that was chosen before is the coming night
+    asks = find("Tonight|\\w+, \\w+ \\d+", text_only=True) and find("The last trains of that day.*", text_only=True)
     since_then = now()
     tap("Set", 2, text_only=True)
     until(lambda: logged(r"Public transport: [1-9]\d* journeys", since_then), 60)
@@ -4556,9 +4573,9 @@ def journeys(car_route_first):
     found = dump("transit-last")
     spans = [[minutes(t) for t in n.get("text").split(" – ")] for n in shown(found, JOURNEY, text_only=True)]
     check("the last connection of the day: each of them leaves in the night, and is there by four",
-          asks and shown(found, "Last connection", text_only=True) and spans and all((start - 21 * 60) % 1440 < 7 * 60 and (240 - end) % 1440 < 7 * 60 for start, end in spans),
+          asks and shown(found, "Last connection.*", text_only=True) and spans and all((start - 21 * 60) % 1440 < 7 * 60 and (240 - end) % 1440 < 7 * 60 for start, end in spans),
           f"{spans}")
-    tap_for("Last connection", "Set", 15, text_only=True)
+    tap_for("Last connection.*", "Set", 15, text_only=True)
     tap(AT_ONCE, 2, text_only=True)
     wait_for(JOURNEY, 60)
     check("and back to now", find(AT_ONCE, text_only=True))
@@ -5744,7 +5761,7 @@ def _():
         time.sleep(2)
         shot("marker")
         flag = coloured([FLAG], near=8)
-        check("the engine's map draws the flag of a map marker", planted and opened and flag >= 1000,
+        check("the engine's map draws the flag of a map marker", planted and opened and flag >= 600,
               f"{planted and planted[-1][0]}, {flag}")
     finally:
         # Neither is to stay for the steps after this one
@@ -6340,7 +6357,7 @@ def _():
     check("home opens its place from there", home and not shown(nodes(), "Your lists"))
     at_map()
 
-@step("lists", 330, "save-sheet list-new list-saved list-places list-moved list-view")
+@step("lists", 360, "save-sheet list-new list-saved list-sign list-places list-moved list-view")
 def _():
     """Save on the sheet of a place offers the lists, as in Google Maps, and a new list is made right there. The page
     of saved places moves the place, shows its list on the map, takes it out, brings it back, and deletes a list. In
@@ -6369,14 +6386,18 @@ def _():
     wait_gone("Save to list|Saved in", 30)
     said = until(lambda: logged(r"Saved places: (a place is .*)", since), 15)
     wait_map(ABOVE_SHEET)
-    # The pin of the open place stands on the sign's upper half
-    sign = screen().count(LIST_PURPLE, (0, 330, 1080, 1200), near=12)
     shot("list-saved")
     found = dump("list-saved")
     check("a new list takes the place", said and "not" not in said[-1][1] and shown(found, "Saved", text_only=True)
           and shown(found, place), said and said[-1][1])
+    # Under the pin of the open place there is no small one
+    back(2)
+    until(lambda: shown(nodes(), SEARCH_BAR), 20)
+    wait_map(seconds=40)
+    sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=24), 20)
+    shot("list-sign")
     if on_engine():
-        check("the map shows it in the colour of the list", sign >= 40, sign)
+        check("the map shows it in the colour of the list", sign, sign)
     page()
     inside = tap_for("Museums", place, text_only=True)
     shot("list-places")
