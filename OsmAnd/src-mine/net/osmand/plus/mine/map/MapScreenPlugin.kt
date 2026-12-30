@@ -347,8 +347,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.isComing() == true
 
 	/** What takes that [sheet] to its place, see [SheetGlide]. */
-	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End): SheetGlide? =
-		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end) }
+	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End, step: Runnable?): SheetGlide? =
+		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end, step) }
 
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0

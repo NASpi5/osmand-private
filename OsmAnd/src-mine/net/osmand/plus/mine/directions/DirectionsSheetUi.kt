@@ -3,6 +3,7 @@ package net.osmand.plus.mine.directions
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -70,7 +72,10 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 		if (state.isPage && opened != null) {
 			Column(Modifier.fillMaxWidth()) {
 				Row(Modifier.fillMaxWidth().height(44.dp).padding(start = PAGE_START, end = SIDE - ROUND_ROOM), verticalAlignment = Alignment.CenterVertically) {
-					Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Lines(opened) }
+					Row(
+						Modifier.weight(1f).pointerInput(sheet) { detectTapGestures { sheet.onHeadTapped() } }.horizontalScroll(rememberScrollState()).padding(end = 8.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) { Lines(opened) }
 					SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
 				}
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

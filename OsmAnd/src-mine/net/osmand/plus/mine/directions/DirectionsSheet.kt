@@ -150,6 +150,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			}
 		}
 		val fragment = fragment() ?: return
+		fragment.stopPage()
 		if (state.isUpright) {
 			if (isOpen) {
 				listState = fragment.currentMenuState
@@ -160,6 +161,11 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		}
 		fragment.updateLayout()
 		list.wantsFit = true
+	}
+
+	/** A tap on the lines of a journey, which can be pulled along and take it for that. */
+	fun onHeadTapped() {
+		fragment()?.onHeadTapped()
 	}
 
 	/** Called once OsmAnd has chosen its [cards]: a way to go is told on the sheet itself, and that is low then. */
@@ -182,6 +188,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		summary.value.visibility = if (next == Content.WAYS) View.VISIBLE else View.GONE
 		foot.value.visibility = if (next == Content.WAYS || state.isPage) View.VISIBLE else View.GONE
 		val fragment = fragment() ?: return
+		fragment.stopPage()
 		if (state.isUpright) {
 			if (next != Content.WAYS) {
 				if (fragment.currentMenuState == MenuState.HEADER_ONLY) {

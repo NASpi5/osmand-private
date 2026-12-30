@@ -383,7 +383,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	}
 
 	/** Called by the list once all the steps it is to show are written: they come a few at a time. */
-	fun stepsWritten() = fitSheet()
+	fun stepsWritten() {
+		fitSheet()
+		// They stand there already, and nothing else would have the sheet measured again
+		view.value.requestLayout()
+	}
 
 	fun askForTraffic() = askTrafficKey()
 
