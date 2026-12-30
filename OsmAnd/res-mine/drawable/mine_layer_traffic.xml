@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The traffic on its roads: our own drawing, for the tiles of the layers -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="56dp"
+	android:height="56dp"
+	android:viewportWidth="56"
+	android:viewportHeight="56">
+	<path
+		android:pathData="M0,0h56v56h-56z"
+		android:fillColor="#ECEFF3" />
+	<path
+		android:pathData="M0,38c8,-3 15,0 18,7c2,5 2,8 2,11h-20z"
+		android:fillColor="#C4EBCF" />
+	<path
+		android:pathData="M39,0c1,8 8,13 17,13v-13z"
+		android:fillColor="#90DAEE" />
+	<path
+		android:pathData="M-3,24L28,31"
+		android:strokeColor="#1EA362"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M28,31L59,37"
+		android:strokeColor="#F5A623"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M22,-3L28,31"
+		android:strokeColor="#D93025"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+	<path
+		android:pathData="M28,31L33,59"
+		android:strokeColor="#1EA362"
+		android:strokeWidth="5"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>

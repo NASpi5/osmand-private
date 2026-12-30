@@ -71,7 +71,7 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 			Column(Modifier.fillMaxWidth()) {
 				Row(Modifier.fillMaxWidth().height(44.dp).padding(start = PAGE_START, end = SIDE - ROUND_ROOM), verticalAlignment = Alignment.CenterVertically) {
 					Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Lines(opened) }
-					SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
+					SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_transit_all_journeys), sheet.transit::closePage)
 				}
 				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 			}
@@ -103,8 +103,8 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 
 @Composable
 private fun RoundButtons(sheet: DirectionsSheet) {
-	SheetButton(R.drawable.ic_action_filter, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
-	SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_close), sheet::close)
+	SheetButton(R.drawable.mine_ic_options, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
+	SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_close), sheet::close)
 }
 
 /** How large the times are written, and how far the tabs are apart. */
@@ -257,22 +257,22 @@ fun DirectionsFoot(sheet: DirectionsSheet) {
 		Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = SIDE), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			val canStart = state.isOnTrip || state.isFromHere
 			if (canStart) {
-				Pill(R.drawable.ic_action_start_navigation,
+				Pill(R.drawable.mine_ic_start,
 					stringResource(if (state.isOnTrip) R.string.shared_string_resume else R.string.shared_string_control_start), filled = true, onClick = sheet::start)
 			}
 			// The hour that the times are for, where it is seen at once
 			val isLater = list.asked.own != null && !state.isOnTrip
 			if (isLater) {
-				Pill(R.drawable.ic_action_time, askedText(LocalContext.current, list.asked.time), onClick = sheet::askTime)
+				Pill(R.drawable.mine_ic_clock, askedText(LocalContext.current, list.asked.time), onClick = sheet::askTime)
 			}
 			// From somewhere else than here there is nothing to set off on: the steps are what one looks at
-			Pill(R.drawable.ic_action_list_flat, stringResource(R.string.mine_way_steps), filled = !canStart, onClick = list::showSteps)
+			Pill(R.drawable.mine_ic_list, stringResource(R.string.mine_way_steps), filled = !canStart, onClick = list::showSteps)
 			if (state.isOnTrip) {
-				Pill(R.drawable.ic_action_remove_dark, stringResource(R.string.shared_string_control_stop), onClick = sheet::stop)
+				Pill(R.drawable.mine_ic_close, stringResource(R.string.shared_string_control_stop), onClick = sheet::stop)
 			} else {
-				Pill(R.drawable.ic_action_plus, stringResource(R.string.mine_way_add_stops), onClick = list::addStop)
+				Pill(R.drawable.mine_ic_plus, stringResource(R.string.mine_way_add_stops), onClick = list::addStop)
 				if (!isLater && list.state.knowsLater) {
-					Pill(R.drawable.ic_action_time, stringResource(R.string.mine_way_leave_later), onClick = sheet::askTime)
+					Pill(R.drawable.mine_ic_clock, stringResource(R.string.mine_way_leave_later), onClick = sheet::askTime)
 				}
 			}
 		}

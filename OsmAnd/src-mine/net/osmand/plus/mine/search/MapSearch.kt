@@ -103,6 +103,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	private val showSearching = Runnable { state.searchingArea = true }
 
 	fun attach() {
+		list.onPart = { fitPart() }
 		mapView.addMapLocationListener(offerArea)
 		MapEngine.onMovedByHand = movedByHand
 	}
@@ -170,7 +171,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		// "Museums in London" are those that everybody goes to, "museums near Victoria station" are the nearest
 		findType(type, box, around, LEAST_PLACES, counts, isNearest = around != null && zoom >= AREA_ZOOM) { found ->
 			// The list leaves out what is closed, and all that is not wished for
-			val places = if (counts == null) found else list.state.places.map { it.place }
+			val places = if (counts == null) found else list.shown
 			// On its way to that area, the map has nothing to fit
 			if (around == null || places.count { box.containsLatLon(it.location) } < minOf(LEAST_SEEN, places.size)) {
 				fitPins(around, LEAST_SEEN)
@@ -354,6 +355,16 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		waitForMap()
 		pins.fit(covered(), list.covered,
 			if (isAlongRoute) app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } else around, least, bestFirst)
+	}
+
+	/** The map goes to that part of the trip which the list is about, or shows all of it again. */
+	private fun fitPart() {
+		if (list.isOfPart) {
+			waitForMap()
+			pins.fit(covered(), list.covered, least = LEAST_SEEN, bestFirst = true)
+		} else {
+			fitPins()
+		}
 	}
 
 	/** No offer to search another area while the search itself moves the map. */

@@ -27,7 +27,7 @@ import java.text.Collator
 
 /** One saved place, as the page shows it. */
 class SavedPlace(val point: FavouritePoint, val name: String, val detail: String, val metres: Double,
-	val distance: String, @DrawableRes val iconId: Int, @ColorInt val colour: Int)
+	val distance: String, val sign: SavedSign)
 
 /** Home or work: [place] is null until it is set. */
 class SavedLabel(val type: PointType, @StringRes val titleId: Int, @DrawableRes val iconId: Int, val place: SavedPlace?)
@@ -245,9 +245,9 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 	private fun load() {
 		val favourites = app.favoritesHelper
 		state.labels = listOf(
-			SavedLabel(PointType.HOME, R.string.mine_home, R.drawable.ic_action_home_dark,
+			SavedLabel(PointType.HOME, R.string.mine_home, R.drawable.mine_ic_home,
 				favourites.getSpecialPoint(SpecialPointType.HOME)?.let { place(it, here()) }),
-			SavedLabel(PointType.WORK, R.string.mine_work, R.drawable.ic_action_work,
+			SavedLabel(PointType.WORK, R.string.mine_work, R.drawable.mine_ic_work,
 				favourites.getSpecialPoint(SpecialPointType.WORK)?.let { place(it, here()) }))
 		state.lists = saved.lists()
 		state.list?.let { before ->
@@ -278,8 +278,7 @@ class SavedPage(private val activity: MapActivity, private val saved: SavedPlace
 		val metres = MapUtils.getDistance(from, point.latitude, point.longitude)
 		val colour = app.favoritesHelper.getColorWithCategory(point, app.getColor(R.color.color_favorite))
 		return SavedPlace(point, point.getDisplayName(app), detail.orEmpty().lineSequence().first(), metres,
-			OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), point.getOverlayIconId(app),
-			colour or (0xFF shl 24))
+			OsmAndFormatter.getFormattedDistance(metres.toFloat(), app), SavedSign(app, point, colour))
 	}
 
 	private companion object {

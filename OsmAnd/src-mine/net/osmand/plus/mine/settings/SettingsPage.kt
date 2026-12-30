@@ -132,9 +132,8 @@ class SettingsPage(private val activity: MapActivity) {
 
 	/** The traffic leaves the map and the driving times with it. */
 	fun removeTrafficKey() {
-		tomtom?.removeKey()
 		Traffic.setOn(activity, false)
-		MapEngine.trafficChanged()
+		tomtom?.removeKey()
 		state.editingTrafficKey = false
 	}
 

@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,7 +15,6 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.poi.PoiUIFilter
-import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.transport.TransportLinesMenu
 import net.osmand.plus.transport.TransportType
 
@@ -62,6 +60,11 @@ class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom
 	fun attach(parent: ViewGroup) {
 		parent.addView(view, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
 	}
+
+	/** Whether the map shows more than it does by itself. */
+	val isAnyOn: Boolean
+		get() = transport.isShowAnyTransport || app.routeLayersHelper.isCycleRoutesEnabled
+			|| MapEngine.isOn(activity) && (MapEngine.isSatellite(activity) || Traffic.isOn(activity))
 
 	fun open(night: Boolean) {
 		state.transit = transport.isShowAnyTransport
@@ -162,18 +165,6 @@ class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom
 		activity.refreshMap()
 	}
 
-	/** OsmAnd's own icon of a bicycle parking, which the map shows too. */
-	@get:DrawableRes
-	val bikeParkingIcon: Int by lazy {
-		val name = app.poiTypes.getPoiTypeByKey(BIKE_PARKING_KIND)?.let { RenderingIcons.getIconNameForPoiType(it) }
-		val large = if (name == null) 0 else RenderingIcons.getBigIconResourceId(name)
-		when {
-			large != 0 -> large
-			name != null -> RenderingIcons.getResId(name) ?: R.drawable.ic_action_parking_dark
-			else -> R.drawable.ic_action_parking_dark
-		}
-	}
-
 	/** Buildings stand up once the map is tilted. */
 	fun setBuildings(on: Boolean) {
 		settings.ENABLE_3D_MAP_OBJECTS.set(on)
@@ -215,8 +206,7 @@ class LayersSheet(private val activity: MapActivity, internal val tomtom: TomTom
 		val TRANSIT = listOf(TransportType.TRANSPORT_STOPS, TransportType.SUBWAY, TransportType.TRAIN,
 			TransportType.LIGHT_RAIL, TransportType.TRAM)
 
-		/** OsmAnd's name of the kind of place, and of the choice to show that kind. */
-		const val BIKE_PARKING_KIND = "bicycle_parking"
-		const val BIKE_PARKING = PoiUIFilter.STD_PREFIX + BIKE_PARKING_KIND
+		/** OsmAnd's name of the choice to show these on the map. */
+		const val BIKE_PARKING = PoiUIFilter.STD_PREFIX + "bicycle_parking"
 	}
 }

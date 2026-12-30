@@ -10,6 +10,7 @@ import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RoutingEnvironment
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.router.GeneralRouter
 import net.osmand.router.RouteCalculationProgress
 import net.osmand.router.RoutePlannerFrontEnd.RouteCalculationMode
 import net.osmand.router.RouteSegmentResult
@@ -46,7 +47,7 @@ internal class PhoneRoutes(private val app: OsmandApplication) {
 			val ways = ArrayList<List<RouteSegmentResult>>()
 			ways.add(result.list)
 			ways.addAll(result.alternatives)
-			ways.filter { it.isNotEmpty() && share(it, roads) < MAX_SHARED }.take(most).map { made(it, from, end, mode) }.filter { it.isCalculated }
+			ways.filter { it.isNotEmpty() && share(it, roads) < MAX_SHARED }.take(most).map { made(it, context, from, end, mode) }.filter { it.isCalculated }
 		}
 	}
 
@@ -56,7 +57,7 @@ internal class PhoneRoutes(private val app: OsmandApplication) {
 		val route = try {
 			environment(mode, LatLon(start.latitude, start.longitude), end)?.let { environment ->
 				withMaps(environment, progress) { context ->
-					RoadsAlong(environment.router, context).find(line)?.let { made(it, start, end, mode) }?.takeIf { it.isCalculated }
+					RoadsAlong(environment.router, context).find(line)?.let { made(it, context, start, end, mode) }?.takeIf { it.isCalculated }
 				}
 			}
 		} catch (e: Exception) {
@@ -125,7 +126,10 @@ internal class PhoneRoutes(private val app: OsmandApplication) {
 
 	private val isLeftSide: Boolean get() = app.settings.DRIVING_REGION.get().leftHandDriving
 
-	private fun made(roads: List<RouteSegmentResult>, start: Location, end: LatLon, mode: ApplicationMode): RouteCalculationResult {
+	private fun made(roads: List<RouteSegmentResult>, context: RoutingContext, start: Location, end: LatLon, mode: ApplicationMode): RouteCalculationResult {
+		// By the same pace as the route itself, see RouteProvider
+		val speed = app.settings.DEFAULT_SPEED
+		Pace.of(context.router as GeneralRouter, if (speed.isSetForMode(mode)) speed.getModeValue(mode) else null)?.tell(roads)
 		val params = RouteCalculationParams()
 		params.ctx = app
 		params.mode = mode

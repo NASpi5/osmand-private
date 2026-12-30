@@ -49,7 +49,8 @@ internal fun AreasSheetUi(sheet: AreasSheet) {
 			onDismissRequest = { sheet.close() },
 			sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 			containerColor = colors.surface,
-			contentColor = colors.onSurface
+			contentColor = colors.onSurface,
+			dragHandle = { ModalSheetHandle() }
 		) {
 			Column(
 				Modifier
@@ -128,14 +129,14 @@ private fun AreaRow(area: EngineAreas.Area, sheet: AreasSheet) {
 			.heightIn(min = 56.dp),
 		verticalAlignment = Alignment.CenterVertically
 	) {
-		Icon(painterResource(R.drawable.ic_map), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+		Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
 		Spacer(Modifier.width(16.dp))
 		Column(Modifier.weight(1f)) {
 			Text(name, style = MaterialTheme.typography.bodyLarge)
 			Text(about, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 		}
 		IconButton(onClick = { sheet.delete(area) }) {
-			Icon(painterResource(R.drawable.ic_action_delete_dark), stringResource(R.string.mine_areas_delete, name),
+			Icon(painterResource(R.drawable.mine_ic_delete), stringResource(R.string.mine_areas_delete, name),
 				tint = colors.onSurfaceVariant)
 		}
 	}

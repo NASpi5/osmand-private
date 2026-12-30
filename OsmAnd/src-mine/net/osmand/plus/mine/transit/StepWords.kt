@@ -38,7 +38,7 @@ internal class StepWords(private val app: OsmandApplication) {
 			Doing.LEAVE -> {
 				val left = whole(leg.from.at.time - now)
 				Words(if (left == 0) context.getString(R.string.mine_transit_now) else context.getString(R.string.mine_follow_leave_in, tripTime(context, left * 60)),
-					listOfNotNull(clock(context, leg.from.at, leg.from.zone), next?.let(::leaving), next?.let(::standing)).joinToString(DOT), short(left), R.drawable.ic_action_time)
+					listOfNotNull(clock(context, leg.from.at, leg.from.zone), next?.let(::leaving), next?.let(::standing)).joinToString(DOT), short(left), R.drawable.mine_ic_clock)
 			}
 			Doing.WALK -> {
 				val left = max(1, minutes(leg.to.at.time - now))
@@ -67,7 +67,7 @@ internal class StepWords(private val app: OsmandApplication) {
 						if (leg.stops.isEmpty()) short(minutes(leg.to.at.time - now)) else context.resources.getQuantityString(R.plurals.mine_follow_stops, left, left), modeIcon(leg.mode), leg)
 				}
 			}
-			Doing.THERE -> Words(context.getString(R.string.mine_notice_there), to, null, R.drawable.ic_action_flag)
+			Doing.THERE -> Words(context.getString(R.string.mine_notice_there), to, null, R.drawable.mine_ic_flag)
 		}
 	}
 
@@ -92,7 +92,7 @@ internal class StepWords(private val app: OsmandApplication) {
 	fun arrival(journey: Journey, now: Long): String =
 		context.getString(R.string.mine_notice_arrival, clock(context, journey.end.at, journey.end.zone), tripTime(context, minutes(journey.end.at.time - now) * 60))
 
-	private fun hitch(title: String, about: String) = Words(title, about, null, R.drawable.ic_action_alert, isHitch = true)
+	private fun hitch(title: String, about: String) = Words(title, about, null, R.drawable.mine_ic_alert, isHitch = true)
 
 	private fun leaving(ride: Leg): String = context.getString(R.string.mine_follow_at, nameOf(ride), clock(context, ride.from.at, ride.from.zone))
 

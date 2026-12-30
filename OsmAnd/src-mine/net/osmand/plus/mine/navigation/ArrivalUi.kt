@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.map.SHEET_CORNER
 
 /** Where a trip has ended, at the foot of the map: its name in large, what the trip was like, and what there may be to do now. */
 @Composable
@@ -65,11 +66,11 @@ internal fun ArrivalPage(arrival: Arrival) {
 private fun Page(arrival: Arrival, told: Arrival.Told) {
 	val colors = MaterialTheme.colorScheme
 	Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-		Surface(Modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.surface, shadowElevation = 12.dp) {
+		Surface(Modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER), color = colors.surface, shadowElevation = 12.dp) {
 			Column(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(vertical = 20.dp)) {
 				Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
 					Box(Modifier.size(48.dp).background(colorResource(R.color.mine_nav_banner), CircleShape), contentAlignment = Alignment.Center) {
-						Icon(painterResource(R.drawable.ic_action_flag), null, Modifier.size(26.dp), tint = colorResource(R.color.mine_nav_on_banner))
+						Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(26.dp), tint = colorResource(R.color.mine_nav_on_banner))
 					}
 					Column(Modifier.padding(start = 16.dp)) {
 						if (told.name.isNotEmpty()) {
@@ -88,14 +89,14 @@ private fun Page(arrival: Arrival, told: Arrival.Told) {
 					}
 				}
 				Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-					Pill(R.drawable.ic_action_done, stringResource(R.string.mine_arrival_done), filled = true, onClick = arrival::close)
+					Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_done), filled = true, onClick = arrival::close)
 					if (told.isByCar && !told.isOwn) {
 						if (arrival.isParked) {
-							Pill(R.drawable.ic_action_done, stringResource(R.string.mine_arrival_parked)) { }
+							Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_parked)) { }
 						} else {
-							Pill(R.drawable.ic_action_parking_dark, stringResource(R.string.mine_arrival_park), onClick = arrival::park)
+							Pill(R.drawable.mine_ic_parking, stringResource(R.string.mine_arrival_park), onClick = arrival::park)
 						}
-						Pill(R.drawable.ic_action_search_dark, stringResource(R.string.mine_arrival_car_parks), onClick = arrival::findCarPark)
+						Pill(R.drawable.mine_ic_search, stringResource(R.string.mine_arrival_car_parks), onClick = arrival::findCarPark)
 					}
 				}
 			}

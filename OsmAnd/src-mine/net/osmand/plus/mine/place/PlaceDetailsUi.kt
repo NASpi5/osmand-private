@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,10 +100,10 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 			About(sheet)
 		}
 		if (state.note.isNotEmpty()) {
-			DetailRow(R.drawable.ic_action_note_dark, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
+			DetailRow(R.drawable.mine_ic_note, onCopy = { sheet.copy(state.note) }) { Text(state.note) }
 		}
 		if (state.address.isNotEmpty()) {
-			DetailRow(R.drawable.ic_action_marker_dark, { sheet.copy(state.address) }, { sheet.copy(state.address) }) {
+			DetailRow(R.drawable.mine_ic_pin, { sheet.copy(state.address) }, { sheet.copy(state.address) }) {
 				Text(state.address)
 			}
 		}
@@ -110,19 +111,19 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 			Hours(state)
 		}
 		if (state.site.isNotEmpty()) {
-			DetailRow(R.drawable.ic_action_world_globe, { sheet.openPage(state.site) }, { sheet.copy(state.site) }) {
+			DetailRow(R.drawable.mine_ic_globe, { sheet.openPage(state.site) }, { sheet.copy(state.site) }) {
 				Text(state.site.substringAfter("://").removePrefix("www.").trimEnd('/'), maxLines = 1,
 					overflow = TextOverflow.Ellipsis)
 			}
 		}
 		if (state.phone.isNotEmpty()) {
-			DetailRow(R.drawable.ic_action_call_dark, sheet::call, { sheet.copy(state.phone) }) { Text(state.phone) }
+			DetailRow(R.drawable.mine_ic_call, sheet::call, { sheet.copy(state.phone) }) { Text(state.phone) }
 		}
 		if (state.facts.isNotEmpty()) {
 			Facts(state.facts)
 		}
 		HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-		DetailRow(R.drawable.ic_action_info_dark, sheet::toggleRows, unfolded = state.more) {
+		DetailRow(R.drawable.mine_ic_info, sheet::toggleRows, unfolded = state.more) {
 			Text(stringResource(R.string.mine_place_more))
 		}
 	}
@@ -183,14 +184,13 @@ private fun Hours(state: PlaceState) {
 	val week = state.week
 	if (week == null) {
 		// The rules themselves where OsmAnd cannot read them: "sunrise-sunset"
-		DetailRow(R.drawable.ic_action_time) { Text(if (state.hoursRead) state.hours else "") }
+		DetailRow(R.drawable.mine_ic_clock) { Text(if (state.hoursRead) state.hours else "") }
 		return
 	}
-	DetailRow(R.drawable.ic_action_time, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
-		if (state.hasOurTime) {
-			Text(hoursText(week.isOpen, week.next))
-		} else {
-			Text(stringResource(R.string.mine_place_hours))
+	DetailRow(R.drawable.mine_ic_clock, { state.weekOpen = !state.weekOpen }, unfolded = state.weekOpen) {
+		Column {
+			Text(if (state.hasOurTime) hoursText(week.isOpen, week.next) else AnnotatedString(stringResource(R.string.mine_place_hours)))
+			week.days.first().holiday?.takeIf { state.hasOurTime && !state.weekOpen }?.let { HolidayText(it) }
 		}
 	}
 	if (state.weekOpen) {
@@ -199,7 +199,10 @@ private fun Hours(state: PlaceState) {
 				val weight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal
 				Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
 					Text(day.name, Modifier.width(120.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
-					Text(day.hours, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+					Column(Modifier.weight(1f)) {
+						Text(day.hours, style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+						day.holiday?.let { HolidayText(it) }
+					}
 				}
 			}
 		}
@@ -216,9 +219,9 @@ private fun Facts(facts: List<PlaceFact>) {
 		for (fact in facts) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				val (iconId, tint) = when (fact.mark) {
-					PlaceFact.Mark.HAS -> R.drawable.ic_action_done to colorResource(R.color.text_color_positive)
-					PlaceFact.Mark.LACKS -> R.drawable.ic_action_close to colors.onSurfaceVariant
-					PlaceFact.Mark.SAYS -> R.drawable.ic_action_info_dark to colors.onSurfaceVariant
+					PlaceFact.Mark.HAS -> R.drawable.mine_ic_check to colorResource(R.color.text_color_positive)
+					PlaceFact.Mark.LACKS -> R.drawable.mine_ic_close to colors.onSurfaceVariant
+					PlaceFact.Mark.SAYS -> R.drawable.mine_ic_info to colors.onSurfaceVariant
 				}
 				Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = tint)
 				Spacer(Modifier.width(6.dp))
@@ -240,7 +243,7 @@ private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy
 		Spacer(Modifier.width(24.dp))
 		Box(Modifier.weight(1f)) { text() }
 		if (unfolded != null) {
-			Icon(painterResource(if (unfolded) R.drawable.ic_action_arrow_up else R.drawable.ic_action_arrow_down), null,
+			Icon(painterResource(if (unfolded) R.drawable.mine_ic_up else R.drawable.mine_ic_down), null,
 				Modifier.size(24.dp), tint = colors.onSurfaceVariant)
 		}
 	}

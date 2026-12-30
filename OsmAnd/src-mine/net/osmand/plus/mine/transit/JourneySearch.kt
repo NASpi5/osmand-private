@@ -1,7 +1,9 @@
 package net.osmand.plus.mine.transit
 
 import net.osmand.data.LatLon
+import net.osmand.util.MapUtils
 import java.io.IOException
+import kotlin.math.max
 
 /**
  * The questions for the journeys of one trip, one after the other: [first], and then [more] until there is no more to ask for.
@@ -50,9 +52,10 @@ internal class JourneySearch(private val source: JourneySource, private val from
 		}
 	}
 
-	/** Without those that are little more than a long walk: one can always leave later if one goes on foot in the end. */
+	/** Without those that are little more than a long walk, or slower than one: one can always leave later if one goes on foot in the end. */
 	private fun connections(journeys: List<Journey>): List<Journey> {
-		val rides = journeys.filter { it.firstRide != null && it.start.at.time > now - GONE_MS }
+		val onFoot = max(SHORT, MapUtils.getDistance(from, to) * ROUNDABOUT / WALKED)
+		val rides = journeys.filter { it.firstRide != null && it.start.at.time > now - GONE_MS && it.minutes <= onFoot }
 		val least = rides.minOfOrNull { it.walk } ?: 0
 		return rides.filter { it.walk <= least + MORE_WALK }
 	}
@@ -60,6 +63,12 @@ internal class JourneySearch(private val source: JourneySource, private val from
 	private companion object {
 		/** Minutes. */
 		const val MORE_WALK = 15
+		/** Minutes. Nobody walks for the sake of so few. */
+		const val SHORT = 30.0
+		/** Streets lead to a place by so much more than the way of a bird. */
+		const val ROUNDABOUT = 1.3
+		/** Metres in a minute. */
+		const val WALKED = 80.0
 		const val GONE_MS = 60_000L
 	}
 }

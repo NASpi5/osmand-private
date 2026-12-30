@@ -87,11 +87,12 @@ private fun Head(follow: FollowSheet, step: JourneyTrip.Step, now: StepWords.Wor
 					}
 					Text(now.text, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
 				}
-				if (step.progress.doing != Doing.THERE) {
+				// With something in the way nobody can tell
+				if (step.progress.doing != Doing.THERE && step.hitch == null) {
 					Text(words.arrival(step.journey, trip.now), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
 			}
-			SheetButton(R.drawable.ic_action_close, stringResource(R.string.mine_follow_end), trip::end)
+			SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_follow_end), trip::end)
 		}
 		step.hitch?.let { hitch ->
 			if (!now.isHitch) {
@@ -100,7 +101,7 @@ private fun Head(follow: FollowSheet, step: JourneyTrip.Step, now: StepWords.Wor
 				Box(Modifier.padding(top = 8.dp)) { NoticeCard(Notice(about.title, about.text, Notice.Weight.SEVERE), null) }
 			}
 			Box(Modifier.padding(start = SIDE, end = SIDE, top = 8.dp)) {
-				Pill(R.drawable.ic_action_refresh_dark, stringResource(R.string.mine_follow_anew), filled = true, isBusy = trip.isSearching, onClick = trip::searchAnew)
+				Pill(R.drawable.mine_ic_refresh, stringResource(R.string.mine_follow_anew), filled = true, isBusy = trip.isSearching, onClick = trip::searchAnew)
 			}
 		}
 	}

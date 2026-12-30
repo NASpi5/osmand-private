@@ -1,14 +1,34 @@
 package net.osmand.plus.mine.map
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+
+/** What is known of where the phone is, and how the map goes with that. */
+enum class MapLocation {
+	/** Nothing: the button looks for it. */
+	UNKNOWN,
+	/** It was somewhere a while ago, where the grey dot is. */
+	PAST,
+	/** The map shows another place. */
+	AWAY,
+	/** The map is with the phone. */
+	HERE,
+	/** And turns with it. */
+	TURNING
+}
 
 /** What the map screen shows, read by the composables. */
 class MapScreenState {
 	var night by mutableStateOf(false)
 	var barVisible by mutableStateOf(false)
 	var layersVisible by mutableStateOf(false)
+	/** The map shows more than it does by itself: lines, traffic, pictures from above. */
+	var hasLayer by mutableStateOf(false)
+	/** While the map is not north up, or leans back: how far it is turned. */
+	var compassVisible by mutableStateOf(false)
+	var turn by mutableFloatStateOf(0f)
 	var chipsVisible by mutableStateOf(false)
 
 	/** How far down the screen the search bar and the chips reach, in pixels. Nothing is drawn by it. */
@@ -19,12 +39,7 @@ class MapScreenState {
 	/** On a trip the search along its route has the place of the directions button, and all of the way that is left that of the location. */
 	var routeSearchVisible by mutableStateOf(false)
 	var wholeRouteVisible by mutableStateOf(false)
-	/** Where the phone was, at least: the dot is on the map then, blue or grey. */
-	var locationKnown by mutableStateOf(false)
-	/** Where it is. */
-	var locationCurrent by mutableStateOf(false)
-	var followingLocation by mutableStateOf(false)
-	var turnsWithPhone by mutableStateOf(false)
+	var location by mutableStateOf(MapLocation.UNKNOWN)
 
 	/** A word under the search bar, for a moment. */
 	var notice by mutableStateOf<Notice?>(null)

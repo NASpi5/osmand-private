@@ -96,7 +96,7 @@ fun SavedPageUi(page: SavedPage) {
 private fun TopBar(list: SavedList?, page: SavedPage) {
 	Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
 		IconButton(onClick = page::back, modifier = Modifier.padding(start = 4.dp)) {
-			Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.mine_back),
+			Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back),
 				tint = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Text(list?.name ?: stringResource(R.string.mine_saved), Modifier.padding(start = 8.dp).weight(1f),
@@ -130,7 +130,7 @@ private fun Lists(page: SavedPage) {
 				Text(stringResource(R.string.mine_saved_lists), Modifier.weight(1f),
 					style = MaterialTheme.typography.titleMedium)
 				TextButton(onClick = { page.state.naming = true }) {
-					Icon(painterResource(R.drawable.ic_action_add), null, Modifier.size(18.dp))
+					Icon(painterResource(R.drawable.mine_ic_plus), null, Modifier.size(18.dp))
 					Spacer(Modifier.width(8.dp))
 					Text(stringResource(R.string.mine_list_new))
 				}
@@ -146,7 +146,7 @@ private fun Lists(page: SavedPage) {
 		}
 		item {
 			HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
-			SavedRow({ LabelIcon(R.drawable.ic_action_settings, false) }, stringResource(R.string.mine_saved_manage),
+			SavedRow({ LabelIcon(R.drawable.mine_ic_settings, false) }, stringResource(R.string.mine_saved_manage),
 				stringResource(R.string.mine_saved_manage_detail), "", page::manage) {}
 		}
 	}
@@ -182,7 +182,7 @@ private fun Places(list: SavedList, page: SavedPage) {
 	}
 	LazyColumn(Modifier.fillMaxSize()) {
 		items(state.places) { place ->
-			SavedRow({ Sign(place.iconId, place.colour) }, place.name, place.detail, place.distance, { page.open(place) }) {
+			SavedRow({ Sign(place.sign.picture, place.sign.colour) }, place.name, place.detail, place.distance, { page.open(place) }) {
 				Options(place.name, listOf(
 					R.string.mine_saved_describe to { page.state.describing = place },
 					R.string.mine_saved_move to { page.move(place) },
@@ -201,7 +201,7 @@ private fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
 	var open by remember { mutableStateOf(false) }
 	Box {
 		IconButton(onClick = { open = true }) {
-			Icon(painterResource(R.drawable.ic_overflow_menu_white), stringResource(R.string.mine_options_for, about),
+			Icon(painterResource(R.drawable.mine_ic_more_down), stringResource(R.string.mine_options_for, about),
 				tint = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		DropdownMenu(open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surface) {

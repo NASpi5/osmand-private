@@ -41,7 +41,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			recents.filter { ranking.fits(it.name) && !(onlyPlaces && it.isWords) && rows.none { row -> row.text.title == it.name } }
 				.take(if (named != null) MOST_WITH_KIND else MOST_RECENT)
 				.mapTo(rows) {
-					QuickRow(it.result, ResultText(it.name, it.detail, texts.distanceTo(it.result)), R.drawable.ic_action_history, number = it.number)
+					QuickRow(it.result, ResultText(it.name, it.detail, texts.distanceTo(it.result)), R.drawable.mine_ic_history, number = it.number)
 				}
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
@@ -87,6 +87,9 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	private fun row(search: KindSearch): QuickRow = result(search).let { QuickRow(it, texts.describe(it)) }
 
+	/** For those in view. */
+	fun rowOf(kind: PlaceKind): QuickRow = row(search(kind, false, emptySet()))
+
 	/** Home or work, by that name. */
 	fun placeOf(shortcut: Shortcut): SearchResult = result(shortcut.point!!).apply { localeName = shortcut.title }
 
@@ -104,7 +107,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			val result = result(point)
 			val list = if (point.category.isNullOrEmpty()) app.getString(R.string.shared_string_favorites)
 				else point.getCategoryDisplayName(app)
-			QuickRow(result, ResultText(point.getDisplayName(app), list, texts.distanceTo(result)), R.drawable.ic_action_bookmark_filled)
+			QuickRow(result, ResultText(point.getDisplayName(app), list, texts.distanceTo(result)), R.drawable.mine_ic_bookmark_full)
 		}.toList()
 
 	private fun result(point: FavouritePoint): SearchResult = SearchResult().apply {

@@ -81,7 +81,7 @@ fun PhotoViewer(photos: List<PlacePhoto>, first: Int, wikipedia: Wikipedia, open
 			}
 			Row(Modifier.statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
 				IconButton(onClick = onClose) {
-					Icon(painterResource(R.drawable.ic_action_close), stringResource(R.string.mine_close), tint = Color.White)
+					Icon(painterResource(R.drawable.mine_ic_close), stringResource(R.string.mine_close), tint = Color.White)
 				}
 				Text("${pager.currentPage + 1} / ${photos.size}", Modifier.padding(start = 8.dp), color = Color.White,
 					style = MaterialTheme.typography.bodyLarge)

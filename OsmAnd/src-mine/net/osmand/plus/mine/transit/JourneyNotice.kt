@@ -66,7 +66,7 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 		val said = words.of(journey, progress, hitch, trip.to, trip.now)
 		// What is wrong further ahead stands under what there is to do now
 		val text = hitch?.takeIf { !said.isHitch }?.let { words.of(it, journey).title } ?: said.text
-		val about = words.arrival(journey, trip.now)
+		val about = if (hitch == null && progress.doing != Doing.THERE) words.arrival(journey, trip.now) else null
 		val bar = bar(journey, progress)
 		val seen = listOf(said.title, text, said.short, about, said.icon, hitch != null, bar.done.toLong() * STEPS / bar.length)
 		val clock = SystemClock.elapsedRealtime()
@@ -74,7 +74,7 @@ internal class JourneyNotice(private val app: OsmandApplication, private val tri
 			told = seen
 			briefAt = if (LiveNotice.isBrief(isHeard)) clock else 0L
 			val color = if (said.isHitch) app.getColor(R.color.mine_late_light) else said.ride?.color ?: app.getColor(R.color.mine_accent_light)
-			val actions = listOfNotNull(if (hitch != null) action(R.drawable.ic_action_refresh_dark, R.string.mine_follow_anew, ANEW) else null, action(R.drawable.ic_action_close, R.string.mine_notice_end, END))
+			val actions = listOfNotNull(if (hitch != null) action(R.drawable.mine_ic_refresh, R.string.mine_follow_anew, ANEW) else null, action(R.drawable.mine_ic_close, R.string.mine_notice_end, END))
 			ready = LiveNotice(said.title, text, about, said.short, art.sign(said.icon), art.picture(said.icon, color), color, bar)
 				.build(app, NoticeChannel.JOURNEY, opens(), actions, broadcast(GONE), isHeard)
 		}

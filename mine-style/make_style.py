@@ -10,19 +10,24 @@ those of our OsmAnd style, OsmAnd/resources-mine/net/osmand/render/mapsand.rende
 What the app (mine/engine) expects of a style:
 - the sources "mapsand-outline", "mapsand-lines", "mapsand-tracks", "mapsand-track-points", "mapsand-transit",
   "mapsand-route", "mapsand-route-near", "mapsand-turns", "mapsand-saved", "mapsand-markers", "mapsand-pois",
-  "mapsand-stops", "mapsand-pins", "mapsand-journey" and "mapsand-times", which it fills, and the layer
-  "mapsand-pin-dot", under which it puts the location;
+  "mapsand-stops", "mapsand-pins", "mapsand-journey", "mapsand-times" and "mapsand-marks", which it fills, and the
+  layer "mapsand-pin-dot", under which it puts the location;
+- layers named "mapsand-saved", "mapsand-marker" and "mapsand-track-points", which it gives a filter: what has a
+  red pin on it does not show;
 - layer ids that begin with "poi-" for places that can be tapped, "transit-" for public transport lines and
   "cycle-" for cycleways, which it shows and hides, and the layer "building-3d", which it shows while the
   map leans back;
-- images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape o is a disc,
-  s a square; a summit has no subclass), "dot/<colour>" (a place that has no room for its sign), "shield/<fill>/<edge>/<letters>" and "junction/<fill>/<edge>/<letters>" (the signs behind a
-  road's and a junction's number), "oneway/<colour>" (the arrow of a one-way street, pointing right),
+- images it draws when the map asks for them: "poi/<shape>/<colour>/<subclass>/<class>" (shape p is a small pin,
+  o a disc, s a square; a summit has no subclass), "dot/<colour>" (a place that has no room for its sign),
+  "town/<inside>/<edge>" (the ring where a town is, far out), "shield/<fill>/<edge>/<letters>" and
+  "junction/<fill>/<edge>/<letters>" (the signs behind a road's and a junction's number), "oneway/<colour>" (the
+  arrow of a one-way street, pointing right),
   "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
   "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
-  track and of its ends, the flags of map markers, the lines of a journey and the times of the ways to go, which
+  track and of its ends, those of map markers, the lines of a journey and the times of the ways to go, which
   the app names itself in the "image" of each place of "mapsand-saved", "mapsand-track-points", "mapsand-tracks",
-  "mapsand-markers", "mapsand-journey" and "mapsand-times".
+  "mapsand-markers", "mapsand-journey" and "mapsand-times". The pin of the open place and the ends of a route
+  ("mapsand-marks") it draws before it names them.
 """
 
 import json
@@ -105,6 +110,9 @@ COLOURS = {
     "text_suburb": ("#5b6670", "#9aa6b0"),
     "text_house": ("#8a949e", "#75818b"),
     "pin_name": ("#a50e0e", "#f6aea9"),
+    # The ring where a town is, far out: what is in it, and its edge
+    "town": ("#ffffff", "#212a33"),
+    "town_edge": ("#4a545e", "#b6c0c9"),
     "other_route": ("#b4cbf5", "#5b74a8"),
     "other_route_edge": ("#6d8fd0", "#3a4f7d"),
     # Where the cars are held up on them: the colours of the traffic, as pale as those ways are
@@ -127,7 +135,7 @@ COLOURS = {
 MOTORWAY_SHIELD = ("2b6fc2", "1f55a0", "#ffffff")
 TRUNK_SHIELD = ("1f7a4d", "165c39", "#ffd84d")
 
-# The kinds of places, told apart by colour as in Google Maps: the round sign, the name by day and by night
+# The kinds of places, told apart by colour as in Google Maps: the sign, the name by day and by night
 KINDS = {
     "food": ("f29d38", "#b5651a", "#f6b56b"),
     "shop": ("4a8bf5", "#2c62c4", "#8fb7fa"),
@@ -179,18 +187,22 @@ LIVELY = [*EVERYDAY["food"], "shop", "grocery", "clothing_store", "butcher", "mu
 # the restaurants last, and Soho was empty until one stood in the street.
 # (name of the layer, zoom, much, dp that stay free around a sign)
 EVERYDAY_SHOW = [
-    ("poi-first", 14.4, 0.7, 16),
-    ("poi-mid", 15, 2.2, 14),
-    ("poi-low", 15.5, 5, 12),
-    ("poi-soon", 16, 14, 10),
-    ("poi-more", 16.6, 30, 8),
-    ("poi-rest", 17.5, None, 3),
+    ("poi-first", 14.4, 0.7, 14),
+    ("poi-mid", 15, 2.2, 12),
+    ("poi-low", 15.5, 5, 10),
+    ("poi-soon", 16, 14, 8),
+    ("poi-more", 16.6, 30, 6),
+    ("poi-rest", 17.5, None, 2),
 ]
 # Those that come next, and those that find no room for a sign, are dots in the colour of their kind, as in Google Maps: how many from which zoom on
 DOTS_SHOW = (15, 8, 16, 30, 17, 500)
 DOT_ROOM = 8
-STATIONS = ["railway", "airport", "ferry_terminal", "harbor", "aerialway"]
+STATIONS = ["railway", "airport", "aerialway"]
+# A river has one at every other bend: they come later than the stations, and in lighter letters
+PIERS = ["ferry_terminal", "harbor"]
 STOPS = ["bus", "entrance"]
+# From this zoom on the name of a town stands on the town. Further out it stands beside a ring, which tells where the town is
+NEAR_TOWNS = 9.5
 # The tiles have these in one class with the hospitals and put that class before all others, so that a town was full of them
 # before a museum showed: they are everyday places, and late ones
 CLINICS = ["clinic", "nursing_home"]
@@ -222,15 +234,16 @@ def kinds_of_classes():
             for name in classes:
                 assert name not in kind_of_class, name
                 kind_of_class[name] = kind
-    for name in STATIONS + STOPS:
+    for name in STATIONS + PIERS + STOPS:
         assert name not in kind_of_class, name
         kind_of_class[name] = "transit"
     return kind_of_class
 
 
 def badge_of(kind):
-    """The sign of a kind of place as the name of its image has it: its shape and its colour."""
-    return ("s/" if kind == "transit" else "o/") + KINDS[kind][0]
+    """The sign of a kind of place as the name of its image has it: its shape and its colour. A station is a square that lies on its
+    place, the others are small pins that stand on theirs (EngineImages.place)."""
+    return ("s/" if kind == "transit" else "p/") + KINDS[kind][0]
 
 
 def one_of(key, values):
@@ -631,9 +644,12 @@ def make(night, satellite=False):
     poi_layout = {
         "icon-image": ["concat", "poi/", by_class(badge_of), "/", ["coalesce", ["get", "subclass"], ""], "/", ["get", "class"]],
         "text-field": NAME, "text-font": REGULAR, "text-size": 12, "text-max-width": 8,
-        "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.15,
-        "text-justify": "left", "text-optional": True, "icon-padding": 3, "text-padding": 2,
+        "text-justify": "left", "text-optional": True, "text-padding": 2,
     }
+    square_layout = {**poi_layout, "text-variable-anchor": ["left", "right", "top", "bottom"], "text-radial-offset": 1.15, "icon-padding": 3}
+    # The name stands beside the head of the pin, which is 15.6 dp over the place, or under its foot, or over it. In ems of the text
+    pin_layout = {**poi_layout, "icon-anchor": "bottom", "icon-padding": 2,
+                  "text-variable-anchor-offset": ["left", [1.24, -1.3], "right", [-1.24, -1.3], "top", [0, 0.15], "bottom", [0, -2.4]]}
     by_side = {"text-justify": "auto"}
     poi_paint = {"text-color": by_class(name_of), "text-halo-color": colour("halo"), "text-halo-width": 1.3}
     shown = ["!", one_of("subclass", NOT_SHOWN)]
@@ -654,17 +670,16 @@ def make(night, satellite=False):
             return values[0] if len(values) == 1 else ["step", ["zoom"], *values]
         return ["<", die, ["case", lively, odds(1), odds(0.5)]]
 
-    def poi(layer_id, minzoom, *which, maxzoom=None, **more):
-        add(layer_id, "symbol", "poi", minzoom=minzoom, maxzoom=maxzoom, filter=["all", POINT, shown, *which],
-            layout={**poi_layout, **more}, paint=poi_paint)
+    def poi(layer_id, minzoom, *which, layout=square_layout, **more):
+        add(layer_id, "symbol", "poi", minzoom=minzoom, filter=["all", POINT, shown, *which], layout={**layout, **more}, paint=poi_paint)
 
     def place(layer_id, minzoom, *which, **more):
-        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, **more)
+        poi(layer_id, minzoom, *which, NOTHING_LEFT_OUT, layout=pin_layout, **more)
 
     def known(layer_id, minzoom, *which):
         """What everybody knows around here, by the app: the kind of each place, OsmAnd's icon for it, and the zoom from which it shows."""
         add(layer_id, "symbol", source="mapsand-known", minzoom=minzoom, filter=["all", *which, ["<=", ["get", "from"], ["zoom"]]],
-            layout={**poi_layout, **by_side, "text-field": ["get", "name"],
+            layout={**pin_layout, **by_side, "text-field": ["get", "name"],
                     "icon-image": ["concat", "poi/", by_known_kind(badge_of), "/", ["get", "icon"], "/chosen"]},
             paint={**poi_paint, "text-color": by_known_kind(name_of)})
 
@@ -762,8 +777,8 @@ def make(night, satellite=False):
     # Summits: those that are high from further out, the rest close up.
     # In the green of the outdoors, and places to tap like the others
     peaks = ["all", POINT, one_of("class", ["peak", "volcano"]), named]
-    peak_layout = {**poi_layout,
-                   "icon-image": ["concat", "poi/o/" + KINDS["outdoors"][0] + "//", ["get", "class"]]}
+    peak_layout = {**pin_layout,
+                   "icon-image": ["concat", "poi/" + badge_of("outdoors") + "//", ["get", "class"]]}
     peak_paint = {**poi_paint, "text-color": KINDS["outdoors"][2 if night else 1]}
     high = [">=", ["coalesce", ["get", "ele"], 0], 150]
     add("poi-peak", "symbol", "mountain_peak", minzoom=15, filter=[*peaks, ["!", high]],
@@ -779,8 +794,8 @@ def make(night, satellite=False):
             which.append(["!", by_chance(EVERYDAY_SHOW[index - 1][2])])
         place(layer_id, minzoom, *everyday, *which, **{"icon-padding": room})
     # Everyday places too (CLINICS), whatever the tiles say
-    place("poi-clinic", 16.5, clinic, named, **{"icon-padding": 10})
-    room = {"icon-padding": 14}
+    place("poi-clinic", 16.5, clinic, named, **{"icon-padding": 8})
+    room = {"icon-padding": 12}
     # Hospitals, parks and sights before the everyday places, the first of each square of the map before the others. In a town that is on the phone
     # these are what hardly anybody knows: the app tells of the best-known ones
     hospital, park = ["==", ["get", "subclass"], "hospital"], ["==", ["get", "class"], "park"]
@@ -796,6 +811,7 @@ def make(night, satellite=False):
     # A stop on each side of the street: small signs at first, and their names close up
     poi("poi-stops", 16, one_of("class", STOPS), **{"text-size": 11, "text-field": ["step", ["zoom"], "", 17, NAME],
         "icon-size": ["interpolate", ["linear"], ["zoom"], 16, 0.65, 17.5, 0.9]})
+    poi("poi-stations-pier", 14.5, one_of("class", PIERS), named, **{"icon-padding": 8, "icon-size": ["interpolate", ["linear"], ["zoom"], 14.5, 0.7, 16.5, 1]})
     layout, paint = text(12, "text_major")
     add("airport-name", "symbol", "aerodrome_label", minzoom=9, filter=["has", "iata"],
         layout={**layout, "icon-image": "poi/s/" + KINDS["transit"][0] + "/aerodrome/airport",
@@ -807,6 +823,13 @@ def make(night, satellite=False):
         layout, paint = text(size, colour_name, font, 1.6)
         add(layer_id, "symbol", "place", minzoom=minzoom, maxzoom=maxzoom, filter=which,
             layout={**layout, "text-field": PLACE_NAME, "text-max-width": 8, **more}, paint=paint)
+
+    def towns(layer_id, which, minzoom, maxzoom, *look, **more):
+        """Far out the name is beside a ring where the town is, and from [NEAR_TOWNS] on it lies on the town."""
+        places(layer_id + "-far", which, minzoom, NEAR_TOWNS, *look, **{
+            "icon-image": "town/" + colour("town")[1:] + "/" + colour("town_edge")[1:], "icon-padding": 1,
+            "text-variable-anchor": ["left", "right"], "text-radial-offset": 0.5, "text-justify": "auto"}, **more)
+        places(layer_id, which, NEAR_TOWNS, maxzoom, *look, **more)
 
     # The names of countries, states and cities take their room by rank, the same in every tile, so that no
     # lesser town of one tile stands where a capital of the next should: those are a few ranks a tile. The
@@ -831,41 +854,35 @@ def make(night, satellite=False):
     known("poi-known-top", 11, ["<=", ["get", "from"], 12])
     # Where metro and railway have a station each under one name, a few steps apart, one of the two is enough until the map is close
     poi("poi-stations", 14, one_of("class", STATIONS), named, **{"text-size": 12.5, "text-font": BOLD, **by_side, "icon-padding": 12})
-    places("place-town", ["==", ["get", "class"], "town"], 7, 15,
-           ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town")
+    towns("place-town", ["==", ["get", "class"], "town"], 7, 15,
+          ["interpolate", ["linear"], ["zoom"], 7, 11.5, 12, 16], "text_town")
     places("place-state", one_of("class", ["state", "province"]), 4, 8, 11.5, "text_country",
            **{"text-transform": "uppercase", "text-letter-spacing": 0.12}, **by_rank)
     # Westminster is a city like London: the tiles rank from 1 to 10 what is known the world over, and the others from there on. Those have the
     # letters of a town. And a large name lies over what stands in the middle of its city, so it goes once the screen is within that
     city, great = ["==", ["get", "class"], "city"], ["<=", ["get", "rank"], 12]
-    places("place-city-lesser", ["all", city, ["!", great]], 5, 15,
-           ["interpolate", ["linear"], ["zoom"], 6, 11.5, 12, 16], "text_town", BOLD)
-    places("place-city", ["all", city, great], 3, 13.3,
-           ["interpolate", ["linear"], ["zoom"], 4, 12, 8, 16, 12, 22], "text_city", BOLD, **by_rank)
+    towns("place-city-lesser", ["all", city, ["!", great]], 5, 15,
+          ["interpolate", ["linear"], ["zoom"], 6, 11.5, 12, 16], "text_town", BOLD)
+    towns("place-city", ["all", city, great], 3, 13.3,
+          ["interpolate", ["linear"], ["zoom"], 4, 12, 8, 16, 12, 22], "text_city", BOLD, **by_rank)
     places("place-country", ["==", ["get", "class"], "country"], 1, 8,
            ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 16], "text_country", BOLD,
            **{"text-letter-spacing": 0.08}, **by_rank)
     places("place-continent", ["==", ["get", "class"], "continent"], 0, 2, 13, "text_country", BOLD,
            **{"text-transform": "uppercase", "text-letter-spacing": 0.15})
 
-    # ---- The saved places, each with the sign the app gives it, and its name if the app gives one. They all
-    # show, one over the other where they are close; the map's own names make room for them. The places along a
-    # track are drawn as they are, and under them ----
+    # ---- The saved places: small pins like those of the map's own places, in the colour and with the picture of their list, and
+    # with their names if the app gives them. They all show, one over the other where they are close; the map's own names make
+    # room for them. The places along a track are drawn as they are, and under them. OsmAnd's map markers are such pins too ----
     layout, paint = text(12, "text_major")
+    small = {"icon-image": ["get", "image"], "icon-allow-overlap": True, "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.6, 12, 1]}
     for places_of in ("mapsand-track-points", "mapsand-saved"):
         add(places_of, "symbol", source=places_of, minzoom=5,
-            layout={**layout, "icon-image": ["get", "image"], "icon-allow-overlap": True,
-                    "text-field": ["get", "name"], "text-anchor": "top", "text-offset": [0, 1.1],
-                    "text-max-width": 8, "text-optional": True},
+            layout={**pin_layout, **layout, **small, "text-field": ["step", ["zoom"], "", 11, ["coalesce", ["get", "name"], ""]]},
             paint=paint)
+    add("mapsand-marker", "symbol", source="mapsand-markers", minzoom=2, layout={"icon-anchor": "bottom", **small})
 
-    # ---- OsmAnd's map markers, little flags. The foot of the pole is on the place: it is a sixth of the way into
-    # the picture, which is 35 points wide ----
-    add("mapsand-marker", "symbol", source="mapsand-markers", minzoom=2,
-        layout={"icon-image": ["get", "image"], "icon-anchor": "bottom-left", "icon-offset": [-5.9, 0],
-                "icon-allow-overlap": True})
-
-    # ---- The places a search found: pins with names, dots in a crowd. The app says which is which ----
+    # ---- The places a search found: pins with names beside them, dots in a crowd. The app says which is which ----
     # They overlap one another as the app arranged them, and the map's own names make room for them. The app
     # writes the best match last, and "source" draws them in the order written, the last on top: a
     # symbol-sort-key would make the engine draw each of up to a thousand dots by itself
@@ -873,9 +890,16 @@ def make(night, satellite=False):
     add("mapsand-pin-dot", "symbol", filter=["==", ["get", "look"], "dot"], **pins,
         layout={"icon-image": "mapsand-dot", "icon-allow-overlap": True, "symbol-z-order": "source"})
     layout, paint = text(13, "pin_name", halo=1.6)
-    add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "named"]), **pins,
+    def on_side(right, left, below):
+        """The side of its pin that a name stands on is where the app has found room for it (PinSpace)."""
+        return ["match", ["get", "look"], "right", right, "left", left, below]
+
+    add("mapsand-pin", "symbol", filter=one_of("look", ["pin", "right", "left", "below"]), **pins,
         layout={**layout, "icon-image": ["concat", "pin/", ["get", "icon"]], "icon-anchor": "bottom",
-                "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": "top",
+                "icon-allow-overlap": True, "text-field": ["get", "name"], "text-anchor": on_side("left", "right", "top"),
+                # The middle of the head is 22.3 dp over the place, and its edge 12.5 beside that. In ems of the text
+                "text-offset": on_side(["literal", [1.15, -1.72]], ["literal", [-1.15, -1.72]], ["literal", [0, 0]]),
+                "text-justify": on_side("left", "right", "center"),
                 "text-max-width": 40, "text-allow-overlap": True, "symbol-z-order": "source"},
         paint=paint)
 
@@ -905,6 +929,16 @@ def make(night, satellite=False):
         layout={"icon-image": ["get", "image"], "icon-anchor": ["get", "anchor"], "icon-allow-overlap": True,
                 "symbol-z-order": "source"})
 
+    # ---- Over all else the pin of the open place, where a route ends, which has the same, where it starts and the stops on it.
+    # The name of the place is beside the head of its pin, which is 28 dp over it and 15 wide to each side ----
+    layout, paint = text(14, "pin_name", halo=1.6)
+    add("mapsand-mark", "symbol", source="mapsand-marks",
+        layout={**layout, "icon-image": ["get", "icon"], "icon-anchor": ["get", "anchor"], "icon-allow-overlap": True,
+                "symbol-sort-key": ["get", "order"],
+                "text-field": ["coalesce", ["get", "name"], ""], "text-optional": True, "text-max-width": 9, "text-justify": "auto",
+                "text-variable-anchor-offset": ["left", [1.32, -2], "right", [-1.32, -2], "top", [0, 0.2], "bottom", [0, -3.3]]},
+        paint=paint)
+
     empty = {"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}
     imagery = {"satellite": {"type": "raster", "tiles": [IMAGERY], "tileSize": 256, "minzoom": IMAGERY_ZOOMS[0],
                              "maxzoom": IMAGERY_ZOOMS[1]}} if satellite else {}
@@ -932,6 +966,7 @@ def make(night, satellite=False):
             "mapsand-pins": empty,
             "mapsand-journey": empty,
             "mapsand-times": empty,
+            "mapsand-marks": empty,
         },
         "glyphs": GLYPHS,
         # For the buildings that stand: little between the sides in the light and those in the shade
@@ -959,7 +994,7 @@ def check(style):
         assert layer["type"] == "background" or layer["source"] in style["sources"], layer["id"]
         # See poi_layout: the engine draws each value of such a key in each tile by itself
         assert "symbol-sort-key" not in layer.get("layout", {}) \
-            or layer["id"] in ("place-city", "place-state", "place-country"), layer["id"]
+            or layer["id"] in ("place-city", "place-city-far", "place-state", "place-country", "mapsand-mark"), layer["id"]
         # The engine drops a property that is an expression of constants alone, and tells it in the phone's log only
         for part in ("layout", "paint"):
             for name, value in layer.get(part, {}).items():

@@ -42,6 +42,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.place.PinShape
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
@@ -77,6 +78,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -151,6 +153,9 @@ internal class EngineHost private constructor(
 	private val lifecycle: Lifecycle? = activityOf(context)?.lifecycle
 	private val transport = TransportLinesMenu(app)
 	private val images = EngineImages(context)
+
+	/** The pictures of times that the style of now has. */
+	private val timesDrawn = HashSet<String>()
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
 	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
@@ -1892,6 +1897,7 @@ internal class EngineHost private constructor(
 		onTracks()
 		onTrackPoints()
 		onOutline()
+		timesDrawn.clear()
 		onTimes()
 		onKnown()
 		onPins()
@@ -1973,8 +1979,22 @@ internal class EngineHost private constructor(
 
 	override fun onTimes() {
 		val source = source(TIMES_SOURCE) ?: return
+		drawTimes()
 		source.setGeoJson(EngineOverlays.times)
 		LOG.info("Map engine: times of ways on the map, ${EngineOverlays.timesCount}")
+	}
+
+	/**
+	 * The bubbles have their pictures before the map is told of them. One that is asked for only as the map comes to draw it takes some frames to get there, which
+	 * a map that stands still does not draw: the bubbles kept the times of before.
+	 */
+	private fun drawTimes() {
+		val style = map?.style ?: return
+		for (name in EngineOverlays.timesPictures) {
+			if (timesDrawn.add(name)) {
+				images.draw(name)?.let { style.addImage(name, it) }
+			}
+		}
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
@@ -2225,7 +2245,10 @@ internal class EngineHost private constructor(
 				continue
 			}
 			val onScreen = map.projection.toScreenLocation(LatLng(at.latitude(), at.longitude()))
-			val distance = hypot(onScreen.x - point.x, onScreen.y - point.y)
+			// The sign of a place stands over it, on its foot: the finger is on the head
+			val aside = onScreen.x - point.x
+			val under = onScreen.y - point.y
+			val distance = min(hypot(aside, under), hypot(aside, under - PinShape.SIGN.height * density))
 			if (distance < nearestDistance) {
 				nearestDistance = distance
 				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation

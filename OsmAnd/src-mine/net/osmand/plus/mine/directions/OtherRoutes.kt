@@ -46,7 +46,10 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		/** When somebody saw it first, and whether one of the ways was chosen since: by a finger, or as the fastest by far. */
 		var beganAt = SystemClock.elapsedRealtime()
 			private set
-		var isChosen = false
+		val isChosen: Boolean get() = chosen != null
+
+		/** The one that was, which stays among them whatever else is found. */
+		var chosen: RouteCalculationResult? = null
 
 		/** A faster way was asked for. */
 		var isAsked = false
@@ -55,7 +58,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 
 		fun beginAnew() {
 			beganAt = SystemClock.elapsedRealtime()
-			isChosen = false
+			chosen = null
 		}
 
 		fun stop() {
@@ -71,6 +74,10 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	/** For what takes a moment only: it does not wait until the others are found. */
 	private val worker = workerNamed("Ways to go")
 
+	/** For the way that the traffic tells of as a faster one: all of it is looked up on the phone's maps, road by road. */
+	private val matcher = workerNamed("Faster way")
+
+	@Volatile
 	private var trip: Trip? = null
 
 	/** The last few trips with all their ways, for a route that is taken up again (KnownRoutes): they are there with it. */
@@ -151,10 +158,12 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 			onTakeOffered()
 			return
 		}
-		trip?.isChosen = true
+		val trip = trip
+		trip?.chosen = route
 		// Not on the UI thread: OsmAnd looks up the points along the route
 		worker.execute {
-			if (routing.chooseRoute(route)) {
+			// Something else may be planned by now
+			if (trip === this.trip && routing.chooseRoute(route)) {
 				LOG.info("Other route chosen")
 			} else {
 				app.runInUIThread { onChange() }
@@ -281,11 +290,11 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		val count = ++trip.count
 		val faster = trip.faster
 		val more = trip.more
+		val chosen = trip.chosen
 		val language = app.settings.MAP_PREFERRED_LOCALE.get()
 		val latin = app.settings.MAP_TRANSLITERATE_NAMES.get()
 		worker.execute {
-			val beside = if (faster == null) more else listOf(faster) + more.filter { !phone.isAlike(it, faster) }
-			val routes = listOf(trip.route) + beside.take(MAX_OTHERS)
+			val routes = listOf(trip.route) + beside(trip.route, faster, more, chosen)
 			val apart = try {
 				RouteWay.tellApart(routes, language, latin)
 			} catch (e: RuntimeException) {
@@ -293,7 +302,10 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 				routes.map { RouteWay.of(it) }
 			}
 			app.runInUIThread {
-				if (count == trip.count) {
+				if (count == trip.count && trip.chosen.let { it != null && it !== chosen && apart.none { way -> way.route === it } }) {
+					// It was chosen in the meantime
+					tellApart(trip)
+				} else if (count == trip.count) {
 					trip.ways = apart
 					// Another trip may be planned by now
 					if (this.trip === trip) {
@@ -304,6 +316,13 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 				}
 			}
 		}
+	}
+
+	/** The ways next to the [first]: the one that is [chosen], the [faster] one unless it is much like that, and then those that are not like either. */
+	private fun beside(first: RouteCalculationResult, faster: RouteCalculationResult?, more: List<RouteCalculationResult>, chosen: RouteCalculationResult?): List<RouteCalculationResult> {
+		val kept = chosen?.takeIf { it !== first }
+		val new = faster?.takeIf { it !== kept && (kept == null || !phone.isAlike(it, kept)) }
+		return (listOfNotNull(kept, new) + more.filter { it !== kept && (faster == null || !phone.isAlike(it, faster)) }).take(MAX_OTHERS)
 	}
 
 	/** The traffic on all its ways is asked about, now and as long as they are looked at. */
@@ -326,16 +345,26 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		val end = routing.finalLocation
 		val mode = trip.route.appMode
 		if (this.trip !== trip || end == null || mode == null) {
+			// For when it is planned again
+			trip.isAsked = false
 			return
 		}
 		val progress = RouteCalculationProgress()
 		trip.matching = progress
-		worker.execute {
+		matcher.execute {
 			val route = phone.along(told.points, trip.route.immutableAllLocations.first(), end, mode, progress)
 			app.runInUIThread {
+				if (progress.isCancelled) {
+					// Something else was planned meanwhile, and perhaps this one is again by now
+					trip.isAsked = false
+					if (this.trip === trip) {
+						askFaster(trip)
+					}
+					return@runInUIThread
+				}
 				val saved = if (route != null && traffic.lay(route, told) != null) traffic.costOf(trip.route) - traffic.costOf(route) else null
 				LOG.info("Faster way: ${if (saved == null) "not on the phone's maps" else "$saved s less"}")
-				if (saved != null && saved > 0 && !progress.isCancelled) {
+				if (saved != null && saved > 0) {
 					trip.faster = route
 					tellApart(trip)
 				}

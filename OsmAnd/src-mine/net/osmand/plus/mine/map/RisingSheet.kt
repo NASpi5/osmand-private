@@ -26,9 +26,9 @@ enum class SheetHeight { LOW, HALF, FULL }
  * A finger moves it by its head, or by the list in it: that list moves by itself only once the sheet is all the way
  * up, and takes the sheet down again when it is pulled down at its beginning.
  *
- * [onGone]: it has left the screen.
+ * [halfShare]: how much of the height of the screen it covers at half, or what goes by that name. [onGone]: it has left the screen.
  */
-class RisingSheet(private val onGone: () -> Unit) {
+class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> Unit) {
 
 	/** Where it rests, or is on its way to. */
 	var height by mutableStateOf(SheetHeight.HALF)
@@ -84,7 +84,8 @@ class RisingSheet(private val onGone: () -> Unit) {
 		val isTurned = this.room != room
 		this.room = room
 		low = room - foot
-		half = room * (1 - HALF_SHARE)
+		// In a window that is hardly higher than its head all three are one
+		half = (room * (1 - halfShare)).coerceAtMost(low)
 		full = bar.coerceAtMost(half)
 		if (first) {
 			top = room

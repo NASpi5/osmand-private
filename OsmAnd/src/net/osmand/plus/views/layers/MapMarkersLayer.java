@@ -1259,23 +1259,10 @@ public class MapMarkersLayer extends OsmandMapLayer implements IContextMenuProvi
 		net.osmand.plus.mine.engine.EngineOverlays.Markers out = new net.osmand.plus.mine.engine.EngineOverlays.Markers();
 		for (MapMarker marker : new ArrayList<>(markers)) {
 			if (marker.point != null && !overlappedByWaypoint(marker) && !isInMotion(marker) && !isSynced(marker)) {
-				out.marker(marker.getLatitude(), marker.getLongitude(), getFlag(marker.colorIndex));
+				out.marker(marker.getLatitude(), marker.getLongitude(), ContextCompat.getColor(app, MapMarker.getColorId(marker.colorIndex)));
 			}
 		}
 		net.osmand.plus.mine.engine.MapEngine.showMarkers(out);
-	}
-
-	// Mapsand: the picture behind getMapMarkerBitmap
-	private static int getFlag(int colorIndex) {
-		return switch (colorIndex) {
-			case 1 -> R.drawable.map_marker_green;
-			case 2 -> R.drawable.map_marker_orange;
-			case 3 -> R.drawable.map_marker_red;
-			case 4 -> R.drawable.map_marker_yellow;
-			case 5 -> R.drawable.map_marker_teal;
-			case 6 -> R.drawable.map_marker_purple;
-			default -> R.drawable.map_marker_blue;
-		};
 	}
 
 	public void setCustomMapObjects(List<MapMarker> mapMarkers) {

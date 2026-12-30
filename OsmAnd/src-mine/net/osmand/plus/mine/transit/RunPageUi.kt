@@ -156,7 +156,7 @@ private fun Earlier(sheet: TransitSheet, page: RunPage, run: Run, behind: Rail) 
 				}, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = if (away == null) null else FontWeight.Medium, color = if (away == null) colors.onSurfaceVariant else colors.onSurface)
 				run.whereabouts?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant) }
 			}
-			Icon(painterResource(R.drawable.ic_action_arrow_drop_down), null, Modifier.size(24.dp).rotate(if (page.isUnfolded) 180f else 0f), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_drop_down), null, Modifier.size(24.dp).rotate(if (page.isUnfolded) 180f else 0f), tint = colors.onSurfaceVariant)
 		}
 		if (!page.isUnfolded && away != null && away > 0) {
 			Vehicle(page.line, EARLIER / 2)
@@ -258,7 +258,7 @@ private fun AboutRun(run: Run) {
 @Composable
 internal fun TakeFoot(sheet: TransitSheet, page: RunPage) {
 	Row(Modifier.fillMaxWidth().height(TAKE_FOOT).padding(horizontal = SIDE), verticalAlignment = Alignment.CenterVertically) {
-		Pill(R.drawable.ic_action_done, stringResource(R.string.mine_run_take), filled = true, isBusy = sheet.isTaking) { sheet.take(page) }
+		Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_run_take), filled = true, isBusy = sheet.isTaking) { sheet.take(page) }
 	}
 }
 

@@ -106,7 +106,7 @@ private fun Head(panels: NavigationPanels, modifier: Modifier) {
 	}) {
 		SheetHandle(Modifier.align(Alignment.CenterHorizontally))
 		Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-			PanelButton(R.drawable.ic_action_close, stringResource(R.string.mine_stop_navigation), onClick = panels::close)
+			PanelButton(R.drawable.mine_ic_close, stringResource(R.string.mine_stop_navigation), onClick = panels::close)
 			Box(Modifier.weight(1f).heightIn(min = 56.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
 				if (state.choosingVoice) VoiceChoice(panels) else TimeLeft(state)
 			}
@@ -146,22 +146,22 @@ private fun VoiceChoice(panels: NavigationPanels) {
 
 @DrawableRes
 private fun iconOf(said: Said): Int = when (said) {
-	Said.NOTHING -> R.drawable.ic_action_volume_mute
-	Said.WARNINGS -> R.drawable.ic_action_alert
-	Said.ALL -> R.drawable.ic_action_volume_up
+	Said.NOTHING -> R.drawable.mine_ic_silent
+	Said.WARNINGS -> R.drawable.mine_ic_alert
+	Said.ALL -> R.drawable.mine_ic_sound
 }
 
 @Composable
 private fun Tools(panels: NavigationPanels) {
 	val state = panels.state
 	Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-		Pill(R.drawable.ic_action_search_dark, stringResource(R.string.mine_way_search), onClick = panels.onSearch)
-		Pill(R.drawable.ic_action_gshare_dark, stringResource(R.string.mine_trip_share), onClick = panels::share)
+		Pill(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), onClick = panels.onSearch)
+		Pill(R.drawable.mine_ic_share, stringResource(R.string.mine_trip_share), onClick = panels::share)
 		if (state.stop != null) {
-			Pill(R.drawable.ic_action_remove_dark, stringResource(R.string.mine_trip_leave_out_next), onClick = panels::leaveOutStop)
+			Pill(R.drawable.mine_ic_close, stringResource(R.string.mine_trip_leave_out_next), onClick = panels::leaveOutStop)
 		}
-		Pill(R.drawable.ic_action_layers, stringResource(R.string.mine_map_layers), onClick = panels.onLayers)
-		Pill(R.drawable.ic_action_settings, stringResource(R.string.mine_trip_options), onClick = panels::openRoute)
+		Pill(R.drawable.mine_ic_layers, stringResource(R.string.mine_map_layers), onClick = panels.onLayers)
+		Pill(R.drawable.mine_ic_settings, stringResource(R.string.mine_trip_options), onClick = panels::openRoute)
 	}
 }
 
@@ -179,7 +179,7 @@ private fun TurnRow(turn: TurnType?, text: String, distance: String, isHere: Boo
 	val colors = MaterialTheme.colorScheme
 	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 		if (turn == null) {
-			Icon(painterResource(R.drawable.ic_action_flag), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+			Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
 		} else {
 			TurnArrow(turn, colors.onSurface, 24.dp)
 		}
