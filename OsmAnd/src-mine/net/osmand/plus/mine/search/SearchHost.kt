@@ -22,6 +22,9 @@ internal interface SearchHost {
 	/** False for only what the services said before. */
 	val asksWorld: Boolean get() = true
 
+	/** Whether all of the world may be looked through for an address or a small place: see [Photon]. */
+	val asksFar: Boolean get() = services.asks(SearchService.FAR)
+
 	/** The rows that stand above the list for the text. */
 	val above: List<RowAbove>
 
@@ -33,6 +36,9 @@ internal interface SearchHost {
 
 	/** Something may still come. */
 	var isSearching: Boolean
+
+	/** Nobody could be reached who may know more of the text. */
+	fun onNoConnection() = Unit
 
 	/** Where to look first: around the phone, or, unless [isNearMe], around the middle of a map that shows another part of the world. */
 	fun around(isNearMe: Boolean): LatLon

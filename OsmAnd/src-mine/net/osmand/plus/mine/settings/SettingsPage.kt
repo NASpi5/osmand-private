@@ -16,7 +16,11 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
 import net.osmand.plus.mine.map.MapScreenPlugin
+import net.osmand.plus.mine.privacy.AskedService
+import net.osmand.plus.mine.privacy.Door
+import net.osmand.plus.mine.privacy.PrivacyPage
 import net.osmand.plus.mine.search.OnlineSearch
+import net.osmand.plus.mine.search.TilePlaces
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.transit.NationalRail
 import net.osmand.plus.plugins.PluginsHelper
@@ -50,6 +54,8 @@ class SettingsState {
 	/** That for TomTom, and whether driving times go by the traffic. */
 	var editingTrafficKey by mutableStateOf(false)
 	var trafficTimes by mutableStateOf(true)
+	/** How the app goes online, as the page on privacy has it. */
+	var door by mutableStateOf(Door.OPEN)
 	/** The server that is asked for places, and whether another is being typed. */
 	var onlineServer by mutableStateOf("")
 	var editingServer by mutableStateOf(false)
@@ -58,10 +64,10 @@ class SettingsState {
 
 /**
  * The settings used most on one page of our own, as Google Maps' settings are one list: the theme, units, what
- * routes avoid, the voice, the map engine, and rows that lead to OsmAnd's screens for the rest. Nothing is
- * stored here: each control sets OsmAnd's own setting.
+ * routes avoid, the voice, the map engine, and rows that lead to the page on privacy and to OsmAnd's screens for
+ * the rest. Nothing is stored here: each control sets OsmAnd's own setting.
  */
-class SettingsPage(private val activity: MapActivity) {
+class SettingsPage(private val activity: MapActivity, tiles: TilePlaces) {
 
 	val state = SettingsState()
 
@@ -78,18 +84,32 @@ class SettingsPage(private val activity: MapActivity) {
 	/** Who tells how fast the cars go, with a key as well. */
 	val tomtom: TomTom? get() = plugin?.tomtom
 
+	/** Its switches are these ones and more. */
+	val privacy = PrivacyPage(activity, tiles, { if (it == AskedService.TOMTOM) state.editingTrafficKey = true else state.editingRailKey = true },
+		{ openScreen(SettingsScreenType.HISTORY_SETTINGS) }, ::read)
+
 	// The page draws in a dialog window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
 		setContent { SettingsPageUi(this@SettingsPage) }
 	}
 
 	fun attach(parent: ViewGroup) {
+		// The questions for a key come over both pages
+		privacy.attach(parent)
 		parent.addView(view, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
 	}
 
 	fun open(night: Boolean) {
-		val settings = app.settings
 		state.night = night
+		read()
+		state.open = true
+	}
+
+	/** Who gets to know what, from the row of its own or from that of [service]. */
+	fun openPrivacy(service: AskedService? = null) = privacy.open(state.night, service)
+
+	private fun read() {
+		val settings = app.settings
 		state.theme = settings.OSMAND_THEME.get()
 		state.units = settings.METRIC_SYSTEM.get()
 		state.avoided = AVOIDABLE.filter { avoiding(it).getModeValue(ApplicationMode.CAR) }.toSet()
@@ -101,8 +121,8 @@ class SettingsPage(private val activity: MapActivity) {
 		state.transitous = transitous?.isOn == true
 		state.onlineWays = onlineWays?.isOn == true
 		state.trafficTimes = tomtom?.givesTimes == true
+		state.door = app.onlineDoor.door
 		state.version = Version.getFullVersion(app)
-		state.open = true
 	}
 
 	/** Only the question for the key of National Rail, over the sheet of a station: that is there again once the key is good. */

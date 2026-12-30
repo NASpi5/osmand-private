@@ -712,7 +712,7 @@ public class DownloadIndexesThread {
 							nonHiddenFile.delete();
 						}
 					}
-					checkDownload(item, time);
+					// Mapsand: nobody is told how long the phone took for it, which was checkDownload(item, time)
 				} else {
 					String details = AnalyticsHelper.getDownloadFailureDetails(app,
 							downloadFileHelper.getFailureReason(), de.targetFile, item.getContentSize());

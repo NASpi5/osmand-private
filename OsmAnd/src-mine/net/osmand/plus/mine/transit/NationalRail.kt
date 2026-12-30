@@ -11,6 +11,7 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.patience
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -174,8 +175,8 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		val connection = URL("$server/$wanted").openConnection() as HttpURLConnection
 		// The key goes where it was meant to go, and nowhere that sends it on
 		connection.instanceFollowRedirects = false
-		connection.connectTimeout = CONNECT_MS
-		connection.readTimeout = ANSWER_MS
+		connection.connectTimeout = patience(CONNECT_MS)
+		connection.readTimeout = patience(ANSWER_MS)
 		connection.setRequestProperty("Accept", "application/json")
 		connection.setRequestProperty("User-Agent", PLAIN_CLIENT_NAME)
 		connection.setRequestProperty(KEY_HEADER, key)

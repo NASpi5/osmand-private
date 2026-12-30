@@ -17,6 +17,19 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
+/** Who is asked while somebody searches, each with a switch of its own on the page on privacy. */
+enum class SearchService(val key: String) {
+	/** Nominatim. */
+	NAMES("asks_nominatim"),
+	POSTCODES("asks_postcodes"),
+	/** Wikipedia. */
+	ARTICLES("asks_wikipedia"),
+	/** Photon. */
+	FAR("asks_photon"),
+	/** The tiles of the map. */
+	TILES("asks_tiles")
+}
+
 /**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
  * written, postcodes. Two services, and neither asks for a key ([WorldPlaces] and [Photon] ask two more, while somebody types):
@@ -31,7 +44,7 @@ import kotlin.math.roundToInt
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
- * Its switch is on our settings page, and turns [WorldPlaces], [Photon] and [TilePlaces] off as well.
+ * Its switch is on our settings page, and turns [WorldPlaces], [Photon] and [TilePlaces] off as well. The page on privacy has one for each: see [asks].
  */
 class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
@@ -41,9 +54,18 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	/** When Nominatim was last asked, or will be. */
 	private var askedAt = -GAP_MILLIS
 
+	/** Whether anybody is asked. Turned on, that is all of them. */
 	var isOn: Boolean
 		get() = preferences.getBoolean(ON, true)
-		set(on) = preferences.edit().putBoolean(ON, on).apply()
+		set(on) = preferences.edit().putBoolean(ON, on).apply { SearchService.entries.forEach { remove(it.key) } }.apply()
+
+	fun asks(service: SearchService): Boolean = isOn && preferences.getBoolean(service.key, true)
+
+	/** The first one that is turned on turns the search online on, for itself alone, and the last one that is turned off turns it off. */
+	fun setAsks(service: SearchService, on: Boolean) {
+		val asked = SearchService.entries.filter { if (it == service) on else asks(it) }
+		preferences.edit().putBoolean(ON, asked.isNotEmpty()).apply { SearchService.entries.forEach { putBoolean(it.key, it in asked) } }.apply()
+	}
 
 	/** The address of the server that is asked for names: Nominatim's own, or another one that speaks its language. */
 	var server: String
@@ -56,10 +78,10 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		}
 
 	/** Whether names like that can be asked for: a shorter text is the beginning of anything. */
-	fun offers(text: String): Online = if (isOn && text.trim().length >= LEAST_LETTERS) Online.OFFERED else Online.OFF
+	fun offers(text: String): Online = if (asks(SearchService.NAMES) && text.trim().length >= LEAST_LETTERS) Online.OFFERED else Online.OFF
 
-	/** Whether the text is a postcode of the United Kingdom, or the first half of one. */
-	fun isPostcode(text: String): Boolean = postcodePath(text) != null
+	/** Whether the text is a postcode of the United Kingdom, or the first half of one, that may be asked for. */
+	fun isPostcode(text: String): Boolean = asks(SearchService.POSTCODES) && postcodePath(text) != null
 
 	/** The postcode, if there is one of that name. Waits for the answer; an IOException if none comes. */
 	@WorkerThread

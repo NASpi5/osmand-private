@@ -10,8 +10,8 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.transit.AllLines
 import net.osmand.plus.mine.transit.NamedLine
-import net.osmand.plus.mine.transit.Tfl
 import net.osmand.plus.mine.transit.TflLines
+import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
@@ -25,7 +25,7 @@ class QuickRow(val result: SearchResult, val text: ResultText, @DrawableRes val 
  * work, what was looked for before, the saved places. All of it is in memory, so that the list follows each key at once.
  */
 class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKinds, private val questions: Questions,
-	private val texts: RowTexts, private val lastFix: LastFix, private val lines: TflLines) : SearchWords {
+	private val texts: RowTexts, private val lastFix: LastFix, private val lines: TflLines, private val sources: TransitSources) : SearchWords {
 
 	/** [text]: what the [question] was read from, if it can be a line of public transport. [onlyPlaces]: a place is being chosen, and a kind of places is none. */
 	fun read(text: String, question: Question, recents: List<Recent>, shortcuts: List<Shortcut>, onlyPlaces: Boolean): List<QuickRow> {
@@ -64,7 +64,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 	}
 
 	/** The lines are those of London, for whoever is there. */
-	val areLinesHere: Boolean get() = Tfl.covers(lastFix.origin())
+	val areLinesHere: Boolean get() = sources.isOfTfl(lastFix.origin())
 
 	private fun row(line: NamedLine): QuickRow = rowOf(line, line.line.title)
 

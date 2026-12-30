@@ -137,10 +137,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val news = withMore(Found(last, false, text, false, 0), finds.known(text))
 		foreseen = news
 		if (isSpotFirst) finds.spots = news else finds.found = news
-		if (services.isOn && host.world.takes(text)) {
+		if (services.asks(SearchService.ARTICLES) && host.world.takes(text)) {
 			keep(host.world.remembered(text).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
 		}
-		if (services.isOn) {
+		if (services.asks(SearchService.FAR)) {
 			finds.far = remembered(Service.FAR)
 			finds.farSpots = remembered(Service.FAR_SPOTS)
 		}
@@ -266,7 +266,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun findPlaces() {
 		if (question.isAddress) {
-			if (services.isOn) {
+			if (services.asks(SearchService.POSTCODES)) {
 				ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(question.where) }
 			} else {
 				findLine(0)
@@ -297,7 +297,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	/** What was said to the first letters is there with what the phone finds, and a question goes out for what that leaves open. */
 	private fun askForWorld(name: String, service: Service) {
-		if (!services.isOn || !host.world.takes(name)) {
+		if (!services.asks(SearchService.ARTICLES) || !host.world.takes(name)) {
 			return
 		}
 		val known = host.world.remembered(name)
@@ -324,7 +324,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	fun askForNames() {
-		if (services.isOn && host.online != Online.ASKING) {
+		if (services.asks(SearchService.NAMES) && host.online != Online.ASKING) {
 			host.online = Online.ASKING
 			host.isSearching = true
 			val middle = host.middle
@@ -337,7 +337,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	 * and then for the place that a kind is to be near to. False if there is nothing left to ask it.
 	 */
 	private fun askFar(): Boolean {
-		if (isCutOff || !host.asksWorld || host.online != Online.OFFERED || !submitted && question.from.isNotEmpty() && !question.isRoute) {
+		if (isCutOff || !host.asksFar || host.online != Online.OFFERED && host.online != Online.OFF || !submitted && question.from.isNotEmpty() && !question.isRoute) {
 			return false
 		}
 		val list = list()
@@ -437,7 +437,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	 */
 	private fun guess(): Boolean {
 		val isNameless = finds.found?.fitting == 0 && finds.tiled.isEmpty() && finds.atSpot.isEmpty() && !list().isCalledSo
-			&& finds.world.none(NameRanking(question.name)::isNamed) && finds.far.none { it.match.fit.isSure } && !list().isSpotMeant
+			&& finds.world.none(NameRanking(question.name)::isNamed) && !list().isFarSure
 		if (!isNameless || isSpotAsked || isAtPlace || question.isRoute || host.isChoosing || question.isGuess && question.where.isEmpty()) {
 			return false
 		}
@@ -722,6 +722,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 					LOG.info("Search page: ${service.told}, ${places.size} found in $millis ms" + (if (service == Service.POSTCODES) ", a postcode" else "") +
 						if (outcome == Online.ANSWERED) "" else ", $outcome")
 					isCutOff = isCutOff || outcome != Online.ANSWERED && !isRefused
+					if (outcome == Online.NO_CONNECTION) {
+						host.onNoConnection()
+					}
 					onAnswer(places, service, outcome, isWanted())
 				}
 			}

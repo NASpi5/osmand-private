@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import net.osmand.data.LatLon
 import net.osmand.plus.R
+import net.osmand.plus.mine.patience
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -104,8 +105,8 @@ class LineRoutes(
 /** How a line runs: nothing in [notices] if it does as it should. */
 class LineState(val id: String, val name: String, val mode: String, val notices: List<Notice>)
 
-/** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. */
-class Tfl(private val appKey: String?) : JourneySource {
+/** TfL's Unified API, called from the phone. Without a key it allows about 50 requests a minute. Nothing is sent unless it [mayAsk]. */
+class Tfl(private val appKey: String?, private val mayAsk: () -> Boolean = { true }) : JourneySource {
 
 	override val stops: StopSource get() = lineStops
 
@@ -331,10 +332,10 @@ class Tfl(private val appKey: String?) : JourneySource {
 
 	private fun encoded(text: String): String = URLEncoder.encode(text, "UTF-8")
 
-	private fun coordinate(value: Double): String = String.format(Locale.US, "%.6f", value)
+	/** To a metre: nobody has to know more. */
+	private fun coordinate(value: Double): String = String.format(Locale.US, "%.5f", value)
 
-	private fun point(latLon: LatLon): String =
-		String.format(Locale.US, "%.6f,%.6f", latLon.latitude, latLon.longitude)
+	private fun point(latLon: LatLon): String = "${coordinate(latLon.latitude)},${coordinate(latLon.longitude)}"
 
 	private fun get(url: String): String = try {
 		ask(url)
@@ -348,12 +349,15 @@ class Tfl(private val appKey: String?) : JourneySource {
 	}
 
 	private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-		connectTimeout = TIMEOUT_MS
-		readTimeout = TIMEOUT_MS
+		connectTimeout = patience(TIMEOUT_MS)
+		readTimeout = patience(TIMEOUT_MS)
 		setRequestProperty("Accept", "application/json")
 	}
 
 	private fun ask(url: String): String {
+		if (!mayAsk()) {
+			throw IOException("TfL is off")
+		}
 		val connection = open(url)
 		val code = connection.responseCode
 		// Read to its end, and not cut off, it serves the next question as well: that one need not greet the server anew
@@ -589,7 +593,7 @@ class Tfl(private val appKey: String?) : JourneySource {
 			.replace(SHORT_WORD) { SHORT_WORDS.getValue(it.value) }.replace(STATION_SUFFIX, "")
 
 		/** With the key the release build got from its TFL_APP_KEY secret, if any. */
-		fun forApp(context: Context): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null })
+		fun forApp(context: Context, mayAsk: () -> Boolean): Tfl = Tfl(context.getString(R.string.mine_tfl_key).trim().ifEmpty { null }, mayAsk)
 
 		/** Where TfL plans journeys: Greater London and the lines running out of it. Of the rest of the country it knows nothing. */
 		fun covers(latLon: LatLon): Boolean =

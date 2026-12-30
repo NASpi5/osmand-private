@@ -81,10 +81,7 @@ public class GetOnlineImagesTask extends AsyncTask<Void, Void, OnlinePhotosHolde
 			Map<String, String> httpPms = new LinkedHashMap<>();
 			httpPms.put("lat", String.valueOf((float) latLon.getLatitude()));
 			httpPms.put("lon", String.valueOf((float) latLon.getLongitude()));
-			Location myLocation = app.getLocationProvider().getLastKnownLocation();
-			if (myLocation != null) {
-				httpPms.put("mloc", (float) myLocation.getLatitude() + "," + (float) myLocation.getLongitude());
-			}
+			// Mapsand: where the phone is ("mloc") says nothing about the photos of a place
 			httpPms.put("app", Version.isPaidVersion(app) ? "paid" : "free");
 			String preferredLang = app.getSettings().MAP_PREFERRED_LOCALE.get();
 			if (Algorithms.isEmpty(preferredLang)) {

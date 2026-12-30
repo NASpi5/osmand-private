@@ -260,11 +260,15 @@ internal class SearchList(private val question: Question, private val around: La
 
 	val isSpotMeant: Boolean get() = meantSpots.isNotEmpty()
 
+	/** A word for a kind of places, only misspelt: "choclate", "resturants". Somewhere in the world a shop has just that on its sign, and nobody means it. */
+	private val isKindMisspelt: Boolean by lazy { question.kind == null && question.where.isEmpty()
+		&& (finds.found?.takeIf { it.corrected }?.let { kinds.wanted(it.searched.trim()) } ?: kinds.misspelt(question.name)) != null }
+
 	/** What goes by all of the text far away, as far as that is known. */
-	private val farOnes: List<FarResult> = meantSpots.ifEmpty { finds.far }
+	private val farOnes: List<FarResult> = meantSpots.ifEmpty { finds.far.takeUnless { it.isEmpty() || isKindMisspelt }.orEmpty() }
 
 	/** There is a place far away that all of the text is for, and nobody has to guess that. */
-	private val isFarSure: Boolean = farOnes.firstOrNull()?.match?.fit?.isSure == true
+	val isFarSure: Boolean = farOnes.firstOrNull()?.match?.fit?.isSure == true
 
 	/** The places of the world are asked for as it was typed. */
 	private val asTyped = NameRanking(question.name)
@@ -789,11 +793,11 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/**
 	 * Nothing that is known here goes by all of the text: not on the phone, nor in the tiles of the map, nor at Wikipedia. Then it may be an address, or a place that few
-	 * people have heard of, anywhere in the world. A kind of places is an answer, unless it is only a guess that one is meant.
+	 * people have heard of, anywhere in the world. A kind of places is an answer, also a misspelt one, unless it is only a guess that one is meant.
 	 */
 	val isUnknown: Boolean by lazy {
 		when {
-			points.isNotEmpty() || isLine || question.isPostcode || question.isNearMe -> false
+			points.isNotEmpty() || isLine || isKindMisspelt || question.isPostcode || question.isNearMe -> false
 			question.isAddress -> finds.atSpot.isEmpty()
 			finds.online.any { (it.`object` as OnlinePlace).isPostcode } -> false
 			// "Via Toledo restaurants" and "restaurants Via Toledo" are those there
@@ -866,7 +870,7 @@ internal class SearchList(private val question: Question, private val around: La
 			finds.atSpot.take(MOST_AT_ADDRESS).forEach(rows::add)
 		}
 		// "Trattoria maro firenze" is none of the restaurants around here, even if nobody knows of just that
-		if (isUnknown && (isFarSure || question.isUnsure)) {
+		if ((isFarSure || question.isUnsure) && isUnknown) {
 			farAway.forEach { rows.add(it.result) }
 		}
 		codes.forEach(rows::add)
@@ -1016,7 +1020,7 @@ internal class SearchList(private val question: Question, private val around: La
 		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing && (question.kind.soldAt.isEmpty() || named.isEmpty())) {
 			return Choice.Open(knownEnd ?: words.rowOf(question.kind, question))
 		}
-		if (isUnknown && isFarSure && farAway.isNotEmpty()) {
+		if (isFarSure && farAway.isNotEmpty() && isUnknown) {
 			return farMeant?.let { Choice.Open(it) } ?: Choice.None
 		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }

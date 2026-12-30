@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.settings
 
+import android.content.Context
 import android.webkit.URLUtil
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +56,9 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.privacy.AskedService
+import net.osmand.plus.mine.privacy.Door
+import net.osmand.plus.mine.privacy.noConnectionText
 import net.osmand.plus.mine.transit.NationalRail
 import net.osmand.plus.settings.backend.OsmandSettings
 import net.osmand.plus.settings.fragments.SettingsScreenType
@@ -127,26 +132,32 @@ private fun Settings(page: SettingsPage) {
 						Chips(R.string.mine_settings_avoid, AVOIDED, { it in state.avoided }) {
 							page.setAvoided(it, it !in state.avoided)
 						}
+						KeyRow(R.drawable.mine_ic_shield, R.string.mine_privacy, when (state.door) {
+							Door.OPEN -> R.string.mine_privacy_detail
+							Door.TOR -> R.string.mine_privacy_detail_tor
+							Door.VPN -> R.string.mine_privacy_detail_vpn
+							Door.SHUT -> R.string.mine_privacy_detail_shut
+						}) { page.openPrivacy() }
 						SwitchRow(R.drawable.mine_ic_sound, stringResource(R.string.mine_settings_voice),
 							stringResource(R.string.mine_settings_voice_detail), state.voice, page::setVoice)
 						SwitchRow(R.drawable.mine_ic_map, stringResource(R.string.mine_settings_engine),
 							stringResource(R.string.mine_settings_engine_detail), state.engine, page::setEngine)
 						SwitchRow(R.drawable.mine_ic_photo, stringResource(R.string.mine_settings_photos),
-							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos, R.string.mine_settings_photos_sent)
+							stringResource(R.string.mine_settings_photos_detail), state.photos, page::setPhotos) { page.openPrivacy(AskedService.WIKIPEDIA) }
 						SwitchRow(R.drawable.mine_ic_search, stringResource(R.string.mine_settings_online),
-							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline, R.string.mine_settings_online_sent)
+							stringResource(R.string.mine_settings_online_detail), state.online, page::setOnline) { page.openPrivacy(AskedService.PHOTON) }
 						if (state.online) {
 							ServerRow(page)
 						}
 						SwitchRow(R.drawable.mine_ic_bus, stringResource(R.string.mine_transitous_setting),
-							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous, R.string.mine_transitous_sent)
+							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous) { page.openPrivacy(AskedService.TRANSITOUS) }
 						SwitchRow(R.drawable.mine_ic_directions_line, stringResource(R.string.mine_ways_setting), stringResource(R.string.mine_ways_setting_about), state.onlineWays,
-							page::setOnlineWays, R.string.mine_ways_sent)
+							page::setOnlineWays) { page.openPrivacy(AskedService.FOSSGIS) }
 						page.rail?.let { rail ->
-							KeyRow(R.drawable.mine_ic_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
+							KeyRow(R.drawable.mine_ic_train, R.string.mine_rail_setting, wordFor(LocalContext.current, rail.state)) { state.editingRailKey = true }
 						}
 						page.tomtom?.let { tomtom ->
-							KeyRow(R.drawable.mine_ic_traffic, R.string.mine_traffic_title, wordFor(tomtom.state)) { state.editingTrafficKey = true }
+							KeyRow(R.drawable.mine_ic_traffic, R.string.mine_traffic_title, wordFor(LocalContext.current, tomtom.state)) { state.editingTrafficKey = true }
 							if (tomtom.hasKey) {
 								SwitchRow(R.drawable.mine_ic_car, stringResource(R.string.mine_traffic_times), stringResource(R.string.mine_traffic_times_about),
 									state.trafficTimes, page::setTrafficTimes)
@@ -184,11 +195,10 @@ private fun <T> Chips(@StringRes titleId: Int, choices: List<Pair<T, Int>>, isOn
 	}
 }
 
-/** [sentId]: who gets to know what while it is on. That stands there as long as it is off, and else behind a tap. */
+/** [onSent]: leads to who gets to know what while it is on. */
 @Composable
-private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, on: Boolean, set: (Boolean) -> Unit, @StringRes sentId: Int? = null) {
+private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, on: Boolean, set: (Boolean) -> Unit, onSent: (() -> Unit)? = null) {
 	val colors = MaterialTheme.colorScheme
-	var isTold by remember { mutableStateOf(!on) }
 	Row(
 		modifier = Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).heightIn(min = 64.dp)
 			.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -199,10 +209,8 @@ private fun SwitchRow(@DrawableRes iconId: Int, title: String, detail: String, o
 		Column(Modifier.weight(1f)) {
 			Text(title, style = MaterialTheme.typography.bodyLarge)
 			Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-			if (sentId != null && isTold) {
-				Text(stringResource(sentId), Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-			} else if (sentId != null) {
-				Text(stringResource(R.string.mine_settings_sent), Modifier.clickable { isTold = true }.padding(vertical = 6.dp), color = colors.primary,
+			if (onSent != null) {
+				Text(stringResource(R.string.mine_settings_sent), Modifier.clickable(role = Role.Button, onClick = onSent).padding(vertical = 6.dp), color = colors.primary,
 					style = MaterialTheme.typography.labelLarge)
 			}
 		}
@@ -270,12 +278,12 @@ private fun KeyRow(@DrawableRes iconId: Int, @StringRes titleId: Int, @StringRes
 }
 
 @StringRes
-private fun wordFor(state: NationalRail.State): Int = when (state) {
+private fun wordFor(context: Context, state: NationalRail.State): Int = when (state) {
 	NationalRail.State.OFF -> R.string.mine_rail_off
 	NationalRail.State.CHECKING -> R.string.mine_key_checking
 	NationalRail.State.ON -> R.string.mine_rail_on
 	NationalRail.State.KEY_REFUSED -> R.string.mine_rail_refused
-	NationalRail.State.NO_CONNECTION -> R.string.mine_rail_no_connection
+	NationalRail.State.NO_CONNECTION -> noConnectionText(context, R.string.mine_rail_no_connection)
 	NationalRail.State.NO_ANSWER -> R.string.mine_rail_no_boards
 }
 
@@ -292,7 +300,7 @@ private fun RailKeyDialog(page: SettingsPage, rail: NationalRail) {
 		NationalRail.State.KEY_REFUSED -> KeyStand.REFUSED
 		NationalRail.State.OFF, NationalRail.State.NO_CONNECTION, NationalRail.State.NO_ANSWER -> KeyStand.UNKNOWN
 	}
-	KeyDialog(R.string.mine_rail_setting, R.string.mine_rail_about, R.string.mine_rail_key, rail.isOn, stand, wordFor(rail.state), onSite = page::openRailSite,
+	KeyDialog(R.string.mine_rail_setting, R.string.mine_rail_about, R.string.mine_rail_key, rail.isOn, stand, wordFor(LocalContext.current, rail.state), onSite = page::openRailSite,
 		onSave = { page.setRailKey(it, address) }, onRemove = page::removeRailKey, onClose = page::closeRailKey, isSafe = isSafe) { isTrying ->
 		OutlinedTextField(value = address, onValueChange = { address = it }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), readOnly = isTrying,
 			label = { Text(stringResource(R.string.mine_settings_online_server_address)) }, supportingText = { Text(stringResource(R.string.mine_rail_address_about)) },

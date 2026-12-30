@@ -234,8 +234,11 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 
 	fun openRun(from: BoardRow, departure: Departure) = open(RunPage(from.source, from.line, departure, from.departures), night)
 
-	/** A line of London by what TfL calls it. False if there is none of that name. */
+	/** A line of London by what TfL calls it. False if there is none of that name, or TfL is not to be asked. */
 	fun openLine(id: String, around: LatLon, night: Boolean = this.night): Boolean {
+		if (!sources.asksTfl) {
+			return false
+		}
 		open(LinePage(sources.lines, lines.find(id) ?: return false, around), night)
 		return true
 	}

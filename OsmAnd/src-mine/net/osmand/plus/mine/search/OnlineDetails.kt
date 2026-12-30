@@ -22,7 +22,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 		val from = place.from
 		// It is found by the name that it has there
 		val name = from.name.ifEmpty { from.latinName }
-		if (name.isEmpty() || !services.isOn) {
+		if (name.isEmpty() || !services.asks(SearchService.NAMES)) {
 			return
 		}
 		val shown = OnlinePlace(place.name, from.names.filter { it != place.name }, "", "", place.location, PLACE_ZOOM, id = place.id)
@@ -32,7 +32,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 	/** For a sight or a town that Wikipedia has named. Waits for the answer. */
 	@WorkerThread
 	fun find(place: OnlinePlace) {
-		if (services.isOn) {
+		if (services.asks(SearchService.NAMES)) {
 			// The larger it is, the farther apart its middles may be
 			find(place, place.name, if (place.isTown) TOWN_METRES * 2.0.pow((TOWN_ZOOM - place.zoom).coerceIn(-1, MOST_STEPS)) else SIGHT_METRES)
 		}
@@ -41,7 +41,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 	/** For a place of the search history that has only what Wikipedia said of it: OpenStreetMap was not asked then, or gave no answer. */
 	fun complete(place: Amenity) {
 		val zoom = place.getAdditionalInfo(OnlinePlaces.ZOOM)?.toIntOrNull() ?: return
-		if (services.isOn && place.id == null && place.x.isEmpty() && place.getAdditionalInfo(OnlinePlaces.ADDRESS) == null) {
+		if (services.asks(SearchService.NAMES) && place.id == null && place.x.isEmpty() && place.getAdditionalInfo(OnlinePlaces.ADDRESS) == null) {
 			val known = OnlinePlace(place.name, emptyList(), place.subType.orEmpty(), "", place.location, zoom,
 				tags = place.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty(), articleLength = 1)
 			thread(name = "Online details") { find(known) }
@@ -53,7 +53,7 @@ class OnlineDetails(private val activity: MapActivity, private val services: Onl
 	 * One that is on another map of the phone as well has all that from there.
 	 */
 	fun round(town: Amenity, kind: String, zoom: Int) {
-		if (services.isOn && town.x.isEmpty()) {
+		if (services.asks(SearchService.NAMES) && town.x.isEmpty()) {
 			val known = OnlinePlace(town.name, emptyList(), kind, "", town.location, zoom,
 				tags = town.wikidata?.let { mapOf(Amenity.WIKIDATA to it) }.orEmpty(), articleLength = 1)
 			thread(name = "Online details") {
