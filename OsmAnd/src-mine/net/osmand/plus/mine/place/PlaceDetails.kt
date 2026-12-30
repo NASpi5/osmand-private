@@ -160,7 +160,7 @@ class PlaceDetails {
 	}
 
 	/** The saved place that the sheet is of. */
-	private fun savedOf(menu: MapContextMenu): FavouritePoint? =
+	fun savedOf(menu: MapContextMenu): FavouritePoint? =
 		menu.`object`.let { it as? FavouritePoint ?: (it as? PlaceDetailsObject)?.favouritePoint }
 
 	/** What the user wrote about it. */

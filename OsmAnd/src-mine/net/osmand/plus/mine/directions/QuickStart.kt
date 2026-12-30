@@ -11,6 +11,7 @@ import net.osmand.data.PointDescription
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.util.MapUtils
 
 /**
  * "Start" on the sheet of a place: the trip begins with that one tap, as in Google Maps. The sheet stays until the route is
@@ -37,9 +38,11 @@ class QuickStart(private val activity: MapActivity) {
 	}
 	private val tooLate = Runnable { giveUp() }
 
-	/** Whether a trip can begin from here at once: the phone knows where it is. */
-	val isPossible: Boolean
-		get() = app.locationProvider.lastKnownLocation != null && !routing.isFollowingMode && !routing.isPauseNavigation
+	/** Whether a trip there can begin at once: the phone knows where it is, and nobody would first have to look how to come so far. */
+	fun isPossible(to: LatLon?): Boolean {
+		val here = app.locationProvider.lastKnownLocation ?: return false
+		return to != null && !routing.isFollowingMode && !routing.isPauseNavigation && MapUtils.getDistance(to, here.latitude, here.longitude) < FARTHEST_METRES
+	}
 
 	fun start(to: LatLon, description: PointDescription?) {
 		if (isWaiting) {
@@ -97,5 +100,6 @@ class QuickStart(private val activity: MapActivity) {
 		const val LATE_MILLIS = 2500L
 		/** After that it would come as a surprise. */
 		const val TOO_LATE_MILLIS = 30_000L
+		const val FARTHEST_METRES = 600_000.0
 	}
 }

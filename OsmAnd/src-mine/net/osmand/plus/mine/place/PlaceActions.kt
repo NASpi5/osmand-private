@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.updateLayoutParams
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
@@ -34,18 +36,20 @@ import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.map.SheetButton
 import net.osmand.plus.mine.transit.Departures
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
-import net.osmand.plus.views.layers.PlaceDetailsObject
 
-/** The row of buttons on the place sheet: directions, save, share, call, website, more. */
+/** The buttons on the place sheet: round ones beside its name (save, share, close), and below it a row with directions, a trip there, its telephone, its website and more. */
 class PlaceActions {
 
+	/** [filled]: the first thing to do in the row, or what is on beside the name. */
 	private class Action(@DrawableRes val iconId: Int, val title: String, val filled: Boolean = false,
 		val isBusy: () -> Boolean = { false }, val run: () -> Unit)
 
 	private var actions by mutableStateOf(emptyList<Action>())
+	private var headActions by mutableStateOf(emptyList<Action>())
 	private var night by mutableStateOf(false)
 	private val departures = Departures()
 	private val details = PlaceDetails()
@@ -55,10 +59,14 @@ class PlaceActions {
 		val container = sheet.findViewById<LinearLayout>(R.id.context_menu_buttons)
 		val visible = menu.buttonsVisible()
 		container.visibility = if (visible) View.VISIBLE else View.GONE
+		night = nightMode
 		if (visible) {
-			night = nightMode
 			actions = collect(sheet.context, menu, nightMode)
 		}
+		headActions = collectForHead(sheet.context, menu, nightMode, visible)
+		// Over the full sheet there is a bar with the name, and the same buttons
+		showHead(sheet.findViewById(R.id.mine_place_buttons))
+		showHead(sheet.findViewById(R.id.mine_place_bar_buttons))
 		if (container.childCount == 0) {
 			// A fixed height, so the sheet measures right before the first composition
 			val height = AndroidUtils.dpToPx(sheet.context, HEIGHT_DP)
@@ -70,9 +78,17 @@ class PlaceActions {
 			sheet.findViewById<View>(R.id.download_buttons_container)?.visibility = View.GONE
 		}
 		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.showPlaceTime(sheet, menu, nightMode)
-		sheet.findViewById<View>(R.id.mine_place_close)?.apply {
-			visibility = if (menu.isClosable) View.VISIBLE else View.GONE
-			setOnClickListener { menu.close() }
+	}
+
+	/** Its size is set, as that of the row is: the sheet measures the name beside it before the first composition. */
+	private fun showHead(container: ViewGroup?) {
+		container ?: return
+		val side = AndroidUtils.dpToPx(container.context, HEAD_BUTTON_DP)
+		val all = side * headActions.size
+		if (container.childCount == 0) {
+			container.addView(ComposeView(container.context).apply { setContent { HeadActions() } }, FrameLayout.LayoutParams(all, side))
+		} else if (container.getChildAt(0).layoutParams.width != all) {
+			container.getChildAt(0).updateLayoutParams { width = all }
 		}
 	}
 
@@ -118,6 +134,21 @@ class PlaceActions {
 	fun showLines(container: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean =
 		departures.showLines(container, menu, nightMode)
 
+	private fun collectForHead(context: Context, menu: MapContextMenu, nightMode: Boolean, isPlace: Boolean): List<Action> = buildList {
+		if (isPlace) {
+			val isSaved = details.savedOf(menu) != null
+			add(Action(if (isSaved) R.drawable.mine_ic_bookmark_full else R.drawable.mine_ic_bookmark, context.getString(if (isSaved) R.string.mine_saved else R.string.mine_save), isSaved) {
+				if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.savePlace(menu, nightMode) != true) {
+					menu.buttonFavoritePressed()
+				}
+			})
+			add(Action(R.drawable.mine_ic_share, context.getString(R.string.mine_share)) { menu.buttonSharePressed() })
+		}
+		if (menu.isClosable) {
+			add(Action(R.drawable.mine_ic_close, context.getString(R.string.mine_close)) { menu.close() })
+		}
+	}
+
 	private fun collect(context: Context, menu: MapContextMenu, nightMode: Boolean): List<Action> = buildList {
 		val place = menu.`object`
 		// A saved place has the telephone number and the website of what stands there
@@ -134,19 +165,11 @@ class PlaceActions {
 			add(Action(R.drawable.mine_ic_directions, context.getString(R.string.mine_directions), !isStop) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
-			if (screen != null && !isStop && screen.canStart) {
+			if (screen != null && !isStop && screen.canStartTo(menu)) {
 				add(Action(R.drawable.mine_ic_start, context.getString(R.string.shared_string_control_start),
 					isBusy = { screen.isStarting }) { screen.startTo(menu) })
 			}
 		}
-		val saved = place is FavouritePoint || (place as? PlaceDetailsObject)?.favouritePoint != null
-		add(Action(
-			if (saved) R.drawable.mine_ic_bookmark_full else R.drawable.mine_ic_bookmark,
-			context.getString(if (saved) R.string.mine_saved else R.string.mine_save)) {
-			if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.savePlace(menu, nightMode) != true) {
-				menu.buttonFavoritePressed()
-			}
-		})
 		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()
 		if (!phone.isNullOrEmpty()) {
 			add(Action(R.drawable.mine_ic_call, context.getString(R.string.mine_call)) { dial(context, phone) })
@@ -158,9 +181,6 @@ class PlaceActions {
 				AndroidUtils.openUrl(context, Uri.parse(url), nightMode)
 			})
 		}
-		add(Action(R.drawable.mine_ic_share, context.getString(R.string.mine_share)) {
-			menu.buttonSharePressed()
-		})
 		// Where the phone has no map of its own: routes there need one. While it loads, a bar shows how far it is
 		val download = menu.leftDownloadButtonController.takeIf { menu.menuController !is MapDataMenuController }
 		if (download != null && download.visible && menu.titleProgressController?.visible != true) {
@@ -187,8 +207,17 @@ class PlaceActions {
 		}
 	}
 
+	@Composable
+	private fun HeadActions() {
+		MineTheme(night) {
+			Row { headActions.forEach { SheetButton(it.iconId, it.title, it.run, it.filled) } }
+		}
+	}
+
 	private companion object {
 		const val HEIGHT_DP = 56f
+		/** With what a finger needs around it. */
+		const val HEAD_BUTTON_DP = 48f
 	}
 }
 
