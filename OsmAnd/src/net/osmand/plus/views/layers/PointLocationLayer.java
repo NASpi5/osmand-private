@@ -106,6 +106,7 @@ public class PointLocationLayer extends OsmandMapLayer
 
 	private final OsmAndLocationProvider locationProvider;
 	private final MapViewTrackingUtilities mapViewTrackingUtilities;
+	private final net.osmand.plus.mine.navigation.TripBearing tripBearing;
 	private final OsmandSettings settings;
 	private final Model3dHelper model3dHelper;
 	private boolean nighMode;
@@ -198,6 +199,7 @@ public class PointLocationLayer extends OsmandMapLayer
 		super(context);
 		this.mapViewTrackingUtilities = getApplication().getMapViewTrackingUtilities();
 		this.locationProvider = getApplication().getLocationProvider();
+		this.tripBearing = new net.osmand.plus.mine.navigation.TripBearing(getApplication());
 		this.settings = getApplication().getSettings();
 		this.model3dHelper = getApplication().getModel3dHelper();
 	}
@@ -649,6 +651,10 @@ public class PointLocationLayer extends OsmandMapLayer
 					&& !MapViewTrackingUtilities.isSmallSpeedForAnimation(lastKnownLocation)
 					&& !isMovingToMyLocation() && !view.isMapTargetChanged();
 			Float bearing = getBearingToShow(lastKnownLocation);
+			if (bearing == null) {
+				// On a trip the arrow stays while the phone stands still
+				bearing = tripBearing.ofArrow();
+			}
 			// The map turns to the way of travel after each fix, in about the time to the next. An icon that
 			// turned to the fix at once wagged against the map at every corner. While the map carries the
 			// location and is turning to its bearing, or has come to it, the icon points up the screen: it has
