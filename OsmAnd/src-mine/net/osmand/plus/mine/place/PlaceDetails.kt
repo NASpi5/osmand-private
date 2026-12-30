@@ -47,6 +47,8 @@ class PlaceDetails {
 	/** The place that the sheet shows, or showed last. */
 	private var state: PlaceState? = null
 
+	private var holidays: HolidaysAround? = null
+
 	/** Called each time the sheet builds what is under its buttons. False for a place that keeps OsmAnd's rows alone. */
 	fun show(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean {
 		val context = bottom.context
@@ -57,7 +59,7 @@ class PlaceDetails {
 		// The sheet builds itself anew now and then: what has been loaded and opened stays. A place from online may have
 		// more to tell by now
 		val state = state?.takeIf { it.latLon == latLon && it.name == name && it.told == toldOf(place) }
-			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia)
+			?: PlaceState(context, place, latLon, name, noteOf(menu), wikipedia, holidays ?: HolidaysAround(context.applicationContext as OsmandApplication).also { holidays = it })
 		if (state.isEmpty) {
 			return false
 		}
@@ -203,7 +205,7 @@ class PlaceDetails {
 /** What there is to say about a place, and what of it is open. */
 class PlaceState(private val context: Context, val place: Amenity, val latLon: LatLon, val name: String,
 	/** What the user wrote about it. */
-	val note: String, val wikipedia: Wikipedia) {
+	val note: String, val wikipedia: Wikipedia, private val holidays: HolidaysAround) {
 
 	/** What was known of the place when its sheet was opened. */
 	val told: Set<String> = place.additionalInfoKeys.toSet()
@@ -249,7 +251,7 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 	/** Away from the screen's thread: a week is some hundred questions to OsmAnd's parser. */
 	suspend fun readHours() {
 		if (!hoursRead) {
-			week = withContext(Dispatchers.Default) { openWeek(context, hours) }
+			week = withContext(Dispatchers.Default) { PlaceHours.of(hours, holidays.at(latLon))?.let { openWeek(context, it) } }
 			hoursRead = true
 		}
 	}

@@ -12,6 +12,9 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.directions.hourAndDay
+import net.osmand.plus.mine.place.Holiday
+import net.osmand.plus.mine.place.HolidaysAround
+import net.osmand.plus.mine.place.PlaceHours
 import net.osmand.plus.mine.place.WheelchairAccess
 import net.osmand.plus.mine.place.isClockOurs
 import net.osmand.plus.mine.place.openWeek
@@ -19,7 +22,6 @@ import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.place.placeOffers
 import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.util.MapUtils
-import net.osmand.util.OpeningHoursParser
 import java.util.Calendar
 import java.util.Date
 
@@ -34,7 +36,7 @@ class FoundPlace(
 	/** From what the search was near to. */
 	val metres: Double,
 	/** Null where the map does not know when it is open, or the phone's clock cannot tell. */
-	private val hours: OpeningHoursParser.OpeningHours?,
+	private val hours: PlaceHours?,
 	/** Now. */
 	val isOpen: Boolean?,
 	/** What it has, and what it is known not to have, of all that the list can be narrowed down to. */
@@ -48,12 +50,15 @@ class FoundPlace(
 	/** Of the same: "200 yd off your route". */
 	val off: String = ""
 ) {
+	/** The holiday which that day is, where the hours of the place do not count on it. */
+	fun unsureHoliday(day: Calendar): Holiday? = hours?.holidayOn(day)?.let { (holiday, isTold) -> holiday.takeIf { !isTold } }
+
 	/** All that it surely has. */
 	val filters: Set<FoundFilter> get() = told.filterValues { it }.keys + cuisines
 
 	/** Whether it has that. Null where the map does not tell. */
 	fun has(filter: FoundFilter): Boolean? = when {
-		filter.at != null -> hours?.isOpenedForTime(Calendar.getInstance().apply { timeInMillis = filter.at })
+		filter.at != null -> hours?.isOpen(Calendar.getInstance().apply { timeInMillis = filter.at })
 		filter.group == FilterGroup.CUISINE -> if (cuisines.isEmpty()) null else filter in cuisines
 		// It is in one part of the trip, and so in no other
 		filter.group == FilterGroup.WAY -> told[filter] == true
@@ -81,6 +86,7 @@ class FoundPlaces(private val app: OsmandApplication) {
 			.map(app::getString).associateWith { FoundFilter(it, FilterGroup.DIET) }
 	}
 
+	private val holidays = HolidaysAround(app)
 	private val types = app.poiTypes
 	private val coffeeShop by lazy { types.getAnyPoiAdditionalTypeByKey(COFFEE_SHOP)?.translation }
 
@@ -112,7 +118,7 @@ class FoundPlaces(private val app: OsmandApplication) {
 				listOf(if (name.isEmpty()) "" else kind, cuisines.take(MOST_CUISINES).joinToString(", "), streetAddress(place))
 					.filter { it.isNotEmpty() }.joinToString(" · "),
 				here?.let { OsmAndFormatter.getFormattedDistance(MapUtils.getDistance(it, place.location).toFloat(), app) }.orEmpty(),
-				MapUtils.getDistance(origin, place.location), hours, hours?.isOpenedForTime(now), told,
+				MapUtils.getDistance(origin, place.location), hours, hours?.isOpen(now), told,
 				all.filter { it !in diets }.mapTo(LinkedHashSet()) { FoundFilter(it, FilterGroup.CUISINE) }, offers.wheelchair,
 				onWay[place]?.let { aheadOnWay(app, it) }.orEmpty(), onWay[place]?.let { offWay(app, it) }.orEmpty())
 		}
@@ -131,11 +137,11 @@ class FoundPlaces(private val app: OsmandApplication) {
 		return wishes.all { wish -> if (wish.isOfHours) hours?.let { isOpen(it, wish, now) } == true else filterOf(wish).name in offers }
 	}
 
-	private fun isOpen(hours: OpeningHoursParser.OpeningHours, wish: Wish, now: Calendar): Boolean = when (wish) {
-		Wish.OPEN_LATE -> hours.isOpenedForTime(if (now.get(Calendar.HOUR_OF_DAY) < EARLY) now else at(now, 0, LATE))
+	private fun isOpen(hours: PlaceHours, wish: Wish, now: Calendar): Boolean = when (wish) {
+		Wish.OPEN_LATE -> hours.isOpen(if (now.get(Calendar.HOUR_OF_DAY) < EARLY) now else at(now, 0, LATE))
 		// "Mo-Su 00:00-24:00" is a way to write it as well
-		Wish.OPEN_ALWAYS -> hours.isOpenedForTime(now) && hours.isOpenedForTime(at(now, 1, EARLY - 1))
-		else -> hours.isOpenedForTime(now)
+		Wish.OPEN_ALWAYS -> hours.isOpen(now) && hours.isOpen(at(now, 1, EARLY - 1))
+		else -> hours.isOpen(now)
 	}
 
 	private fun at(now: Calendar, days: Int, hour: Int): Calendar = (now.clone() as Calendar).apply {
@@ -170,16 +176,12 @@ class FoundPlaces(private val app: OsmandApplication) {
 		FilterGroup.HOURS, at)
 
 	/** Null where the map does not know when it is open, or the phone's clock is not the place's. */
-	private fun hoursOf(place: Amenity): OpeningHoursParser.OpeningHours? {
-		val rules = place.openingHours?.ifBlank { null } ?: return null
-		return OpeningHoursParser.parseOpenedHours(rules)?.takeUnless { hours ->
-			hours.rules.isNullOrEmpty() || hours.rules.any { it is OpeningHoursParser.UnparseableRule } || !isClockOurs(app, place.location)
-		}
-	}
+	private fun hoursOf(place: Amenity): PlaceHours? =
+		if (isClockOurs(app, place.location)) PlaceHours.of(place.openingHours, holidays.at(place.location)) else null
 
 	/** "Closes 6 pm", or nothing where there is nothing to add to its being open or closed. */
 	@WorkerThread
-	fun next(place: Amenity): String = openWeek(app, place.openingHours)?.next.orEmpty()
+	fun next(place: Amenity): String = PlaceHours.of(place.openingHours, holidays.at(place.location))?.let { openWeek(app, it) }?.next.orEmpty()
 
 	/** The map has a key of its own for each of the cuisines that OsmAnd knows by name. */
 	private fun cuisines(place: Amenity): List<String> = place.additionalInfoKeys.mapNotNull { key ->

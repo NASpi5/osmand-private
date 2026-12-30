@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
 import net.osmand.plus.mine.place.Wikipedia
+import net.osmand.plus.mine.place.mayDiffer
 
 /** What the list shows. */
 class FoundListState {
@@ -35,6 +37,9 @@ class FoundListState {
 	var filters by mutableStateOf(emptyList<FoundFilter>())
 	var all by mutableStateOf(emptyList<FoundFilter>())
 	var chosen by mutableStateOf(emptySet<FoundFilter>())
+
+	/** "New Year's Day: hours may differ", where the day that the hours are asked for is one. */
+	var holiday by mutableStateOf<String?>(null)
 
 	/** What is chosen on the page of filters, and counts once that is left by its button. Null while it is closed. */
 	var draft by mutableStateOf<Set<FoundFilter>?>(null)
@@ -352,6 +357,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		val answers = found.associateWith { demand.isMet(it::has) }
 		state.places = listed.filter { answers[it] == true }
 		state.doubtful = listed.filter { answers[it] == null }
+		val day = Calendar.getInstance().apply { state.chosen.firstNotNullOfOrNull { it.at }?.let { timeInMillis = it } }
+		state.holiday = (state.places + state.doubtful).firstNotNullOfOrNull { it.unsureHoliday(day) }?.let { mayDiffer(app, it) }
 		state.version++
 		if (state.chosen.isNotEmpty() || isNarrowed) {
 			isNarrowed = state.chosen.isNotEmpty()

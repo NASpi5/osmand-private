@@ -151,6 +151,9 @@ internal class EngineHost private constructor(
 	private val lifecycle: Lifecycle? = activityOf(context)?.lifecycle
 	private val transport = TransportLinesMenu(app)
 	private val images = EngineImages(context)
+
+	/** The pictures of times that the style of now has. */
+	private val timesDrawn = HashSet<String>()
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
 	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
@@ -1892,6 +1895,7 @@ internal class EngineHost private constructor(
 		onTracks()
 		onTrackPoints()
 		onOutline()
+		timesDrawn.clear()
 		onTimes()
 		onKnown()
 		onPins()
@@ -1973,8 +1977,22 @@ internal class EngineHost private constructor(
 
 	override fun onTimes() {
 		val source = source(TIMES_SOURCE) ?: return
+		drawTimes()
 		source.setGeoJson(EngineOverlays.times)
 		LOG.info("Map engine: times of ways on the map, ${EngineOverlays.timesCount}")
+	}
+
+	/**
+	 * The bubbles have their pictures before the map is told of them. One that is asked for only as the map comes to draw it takes some frames to get there, which
+	 * a map that stands still does not draw: the bubbles kept the times of before.
+	 */
+	private fun drawTimes() {
+		val style = map?.style ?: return
+		for (name in EngineOverlays.timesPictures) {
+			if (timesDrawn.add(name)) {
+				images.draw(name)?.let { style.addImage(name, it) }
+			}
+		}
 	}
 
 	/** Something the next frame looks at has changed (the kind of map): a frame is asked for. */
