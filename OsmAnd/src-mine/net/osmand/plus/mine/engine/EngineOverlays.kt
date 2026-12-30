@@ -120,6 +120,10 @@ object EngineOverlays {
 	internal var timesCount = 0
 		private set
 
+	/** The names of the pictures that they are drawn with. */
+	internal var timesPictures: Set<String> = emptySet()
+		private set
+
 	/**
 	 * GeoJSON for the style's source of the best-known places, how many they are, and the condition that keeps them out of the style's
 	 * tiles, so that none is on the map twice. [KnownSigns] finds them.
@@ -304,6 +308,7 @@ object EngineOverlays {
 		if (times != all) {
 			times = all
 			timesCount = places.count
+			timesPictures = places.pictures
 			listener?.onTimes()
 		}
 	}
@@ -563,6 +568,7 @@ object EngineOverlays {
 	/** The times of the ways to go as GeoJSON features, each in a bubble that [EngineImages] draws. The last lies on top. */
 	class Times {
 		private val out = StringBuilder()
+		internal val pictures = LinkedHashSet<String>()
 
 		var count = 0
 			private set
@@ -573,8 +579,10 @@ object EngineOverlays {
 				out.append(',')
 			}
 			val side = if (toRight) EngineImages.TO_RIGHT else EngineImages.TO_LEFT
+			val picture = EngineImages.TIME + look + '/' + side + '/' + text
+			pictures.add(picture)
 			out.append("{\"type\":\"Feature\",\"properties\":{\"image\":")
-				.append(JSONObject.quote(EngineImages.TIME + look + '/' + side + '/' + text))
+				.append(JSONObject.quote(picture))
 				.append(",\"anchor\":\"").append(if (toRight) "bottom-left" else "bottom-right")
 				.append("\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 				.append(rounded(longitude)).append(',').append(rounded(latitude)).append("]}}")
