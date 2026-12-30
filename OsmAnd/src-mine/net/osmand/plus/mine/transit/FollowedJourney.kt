@@ -43,6 +43,12 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 	/** What is known of each of its rides. */
 	private val news = Array(plan.legs.size) { known.getOrNull(it) }
 
+	/** The last part that there is something to do in. */
+	private val last = plan.legs.indexOfLast { !it.isStep }
+
+	/** What one waited for before, if it left without anybody having seen one in it. */
+	private var left: Departure? = null
+
 	/** What leaves next for one of them, soonest first, and which one that is. */
 	private var due: Pair<Int, List<Departure>> = -1 to emptyList()
 
@@ -61,9 +67,22 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 	/** What there is to do at that time. [fix]: the last that is known of where the phone is. */
 	@Synchronized
 	fun update(now: Long, fix: Fix?): Progress {
-		val before = progress.index
+		val before = progress
 		progress = tracker.update(now, fix)
-		val isOther = progress.index != before
+		if (progress.doing == Doing.THERE) {
+			// All of it is as it was
+			return progress
+		}
+		if (progress.doing == Doing.LEAVE && before.doing != Doing.LEAVE) {
+			// Back where it begins, with time left: what one could have caught meanwhile leaves too early now
+			plan.legs.forEachIndexed { i, leg -> if (leg.mode in frequent) news[i] = null }
+		}
+		val isOther = progress.index != before.index
+		if (isOther) {
+			left = null
+		} else if (isAboard) {
+			findLeft(now)
+		}
 		val then = ready.takeUnless { isOther }
 		val next = readyAt(now, then)
 		val isNew = isOther || (next == null) != (then == null)
@@ -213,8 +232,19 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 		}
 		val counted = countedOn(index)
 		val next = due.second.takeIf { due.first == index }.orEmpty().firstOrNull { it.isCaught(now - SPARE_MS / 2) && !it.isSameAs(counted) }
+		left = counted
+		tracker.leftBefore = counted.at.time
 		countOn(index, next ?: Departure(Date(now), Punctuality.PLANNED))
 		progress = Progress(Doing.WAIT, index, 0f)
+	}
+
+	/** Somebody sits in it by now, or in the one before it, if that stood there longer than anybody had told: whichever should have left at about this time. */
+	private fun findLeft(now: Long) {
+		val before = left ?: return
+		left = null
+		if (now - before.at.time < countedOn(progress.index).at.time - now) {
+			countOn(progress.index, before)
+		}
 	}
 
 	/** By when one can be at the stop. */
@@ -233,8 +263,8 @@ internal class FollowedJourney(given: Journey, private val frequent: Set<String>
 		val leg = plan.legs[progress.index]
 		val lasts = max(LEAST_WALK_MS, leg.to.at.time - leg.from.at.time)
 		if (progress.isByClock || progress.metres == 0) {
-			// Out of sight it goes on as it did
-			return if (then == null) now + ((1 - progress.share) * lasts).toLong() else max(then, now)
+			// Out of sight it goes on as it did. At the end of the last one nobody sees one arrive: that is taken for granted some time after it, so its end stays where it is
+			return if (then == null) now + ((1 - progress.share) * lasts).toLong() else if (progress.index == last) then else max(then, now)
 		}
 		// Whoever planned it knows best how fast one walks there
 		val pace = if (leg.metres > 0) (leg.metres.toDouble() / lasts).coerceIn(SLOW, FAST) else PACE

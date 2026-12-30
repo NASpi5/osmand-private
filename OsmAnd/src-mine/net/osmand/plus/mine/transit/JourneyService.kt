@@ -20,6 +20,8 @@ import net.osmand.plus.mine.location.FixChoice
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Keeps the app going while somebody is on a journey by public transport, with the screen off too, and looks where the phone is. What there is to do then
@@ -39,6 +41,8 @@ class JourneyService : Service() {
 		override fun onReceive(context: Context, intent: Intent) {
 			// Else the phone could sleep again before that is worked out
 			stayAwake()
+			// If it came long before that, there is to be another one
+			alarmAt = 0
 			trip?.look()
 		}
 	}
@@ -155,7 +159,10 @@ class JourneyService : Service() {
 		awake = null
 	}
 
-	/** Some minutes later than that are soon enough, so that the phone needs no permission for it. 0: none is needed. */
+	/**
+	 * Wakes the phone at that time, or some minutes later: it needs a permission for more than that. As it is, an alarm may be late by three quarters of the time that it was
+	 * set ahead, and by an hour at most. So it is set for so much sooner, and if it comes sooner, for the rest of the time again. 0: none is needed.
+	 */
 	private fun setAlarm(at: Long) {
 		if (at == alarmAt) {
 			return
@@ -166,7 +173,9 @@ class JourneyService : Service() {
 		if (at == 0L) {
 			alarms.cancel(wakes)
 		} else {
-			alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wakes)
+			val now = System.currentTimeMillis()
+			val latest = at + LATE_MS
+			alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, min(at, max(now + (latest - now) * 4 / 7, latest - MOST_LATE_MS)), wakes)
 		}
 	}
 
@@ -175,6 +184,9 @@ class JourneyService : Service() {
 		private const val BEGINS = "net.osmand.plus.mine.JOURNEY_BEGINS"
 		private const val AWAKE_MS = 10 * 60_000L
 		private const val RENEW_MS = 60_000L
+		/** Early enough all the same: see [JourneyTrip]. */
+		private const val LATE_MS = 8 * 60_000L
+		private const val MOST_LATE_MS = 60 * 60_000L
 
 		/** While the app is on the screen: only then it may. */
 		fun start(app: OsmandApplication) {
