@@ -8,6 +8,7 @@ import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
 import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
 /** The searches of the page: on the maps of the phone, around where that is, with their results in the page's list. */
 internal class PageSearch(private val page: SearchPage) : SearchHost {
@@ -27,8 +28,20 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override var online: Online by state::online
 	override var isSearching: Boolean by state::searching
 
-	override fun onNoConnection() {
-		state.isCutOff = true
+	/** The text that the list is for. */
+	private var shown = ""
+
+	override fun onTrouble(trouble: Online?) {
+		state.trouble = trouble
+	}
+
+	override fun onNothingHere() {
+		if (shown != state.text.text.trim()) {
+			state.results = emptyList()
+			state.onlineAt = 0
+			state.chain = null
+			state.corrected = null
+		}
 	}
 
 	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
@@ -43,7 +56,9 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		app.runInUIThread { block() }
 	}
 
-	override fun ask(question: () -> Unit) = page.asker.execute(question)
+	override fun ask(pause: Long, question: () -> Unit) {
+		page.asker.schedule(Runnable { question() }, pause, TimeUnit.MILLISECONDS)
+	}
 
 	override fun known(name: String, around: LatLon): List<KnownPlace> = page.known.places.named(name, around)
 
@@ -87,6 +102,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override fun ownPlace(name: String): SearchResult? = page.ownPlace(name)
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
+		shown = state.text.text.trim()
 		state.results = list.rows
 		state.onlineAt = list.onlineAt
 		state.chain = list.chain

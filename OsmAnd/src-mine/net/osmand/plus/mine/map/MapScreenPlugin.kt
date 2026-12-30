@@ -28,6 +28,7 @@ import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.search.KnownMaps
+import net.osmand.plus.mine.search.OnlineSources
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.traffic.TomTom
@@ -112,6 +113,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** What people look for most by its name, and on the map. */
 	val knownMaps = KnownMaps(app, KnownSigns(app))
+
+	/** Whom the search asks online. */
+	val onlineSources = OnlineSources(app)
 
 	/** The key that the traffic on the map was last asked for with, as far as that has been told. */
 	private var keyOnMap = tomtom.held

@@ -179,9 +179,16 @@ class PlaceDetails {
 			.filter { it.isNotEmpty() }.joinToString(", ")
 	}
 
-	/** The kind of place in the line under its name: nothing where the map has it only for its article. */
-	fun kind(menu: MapContextMenu): String =
-		if (savedOf(menu) == null && amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
+	/**
+	 * The kind of place in the line under its name: nothing where the map has it only for its article, or where nobody knows more of it than an address. OsmAnd calls
+	 * a house from online "User defined".
+	 */
+	fun kind(menu: MapContextMenu): String {
+		val kind = menu.typeStr.orEmpty()
+		val place = amenityOf(menu) ?: return kind
+		val isUnknown = isJustArticle(place) || place.subType.isNullOrEmpty() && kind == place.type?.translation
+		return if (isUnknown && savedOf(menu) == null) "" else kind
+	}
 
 	/**
 	 * What that line has for a saved place: the sign and the name of its list, and how many more it is in, what the place is, and where. Home and work are in
