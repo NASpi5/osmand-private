@@ -1,54 +1,64 @@
 package net.osmand.plus.mine.search
 
 import net.osmand.data.Amenity
+import net.osmand.data.LatLon
 import net.osmand.osm.MapPoiTypes
 import net.osmand.osm.PoiCategory
-import net.osmand.osm.PoiType
+import net.osmand.util.MapUtils
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.min
 
 /**
  * A kind of places as people look for one. Several of OsmAnd's types can be one kind (groceries), and only some of the
- * places of a type (sushi).
+ * places of a type (sushi). What somebody wants to have, "meat", is one as well: all places that surely have it, and those that may.
  */
 class PlaceKind internal constructor(
 	/** "Petrol stations". */
 	val title: String,
-	/** OsmAnd's types: every place of them is one. */
-	private val types: List<String>,
-	/** Types of which only those places are meant that have one of the marks. */
-	private val maybe: List<String>,
-	marks: List<String>,
+	/** A place of any of these is one. Those come first that surely are. */
+	private val parts: List<KindPart>,
 	/** Of these places the best known are wanted, not the nearest: museums. */
 	val isByFame: Boolean = false,
 	/** The same, but nobody goes to the other end of the town for a park. */
 	val isCloseBy: Boolean = false,
 	/** What it stands under on the sheet of kinds. */
-	private val heading: String = ""
+	private val heading: String = "",
+	/** Of what one wants to have the titles of the kinds of places that have it, those first that surely do: "Butchers", "Steakhouses". */
+	val soldAt: List<String> = emptyList(),
+	/** Only those of them that are of this kind as well: see [among]. */
+	private val other: PlaceKind? = null
 ) {
-	private class Mark(val tag: String, val value: String?)
+	/** There is one by each title. */
+	override fun equals(other: Any?): Boolean = other is PlaceKind && other.title == title
 
-	private val beginnings = marks.filter { it.startsWith('~') }.map { it.drop(1) }
-	private val has = marks.filter { it[0] != '~' && it[0] != '!' }.map(::mark)
-	private val lacks = marks.filter { it[0] == '!' }.map { mark(it.drop(1)) }
+	override fun hashCode(): Int = title.hashCode()
+
+	/** The same places, for those that have one of them for what they are looking for. */
+	internal fun partsAt(rank: Int): List<KindPart> = parts.map { it.at(rank) }
 
 	/** The type whose icon stands for it. */
-	val mainType: String get() = types.firstOrNull() ?: maybe.first()
+	val mainType: String get() = parts.first { !it.isTold }.run { types.firstOrNull() ?: maybe.first() }
 
-	/** Whether all places of that type are of this kind, and no others. */
-	internal fun isJust(type: String): Boolean = maybe.isEmpty() && types.size == 1 && types[0] == type
+	/** Whether all places of that type are of this kind. */
+	internal fun hasAll(type: String): Boolean = parts.any { type in it.types }
+
+	/** The same, and no others. */
+	internal fun isJust(type: String): Boolean = parts.singleOrNull()?.run { maybe.isEmpty() && types.singleOrNull() == type } == true
 
 	/** Whether some places of that type are of this kind. */
-	fun mayBe(type: String): Boolean = type in types || type in maybe
+	fun mayBe(type: String): Boolean = parts.any { it.mayBe(type) } && other?.mayBe(type) != false
 
 	/** There are shops for it: a "sushi shop" sells sushi, but a "museum shop" is no museum. */
 	val isSold: Boolean get() = heading in SHOPS
 
-	private val isFood: Boolean get() = types.any { it in FOOD }
+	private val isFood: Boolean get() = parts.any { part -> part.types.any { it in FOOD } }
+
+	/** One can have it at a table somewhere. */
+	internal val isServed: Boolean get() = parts.any { part -> !part.isTold && FOOD.any(part::mayBe) }
 
 	/** A "shop" can be one for anything. */
-	val isAnyShop: Boolean get() = types.size >= MANY_TYPES
+	val isAnyShop: Boolean get() = parts[0].types.size >= MANY_TYPES
 
 	/** The map has other words for many of these places than who looks for them: "Lego store". */
 	val isWide: Boolean get() = isFood || isAnyShop
@@ -57,55 +67,110 @@ class PlaceKind internal constructor(
 	 * What sells food goes by one word as well as by another: a Greggs is a bakery to who looks for one, and most of them are on the
 	 * map for fast food.
 	 */
-	fun isLike(place: Amenity): Boolean = isFood && place.subType.orEmpty().split(';').any { it in FOOD }
+	fun isLike(place: Amenity): Boolean = isFood && typesOf(place).any { it in FOOD }
 
 	/** Whether a place that OsmAnd has under one of the types is one. */
-	fun accepts(place: Amenity): Boolean {
-		val kinds = place.subType.orEmpty().split(';')
-		if (heading == SPORT && PUBS.any { it in kinds || place.getAdditionalInfo(it) != null }) {
-			// Tennis is on the screen there, and no court is in the yard. The map has such a pub once more, among the sports grounds
-			return false
+	fun accepts(place: Amenity): Boolean = rankOf(place) != null
+
+	/** How surely a place has what is looked for: [SURE] for a butcher who is asked for meat. Null if it is none of the kind. */
+	fun rankOf(place: Amenity): Int? = partsWith(place).firstOrNull()?.rank
+
+	private fun partsWith(place: Amenity): Sequence<KindPart> {
+		val types = typesOf(place)
+		// Tennis is on the screen in a pub, and no court is in the yard. The map has such a pub once more, among the sports grounds
+		val isScreen = heading == SPORT && PUBS.any { it in types || place.getAdditionalInfo(it) != null }
+		return if (isScreen || other?.accepts(place) == false) emptySequence() else parts.asSequence().filter { it.accepts(place, types) }
+	}
+
+	private fun typesOf(place: Amenity): List<String> = place.subType.orEmpty().split(';')
+
+	/** Whether not all of the places are as good as the others for what is looked for: then the nearest is not always the first. */
+	val isMixed: Boolean get() = parts.size > 1
+
+	/**
+	 * The nearest to a spot first. If they are [isMixed], those that surely have what is looked for come before those nearer by that only
+	 * may, and none of the kinds of places before all of the others: a butcher after some steakhouses, however many of these are nearer.
+	 */
+	fun inOrder(places: List<Amenity>, at: LatLon): List<Amenity> {
+		class Row(val place: Amenity, val rank: Int, val part: KindPart?, val metres: Double)
+		val rows = places.map { place ->
+			val those = partsWith(place).toList()
+			Row(place, those.firstOrNull()?.rank ?: SURE, those.firstOrNull { !it.isTold }, MapUtils.getDistance(place.location, at))
+		}.sortedBy { it.metres }
+		if (!isMixed) {
+			return rows.map { it.place }
 		}
-		if (kinds.any { it in types }) {
-			return true
-		}
-		if (kinds.none { it in maybe } || lacks.any { isMarked(place, it) }) {
-			return false
-		}
-		return has.isEmpty() && beginnings.isEmpty() || has.any { isMarked(place, it) }
-			|| beginnings.isNotEmpty() && wordsOf(place.name.orEmpty()).any { word -> beginnings.any { word.startsWith(it) } }
+		val hasEnough = rows.count { it.rank == SURE } >= ENOUGH
+		val before = HashMap<KindPart?, Int>()
+		return rows.filter { it.rank < MAYBE || !hasEnough }.map { row ->
+			val turn = (before[row.part] ?: 0) + 1
+			before[row.part] = turn
+			val isNameless = row.place.name.isNullOrEmpty()
+			row to (row.metres * FARTHER[row.rank] + LATER[row.rank]) * turn * if (isNameless) NAMELESS else 1.0
+		}.sortedBy { it.second }.map { it.first.place }
+	}
+
+	/** Whether a place is one of these for having that: a steakhouse for its steaks. */
+	fun isFor(tag: String, value: String): Boolean = parts.any { it.isFor(tag, value) }
+
+	/** Why a place is one of these where neither its kind nor its name tells that: what the map says in words of it. */
+	fun mentionIn(place: Amenity): String? = parts.firstNotNullOfOrNull { it.mention(place) }
+
+	/**
+	 * Those of the places that are of the other [kind] too: "Restaurants with meat". Null if there are none. Any shop is one where that is
+	 * sold. [said]: what somebody calls it who looks for that, if it is not the title: "Restaurants with steak", which are no steakhouses.
+	 */
+	internal fun among(kind: PlaceKind, said: String? = null): PlaceKind? = if (kind.isAnyShop) inShops(said) else of(kind.title, kind, said, kind::mayBe)
+
+	/** Where that is sold and not served: the butchers of a "meat shop". But a pie shop has tables. */
+	internal fun inShops(said: String? = null): PlaceKind = if (parts.none { part -> FOOD.any(part::mayBe) }) this
+		else of("Shops", null, said) { it !in FOOD } ?: this
+
+	private fun of(places: String, kind: PlaceKind?, said: String?, isMeant: (String) -> Boolean): PlaceKind? {
+		val those = parts.mapNotNull { it.among(isMeant) }
+		val first = those.filter { !it.isTold }.minOfOrNull { it.rank } ?: return null
+		// An "Indian takeaway"
+		val called = if (title.endsWith(RESTAURANTS)) "${title.removeSuffix(RESTAURANTS)} ${inText(places)}" else "$places with ${said ?: inText(title)}"
+		return PlaceKind(called, those.map { it.at((it.rank - first).coerceAtLeast(SURE)) }, heading = heading, other = kind)
+	}
+
+	/** What nobody has a word for, but which is one of these: "cargo pants". What has all of that in its name comes first. */
+	internal fun calledSo(text: String): PlaceKind {
+		val told = KindPart(emptyList(), parts.flatMap { it.types + it.maybe }.distinct(), words = listOf(KindPart.phrase(text)))
+		return PlaceKind(text.replaceFirstChar { it.uppercase() }, listOf(told) + parts.map { if (it.isTold) it.at(LIKELY) else it }.sortedBy { it.rank },
+			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) })
 	}
 
 	/** All its types, as OsmAnd's filters take them. */
 	internal fun accepted(all: MapPoiTypes): Map<PoiCategory, LinkedHashSet<String>> {
 		val accepted = LinkedHashMap<PoiCategory, LinkedHashSet<String>>()
-		for (key in types + maybe) {
-			val type = all.getPoiTypeByKey(key) ?: continue
+		for (key in parts.flatMapTo(LinkedHashSet()) { it.types + it.maybe }) {
+			val type = all.getPoiTypeByKey(key)?.takeIf { other?.mayBe(key) != false } ?: continue
 			accepted.getOrPut(type.category) { LinkedHashSet() }.add(type.keyName)
 		}
 		return accepted
 	}
 
-	private fun mark(text: String) = Mark(text.substringBefore('='), text.substringAfter('=', "").ifEmpty { null })
+	internal companion object {
+		/** Such a place surely has what is looked for: a butcher who is asked for meat. */
+		const val SURE = 0
+		/** Most of them do: a burger bar. */
+		const val LIKELY = 1
+		/** And some of these: a supermarket. */
+		const val MAYBE = 2
 
-	/** OsmAnd's maps have a key for each value of such a tag, "cuisine_pizza", and for some the tag as well, with a text. */
-	private fun isMarked(place: Amenity, mark: Mark): Boolean = place.additionalInfoKeys.any { key ->
-		val type = MapPoiTypes.getDefault().getAnyPoiAdditionalTypeByKey(key) as? PoiType
-		if ((type?.osmTag ?: key).replace(':', '_') != mark.tag) {
-			false
-		} else {
-			val values = (type?.osmValue ?: place.getAdditionalInfo(key)).orEmpty().split(';').map { it.trim() }
-			if (mark.value != null) mark.value in values else values.none { it in NAY }
-		}
-	}
+		private val PUBS = setOf("pub", "bar")
+		private const val SPORT = "Sport"
+		private val SHOPS = setOf("Food and drink", "Shopping", "Services", "Health")
+		private val FOOD = setOf("cafe", "coffee", "restaurant", "fast_food", "bakery", "pub", "bar", "deli", "pastry", "ice_cream", "food_court")
+		private const val MANY_TYPES = 20
 
-	private companion object {
-		val NAY = setOf("no", "none", "limited", "")
-		val PUBS = setOf("pub", "bar")
-		const val SPORT = "Sport"
-		val SHOPS = setOf("Food and drink", "Shopping", "Services", "Health")
-		val FOOD = setOf("cafe", "coffee", "restaurant", "fast_food", "bakery", "pub", "bar", "deli", "pastry", "ice_cream", "food_court")
-		const val MANY_TYPES = 20
+		/** By its rank, how much farther away a place counts as, and how many metres on top of that. */
+		private val FARTHER = listOf(1.0, 2.5, 3.0)
+		private val LATER = listOf(100.0, 1500.0, 4000.0)
+		private const val NAMELESS = 3.0
+		/** With so many that surely have it, nobody wants to see where it may be as well. */
+		private const val ENOUGH = 15
 	}
 }
 
@@ -114,12 +179,44 @@ internal fun isStore(word: String): Boolean = word.lowercase() in STORES
 
 private val STORES = setOf("shop", "shops", "store", "stores", "outlet")
 
+/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */
+internal fun stemOf(text: String): String = stemOf(wordsOf(text))
+
+internal fun stemOf(words: List<String>): String = words.filter { it != "and" }.joinToString(" ") { if (isStore(it)) SHOP else oneOf(it) }
+
+/** One of it. */
+internal fun oneOf(word: String): String {
+	val one = when {
+		word.length > 4 && word.endsWith("ies") -> word.dropLast(3) + "y"
+		LONG_PLURALS.any { word.endsWith(it) } -> word.dropLast(2)
+		else -> word
+	}
+	// "Currys" sells computers: more than one curry are curries
+	val isPlural = one.length > 3 && one.endsWith('s') && !(one.endsWith("ys") && one[one.length - 3] !in VOWELS)
+	return if (isPlural) one.dropLast(1) else one
+}
+
+private const val SHOP = "shop"
+private val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
+private const val VOWELS = "aeiou"
+
+/** A title of one of our lists within a line of text: "steakhouses", but "Italian restaurants". */
+internal fun inText(title: String): String {
+	val first = title.substringBefore(' ')
+	val isName = first in NAMES || first.drop(1).any { it.isUpperCase() || it.isDigit() } || first.length == 1 || title.endsWith(RESTAURANTS)
+	return if (isName) title else title.replaceFirstChar { it.lowercase() }
+}
+
+private val NAMES = setOf("Asian", "Irish", "Lebanese", "Wetherspoon", "Elizabeth")
+private const val RESTAURANTS = " restaurants"
+
 /**
  * The kinds of places by all the words that people have for them, from a list of our own (res/raw/mine_kinds.txt):
  * OsmAnd's search takes "petrol station" for one, but not "chemist", "cashpoint" or "things to do", and of its words
- * only the one, not the many. It is all in memory, so a kind is there with the key that is pressed. [open] opens that list.
+ * only the one, not the many. It is all in memory, so a kind is there with the key that is pressed. [open] opens that list, and
+ * [openThings] that of what one gets there: see [Things].
  */
-class PlaceKinds(private val open: () -> InputStream) {
+class PlaceKinds(private val open: () -> InputStream, openThings: () -> InputStream) {
 
 	/** [isShown]: it is on the sheet of kinds, under its heading. The title is the first of the [phrases]; [often]: those that most people type. */
 	private class Entry(val kind: PlaceKind, val phrases: List<String>, val often: Set<String>, val heading: String, val isShown: Boolean) {
@@ -133,11 +230,22 @@ class PlaceKinds(private val open: () -> InputStream) {
 	private val byPhrase: Map<String, PlaceKind> by lazy {
 		HashMap<String, PlaceKind>().apply {
 			// The first one in the list keeps a word that two of them have
-			known.forEach { entry -> entry.phrases.forEach { putIfAbsent(stem(it), entry.kind) } }
+			known.forEach { entry -> entry.phrases.forEach { putIfAbsent(stemOf(it), entry.kind) } }
 		}
 	}
 
+	private val byTitle: Map<String, PlaceKind> by lazy { known.associate { it.kind.title to it.kind } }
+	private val things = Things(openThings, { byTitle[it] }) { type ->
+		of(type) ?: known.firstOrNull { it.kind.hasAll(type) && !it.kind.isAnyShop }?.kind }
+
 	internal val all: List<PlaceKind> get() = known.map { it.kind }
+	internal val allThings: List<PlaceKind> get() = things.all
+
+	/** Reads the lists, which takes a moment: with that done, the first key that is pressed does not wait for them. */
+	fun prepare() {
+		named("")
+		things.named("")
+	}
 
 	/** Those that people look for most, by their headings. */
 	val groups: Map<String, List<PlaceKind>> by lazy {
@@ -145,12 +253,24 @@ class PlaceKinds(private val open: () -> InputStream) {
 	}
 
 	/** The kind that goes by just these words, one of it or many: "chemist", "Chemists". */
-	fun named(text: String): PlaceKind? = byPhrase[stem(text)]
+	fun named(text: String): PlaceKind? = byPhrase[stemOf(text)]
+
+	/** The same, or the places that have what goes by these words: "meat". */
+	fun sold(text: String): PlaceKind? = named(text) ?: things.named(text)
+
+	/** The same in other languages too: "carne", "farmacia". */
+	fun wanted(text: String): PlaceKind? = sold(text) ?: inOtherWords(text)
+
+	/** Only in these. Many a name here begins with such a word: "Ristorante Olivelli". */
+	fun inOtherWords(text: String): PlaceKind? = things.inOtherWords(text)
+
+	/** So few letters may well be on their way to something longer than what they are a word for: "hat" to Hatton Garden. */
+	fun isShort(text: String): Boolean = text.length <= LEAST_BEGINNING && named(text) == null
 
 	private val words: Set<String> by lazy { byPhrase.keys.flatMapTo(HashSet()) { it.split(' ') } }
 
 	/** Whether that is a word for one of the kinds, or a part of one, and so not misspelt: "charger". */
-	fun isWord(word: String): Boolean = stem(word) in words
+	fun isWord(word: String): Boolean = stemOf(word) in words || things.isWord(word)
 
 	/** The kind that OsmAnd's type is, by its key: supermarkets rather than groceries, which are more than that. */
 	fun of(type: String): PlaceKind? = known.firstOrNull { it.kind.isJust(type) }?.kind
@@ -161,6 +281,7 @@ class PlaceKinds(private val open: () -> InputStream) {
 		val typed = wordsOf(text).joinToString(" ")
 		return begun(typed) { entry, phrase ->
 			typed.length >= leastFor(entry) && (entry.isShown || phrase in entry.often || phrase.length <= typed.length * 2) }.map { it.kind }
+			.plus(things.begunBy(text)).distinct()
 	}
 
 	/** The kind of which half a word or more is there: "cof", but "bar" is no bargain. With "hos" it is too early to say, though a hostel is short. */
@@ -172,6 +293,9 @@ class PlaceKinds(private val open: () -> InputStream) {
 		val likely = mostLikely(typed) ?: return begun(typed, ::isHalf).firstOrNull()?.kind
 		return likely.kind.takeIf { likely.begun(typed) { isHalf(likely, it) } != null }
 	}
+
+	/** What one gets there, once the search key tells that no more is to come: "hat", "batterie". */
+	fun mostlySaid(text: String): PlaceKind? = things.begunBy(text).firstOrNull()
 
 	/** What most people would go on to type after these letters: with the "r" of "soho r" that is restaurants. */
 	fun likely(text: String): PlaceKind? = mostLikely(wordsOf(text).joinToString(" "))?.kind
@@ -195,26 +319,42 @@ class PlaceKinds(private val open: () -> InputStream) {
 
 	/** The kind that the text may be a misspelling of: "resturants", "farmacy", "piza". For a text that is no name either. */
 	fun misspelt(text: String): PlaceKind? {
-		val typed = stem(text)
+		val typed = stemOf(text)
 		if (!typed.endsWith(A_SHOP)) {
-			return nearestTo(typed, byPhrase, 4)
+			return byPhrase[nearestTo(typed, byPhrase.keys, 4)]
 		}
 		// What a shop sells may be misspelt, and "shop" is not: a "Zara shop" is no art shop. And a "tatto shop" is a tattoo studio
 		val goods = typed.removeSuffix(A_SHOP)
-		return nearestTo(goods, byGoods, 3) ?: nearestTo(goods, byPhrase.filter { it.value.isSold && it.key[0] == goods[0] }, 5)
+		return byGoods[nearestTo(goods, byGoods.keys, 3)]
+			?: byPhrase[nearestTo(goods, byPhrase.filter { it.value.isSold && it.key[0] == goods[0] }.keys, 5)]
 	}
 
-	/** The kind whose phrase of these [known] ones is as good as [typed]. With fewer letters than [least] none is. */
-	private fun nearestTo(typed: String, known: Map<String, PlaceKind>, least: Int): PlaceKind? {
-		if (typed.length < 5) {
-			// Four letters are near to everything
-			return if (typed.length < least) null
-				else known.entries.filter { isShortOf(typed, it.key) || isTurned(typed, it.key) }.minByOrNull { it.key.length }?.value
+	/**
+	 * What a text is about that nothing goes by as a name. It may be misspelt: "choclate". Else what it ends with tells that, or in most
+	 * other languages what it begins with: "cargo pants" are pants, and "scarpe da trekking" shoes.
+	 */
+	fun about(text: String): PlaceKind? {
+		val words = text.trim().split(' ').filter { it.isNotEmpty() }
+		if (words.isEmpty() || text.any(Char::isDigit)) {
+			return null
 		}
-		val most = if (typed.length < 8) 1 else 2
-		return known.entries.asSequence()
-			.filter { abs(it.key.length - typed.length) <= most && it.key.length >= 5 }
-			.map { it.value to distance(typed, it.key) }
+		val typed = stemOf(text)
+		// There are far more things than kinds, and one wrong letter turns more words into another
+		return things.nearestTo { nearestTo(typed, it, LEAST_OF_THING, LONG_THING) }
+			?: ((1 until words.size).firstNotNullOfOrNull { things.named(words.drop(it).joinToString(" ")) }
+			?: (words.size - 1 downTo 1).firstNotNullOfOrNull { things.inOtherWords(words.take(it).joinToString(" ")) })?.calledSo(text.trim())
+	}
+
+	/** Which of the [phrases] is as good as [typed]. With fewer letters than [least] none is, and from [long] on two may be wrong. */
+	private fun nearestTo(typed: String, phrases: Collection<String>, least: Int, long: Int = 8): String? {
+		if (typed.length < 5 || typed.length < least) {
+			// Four letters are near to everything
+			return if (typed.length < least) null else phrases.filter { isShortOf(typed, it) || isTurned(typed, it) }.minByOrNull { it.length }
+		}
+		val most = if (typed.length < long) 1 else 2
+		return phrases.asSequence()
+			.filter { abs(it.length - typed.length) <= most && it.length >= 5 }
+			.map { it to distance(typed, it) }
 			.filter { it.second <= most }
 			.minByOrNull { it.second }?.first
 	}
@@ -236,8 +376,9 @@ class PlaceKinds(private val open: () -> InputStream) {
 		val parts = line.split('|').map { part -> part.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
 		val title = parts[0].first()
 		val phrases = (listOf(if (OFTEN in signs) OFTEN + title else title) + parts[2]).map { wordsOf(it).joinToString(" ") to (it[0] == OFTEN) }
-		return Entry(PlaceKind(title, parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() }, '^' in signs, '<' in signs,
-			heading), phrases.map { it.first }, phrases.filter { it.second }.mapTo(HashSet()) { it.first }, heading, '*' in signs)
+		val part = KindPart(parts[1], parts.getOrElse(3) { emptyList() }, parts.getOrElse(4) { emptyList() })
+		return Entry(PlaceKind(title, listOf(part), '^' in signs, '<' in signs, heading), phrases.map { it.first },
+			phrases.filter { it.second }.mapTo(HashSet()) { it.first }, heading, '*' in signs)
 	}
 
 	/** A letter is missing: "hotl". Whether one is there twice is what people are least sure of: "piza", "cofe". */
@@ -249,20 +390,6 @@ class PlaceKinds(private val open: () -> InputStream) {
 	/** Two letters are the wrong way round: "sheo shop". */
 	private fun isTurned(typed: String, phrase: String): Boolean = typed.length == phrase.length && typed[0] == phrase[0]
 		&& typed.toList().sorted() == phrase.toList().sorted() && distance(typed, phrase) == 1
-
-	/** The words of the text, each as if there were one of it: "Dry cleaners" and "dry cleaner" are the same, "fish & chips" too. */
-	private fun stem(text: String): String = wordsOf(text).filter { it != "and" }.joinToString(" ") { word ->
-		val one = when {
-			// "Shoe store"
-			isStore(word) -> SHOP
-			word.length > 4 && word.endsWith("ies") -> word.dropLast(3) + "y"
-			LONG_PLURALS.any { word.endsWith(it) } -> word.dropLast(2)
-			else -> word
-		}
-		// "Currys" sells computers: more than one curry are curries
-		val isPlural = one.length > 3 && one.endsWith('s') && !(one.endsWith("ys") && one[one.length - 3] !in VOWELS)
-		if (isPlural) one.dropLast(1) else one
-	}
 
 	/** How many letters are missing, too many, wrong or in the wrong order. */
 	private fun distance(a: String, b: String): Int {
@@ -289,9 +416,9 @@ class PlaceKinds(private val open: () -> InputStream) {
 		const val OFTEN = '+'
 		/** Two letters are the beginning of anything. */
 		const val LEAST_BEGINNING = 3
-		const val SHOP = "shop"
 		const val A_SHOP = " $SHOP"
-		val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
-		const val VOWELS = "aeiou"
+		/** So many letters has what is taken for a misspelt thing, and so many one with two of them wrong. */
+		const val LEAST_OF_THING = 6
+		const val LONG_THING = 9
 	}
 }

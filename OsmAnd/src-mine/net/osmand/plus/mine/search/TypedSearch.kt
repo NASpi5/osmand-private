@@ -29,7 +29,8 @@ import kotlin.concurrent.thread
  * A text may also ask for a way: "King's Cross to Heathrow". Then it is looked for where that begins, and after that this is a
  * search for where it ends: see [Ways].
  *
- * What nothing goes by is taken for a misspelling, unless somebody has said that it [isAsTyped].
+ * What nothing goes by is taken for a misspelling, unless somebody has said that it [isAsTyped]. If that helps no more, it may be what one
+ * gets in shops: "cargo pants" are to be had where clothes are sold. See [Questions.guess].
  */
 internal class TypedSearch(private val host: SearchHost, private val text: String, private val submitted: Boolean,
 	private var began: Long = SystemClock.elapsedRealtime(), private val isAsTyped: Boolean = false) {
@@ -355,9 +356,40 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 				finds.called = null
 				findNames()
 			}
-			else -> end()
+			!guess() -> end()
 		}
 	}
+
+	/**
+	 * With nothing of the name anywhere, it may be what one gets in some kind of places, and these are looked for. False if nobody can tell of
+	 * which, or if it is only about to turn out that something has the name, or where that stands before the kind: the shoe shops of "oxford street
+	 * shoe shops" are there, and not anywhere.
+	 */
+	private fun guess(): Boolean {
+		val isNameless = finds.found?.fitting == 0 && finds.tiled.isEmpty() && finds.atSpot.isEmpty() && !list().isCalledSo
+			&& finds.world.none(NameRanking(question.name)::isNamed)
+		if (!isNameless || isSpotAsked || question.isRoute || host.isChoosing || question.isGuess && question.where.isEmpty()) {
+			return false
+		}
+		question = host.questions.guess(question) ?: return false
+		if (question.where.isEmpty()) {
+			findNearest(question.kind!!, null)
+			end()
+		} else if (finds.spots == null) {
+			findSpots()
+		} else {
+			findAtSpot()
+			end()
+		}
+		return true
+	}
+
+	/** Nobody knows of the place that the kind is to be near to: "meat feast" is in no Feast. */
+	private val isNowhere: Boolean get() = question.kind != null && question.where.isNotEmpty() && asking == 0 && finds.spots?.finished == true
+		&& finds.found?.finished == true && list().spotPlaces.isEmpty()
+
+	/** Somebody online may still tell where the place is that stands before the kind. */
+	private val isSpotAsked: Boolean get() = question.calledKind != null && asking > 0
 
 	/** What stands before a kind of places alone: see [SearchList.nameAlone]. */
 	private fun findCalled(name: String, before: Found) {
@@ -436,6 +468,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			show()
 			if (news.finished) {
 				when {
+					isNowhere && guess() -> Unit
 					finds.found != null || list().spotPlaces.isNotEmpty() -> {
 						findAtSpot()
 						end()
@@ -507,7 +540,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			isAtSpotKnown = finished
 			if (question.isAddress && finished) {
 				end()
-			} else {
+			} else if (!(finished && guess())) {
 				show()
 				finish()
 			}
@@ -619,12 +652,17 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		if (outcome == Online.ANSWERED && isWanted) {
 			keep(places, service)
 		}
-		if (service == Service.WORLD_SPOTS) {
-			readAsSpot()
-			findAtSpot()
-		}
 		if (service == Service.NAMES) {
 			host.online = if (outcome == Online.ANSWERED && places.isEmpty()) Online.NOTHING else outcome
+		}
+		if (service == Service.WORLD_SPOTS) {
+			readAsSpot()
+		}
+		if ((isNowhere || isSearched && asking == 0 && question.calledKind != null) && guess()) {
+			return
+		}
+		if (service == Service.WORLD_SPOTS) {
+			findAtSpot()
 		}
 		if (service == Service.POSTCODES && question.isAddress) {
 			finds.spot = finds.online.firstOrNull()

@@ -273,11 +273,12 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
 		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, onShown: (List<Amenity>) -> Unit) {
-		typeFinder.find(type, box, least, counts = counts) { places, isUnsure ->
+		val kind = (type as? KindFilter)?.kind
+		typeFinder.find(type, box, least, counts = counts, from = around ?: lastFix.origin()) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
-			// The museums that everybody goes to, but the nearest petrol station
-			list.show(places, byDistance = isNearest || (type as? KindFilter)?.kind?.isByFame != true, around) {
+			// The museums that everybody goes to, but the nearest petrol station. For meat a butcher before the supermarket at the corner
+			list.show(places, byDistance = kind?.isMixed != true && (isNearest || kind?.isByFame != true), around, kind = kind) {
 				if (places.isEmpty()) {
 					app.showShortToastMessage(if (isUnsure) R.string.mine_no_map_no_connection else R.string.mine_nothing_found)
 				} else {

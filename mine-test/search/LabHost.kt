@@ -40,12 +40,12 @@ internal class Outcome(
 )
 
 /** Runs the searches of the app on a computer, one after the other, from wherever the phone is said to be. */
-internal class LabHost(private val maps: LabMaps, kindsFile: File, linesFile: File, private val answers: OnlineAnswers) : SearchHost {
+internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: File, linesFile: File, private val answers: OnlineAnswers) : SearchHost {
 
 	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
 	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
-	override val kinds = PlaceKinds { kindsFile.inputStream() }
+	override val kinds = PlaceKinds({ kindsFile.inputStream() }, { thingsFile.inputStream() })
 	private val lines = TflLines { linesFile.bufferedReader() }
 	private val search = PlaceSearch(kinds, maps.known::nearly) { block -> thread.execute(block) }
 
@@ -137,7 +137,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, linesFile: Fi
 		val own = ownPlace(question.name)
 		if (submitted && meant.isNotEmpty()) {
 			carryOut(Choice.Open(meant.first()), question.wishes)
-		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isRoute) {
+		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute) {
 			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
 		} else if (submitted && own != null && (question.from.isEmpty() || ways.isStartKnown(question, true))) {
 			carryOut(Choice.Open(own), question.wishes)
@@ -203,6 +203,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, linesFile: Fi
 	fun numbers(street: String): List<HouseNumber> = search(street, false)?.rows.orEmpty()
 		.filter { it.`object` is Street && words.titleOf(it).equals(street, ignoreCase = true) && MapUtils.getDistance(it.location, here) <= STREET_METRES }
 		.flatMap { MissingHouse.numbersOf(it) }
+
+	/** Where one gets each of the things that people want to have: see [LabThings]. */
+	fun tellThings(say: (String) -> Unit) = reader.submit { LabThings(kinds.allThings, maps).tell(say) }.get()
 
 	fun named(name: String): List<Amenity> = reader.submit(Callable { maps.named(name, here) }).get()
 

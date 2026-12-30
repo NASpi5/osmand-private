@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Same names as upstream's strings.xml: the androidFull flavour's values win. English only, other languages keep OsmAnd's words. -->
+<!-- Same names as upstream's strings.xml and phrases.xml: the androidFull flavour's values win. English only, other languages keep OsmAnd's words. -->
 <resources>
 	<string name="shared_string_my_location">Your location</string>
+	<!-- OsmAnd's "Meat market", "Greengrocery" and "Seafood store". After the first word come those that its search takes for one as well -->
+	<string name="poi_butcher">Butcher;meat market;meats;butchers;butchery</string>
+	<string name="poi_greengrocer">Greengrocer;greengrocery;vegetables</string>
+	<string name="poi_seafood">Fishmonger;seafood store;fish market</string>
 </resources>

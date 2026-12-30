@@ -1,0 +1,439 @@
+# What people want to eat, to buy or to have done, in their own words, and which places have that. Read by PlaceKinds after mine_kinds.txt.
+# The words are our own list. OpenStreetMap has no reviews to search in: a word goes by the kind of a place, its cuisine, its name and what is told of it.
+#
+# things | places that surely have them | that may well have them | that may have them, for where there are few of the others
+#   things: a title of its own for each; after a "/" what it is called in other languages, which counts only where nothing else is typed
+#   places: a kind by its title in mine_kinds.txt, or OsmAnd's types ("bag/leather") and after a colon the marks of those that are meant, as there.
+#   "cuisine=steak" alone is any place to eat with that, and "~bbq" alone any place of the types after the last "=" with such a word in its name
+# = types: a place of any of these, or of those that a thing is to be had at, surely has it if it has the very word in its name or its description.
+#   Good for all that follows until the next such line
+# A "+" before a title: most people type that, and mean it with its first letters
+# A line without a "|": what the kinds of mine_kinds.txt are called in other languages
+
+[Meat and fish]
+= restaurant, fast_food, cafe, pub, bar, food_court, biergarten, ice_cream, deli, bakery, pastry, convenience, supermarket, alcohol, beverages, butcher, cheese, chocolate, coffee, confectionery, dairy, farm, frozen_food, greengrocer, honey, pasta, seafood, spices, tea, nuts, rice, health_food, nutrition_supplements, marketplace, shop_general, country_store, craft_bakery, craft_brewery, craft_distillery, craft_winery
++Meat/carne/carni/carnes/carne fresca/viande/viandes/fleisch, Red meat/carne rossa/carne roja/viande rouge, Fresh meat, Raw meat, Organic meat | Butchers, Steakhouses, cuisine=meat, ~bracer ~griglier ~churrasc ~parrill ~asador | Burgers, Kebabs, Argentinian restaurants, Brazilian restaurants, cuisine=sausage | Supermarkets
+Beef/manzo/carne di manzo/boeuf/rindfleisch/ternera/carne de vaca, Wagyu, Ribeye, Sirloin, T-bone steak/fiorentina/bistecca alla fiorentina, Fillet steak, Roast beef, Rump steak | Steakhouses, Butchers | Burgers | Supermarkets
+Pork/maiale/carne di maiale/cerdo/porc/schweinefleisch/carne de porco, Pork chops, Pork belly, Hog roast, Lamb chops/agnello/abbacchio/cordero/agneau/lammfleisch/cordeiro, Leg of lamb, Mutton, Veal/vitello/veau/kalbfleisch, Mince/carne macinata/macinato/carne picada/viande hachee/hackfleisch, Minced meat, Minced beef, Beef mince, Venison/cinghiale/selvaggina, Offal, Bacon/pancetta/guanciale/tocino, Gammon, Chicken breast/petto di pollo/pechuga de pollo, Whole chicken, Raw chicken, Turkey breast | Butchers | Farm shops | Supermarkets
+Halal meat/carne halal/viande halal | butcher: butcher=halal diet_halal_filter ~halal, convenience/supermarket: ~halal | Butchers
+Chicken/pollo/polli/pollo arrosto/pollo asado/poulet/poulet roti/hahnchen/frango/polleria/rosticceria, Roast chicken, Rotisserie chicken, Grilled chicken, Peri peri chicken, Piri piri chicken, Popcorn chicken, Chicken nuggets | Fried chicken | Butchers, Portuguese restaurants | Supermarkets
+Sausages/salsiccia/salsicce/salchichas/saucisses/wurst/linguica, Bratwurst, Currywurst | Butchers, cuisine=sausage | German restaurants, Delis | Supermarkets
+Hot dogs/perritos calientes/cachorro quente, Hotdog | cuisine=hotdog, ~hotdog | Burgers
+Cured meats/salumi/affettati/embutidos/wurstwaren, Charcuterie, Cold cuts, Salami/salame, Prosciutto/prosciutto crudo/prosciutto di parma, Parma ham, Chorizo, Pepperoni, Serrano ham/jamon/jamon iberico/jamon serrano/presunto | Delis, ~salumer ~charcut ~jamon | Butchers, Spanish restaurants | Supermarkets
+Bacon sandwich, Bacon roll, Bacon butty, Sausage sandwich, Fry up, Fried breakfast, Cooked breakfast, Eggs benedict, Omelette/frittata/tortilla francesa, Avocado toast, Porridge, Granola, Bottomless brunch, Shakshuka, Hash browns | Breakfast | Coffee
+Ribs/costine/costillas/costelas/travers de porc, Spare ribs, BBQ ribs, Pulled pork, Brisket, Beef brisket, Smoked meat | cuisine=barbecue, ~smokehouse ~bbq ~barbecue | American restaurants, Steakhouses
++Fish/pesce/pesci/pesce fresco/pescado/pescados/pescaderia/poisson/poissons/fisch/peixe/peixes, Salmon/salmone/saumon/lachs, Smoked salmon, Tuna/tonno/atun/thon/thunfisch, Cod/merluzzo/bacalao/baccala/bacalhau/morue/kabeljau, Haddock, Sea bass/branzino/spigola/lubina, Sea bream/orata/dorada | Fishmongers, Seafood, Fish and chips | Sushi | Supermarkets
+Prawns/gamberi/gamberetti/gambas/camarones/crevettes/garnelen/camarao, Shrimp, King prawns, Crab/granchio/cangrejo/crabe/krabben, Lobster/aragosta/astice/langosta/homard/hummer/lagosta, Lobster roll, Mussels/cozze/mejillones/moules/muscheln/mexilhoes, Clams/vongole/almejas/palourdes, Squid/seppia/seppie/tintenfisch/encornet, Calamari/calamares/calamars/lulas, Octopus/polpo/polipo/pulpo/poulpe/polvo, Scallops/capesante/vieiras, Shellfish/crostacei/mariscos/marisco, Crayfish, Langoustines/scampi crudi, Caviar/caviale | Seafood, Fishmongers | Fish and chips, Spanish restaurants, Portuguese restaurants | Supermarkets
+
+[Bread and cakes]
+Sourdough, Sourdough bread, Rye bread, Focaccia, Ciabatta, Loaf of bread, Fresh bread, Bread rolls, Gluten free bread, Pastries/pasticcini/viennoiserie/viennoiseries, Danish pastry, Cinnamon buns, Cinnamon rolls, Pain au chocolat, Scones, Macarons, Eclairs, Brioche/brioches/cornetto/cornetti, Muffins, Cookies/biscotti/galletas/kekse/bolachas, Biscuits, Brownies, Sausage rolls, Pasties, Cornish pasty, Pretzels/brezel/bretzel | Bakeries | Coffee | Supermarkets
++Cakes/torta/torte/tarta/tartas/gateau/gateaux/kuchen/bolo/bolos/pastel/pasteles, Birthday cake/torta di compleanno/tarta de cumpleanos/gateau d'anniversaire/geburtstagstorte/bolo de aniversario, Wedding cake/torta nuziale, Cupcakes, Cheesecake/tarta de queso, Carrot cake, Chocolate cake, Celebration cake | pastry, cuisine=cake, ~cake ~patisser ~pasticcer ~pasteler ~konditor, Bakeries | Desserts | Coffee, Supermarkets
+Pies, Meat pie, Steak pie, Chicken pie, Pork pie, Apple pie/torta di mele | cuisine=pie | British restaurants, Bakeries | Supermarkets
+
+[In the shops and at a table]
++Cheese/formaggio/formaggi/queso/quesos/fromage/fromages/fromagerie/kase/queijo/queijos/caseificio/latticini/queseria, Goats cheese/formaggio di capra/fromage de chevre, Mozzarella/mozzarella di bufala, Burrata, Parmesan/parmigiano/grana padano, Feta | cheese/dairy, Delis, ~cheese ~fromag ~caseific ~formagg | Farm shops | Supermarkets
+Chocolate/cioccolato/cioccolata/cioccolatini/cioccolateria/chocolat/chocolats/schokolade/bombones/chocolateria, Pralines, Dark chocolate | chocolate, cuisine=chocolate, ~choco ~ciocco | Sweet shops | Supermarkets
+Snacks, Crisps/patatine/patatas fritas de bolsa, Popcorn, Chewing gum/gomma da masticare/chicle | Convenience stores, Newsagents, vending_machine: vending=sweets vending=food | Petrol stations | Supermarkets
+Kimchi | Korean restaurants, Asian supermarkets | Health food shops
+Tofu, Tempeh, Miso | Asian supermarkets | Health food shops | Supermarkets
+
+[Drinks]
++Wine/vino/vini/vinos/wein/vinho/vinhos, Red wine/vino rosso/vino tinto/vin rouge/rotwein/vinho tinto, White wine/vino bianco/vino blanco/vin blanc/weisswein/vinho branco, Rose wine/vino rosato, Natural wine/vino naturale/vin nature/vino natural, Sparkling wine/spumante/sekt/espumante, Champagne, Prosecco, Bottle of wine/bottiglia di vino, Wine tasting/degustazione vini/cata de vinos/degustation de vin/weinprobe | Wine bars, craft_winery, alcohol: ~wine ~vino ~vini ~enotec | Off licences, restaurant/cafe/bar/pub: drink_wine | Supermarkets
+Winery/cantina vinicola/bodega/weingut/domaine viticole, Vineyard/vigneto/vinedo/vignoble/weinberg | craft_winery, ~winery ~vineyard | Wine bars
+Real ale, IPA, Cider/sidro/sidra/cidre/apfelwein, Stout, Lager, Belgian beer, German beer | Breweries, pub/bar: ~ale ~tap ~craft ~cider | Pubs | Off licences
+Whisky, Whiskey, Bourbon, Gin/ginebra, Vodka, Rum/rhum, Tequila, Mezcal, Brandy, Cognac, Grappa, Liqueur/liquore/liquori/licor/licores/liqueurs, Spirits/superalcolici/spirituosen | Off licences, craft_distillery | Bars, Pubs | Supermarkets
+Sake | Japanese restaurants, Off licences | Asian supermarkets
+Soft drinks/bibite/refrescos/boissons/getranke/refrigerantes, Coke, Coca Cola, Cola, Diet coke, Pepsi, Lemonade/limonata/limonada/limonade, Energy drinks, Red Bull, Bottled water/acqua minerale/agua mineral/eau minerale/mineralwasser, Mineral water, Sparkling water, Cold drinks | Convenience stores, beverages, kiosk, vending_machine: vending=drinks | Newsagents, Petrol stations | Supermarkets
+Coffee beans/caffe in grani/cafe en grano/cafe en grains/kaffeebohnen, Ground coffee/caffe macinato, Coffee roasters/torrefazione/tostador/torrefacteur/kaffeerosterei, Coffee roastery | coffee, ~roast ~torrefaz | Coffee | Supermarkets
+Cappuccino, Americano, Mocha, Macchiato, Iced coffee/caffe freddo/cafe con hielo/cafe glace/eiskaffee, Cold brew, Iced latte, Hot chocolate/cioccolata calda/chocolate caliente/chocolat chaud/heisse schokolade, Decaf coffee | Coffee
+Matcha, Matcha latte, Green tea/te verde/the vert/gruner tee, Chai, Loose leaf tea, Tea leaves, Herbal tea/tisana/tisane/infusion/krautertee, Iced tea/te freddo/te helado/the glace/eistee | tea, Tea rooms | Coffee, Bubble tea
+Milkshakes/frappe/batidos, Thickshake | ~shake ~milkshake, Desserts | Ice cream, Burgers
+Orange juice/succo d'arancia/spremuta/zumo de naranja/jus d'orange/orangensaft, Fresh juice, Acai, Acai bowl, Smoothie bowl | Juice bars | Coffee | Supermarkets
+Mocktails, Martini, Negroni, Mojito, Aperol spritz/spritz/aperitivo/aperitivi/aperitif/apero, Prosecco bar | Bars | Pubs, Italian restaurants
+
+[Dishes]
+Lasagne/lasagna al forno, Lasagna, Carbonara, Spaghetti, Spaghetti bolognese, Spag bol, Bolognese, Ravioli, Tortellini, Gnocchi, Orecchiette, Tagliatelle, Risotto/risotti, Cacio e pepe, Tiramisu, Cannoli, Panna cotta, Caprese, Bruschetta, Polenta, Parmigiana | Italian restaurants | Pizza
+Calzone, Margherita, Pizza slice/pizza al taglio/trancio di pizza/pizza a portafoglio, Sourdough pizza, Neapolitan pizza/pizza napoletana, Pinsa, Panzerotti/panzerotto, Arancini/arancino/arancine | Pizza | Italian restaurants
+Piadina/piadine/piadineria | cuisine=piadina, ~piadin | Sandwiches, Italian restaurants
+Hot pot, Hotpot, Chow mein, Fried rice/arroz frito/riz cantonais, Egg fried rice, Spring rolls/involtini primavera/rollitos de primavera, Peking duck/anatra alla pechinese/canard laque, Crispy duck, Sweet and sour, Xiaolongbao, Soup dumplings, Mapo tofu, Sichuan, Szechuan, Cantonese, Hand pulled noodles, Wonton, Congee | Chinese restaurants | Asian restaurants
+Biryani, Biriyani, Tikka masala, Chicken tikka, Tandoori chicken, Butter chicken, Korma, Vindaloo, Balti, Dosa, Masala dosa, Idli, Samosas, Bhaji, Pakora, Chaat, Naan, Naan bread, Thali, Paneer, Chapati, Punjabi | Indian restaurants | Pakistani restaurants
+Tempura, Teriyaki, Katsu curry, Katsu, Chicken katsu, Tonkatsu, Bento, Bento box, Donburi, Yakitori, Teppanyaki, Okonomiyaki, Takoyaki, Omakase, Miso soup, Yakisoba | Japanese restaurants
+Sashimi, Maki, Nigiri, Sushi rolls, Temaki, Conveyor belt sushi | Sushi | Japanese restaurants
+Mochi | Japanese restaurants, Asian supermarkets | Desserts
+Bibimbap, Bulgogi, Korean fried chicken, Tteokbokki, Japchae | Korean restaurants
+Pad thai, Green curry, Red curry, Thai curry, Massaman, Tom yum | Thai restaurants
+Banh mi, Summer rolls, Bun cha | Vietnamese restaurants
+Laksa, Nasi goreng, Nasi lemak, Rendang, Mee goreng, Satay, Singaporean, Singaporean food | Malaysian restaurants | Asian restaurants
+Nachos, Quesadilla, Enchiladas, Fajitas, Guacamole, Tamales, Chimichanga, Burrito bowl | Mexican restaurants
+Fries/patatine fritte/patatas fritas/frites/pommes frites/pommes/batatas fritas, French fries, Loaded fries, Onion rings, Cheeseburger/hamburguesa con queso, Smash burger, Smashed burger, Veggie burger, Vegan burger, Chicken burger | Burgers | Fast food
+Chips, Cheesy chips, Mushy peas, Scampi, Battered sausage | Fish and chips | Pubs, Burgers
+Mac and cheese, Corn dog, Soul food | American restaurants | Burgers
+Hummus, Houmous, Tabbouleh, Baba ganoush, Mezze, Meze, Halloumi, Fattoush, Labneh, Manakish, Syrian, Syrian food, Iraqi, Iraqi food, Israeli, Israeli food | Lebanese and Middle Eastern | Turkish restaurants, Greek restaurants
+Baklava/baclava, Turkish delight/lokum, Kunefe | Turkish restaurants, ~baklav | Lebanese and Middle Eastern, Desserts, Bakeries
+Lahmacun, Pide, Borek, Iskender, Adana kebab, Kofte, Gozleme, Turkish breakfast | Turkish restaurants | Kebabs
+Moussaka, Tzatziki, Spanakopita, Greek salad | Greek restaurants
+Churros | ~churro, Spanish restaurants | Desserts, Coffee
+Patatas bravas, Spanish omelette/tortilla espanola/tortilla de patatas, Gazpacho, Croquetas, Pintxos, Sangria | Spanish restaurants
+Pastel de nata/pasteis de nata/pasteles de nata, Custard tart, Portuguese tart | Portuguese restaurants, ~nata | Bakeries, Coffee
+Francesinha, Bifana | Portuguese restaurants
+Steak frites, Croque monsieur, Onion soup, Escargots, Snails, Coq au vin, Boeuf bourguignon, Ratatouille, Cassoulet, Foie gras, Duck confit, Quiche, Galette/galettes | French restaurants
+Fondue, Cheese fondue, Raclette, Swiss food/restaurante suizo | cuisine=fondue cuisine=swiss, ~fondue ~raclette | French restaurants
+Schnitzel/cotoletta, Wiener schnitzel, Sauerkraut, Spaetzle | German restaurants
+Roast dinner, Sunday lunch, Carvery, Fish pie, Shepherds pie, Cottage pie, Bangers and mash, Toad in the hole, Scotch egg, Ploughmans, Haggis, Sticky toffee pudding, Beef wellington, Yorkshire pudding | British restaurants, ~carvery | Pubs
+Pub food, Pub grub, Pub lunch, Pub dinner | pub: cuisine cuisine=british cuisine=burger cuisine=pizza cuisine=thai cuisine=pie | Pubs
+Curry goat, Goat curry, Ackee, Ackee and saltfish, Plantain, Oxtail, Jamaican patty, Rice and peas, Saltfish | Caribbean restaurants | African restaurants
+Roti | Indian restaurants, Caribbean restaurants | Malaysian restaurants
+Suya, Egusi, Fufu, Pounded yam, Bunny chow, Jollof rice, Ghanaian, Ghanaian food | African restaurants
+Injera | Ethiopian restaurants
+Couscous/cous cous/cuscus, Harira | Moroccan restaurants | Lebanese and Middle Eastern
+Pierogi, Bigos, Zurek | Polish restaurants
+Borscht, Goulash/gulasch, Stroganoff, Blini, Pelmeni, Romanian, Romanian food, Bulgarian food, Lithuanian food | Eastern European restaurants
+Arepas, Pupusas, Feijoada, Pao de queijo, Coxinha, Picanha, Colombian, Colombian food, Venezuelan, Venezuelan food | South American restaurants, ~arepa
+Empanadas | cuisine=empanada, ~empanad | South American restaurants, Spanish restaurants
+Momos | Nepalese restaurants, ~momo
+Toasties, Paninis, Wraps, Club sandwich, Cheesesteak | Sandwiches | Coffee
+Fine dining, Tasting menu, Michelin star restaurant/ristorante stellato/restaurante estrella michelin | cuisine=fine_dining | French restaurants
+Healthy food/cibo sano/comida saludable, Healthy lunch, Healthy restaurant, Low carb | Salads, Poke bowls, Juice bars | Vegetarian and vegan
+
+[From the shelf]
+= deli, bakery, pastry, convenience, supermarket, alcohol, beverages, butcher, cheese, chocolate, coffee, confectionery, dairy, farm, frozen_food, greengrocer, honey, pasta, seafood, spices, tea, nuts, rice, health_food, nutrition_supplements, marketplace, shop_general, country_store, craft_bakery, craft_distillery, craft_winery
+Soy sauce, Gochujang, Rice noodles, Rice paper, Sushi rice, Nori, Instant noodles, Asian snacks, Lemongrass, Pak choi | Asian supermarkets | Health food shops | Supermarkets
+Eggs/uova/huevos/oeufs/eier/ovos, Free range eggs, Butter/burro/mantequilla/beurre/manteiga, Yoghurt/yogurt/joghurt/yaourt/iogurte, Oat milk, Soy milk, Almond milk, Goats milk, Double cream | Groceries, dairy/farm
+Spices/spezie/especias/epices/gewurze/especiarias, Saffron/zafferano/azafran/safran, Curry powder, Cumin, Turmeric, Paprika | spices, Asian supermarkets | Health food shops, Groceries
+Olive oil/olio/olio d'oliva/olio di oliva/aceite/aceite de oliva/huile d'olive/olivenol/azeite/frantoio, Olives/olive/aceitunas/oliven/azeitonas, Balsamic vinegar/aceto balsamico, Truffles/tartufo/tartufi/trufas/truffes/truffel, Antipasti, Fresh pasta/pasta fresca/pasta all'uovo/pates fraiches | Delis, pasta | Farm shops | Supermarkets
+Honey/miele/miel/honig/mel, Maple syrup | honey, Farm shops | Delis, Health food shops | Supermarkets
+Nuts/noci/frutta secca/frutos secos/nueces/noix/nusse/nozes, Dried fruit, Almonds/mandorle/almendras/amandes/mandeln, Cashews, Peanut butter, Chia seeds, Kombucha, Kefir, Herbal remedies, Manuka honey | nuts, Health food shops | Asian supermarkets | Supermarkets
+Protein powder/proteine/proteinas/proteines, Protein shake, Whey protein, Creatine, Sports nutrition, Collagen | nutrition_supplements, Health food shops | Pharmacies | Supermarkets
+Organic food/cibo biologico/prodotti biologici/biologico/negozio bio/comida organica/nourriture bio, Organic vegetables | supermarket/convenience/greengrocer/deli/farm/bakery/butcher/cafe/restaurant: organic=yes organic=only ~organic ~biolog, Health food shops | Farm shops
+Zero waste shop, Refill shop, Refills, Plastic free shop/negozio sfuso/unverpackt | supermarket/convenience/health_food/houseware/shop_general: bulk_purchase ~refill ~unpack ~unverpackt ~sfuso | Health food shops
+Rice/riso/arroz/riz/reis, Flour/farina/harina/farine/mehl/farinha, Cereal, Yeast/lievito/levadura/levure/hefe, Baking powder, Tinned food, Condiments | Supermarkets | Groceries, Asian supermarkets
+Frozen food/surgelati/congelados/surgeles/tiefkuhlkost, Ice cubes/ghiaccio/cubetti di ghiaccio/hielo/glacons/eiswurfel/gelo, Bag of ice, Ice bag | frozen_food, Supermarkets | Convenience stores, Off licences, Petrol stations
+Fruit/frutta/frutta fresca/fruta/frutas/obst, Vegetables/verdura/verdure/ortaggi/verduras/legumes/gemuse/ortofrutta, Veg, Fruit and veg/frutta e verdura/fruta y verdura/fruits et legumes/obst und gemuse, Fresh fruit, Fresh vegetables, Bananas/platanos/bananen, Strawberries/fragole/fresas/fraises/erdbeeren, Avocados, Tomatoes/pomodori/tomates/tomaten, Potatoes/patate/patatas/pommes de terre/kartoffeln/batatas, Onions, Lemons/limoni/limones/citrons, Mushrooms/funghi/setas/champignons/pilze | Greengrocers, Farm shops | Markets | Supermarkets
+Baby food/omogeneizzati/comida para bebe/babynahrung, Baby milk/latte in polvere/leche de formula/lait bebe, Baby formula, Formula milk, Nappies/pannolini/panales/couches/windeln/fraldas, Diapers, Baby wipes | Pharmacies, Supermarkets | Baby shops | Convenience stores
+Dog food/cibo per cani/comida para perros/hundefutter, Cat food/cibo per gatti/katzenfutter, Cat litter/lettiera per gatti, Dog treats, Dog lead, Dog collar, Fish tank, Aquarium fish, Bird food, Hamster | Pet shops | Garden centres | Supermarkets
+
+[Clothes and shoes]
+= clothes, boutique, shoes, second_hand, charity, department_store, sports, outdoor, bag, leather, jewelry, watches, gift, fabric, wool, baby_goods, party, optician, hairdresser_supply, craft_tailor, craft_dressmaker, craft_shoemaker
+T-shirts/magliette/maglietta/camisetas/camiseta, Shirts/camicia/camicie/camisa/camisas/chemise/chemises, Jeans, Trousers/pantaloni/pantalones/pantalon/hosen/calcas, Pants, Leggings, Dresses/vestito/vestiti/vestido/vestidos/robes/kleid/kleider, Party dress, Evening dress, Skirts/gonna/gonne/falda/faldas/jupe, Coats/cappotto/cappotti/abrigo/abrigos/manteau/manteaux, Jackets/giacca/giacche/giubbotto/chaqueta/chaquetas/jacke/jacken, Raincoat/impermeabile, Leather jacket, Jumpers/maglione/maglioni/felpa/felpe/sudadera/pullover, Hoodie, Sweater, Knitwear, Socks/calzini/calze/calcetines/chaussettes/socken/meias, Tights, Scarf/sciarpa/bufanda/echarpe/schal, Gloves/guanti/guantes/handschuhe/luvas, Belts/cintura/cinture/cinturon/ceinture/gurtel, Ties/cravatta/cravatte/corbata/cravate/krawatte, Pyjamas/pigiama/pijama/pyjama | clothes: !clothes_wedding !clothes_hats !clothes_underwear !clothes_swimwear !clothes_babies !clothes_costumes !clothes_schoolwear !clothes_workwear !clothes_maternity !~fancy !~costum !~brid !~wedding !~uniform !~hatter !~lingerie, boutique | Clothes shops, Department stores, Vintage and second-hand | Charity shops
+Underwear/intimo/biancheria intima/ropa interior/sous-vetements/unterwasche, Lingerie/lenceria, Bra, Boxers | clothes/boutique: clothes_underwear ~lingerie ~intim ~calzedon ~victoria | Clothes shops, Department stores
+Swimwear/costumi da bagno/costume da bagno/traje de bano/maillot de bain/badeanzug, Bikini, Swimsuit, Swimming trunks | clothes/boutique/sports: clothes_swimwear ~swim ~bikini | Clothes shops, Sports shops, Department stores
+Hats/cappello/cappelli/sombrero/sombreros/gorra/chapeau/chapeaux/chapeus, Baseball cap, Beanie | clothes/boutique: clothes_hats ~hat ~hats ~hatter ~cappell ~sombrer | Clothes shops | Department stores
+Wedding dresses/abito da sposa/abiti da sposa/vestido de novia/vestidos de novia/robe de mariee/brautkleid, Bridal, Bridesmaid dress | clothes/boutique/craft_tailor/craft_dressmaker: clothes_wedding ~bridal ~bride ~wedding ~sposa ~sposi ~novia ~mariee
+Suits/abito da uomo/abiti da uomo/anzug/anzuge, Suit hire, Tuxedo, Dinner jacket, Formal wear, Black tie | clothes/boutique: clothes_suits ~suit ~tailor ~formal ~moss, Tailors | Clothes shops, Department stores
+School uniforms/uniforme scolaire/schuluniform, Schoolwear | clothes: clothes_schoolwear ~school ~uniform | Clothes shops, Supermarkets
+Workwear/abbigliamento da lavoro/antinfortunistica/ropa de trabajo/arbeitskleidung, Work clothes, Hi vis, Work boots, Safety boots/scarpe antinfortunistiche | clothes/shoes: clothes_workwear ~workwear ~uniform ~arco | Hardware shops, Outdoor shops
+Maternity clothes, Maternity wear | clothes: clothes_maternity ~maternity | Baby shops, Clothes shops
+Trainers/scarpe da ginnastica/zapatillas/turnschuhe/sapatilhas, Sneakers, High heels/tacchi/tacones/talons, Sandals/sandali/sandalias/sandales/sandalen, Flip flops/infradito/chanclas, Slippers/pantofole/ciabatte/zapatillas de casa/hausschuhe, Loafers, Wellies, Wellington boots, Kids shoes/scarpe bambino, Womens shoes/scarpe da donna, Mens shoes/scarpe da uomo | Shoe shops | Sports shops, Clothes shops | Department stores
+Walking boots/scarponi/botas de montana/wanderschuhe, Hiking boots | outdoor, Shoe shops | Sports shops
+Handbags/borsa/borse/bolso/bolsos/handtasche/handtaschen/sac a main/sacs a main/pelletteria, Bags, Backpack/zaino/zaini/mochila/mochilas/sac a dos/rucksacke, Rucksack, Purse, Wallet/portafoglio/portafogli/cartera/portefeuille/geldborse/carteira, School bag, Leather goods, Laptop bag | bag/leather | Department stores, Clothes shops
+Luggage/valigia/valigie/valigeria/maleta/maletas/valise/valises/koffer/malas, Suitcase, Suitcases, Travel bag | bag, ~luggage ~valiger | Department stores, Clothes shops
+Umbrella/ombrello/ombrelli/paraguas/parapluie/regenschirm/guarda-chuva | bag, ~umbrella ~ombrell | Department stores, Clothes shops | Supermarkets, Discount shops
+Sunglasses/occhiali da sole/gafas de sol/lunettes de soleil/sonnenbrille/oculos de sol, Contact lenses/lenti a contatto/lentillas/lentilles/kontaktlinsen, Reading glasses/occhiali da lettura | Opticians | Pharmacies
+Engagement ring/anello di fidanzamento/anillo de compromiso/bague de fiancailles/verlobungsring, Wedding rings/fede nuziale/fedi nuziali/alianza/alliance/ehering, Rings/anello/anelli/anillo/anillos/bagues, Earrings/orecchini/pendientes/boucles d'oreilles/ohrringe/brincos, Necklace/collana/collane/collar/halskette/colar, Bracelet/bracciale/bracciali/pulsera/armband/pulseira, Diamonds/diamanti/diamantes/diamants/diamanten | Jewellers | Department stores
+Watches/orologio/orologi/reloj/relojes/montre/montres/uhr/uhren/relogio/relogios, Watch strap, Wristwatch | watches/craft_watchmaker, Jewellers | Department stores
+Watch batteries | watches/craft_watchmaker, Jewellers, Shoe repair | Key cutting
+Halloween costume, Costumes/costumi di carnevale/disfraz/disfraces/deguisement/kostume, Masks/maschere, Wigs/parrucca/parrucche/peluca/pelucas/perruque/perucke | Party shops, clothes: clothes_costumes ~fancy ~costum, hairdresser_supply, ~wig ~wigs ~costume | Discount shops
+
+[Body and health]
+= chemist, cosmetics, perfumery, medical_supply, herbalist, health_food, pharmacy
+Paracetamol/paracetamolo/tachipirina, Ibuprofen/ibuprofene/ibuprofeno, Aspirin/aspirina/aspirine, Painkillers/antidolorifico/antidolorifici/analgesicos, Cold medicine, Cough medicine/sciroppo per la tosse/jarabe para la tos, Cough syrup, Antibiotics/antibiotico/antibiotici/antibiotiques, Antihistamines, Hay fever tablets, Plasters/cerotti/cerotto/tiritas/pansements/pflaster/pensos, Bandages, First aid kit, Thermometer/termometro/thermometre, Covid test/tampone/tampone covid/test covid, Lateral flow test, Pregnancy test/test di gravidanza/test de embarazo/test de grossesse/schwangerschaftstest, Morning after pill/pillola del giorno dopo/pildora del dia despues/pilule du lendemain, Condoms/preservativi/preservativo/profilattici/preservativos/condones/preservatifs/kondome, Face masks/mascherine/mascarillas, Hand sanitiser, Sun cream/crema solare/protector solar/creme solaire/sonnencreme/protetor solar, Sunscreen, Insect repellent/repellente zanzare/antizanzare/repelente/anti-moustique, Mosquito repellent, Eye drops/collirio/colirio/collyre, Nicotine patches, Vitamin D, Prescription/ricetta medica/ordonnance, Repeat prescription | Pharmacies | Health food shops | Supermarkets
+Toothpaste/dentifricio/pasta de dientes/dentifrice/zahnpasta, Toothbrush/spazzolino/spazzolino da denti/cepillo de dientes/brosse a dents/zahnburste, Shampoo/champu/shampoing/xampu, Soap/sapone/jabon/savon/sabonete, Shower gel/bagnoschiuma, Deodorant/deodorante/desodorante, Razor blades/lamette/cuchillas de afeitar, Razors/rasoio/maquinilla de afeitar/rasoir/rasierer, Tampons, Sanitary towels/assorbenti/compresas/serviettes hygieniques, Sanitary pads, Toilet paper/carta igienica/papel higienico/papier toilette/toilettenpapier, Toilet roll, Tissues/fazzoletti/panuelos/mouchoirs/taschentucher, Toiletries | Pharmacies, Supermarkets | Discount shops | Convenience stores
+= chemist, cosmetics, perfumery, pharmacy, health_food, hairdresser_supply, beauty, hairdresser
+Makeup/trucchi/trucco/maquillaje/maquillage/schminke/maquiagem, Lipstick/rossetto/pintalabios/rouge a levres/lippenstift, Mascara, Nail polish/smalto/smalto per unghie/esmalte de unas/vernis a ongles/nagellack, Skincare, Skin care, Moisturiser, Aftershave, Face cream | Beauty shops | Department stores, chemist | Pharmacies
+Hair extensions, Afro hair, Hair products, Hair dye/tinta per capelli/tinte de pelo | hairdresser_supply, ~hair | Hairdressers, Beauty shops | Pharmacies
+= medical_supply, herbalist, pharmacy, beauty, massage, clinic, doctors, healthcare_alternative, physiotherapist, laboratory
+Wheelchair hire, Walking stick/bastone/baston, Crutches/stampelle/muletas/bequilles/krucken, Mobility scooter, Mobility aids/ortopedia/sanitaria/orthopadie, Compression socks, Knee brace/ginocchiera | medical_supply, ~mobility ~ortoped | Pharmacies
+Flu jab/vaccino antinfluenzale, Flu vaccine, Vaccination/vaccino/vaccinazione/vaccinazioni/vacuna/vacunas/vaccin/impfung/vacina, Travel vaccinations, Travel clinic, Blood pressure check | Pharmacies, Doctors | Hospitals
+Blood test/analisi del sangue/analisi/laboratorio analisi/analisis de sangre/prise de sang/bluttest, X-ray/radiografia/radiographie/rontgen, Ultrasound/ecografia/echographie/ultraschall, MRI scan/risonanza magnetica/resonancia magnetica/irm/mrt, STI test, Sexual health clinic | laboratory/sample_collection, Hospitals, Doctors
+Acupuncture/agopuntura/acupuntura/akupunktur, Acupuncturist | healthcare_alternative/clinic/doctors/physiotherapist/massage: healthcare_speciality=acupuncture ~acupunct | healthcare_alternative: healthcare_speciality=traditional_chinese_medicine ~chinese ~tcm | Alternative medicine
+Osteopath/osteopata/osteopathe/osteopathie, Osteopathy | healthcare_alternative/clinic/doctors/physiotherapist/massage: healthcare_speciality=osteopathy ~osteop | Physiotherapists | Alternative medicine
+Chiropractor/chiropratico/quiropractico/chiropracteur/chiropraktiker, Chiropractic | healthcare_alternative/clinic/doctors/physiotherapist/massage: healthcare_speciality=chiropractic ~chiropr ~spine | Physiotherapists | Alternative medicine
+Homeopathy/omeopatia/homeopatia, Naturopath | healthcare_alternative/clinic/doctors/herbalist/pharmacy: healthcare_speciality=homeopathy healthcare_speciality=naturopathy ~homeop ~naturop ~omeop | Alternative medicine | Health food shops
+Reflexology/riflessologia/reflexologia | healthcare_alternative/clinic/massage: healthcare_speciality=reflexology ~reflexol | Massage | Alternative medicine
+Chinese medicine/medicina cinese | healthcare_alternative/clinic/herbalist/massage: healthcare_speciality=traditional_chinese_medicine healthcare_speciality=acupuncture ~chinese ~herb ~tcm | Alternative medicine
+
+[Home and garden]
+= antiques, appliance, bathroom_furnishing, bed, candles, carpet, country_store, curtain, department_store, doityourself, doors, electrical, electronics, fabric, florist, flooring, frame, furniture, garden_centre, garden_furniture, gas, gift, glaziery, hardware, houseware, interior_decoration, kitchen, lighting, paint, pottery, second_hand, shop_fireplace, shop_fuel, shop_general, tiles, trade, vacuum_cleaner, variety_store, window_blind, craft_cabinet_maker, craft_carpet_layer, craft_upholsterer
+Batteries/batterie/pile/pilas/piles/batterien, AA batteries | Electronics shops, Hardware shops | Supermarkets, Convenience stores, Newsagents, Phone shops | Discount shops
+Light bulbs/lampadina/lampadine/bombilla/bombillas/ampoule/ampoules/gluhbirne/gluhbirnen/lampada/lampadas, Lamps/lampara/lamparas/luminaire/luminaires/leuchten, Lamp shade | Lighting shops, Hardware shops | Electronics shops, Home shops | Supermarkets
+Extension lead/prolunga/alargador/rallonge/verlangerungskabel, Extension cord, Travel adapter/adattatore/adaptador/adaptateur, Plug adapter, Plug sockets, Fuses | electrical, Hardware shops, Electronics shops | Phone shops, Supermarkets | Convenience stores
+Screws/viti/tornillos/schrauben/parafusos, Screwdriver/cacciavite/destornillador/tournevis/schraubendreher, Drill/trapano/taladro/perceuse/bohrmaschine, Drill bits, Bolts, Glue/colla/pegamento/colle/kleber, Super glue, Duct tape, Sandpaper, Padlock/lucchetto/candado/cadenas/vorhangeschloss/cadeado, Rope/corda/cuerda/corde/seil, WD40, Ladder/escalera/echelle/leiter, Picture hooks, Tool box | Hardware shops | Discount shops, Supermarkets
+Paint/vernice/vernici/colorificio/pintura/pinturas/peinture/wandfarbe/tinta, Wallpaper/carta da parati/papel pintado/papier peint/tapete/tapeten, Paint brushes, Spray paint | paint, Hardware shops | Home shops, Art shops
+Timber/legname/legno/madera/holz/madeira, Plywood, Cement/cemento/ciment/zement, Plasterboard, Building materials/materiali edili/materiali per edilizia/materiales de construccion/materiaux de construction/baustoffe, Insulation, Gravel, Sand and cement | trade: trade=building_supplies trade=wood ~timber ~build ~edil, Hardware shops
+Tiles/piastrelle/azulejos/baldosas/carrelage/fliesen | tiles, ~tiles ~piastrell | Hardware shops, Bathroom shops
+Carpets/moquette/alfombra/alfombras/tapis/teppich/teppiche, Rugs/tappeto/tappeti, Flooring/pavimenti/suelos/bodenbelage, Laminate flooring, Wood flooring/parquet | Carpet shops | Furniture shops, Hardware shops | Home shops
+Curtains/tenda/tende/cortina/cortinas/rideau/rideaux/vorhange/gardinen, Blinds/persiane/persianas/jalousien | Curtain shops | Home shops, Fabric shops, Department stores
+Mattresses/materasso/materassi/colchon/colchones/matelas/matratze/matratzen/colchao, Beds/letto/letti/camas/lits/betten, Pillows/cuscino/cuscini/almohada/almohadas/oreiller/kissen/travesseiros, Duvet/piumone/edredon/couette/bettdecke, Bedding/biancheria da letto/ropa de cama/linge de lit/bettwasche, Bed sheets/lenzuola/sabanas/draps/lencois | bed | Furniture shops, Home shops, Department stores | Supermarkets
+Sofa/divano/divani/sofas, Armchair/poltrona/poltrone/sillon/fauteuil/sessel, Chairs/sedia/sedie/silla/sillas/chaise/stuhl/stuhle/cadeira/cadeiras, Desk/scrivania/escritorio/schreibtisch, Office chair, Dining table/tavolo/tavoli/tisch/tische, Wardrobe/armadio/armadi/armario/armoire/kleiderschrank, Bookcase/scaffale, Shelves/mensole/estanteria/etagere, Used furniture/mobili usati/muebles usados | Furniture shops | Home shops, Department stores, Vintage and second-hand | Charity shops
+Kitchenware/casalinghi/articoli per la casa/menaje, Pots and pans/pentole/pentola/ollas/casseroles/topfe/panelas, Frying pan/padelle/sarten/sartenes/poele/pfanne/frigideira, Saucepan, Cutlery/posate/cubiertos/couverts/besteck/talheres, Knives/coltello/coltelli/cuchillo/cuchillos/couteau/couteaux/facas, Kitchen knives, Plates/piatti/platos/assiettes/pratos, Mugs/tazze/tazas/tassen, Wine glasses/bicchieri/verres/glaser, Baking tray, Cake tins | Home shops | Department stores, Hardware shops, Discount shops | Supermarkets, Charity shops
+Knife sharpening/arrotino/afilador/remouleur/messerscharfen | ~sharpen ~arrotin, Hardware shops | Key cutting, Shoe repair
+Towels/asciugamano/asciugamani/toalla/toallas/handtuch/handtucher/toalhas, Vases/vasi/jarrones/vasen, Clocks/orologio da parete, Home decor/decorazioni/decoracion/deko, Cushions | Home shops | Department stores, Furniture shops, Discount shops | Supermarkets
+Candles/candela/candele/velas/bougie/bougies/kerze/kerzen | candles, Home shops, Gift shops | Department stores, Discount shops | Supermarkets
+Picture frames/cornice/cornici/marco de fotos/marcos/cadres/bilderrahmen/molduras | Framing shops | Home shops, Art shops, Photo shops
+Toilet seat, Shower head, Taps/rubinetto/rubinetti/rubinetteria/grifos/robinets/wasserhahn/torneiras, Radiator/termosifone/radiador/radiateur/heizkorper, Boiler/caldaia/caldera/chaudiere, Bathroom suite/arredo bagno/arredobagno, Bathtub/vasca da bagno/banera/baignoire/badewanne, Plumbing supplies/termoidraulica/idrosanitaria | Bathroom shops, trade: trade=plumbing ~plumb ~idraul ~bath | Hardware shops
+Cleaning products/prodotti per la pulizia/productos de limpieza/produits menagers/putzmittel, Bleach/candeggina/lejia/javel, Detergent/detersivo/detersivi/detergente/lessive/waschmittel, Washing powder, Washing up liquid, Bin bags/sacchi della spazzatura/bolsas de basura/sacs poubelle/mullbeutel, Bin liners, Mop, Broom/scopa/escoba/balai/besen, Sponges | Supermarkets, Discount shops | Hardware shops, Home shops | Convenience stores
+Vacuum cleaner/aspirapolvere/aspiradora/aspirateur/staubsauger/aspirador, Hoover, Fridge/frigorifero/frigo/nevera/frigorifico/refrigerateur/kuhlschrank/geladeira, Freezer/congelatore/congelador/congelateur/gefrierschrank, Washing machine/lavatrice/lavatrici/lavadora/machine a laver/waschmaschine, Tumble dryer/asciugatrice, Dishwasher/lavastoviglie/lavavajillas/lave-vaisselle/geschirrspuler, Microwave/microonde/microondas/micro-ondes/mikrowelle, Kettle/bollitore/hervidor/bouilloire/wasserkocher, Toaster/tostapane/tostador de pan/grille-pain, Electric cooker, Steam iron/ferro da stiro/plancha/fer a repasser/bugeleisen, Hairdryer/asciugacapelli/secador de pelo/seche-cheveux/haartrockner, Electric fan/ventilatore/ventilatori/ventilador/ventilateur, Heater/stufa/stufetta/calefactor/heizlufter, Air conditioner/condizionatore/condizionatori/aire acondicionado/climatiseur/klimaanlage, Coffee machine/macchina del caffe/cafetera/machine a cafe/kaffeemaschine | Appliance shops, Electronics shops | Department stores | Hardware shops, Supermarkets
+Plants/pianta/piante/plantas/plantes/pflanzen, House plants, Houseplants, Indoor plants, Seeds/semi/semillas/graines/sementes, Compost, Soil/terriccio/terreau/blumenerde, Plant pots/vasi per piante/macetas/pots de fleurs/blumentopfe, Flower pots, Fertiliser/fertilizzante/concime/abono/engrais/dunger, Lawn mower/tagliaerba/cortacesped/tondeuse/rasenmaher, Garden tools | Garden centres | Florists, Hardware shops | Supermarkets
+Christmas trees/albero di natale/alberi di natale/arbol de navidad/sapin de noel/weihnachtsbaum/arvore de natal, Christmas decorations/addobbi natalizi/adornos de navidad/decorations de noel | Garden centres | Home shops, Hardware shops, Department stores | Supermarkets, Discount shops
+Garden furniture/mobili da giardino/arredo giardino/muebles de jardin/mobilier de jardin/gartenmobel | garden_furniture, Garden centres | Hardware shops, Furniture shops
+Firewood/legna/legna da ardere/bois de chauffage/brennholz/lenha, Logs, Charcoal/carbonella/carbone/carbon/holzkohle/charbon/kohle/carvao, BBQ charcoal, Kindling | shop_fuel | Garden centres, Hardware shops, Petrol stations | Supermarkets
+Gas bottle/bombola/bombole/bombola del gas/bombona/bombona de butano/bouteille de gaz/gasflasche, Gas canister, Camping gas, Propane, Butane, Calor gas | gas/shop_fuel | Hardware shops, Petrol stations, Outdoor shops
+Fireworks/fuochi d'artificio/fuochi artificiali/fuegos artificiales/petardos/petardi/feux d'artifice/feuerwerk/fogos de artificio, Sparklers | pyrotechnics, ~firework ~pirotec | Party shops | Newsagents, Supermarkets
+
+[Electronics]
+= camera, computer, electronics, hifi, mobile_phone, photo, printer_ink, radiotechnics, second_hand, telecommunication, video_games
+Phone charger/caricabatterie/caricatore/cargador/chargeur/ladegerat/carregador, iPhone charger, Charging cable, USB cable/cavo usb/usb-kabel, USB-C cable, Power bank, Phone case/custodia/custodia cellulare/funda movil/handyhulle, Phone cover, Screen protector | Phone shops, Electronics shops | Convenience stores, Newsagents | Supermarkets, Discount shops
+SIM card/sim/scheda sim/tarjeta sim/carte sim/sim-karte/cartao sim, Prepaid sim, Travel sim, eSIM, Phone top up/ricarica telefonica/ricarica/recarga | Phone shops, vending_machine: vending=SIM_cards | Convenience stores, Newsagents | Supermarkets
+Smartphone/cellulare/cellulari/telefono/telefonino/movil/moviles/portable/handy/handys/telemovel, iPhone, Used phones | Phone shops | Electronics shops
+Screen repair, Cracked screen, iPhone repair/riparazione iphone, Phone screen repair, Phone battery replacement, Tablet repair/riparazione cellulari/riparazione telefoni/reparacion de moviles/reparation telephone/handyreparatur | mobile_phone/electronics/computer/craft_electronics_repair: electronics_repair=phone electronics_repair ~repair ~fix ~doctor ~ripara, craft_electronics_repair | Phone shops
+Headphones/cuffie/auriculares/casque/casque audio/kopfhorer/fones de ouvido, Earphones/auricolari/ecouteurs, Earbuds, Speakers/altoparlanti/casse/altavoces/enceintes/lautsprecher, Bluetooth speaker, TV/televisore/televisori/televisione/televisor/televiseur/fernseher/televisao, Television, Laptops/portatile/portatil/ordinateur portable, Computers/ordenador/ordenadores/ordinateur/ordinateurs, Tablet, iPad, Keyboard/tastiera/teclado/clavier/tastatur, Computer mouse, USB stick/chiavetta usb/chiavetta/memoria usb/cle usb, Memory card, SD card, Hard drive/hard disk/disco duro/disque dur/festplatte, HDMI cable, Smart watch, Webcam, Camera battery | Electronics shops, hifi | Phone shops, Department stores | Supermarkets
+Games console/console/consola/consolas/spielkonsole, PlayStation, Xbox, Nintendo Switch, Nintendo | video_games, Games shops, Electronics shops | Toy shops, Department stores
+Ink cartridges/cartucce/cartucce stampante/cartuchos de tinta/cartouches d'encre/druckerpatronen, Printer ink, Toner, Printer paper | printer_ink, Stationers | Electronics shops, Copy shops | Supermarkets
+
+[Paper, gifts and hobbies]
+= anime, antiques, art, books, charity, collector, fabric, frame, games, gift, hifi, model, music, musical_instrument, newsagent, second_hand, sewing, shop_craft, shop_general, stationery, tobacco, toys, variety_store, video, wool, craft_bookbinder, craft_printer
+Pens/penna/penne biro/boligrafo/boligrafos/stylos/stifte/canetas, Pencils/matita/matite/lapiz/lapices/crayon/crayons/bleistift/bleistifte, Notebooks/quaderno/quaderni/cuaderno/cuadernos/cahier/cahiers/caderno, Notepad, Writing paper, Envelopes/sobres/enveloppe/enveloppes/umschlage/envelopes, Folders, Diary/agenda/agende/agendas/kalender, Planner, Office supplies/articoli per ufficio/material de oficina/fournitures de bureau/burobedarf, School supplies/material escolar/fournitures scolaires/schulbedarf | Stationers | Newsagents, Bookshops, Discount shops | Supermarkets
+Birthday card/biglietto di auguri/biglietti di auguri/tarjeta de cumpleanos/carte d'anniversaire/geburtstagskarte, Greeting cards, Wrapping paper/carta da regalo/papel de regalo/papier cadeau/geschenkpapier, Gift wrap, Gift bag, Christmas cards | Gift shops, Stationers, ~card | Newsagents, Discount shops | Supermarkets
+Postcards/cartolina/cartoline/postales/carte postale/cartes postales/postkarte/postkarten, Fridge magnets/calamita/calamite | Gift shops | Newsagents, Stationers
+Stamps/francobollo/francobolli/sellos/timbre/timbres/briefmarke/briefmarken/selos, Postage stamps, First class stamps | Post offices, vending_machine: vending=stamps | Newsagents, Convenience stores, tobacco | Supermarkets
+Lottery tickets/lotteria/lotto/superenalotto/gratta e vinci/loteria/lotto spielen/loto, Lottery, Scratch cards | lottery, Newsagents | Convenience stores, tobacco | Supermarkets
+Cigarettes/sigaretta/sigarette/tabacchino/cigarrillos/estanco/zigaretten/cigarros, Cigars/sigari/sigaro/puros/cigares/zigarren/charutos, Tobacco/tabacco/tabaccheria/tabacchi/tabaccaio/tabaco/tabac/tabak/tabacaria, Rolling papers/cartine, Rizla, Lighter/accendino/accendini/mechero/encendedor/briquet/feuerzeug/isqueiro, Nicotine pouches, Snus | Tobacconists, Newsagents, Vape shops | Convenience stores, Petrol stations | Supermarkets
+Comics/fumetto/fumetti/fumetteria/bandes dessinees/tebeos, Comic books, Manga, Graphic novels | books: books=comic ~comic ~manga ~fumett ~forbidden, anime, ~comics | Bookshops, Games shops
+Second hand books/libri usati/libros de segunda mano/livres d'occasion/gebrauchte bucher, Used books, Rare books/libri antichi/libros antiguos, Antiquarian books | books: second_hand=yes second_hand=only books=antiquarian ~second ~oxfam ~rare ~antiquar, Charity shops | Bookshops
+Childrens books/libri per bambini/libros infantiles/livres pour enfants/kinderbucher, Kids books, Textbooks/libri scolastici/libros de texto/schulbucher, Travel guide/guida turistica/guia de viaje/reisefuhrer, Cookbooks/libri di cucina, Novels/romanzi/novelas | Bookshops | Charity shops | Supermarkets
+Puzzles, Jigsaw puzzle/rompecabezas, Teddy bear/orsacchiotto/peluche, Kids toys/bambola/bambole/munecas/poupees/puppen/giocattolo/giocattoli/juguete/juguetes/jouet/jouets/spielzeug/brinquedos | Toy shops | Games shops, Department stores | Supermarkets, Charity shops
+Pokemon cards/carte pokemon/cartas pokemon, Trading cards, Dungeons and dragons, Role playing games, Card games | Games shops, collector | Toy shops, Bookshops
+Model trains/modellini/modellismo/modelismo/modelisme/modellbau/modeleisenbahn, Model kits, Model railway | model, ~model | Toy shops, Games shops
+Canvas/lienzo/leinwand, Acrylic paint/colori acrilici, Oil paints/colori ad olio, Watercolours/acquerelli/acuarelas/aquarelle/aquarellfarben, Sketchbook, Easel/cavalletto, Artists materials/belle arti/bellas artes/beaux-arts/kunstlerbedarf, Craft supplies/hobbistica/manualidades/loisirs creatifs/bastelbedarf, Beads/perline, Modelling clay | shop_craft, art: ~art ~craft ~belle ~material | Stationers, Fabric shops | Toy shops
+Thread/hilo/faden, Buttons/bottone/bottoni/botones/boutons/knopfe/botoes, Zips/cerniera/cerniere/cremalleras/reissverschluss, Ribbon/nastro/nastri/cinta/ruban, Sewing machine/macchina da cucire/maquina de coser/machine a coudre/nahmaschine, Yarn/lana/gomitoli/ovillos/wolle, Curtain fabric, Cloth/stoffa/stoffe/tessuto/tessuti/telas/tissu/tissus/stoff/tecidos | Fabric shops | Art shops, Department stores
+Guitars/chitarra/chitarre/guitarra/guitarras/guitare/guitares/gitarre/gitarren, Piano/pianoforte/pianoforti/klavier, Violin/violino/violon/geige/violine, Drums, Drum kit, Ukulele, Saxophone/sassofono/saxofon, Sheet music/spartiti/partituras/noten, Guitar strings, Musical instruments/strumenti musicali/instrumentos musicales/instruments de musique/musikinstrumente | musical_instrument, ~guitar ~piano ~violin ~drum | Music shops
+Vinyl records/vinile/vinili/vinilo/vinilos/vinyle/vinyles, Records/dischi/disques/schallplatten, CDs, DVDs, Blu-ray | music/video, ~records ~vinyl | Charity shops | Electronics shops
+Record player/giradischi/tocadiscos/platine/plattenspieler/toca-discos, Turntable | hifi, Electronics shops | Music shops
+Paintings/quadro/quadri/cuadros/tableaux/gemalde/quadros, Posters, Prints/stampe | art, Framing shops, Galleries | Gift shops, Home shops
+
+[Sport and outdoors]
+= bicycle, dive, fishing, free_flying, hunting, outdoor, scuba_diving_shop, second_hand, ship_chandler, skate, sports, water_sports, craft_saddler
+Tents/tenda da campeggio/tienda de campana/tente/zelt/barraca, Sleeping bag/sacco a pelo/saco de dormir/sac de couchage/schlafsack, Camping gear/attrezzatura da campeggio/material de camping/materiel de camping/campingausrustung, Camping equipment, Hiking gear, Walking gear, Climbing gear, Climbing shoes, Ski wear/abbigliamento da sci/skibekleidung, Ski gear, Skis/esquis, Snowboard, Head torch | Outdoor shops | Sports shops
+Football kit, Football shirts/maglia calcio/maglia da calcio/camiseta de futbol/maillot de foot/fussballtrikot, Football boots/scarpe da calcio/scarpini/botas de futbol/fussballschuhe, Running shoes/scarpe da corsa/scarpe running/zapatillas de correr/chaussures de running/laufschuhe, Tennis racket/racchetta/racchetta da tennis/raqueta de tenis/raquette de tennis/tennisschlager, Tennis balls, Badminton racket, Cricket bat, Golf balls, Yoga mat/tappetino yoga/esterilla/tapis de yoga/yogamatte, Dumbbells/pesas/halteres/hanteln, Gym equipment, Gym clothes/abbigliamento sportivo/ropa deportiva/sportbekleidung, Sportswear, Swimming goggles/occhialini/gafas de natacion/lunettes de natation/schwimmbrille, Boxing gloves/guantoni/guantes de boxeo | Sports shops | Department stores, Outdoor shops
+Fishing tackle/articoli da pesca/articulos de pesca/articles de peche/angelbedarf, Fishing gear, Fishing bait, Fishing rod/canna da pesca/cana de pescar/canne a peche, Bait/esca/esche | fishing, ~tackle ~angling ~angel | Outdoor shops, Sports shops
+Skateboards, Roller skates/pattini/patines/rollers/rollschuhe/patins, Surfboard/tavola da surf/tabla de surf/planche de surf/surfbrett, Wetsuit/muta/traje de neopreno/combinaison/neoprenanzug, Snorkel, Diving gear/attrezzatura subacquea | skate/water_sports/scuba_diving_shop | Sports shops, Outdoor shops
+Horse riding gear, Riding boots, Saddle/sella/sellas | craft_saddler, ~saddle ~equest ~selleria | Sports shops
+
+[Wheels]
+= bicycle, car_parts, car_repair, motorcycle, motorcycle_parts, tyres
+Bicycles/bicicletta/biciclette/bici/bicicleta/bicicletas/velos/fahrrad/fahrrader, Electric bike/bici elettrica/bicicletta elettrica/bicicleta electrica/velo electrique/elektrofahrrad, E-bike/ebike, Used bikes/bici usate/bicicletas usadas/velos d'occasion/gebrauchte fahrrader, Kids bike/bici bambino, Bike helmet/casco bici/casco da bici/casco de bicicleta/casque velo/fahrradhelm, Bike lock/lucchetto bici/candado de bicicleta/antivol velo/fahrradschloss, Bike lights/luci bici, Inner tube/camera d'aria/camara de bicicleta/chambre a air/fahrradschlauch, Bike parts/ricambi bici | Bike shops | Sports shops
+Car battery/batteria auto/batteria della macchina/bateria de coche/batterie voiture/autobatterie/bateria de carro, Headlight bulb, Engine oil/olio motore/aceite de motor/huile moteur/motorol/oleo de motor, Windscreen wipers/tergicristalli/limpiaparabrisas/essuie-glaces/scheibenwischer, Wiper blades, Screenwash/lavavetri, Antifreeze/antigelo/anticongelante/antigel/frostschutz, AdBlue, Car mats, Jump leads/cavi batteria, Snow chains/catene da neve/cadenas de nieve/chaines a neige/schneeketten | Car parts shops | Garages, Petrol stations | Hardware shops, Supermarkets
+Windscreen repair/riparazione parabrezza/parabrezza/reparacion de lunas/reparation pare-brise, Windscreen replacement, Dent repair/carrozzeria/carrozziere/chapista/carrosserie/karosserie, Oil change/cambio olio/cambio de aceite/vidange/olwechsel, Car service/tagliando/tagliando auto/revision coche/inspektion, Brake pads/freni/frenos/freins/bremsen, Car air conditioning, Car electrician/elettrauto, Wheel alignment/convergenza | Garages, ~windscreen ~autoglass ~carglass ~carrozz ~elettrauto
+Motorcycle, Motorbikes/motocicletta/motocicletas/motorrad/motorrader/motocicleta, Scooters/scooter/motorini/motorino, Moped, Motorcycle helmet/casco moto/casco de moto/casque moto/motorradhelm, Motorbike gear | Motorbike shops | Garages
+Tyre air/gonfiaggio gomme/aire para neumaticos/gonflage, Air for tyres, Tyre pressure, Inflate tyres | compressed_air, Petrol stations | Garages
+LPG/gpl/glp/autogas/flussiggas | fuel: fuel_lpg | Petrol stations
+
+[To have something done]
+= bureau_de_change, copyshop, courier, dry_cleaning, jewelry, laundry, locksmith, money_transfer, music_school, pawnbroker, photo, photo_studio, shoe_repair, stationery, trophy, craft_jeweller, craft_key_cutter, craft_locksmith, craft_photographer, craft_photographic_laboratory, craft_printer, craft_signmaker
+Scanning/scansione/scansioni/escanear, Document scanning, Laminating/plastificazione/plastificar/laminieren, Binding/rilegatura/rilegature/encuadernacion/reliure/buchbinder, Business cards/biglietti da visita/tarjetas de visita/cartes de visite/visitenkarten, Flyers/volantini/volantes, T-shirt printing/stampa magliette/stampa su maglietta, Poster printing, Document printing/stampa documenti/tipografia/imprimir/imprenta/imprimerie/druckerei/impressao, Dissertation printing/stampa tesi, Banner printing | Copy shops | Stationers, Libraries
+Send a parcel/spedizioni/spedire pacco/spedire un pacco/enviar paquete/envoyer un colis/paket versenden, Parcel drop off, Parcel collection/ritiro pacchi/recoger paquete/retrait colis, Post a parcel, Courier/corriere/corrieri/mensajeria/coursier/kurier/correio expresso | Post offices, Parcel lockers, courier | Convenience stores
+Money transfer/trasferimento denaro/envio de dinero/envoi d'argent/geldtransfer, Western Union, MoneyGram, Send money | money_transfer | Currency exchange, Post offices
+Pay in a cheque, Cash a cheque, Pay in cash, Open an account/aprire un conto/abrir una cuenta | Banks | Post offices
+Heel repair/riparazione tacchi, Bag repair, Belt repair, Zip repair | Shoe repair | Tailors, Key cutting
+Engraving/incisione/incisioni/targhe/grabado/grabados/gravure/gravur, Trophies/trofeo/trofei/trofeos/trophees/pokale/trofeus, Medals/medaglie | trophy, ~engrav ~troph ~incision | Shoe repair, Key cutting, Jewellers
+Ironing/stireria/stiratura/planchado/repassage/bugelservice, Duvet cleaning/lavaggio piumoni, Service wash, Rug cleaning/lavaggio tappeti, Wash clothes/lavare i vestiti | Laundrettes, Dry cleaners
+Sell gold/compro oro/oro/vender oro/compro ouro/goldankauf/achat d'or | Jewellers, Pawnbrokers
+Locks/serratura/serrature/cerradura/cerraduras/serrure/serrures/schloss/fechaduras, Spare keys/duplicato chiavi/copia de llaves/double de cles/schlussel nachmachen, Locked out/apertura porte | Key cutting | Hardware shops, Shoe repair
+Swimming lessons/corsi di nuoto/corso di nuoto/clases de natacion/cours de natation/schwimmkurs | Swimming pools | Leisure centres
+Dance lessons/scuola di ballo/scuola di danza/clases de baile/cours de danse/tanzkurs, Salsa, Ballet class/danza classica | Dance studios
+Guitar lessons/lezioni di chitarra/clases de guitarra, Singing lessons/lezioni di canto | Music schools | Music shops
+Passport pictures/fototessera/fototessere/foto tessera/foto carnet/fotos de carnet/photo d'identite/passbild/passbilder/foto tipo passe, Photo prints/stampa foto/revelado de fotos/developpement photo/fotoentwicklung, Film developing/sviluppo rullini, Camera film/rullini/rullino/carrete/pellicule | Photo shops, Camera shops | Copy shops | Pharmacies
+= beauty, hairdresser, massage, sauna
+Hair colouring, Highlights, Blow dry/piega/brushing, Hair braiding/treccine/trenzas/tresses, Braids, Beard trim/afeitado, Mens haircut/taglio uomo/corte de pelo hombre, Womens haircut/taglio donna, Kids haircut | Hairdressers
+Manicure/manucure/manikure, Pedicure/pedicura/pedikure, Gel nails/unghie gel/ricostruzione unghie/unas de gel/ongles en gel/gelnagel, Acrylic nails, Eyebrow threading, Threading, Eyelash extensions/extension ciglia/extensiones de pestanas/extension de cils/wimpernverlangerung, Facial/pulizia del viso/limpieza facial/soin du visage/gesichtsbehandlung, Hair removal/depilazione/depilacion/epilation/haarentfernung/depilacao, Laser hair removal/epilazione laser/depilacion laser, Botox, Lip filler/filler, Microblading, Makeup artist/truccatrice | Beauty salons | Hairdressers, Spas and saunas
+
+[On the way]
+= ticket
+Train tickets/biglietti del treno/biglietti treno/biglietto treno/biglietteria/billetes de tren/billets de train/fahrkarten/bilhetes de comboio | ticket, Train stations
+Bus tickets/biglietti autobus/biglietti bus/biglietto autobus/billetes de autobus/busfahrkarten, Travelcard/abbonamento/abono transporte, Oyster card, Tube tickets, Metro tickets/biglietti metro/biglietti metropolitana/billetes de metro/tickets de metro | ticket, vending_machine: vending=public_transport_tickets, Tube stations | Newsagents
+Theatre tickets/biglietti teatro/entradas de teatro/places de theatre/theaterkarten, Concert tickets/biglietti concerti/entradas de conciertos/konzertkarten | ticket, Theatres | Music venues
+
+[What the kinds of mine_kinds.txt are called elsewhere]
+Restaurants/ristorante/ristoranti/trattoria/trattorie/osteria/osterie/dove mangiare/cibo/cena/pranzo/restaurante/restaurantes/comer/donde comer/comida/cenar/almuerzo/manger/ou manger/dejeuner/essen gehen/gaststatte/gasthaus/comer fora
+Coffee/caffe/caffetteria/cafeteria/kaffee/kaffeehaus/cafetaria
+Tea rooms/sala da te/salon de te/salon de the/teestube
+Takeaways/da asporto/asporto/comida para llevar/a emporter/zum mitnehmen/tavola calda
+Fast food/paninoteca/comida rapida/restauration rapide/schnellimbiss
+Pubs/birra/birre/birreria/birrerie/cerveza/cervezas/cerveceria/biere/bieres/bier/bierstube/kneipe/cerveja/cervejaria
+Breweries/birrificio/birrifici/birra artigianale/cerveza artesanal/brasserie artisanale/biere artisanale/brauerei/cervejaria artesanal
+Bars/cocteles/cocktailbar
+Wine bars/enoteca/enoteche/vineria/vinoteca/bar a vin/bars a vin/weinbar/weinstube/bar de vinhos
+Bakeries/pane/panetteria/panificio/forno/pasticceria/pasticcerie/panaderia/pasteleria/pastelerias/boulangerie/boulangeries/patisserie/brot/backerei/backereien/konditorei/pao/padaria/padarias
+Ice cream/gelato/gelati/gelateria/gelaterie/granita/sorbetto/helado/helados/heladeria/glaces/eisdiele/sorvete/gelados/gelataria
+Pizza/pizzeria/pizzerie
+Burgers/hamburger/hamburgheria/hamburguesa/hamburguesas/hamburgueseria/hamburguer
+Kebabs/kebabbaro/doner kebab
+Sandwiches/panino/tramezzino/tramezzini/bocadillo/bocadillos/bocadilleria/sandwicherie/belegte brotchen/sandes
+Steakhouses/bistecca/bistecche/braceria/bracerie/griglieria/grigliata/churrascheria/filete/bistec/parrilla/asador/entrecote/grillades/bife
+Seafood/frutti di mare/ostrica/ostriche/ristorante di pesce/marisqueria/ostra/ostras/fruits de mer/huitre/huitres/meeresfruchte/austern/fischrestaurant/peixaria restaurante
+Juice bars/succo/succhi/succo di frutta/centrifuga/frullato/frullati/zumo/zumos/jus de fruits/safte/sumo/sumos
+Salads/insalata/insalate/insalateria/ensalada/ensaladas/salade/salades/salat/salate/saladas
+Soups/zuppa/zuppe/minestra/sopa/sopas/soupe/soupes/suppe/suppen
+Breakfast/colazione/desayuno/desayunos/desayunar/petit dejeuner/petit-dejeuner/fruhstuck/cafe da manha/pequeno-almoco
+Desserts/dolci/postre/postres/nachtisch/sobremesa/sobremesas/crepe/crepes/creperie/waffel/waffeln/gaufre/gaufres/ciambelle
+Vegetarian and vegan/vegano/vegana/vegetariano/vegetariana/ristorante vegano/ristorante vegetariano/restaurante vegano/restaurante vegetariano/vegetalien/vegetarien/vegetarisch
+Gluten free food/senza glutine/celiaco/celiaci/sin gluten/celiacos/sans gluten/glutenfrei/sem gluten
+Italian restaurants/ristorante italiano/cucina italiana/restaurante italiano/restaurant italien/italiener/pastificio
+Chinese restaurants/ristorante cinese/cinese/restaurante chino/chino/comida china/restaurant chinois/chinois/chinesisch/chinese essen
+Indian restaurants/ristorante indiano/indiano/restaurante indio/comida india/restaurant indien/indien/indisch
+Japanese restaurants/ristorante giapponese/giapponese/restaurante japones/japones/restaurant japonais/japonais/japanisch
+Thai restaurants/ristorante thailandese/thailandese/tailandes/thailandais/thailandisch
+Mexican restaurants/ristorante messicano/messicano/restaurante mexicano/mexicano/restaurant mexicain/mexicain/mexikanisch
+Greek restaurants/ristorante greco/greco/restaurante griego/griego/restaurant grec/grec/griechisch/grieche
+Spanish restaurants/ristorante spagnolo/spagnolo/restaurante espanol/restaurant espagnol/spanisch
+French restaurants/ristorante francese/francese/restaurante frances/restaurant francais/franzosisch
+Markets/mercato/mercati/mercatino/mercado/mercados/mercadillo/marche/markt/markte/feira
+Supermarkets/supermercato/supermercati/supermercado/supermercados/supermarche/supermarches/supermarkte/mercearia
+Groceries/alimentari/generi alimentari/spesa/fare la spesa/ultramarinos/comestibles/compras/epicerie/lebensmittel/einkaufen/leche/lait/milch/leite
+Convenience stores/minimarket/minimercato/tienda de barrio/superette/spatkauf/spati/loja de conveniencia
+Greengrocers/fruttivendolo/fruttivendoli/verduraio/fruteria/fruterias/verduleria/primeur/marchand de legumes/obsthandler/frutaria
+Delis/gastronomia/salumeria/salumerie/charcuteria/delicatessen/traiteur/feinkost
+Fishmongers/pescheria/pescherie/pescivendolo/poissonnerie/poissonneries/fischgeschaft/fischhandler/peixaria/peixarias
+Butchers/macelleria/macellerie/macellaio/carnezzeria/beccheria/carniceria/carnicerias/carnicero/boucherie/boucheries/boucher/metzgerei/metzger/fleischerei/talho/acougue
+Health food shops/erboristeria/erboristerie/integratori/herbolario/dietetica/magasin bio/bioladen/reformhaus/ervanaria
+Sweet shops/caramella/caramelle/caramelos/chuches/golosinas/bonbons/confiserie/sussigkeiten/doces
+Off licences/alcolici/liquoreria/licoreria/tienda de licores/caviste/cave a vin/getrankemarkt/garrafeira
+Shopping centres/centro commerciale/centri commerciali/centro comercial/centros comerciales/centre commercial/einkaufszentrum
+Department stores/grande magazzino/grandi magazzini/grandes almacenes/grand magasin/grands magasins/kaufhaus
+Shops/negozio/negozi/tienda/tiendas/magasin/magasins/geschaft/geschafte/loja/lojas
+Clothes shops/abbigliamento/negozio di abbigliamento/negozio di vestiti/ropa/tienda de ropa/vetement/vetements/magasin de vetements/kleidung/kleidergeschaft/roupa/roupas/loja de roupas
+Shoe shops/scarpa/scarpe/negozio di scarpe/calzature/stivali/stivaletti/zapato/zapatos/zapateria/botas/chaussure/chaussures/bottes/schuh/schuhe/schuhgeschaft/stiefel/sapato/sapatos/sapataria
+Vintage and second-hand/usato/mercatino dell'usato/segunda mano/friperie/friperies/depot vente/gebraucht/segunda mao
+Charity shops/negozio di beneficenza/tienda solidaria/ressourcerie/emmaus
+Bookshops/libro/libri/libreria/librerie/libros/librerias/livre/livres/librairie/librairies/buch/bucher/buchhandlung/livro/livros/livraria/livrarias
+Electronics shops/elettronica/negozio di elettronica/informatica/electronica/tienda de electronica/electronique/elektronik/eletronica
+Phone shops/negozio di telefonia/telefonia/tienda de moviles/boutique telephonie/handyladen
+Hardware shops/ferramenta/fai da te/utensili/attrezzi/ferreteria/ferreterias/bricolaje/herramientas/quincaillerie/bricolage/outils/baumarkt/eisenwaren/werkzeug/ferragens/ferramentas
+Furniture shops/mobili/mobilificio/arredamento/muebles/muebleria/tienda de muebles/meuble/meubles/magasin de meubles/mobel/mobelhaus/moveis
+Garden centres/vivaio/vivai/vivero/viveros/centro de jardineria/jardinerie/pepiniere/gartencenter/gartnerei/viveiro
+Florists/fiore/fiori/fioraio/fiorista/mazzo di fiori/flor/flores/floristeria/ramo de flores/fleur/fleurs/fleuriste/bouquet de fleurs/blumen/blumenladen/blumenstrauss/florista
+Gift shops/regalo/regali/articoli da regalo/ricordi/regalos/tienda de regalos/recuerdos/cadeau/cadeaux/geschenk/geschenke/geschenkeladen/andenken/presentes/lembrancas
+Antique shops/antiquariato/antiquario/antiquari/antiguedades/anticuario/antiquites/antiquaire/antiquitaten/antiguidades
+Fabric shops/merceria/mercerie/negozio di tessuti/tienda de telas/magasin de tissus/kurzwaren/stoffladen
+Photo shops/fotografo/fotografi/fotocabina/fotomatón/photographe/photomaton/fotograf/fotoautomat
+Toy shops/negozio di giocattoli/jugueteria/jugueterias/magasin de jouets/spielzeugladen/spielwaren
+Sports shops/articoli sportivi/negozio di sport/tienda de deportes/magasin de sport/sportgeschaft/loja de desporto
+Pet shops/negozio di animali/animali/tienda de animales/tienda de mascotas/animalerie/tierhandlung/zoohandlung/loja de animais
+Jewellers/gioiello/gioielli/gioielleria/gioiellerie/oreficeria/joya/joyas/joyeria/joyerias/bijou/bijoux/bijouterie/schmuck/juwelier/joia/joias/joalharia
+Beauty shops/profumo/profumi/profumeria/profumerie/cosmetici/perfumes/perfumeria/cosmeticos/parfum/parfums/parfumerie/drogerie/perfumaria
+Newsagents/giornale/giornali/giornalaio/edicola/edicole/riviste/periodico/periodicos/quiosco/kiosco/revistas/journal/journaux/marchand de journaux/maison de la presse/zeitung/zeitungen/zeitschriften/jornal/jornais/quiosque
+Stationers/cartoleria/cartolerie/papeleria/papelerias/papeterie/papeteries/schreibwaren/papelaria/papelarias
+Vape shops/sigaretta elettronica/sigarette elettroniche/svapo/cigarrillo electronico/cigarrillos electronicos/vapeo/cigarette electronique/e-zigarette/e-zigaretten/cigarro eletronico
+Pawnbrokers/monte dei pegni/banco dei pegni/casa de empenos/mont-de-piete/pfandhaus/pfandleihe
+Cash machines/bancomat/prelevare/sportello bancomat/cajero/cajeros/cajero automatico/distributeur/distributeur de billets/retrait/geldautomat/geldautomaten/multibanco/caixa eletronico
+Banks/banca/banche/filiale bancaria/banco/bancos/banque/banques/banken
+Currency exchange/cambio/cambio valuta/cambiavalute/casa de cambio/cambiar dinero/bureau de change/wechselstube/geldwechsel
+Post offices/posta/poste/ufficio postale/uffici postali/correos/oficina de correos/bureau de poste/la poste/postamt/postfiliale/correios
+Left luggage/deposito bagagli/consigna/consigna de equipaje/consigne/gepackaufbewahrung/schliessfacher/deposito de bagagens
+Copy shops/fotocopia/fotocopie/copisteria/copisterie/fotocopias/photocopie/photocopies/kopieren/kopierladen
+Key cutting/chiave/chiavi/fabbro/copia chiavi/llave/llaves/cerrajero/cerrajeria/cles/serrurier/schlussel/schlusseldienst/chave/chaves/chaveiro
+Shoe repair/calzolaio/calzolai/ciabattino/riparazione scarpe/zapatero/reparacion de zapatos/cordonnier/cordonnerie/schuster/schuhreparatur/sapateiro
+Tailors/sarto/sarta/sartoria/sartorie/orlo pantaloni/sastre/sastreria/modista/tailleur/couturier/couturiere/schneider/schneiderei/anderungsschneiderei/alfaiate/costureira
+Laundrettes/lavanderia/lavanderie/lavanderia self service/lavanderia a gettoni/bucato/lavanderias/lavanderia automatica/laverie/laverie automatique/laveries/waschsalon/wascherei
+Dry cleaners/lavasecco/tintoria/tintorie/tintoreria/tintorerias/lavado en seco/pressing/pressings/nettoyage a sec/reinigung
+Hairdressers/parrucchiere/parrucchieri/barbiere/barbieri/taglio di capelli/capelli/peluqueria/peluquerias/peluquero/barberia/barbero/corte de pelo/coiffeur/coiffeurs/coiffeuse/salon de coiffure/barbier/coupe de cheveux/friseur/friseure/haarschnitt/cabeleireiro/cabeleireiros/barbeiro/barbearia
+Beauty salons/estetista/estetiste/centro estetico/salone di bellezza/unghie/ceretta/centro de estetica/salon de belleza/unas/institut de beaute/salon de beaute/ongles/nagelstudio/kosmetikstudio/sonnenstudio/salao de beleza
+Massage/massaggio/massaggi/centro massaggi/masaje/masajes/massages/massagen/massagem/massagens
+Betting shops/scommesse/centro scommesse/sala scommesse/casa de apuestas/apuestas/paris sportifs/wettburo/apostas
+Spas and saunas/terme/centro benessere/bagno turco/balneario/banos termales/thermes/therme/therme und sauna/termas
+Tattoo studios/tatuaggio/tatuaggi/tatuatore/tatuaje/tatuajes/tatuador/tatouage/tatouages/tatoueur/tatowierung/tattoostudio/tatuagem/tatuagens
+Estate agents/agenzia immobiliare/agenzie immobiliari/immobiliare/casa in affitto/inmobiliaria/inmobiliarias/agence immobiliere/agences immobilieres/immobilier/immobilienmakler/makler/imobiliaria
+Solicitors/avvocato/avvocati/notaio/notai/studio legale/abogado/abogados/notario/notaria/avocat/avocats/notaire/notaires/rechtsanwalt/anwalt/anwalte/advogado/advogados
+Travel agents/agenzia di viaggi/agenzia viaggi/agenzie di viaggio/agencia de viajes/agencias de viajes/agence de voyage/agence de voyages/reiseburo/agencia de viagens
+Funeral directors/pompe funebri/onoranze funebri/agenzia funebre/funeraria/funerarias/tanatorio/pompes funebres/bestatter/bestattungen/agencia funeraria
+Tool hire/noleggio attrezzi/noleggio attrezzature/alquiler de herramientas/location d'outils/werkzeugverleih
+Recycling/isola ecologica/raccolta differenziata/discarica/riciclaggio/punto limpio/reciclaje/dechetterie/dechetteries/recyclage/wertstoffhof/recyclinghof/altglas/ecoponto/reciclagem
+Pharmacies/farmacia/farmacie/farmaco/farmaci/medicina/medicine/medicinali/farmacias/farmacia de guardia/farmacia di turno/medicamento/medicamentos/pharmacie/pharmacies/pharmacie de garde/medicament/medicaments/apotheke/apotheken/notapotheke/medikamente/medikament/remedios
+Hospitals/ospedale/ospedali/pronto soccorso/hospitales/urgencias/hopital/hopitaux/urgences/krankenhaus/krankenhauser/notaufnahme/hospitais/urgencia
+Doctors/medico/medici/dottore/dottoressa/guardia medica/ambulatorio/poliambulatorio/medico di base/centro medico/medicos/medecin/medecins/docteur/cabinet medical/arzt/arzte/arztpraxis/hausarzt
+Dentists/dentista/dentisti/studio dentistico/dentistas/dentiste/dentistes/zahnarzt/zahnarzte
+Opticians/ottico/ottici/ottica/occhiali/optica/opticas/gafas/opticien/opticiens/lunettes/optiker/brille/brillen/oculos/otica
+Vets/veterinario/veterinari/clinica veterinaria/veterinarios/veterinaire/veterinaires/tierarzt/tierarzte/tierklinik
+Physiotherapists/fisioterapista/fisioterapisti/fisioterapia/fisioterapeuta/kinesitherapeute/kine/physiotherapeut/krankengymnastik
+Therapists/psicologo/psicologa/psicologi/psicoterapeuta/psicologos/psychologue/psychologues/psychologe/psychologen
+Tube stations/metropolitana/stazione metro/stazione della metropolitana/estacion de metro/station de metro/u-bahn/u-bahn-station/estacao de metro
+Train stations/stazione/stazioni/stazione ferroviaria/stazione dei treni/treno/treni/estacion/estaciones/estacion de tren/gare/gares/gare sncf/bahnhof/bahnhofe/estacao/estacao de comboios/comboio
+Tram stops/fermata del tram/parada de tranvia/tranvia/arret de tram/tramway/strassenbahn/electrico
+Bus stops/fermata/fermate/fermata autobus/fermata dell'autobus/fermata bus/autobus/parada/parada de autobus/paradas de autobus/arret de bus/arrets de bus/bushaltestelle/haltestelle/paragem/paragem de autocarro/ponto de onibus
+Bus stations/autostazione/stazione degli autobus/stazione autobus/stazione dei pullman/estacion de autobuses/gare routiere/busbahnhof/terminal de autobuses/rodoviaria
+Taxis/parcheggio taxi/stazione taxi/parada de taxis/parada de taxi/station de taxi/taxistand/praca de taxis
+Piers and ferries/traghetto/traghetti/imbarco/molo/transbordador/embarcadero/muelle/traversier/embarcadere/fahre/fahren/anlegestelle/cais
+Airports/aeroporto/aeroporti/aeropuerto/aeropuertos/aeroport/aeroports/flughafen/aeroportos
+Petrol stations/benzinaio/benzinai/benzina/distributore/distributore di benzina/distributore benzina/stazione di servizio/gasolio/rifornimento/gasolinera/gasolineras/gasolina/repostar/estacion de servicio/essence/station essence/station service/station-service/stations service/gazole/tankstelle/tankstellen/benzin/tanken/posto de gasolina/bomba de gasolina/combustivel/gasoil
+EV charging/colonnina/colonnine/colonnina elettrica/colonnine di ricarica/ricarica auto elettrica/ricarica elettrica/punto de recarga/puntos de recarga/recarga electrica/borne de recharge/bornes de recharge/ladestation/ladestationen/ladesaule/ladesaulen/carregador eletrico/carregamento eletrico
+Car parks/parcheggio/parcheggi/parcheggiare/dove parcheggiare/posteggio/autorimessa/aparcamiento/aparcamientos/aparcar/donde aparcar/estacionamiento/ou se garer/parkplatz/parkplatze/parkhaus/parken/tiefgarage/estacionamento/estacionamentos
+Bike parking/parcheggio bici/parcheggio biciclette/rastrelliera/aparcamiento de bicicletas/aparcabicis/parking velo/parking a velos/fahrradparkplatz/fahrradstander/estacionamento de bicicletas
+Motorbike parking/parcheggio moto/aparcamiento de motos/parking moto/parking motos/motorradparkplatz
+Bike hire/noleggio bici/noleggio biciclette/alquiler de bicicletas/alquiler de bicis/location de velo/location de velos/velo en libre service/fahrradverleih/aluguer de bicicletas
+Bike shops/negozio di biciclette/negozio di bici/riparazione bici/riparazione biciclette/ciclista riparatore/tienda de bicicletas/taller de bicicletas/reparacion de bicicletas/magasin de velo/magasin de velos/reparation velo/fahrradladen/fahrradreparatur/loja de bicicletas
+Car hire/noleggio auto/autonoleggio/noleggio macchine/noleggio furgoni/alquiler de coches/alquiler de coche/alquiler de furgonetas/location de voiture/location de voitures/location voiture/autovermietung/mietwagen/aluguer de carros/aluguel de carros
+Car dealers/concessionaria/concessionarie/concessionario/auto usate/concesionario/concesionarios/coches usados/concessionnaire/voitures d'occasion/autohaus/autohandler/gebrauchtwagen/stand de automoveis
+Garages/officina/officine/meccanico/meccanici/autofficina/revisione auto/taller/talleres/taller mecanico/mecanico/itv/mecanicien/controle technique/garagiste/autowerkstatt/werkstatt/tuv/oficina/oficina mecanica
+Tyre shops/gommista/gommisti/gomma/gomme/pneumatico/pneumatici/neumatico/neumaticos/pneu/pneus/reifen/reifenhandler/reifenwechsel/borracharia
+Car washes/autolavaggio/autolavaggi/lavaggio auto/lavadero de coches/lavado de coches/tunel de lavado/lavage auto/lavage voiture/station de lavage/waschanlage/waschstrasse/autowasche/lavagem de carros
+Toilets/bagno/bagni/bagno pubblico/bagni pubblici/gabinetto/servizi igienici/toilette/bano/banos/bano publico/banos publicos/aseo/aseos/servicios/toilettes/toilettes publiques/sanisette/toiletten/offentliche toilette/klo/casa de banho/banheiro/banheiros
+Drinking water/acqua/acqua potabile/fontanella/fontanelle/agua potable/fuente/eau potable/fontaine a eau/trinkwasser/wasser/trinkbrunnen/agua potavel/bebedouro
+Showers/doccia/docce/ducha/duchas/douche/douches/dusche/duschen/chuveiro
+Benches/panchina/panchine/banco para sentarse/bancs/banc/sitzbank/parkbank
+Picnic spots/area picnic/aree picnic/tavoli da picnic/merendero/zona de picnic/aire de pique-nique/pique-nique/picknickplatz/parque de merendas
+Parks/parco/parchi/villa comunale/parque/parques/parkanlage/grunanlage
+Gardens/giardino/giardini/jardin/jardines/jardins/garten/garten und parks/jardim
+Playgrounds/parco giochi/area giochi/giostrine/altalena/altalene/parque infantil/parques infantiles/columpios/aire de jeux/aires de jeux/spielplatz/spielplatze
+Dog parks/area cani/area di sgambamento/sgambamento cani/parque para perros/parc a chiens/hundewiese/hundeplatz/parque canino
+Nature reserves/riserva naturale/riserve naturali/oasi naturale/reserva natural/reserve naturelle/naturschutzgebiet
+Beaches/spiaggia/spiagge/playa/playas/plage/plages/strande/praia/praias
+Attractions/attrazione/attrazioni/cosa vedere/cose da vedere/cosa fare/cosa visitare/luoghi da visitare/monumento/monumenti/que ver/que hacer/que visitar/lugares para visitar/atraccion/atracciones/lugares de interes/monumentos/que faire/que voir/a voir/a visiter/lieux a visiter/sehenswurdigkeit/sehenswurdigkeiten/ausflugsziele/o que fazer/o que ver/atracoes/pontos turisticos
+Museums/museo/musei/museos/musee/musees/museen/museu/museus/pinacoteca
+Castles/castello/castelli/castillo/castillos/chateau/chateaux/burgen/castelo/castelos
+Historic sites/sito archeologico/siti archeologici/scavi/rovine/ruinas/yacimiento/site archeologique/ruines/ruinen/ausgrabungen/sitio arqueologico
+Theme parks/parco divertimenti/parchi divertimento/luna park/lunapark/parco acquatico/acquapark/parque de atracciones/parque acuatico/parc d'attractions/parc aquatique/fete foraine/freizeitpark/vergnugungspark/parque de diversoes
+Galleries/galleria d'arte/gallerie d'arte/galeria de arte/galerias de arte/galerie d'art/galeries d'art/kunstgalerie/mostra/mostre/exposicion/exposiciones/exposition/expositions/ausstellung/ausstellungen/exposicao
+Viewpoints/panorama/punto panoramico/punti panoramici/vista panoramica/mirador/miradores/point de vue/points de vue/aussichtspunkt/aussicht/miradouro/miradouros
+Theatres/teatro/teatri/teatros/spectacle
+Cinemas/cinema multisala/multisala/film al cinema/peliculas/kino/kinos/filmes
+Music venues/musica dal vivo/concerto/concerti/sala concerti/musica en vivo/concierto/conciertos/sala de conciertos/musique live/salle de concert/livemusik/konzert/konzerte/konzerthalle/musica ao vivo
+Nightclubs/discoteca/discoteche/locali notturni/ballare/discotecas/bailar/boite de nuit/boites de nuit/discotheque/danser/diskothek/disko/tanzen/balada/danceteria
+Casinos/casino/kasino/spielbank
+Bowling/boliche/bolera/boleras/kegelbahn
+Zoos and aquariums/zoologico/acquario/acquari/giardino zoologico/acuario/acuarios/parc zoologique/tierpark/aquarien/oceanario
+Libraries/biblioteca/biblioteche/bibliotecas/bibliotheque/bibliotheques/mediatheque/bibliothek/bibliotheken/bucherei
+Hotels/albergo/alberghi/dove dormire/dormire/pernottamento/alloggio/hoteles/alojamiento/donde dormir/dormir/alojamientos/logement/hebergement/ou dormir/unterkunft/unterkunfte/ubernachtung/ubernachten/hoteis/hospedagem/alojamento
+Hostels/ostello/ostelli/ostello della gioventu/albergue/albergues/auberge de jeunesse/auberges de jeunesse/jugendherberge/jugendherbergen/pousada da juventude
+Guest houses/affittacamere/pensione/pensioni/agriturismo/agriturismi/casa rural/casas rurales/pensiones/chambre d'hotes/chambres d'hotes/maison d'hotes/ferienzimmer/gastehaus/pousada/pousadas
+Holiday flats/casa vacanze/case vacanza/case vacanze/appartamento/appartamenti/apartamento turistico/apartamentos turisticos/apartamentos/gite/gites/location de vacances/ferienwohnung/ferienwohnungen/ferienhaus/alojamento local
+Campsites/campeggio/campeggi/area camper/aree camper/area sosta camper/zona de acampada/area de autocaravanas/terrain de camping/aire de camping-car/campingplatz/campingplatze/wohnmobilstellplatz/parque de campismo
+Churches/chiesa/chiese/cattedrale/basilica/messa/iglesia/iglesias/catedral/misa/eglise/eglises/cathedrale/basilique/kirche/kirchen/igreja/igrejas/missa
+Mosques/moschea/moschee/mezquita/mezquitas/mosquee/mosquees/moscheen/mesquita
+Synagogues/sinagoga/sinagoghe/sinagogas/synagoge/synagogen
+Gyms/palestra/palestre/fitnesscenter/gimnasio/gimnasios/salle de sport/salles de sport/salle de gym/musculation/fitnessstudio/fitnessstudios/ginasio/ginasios/academia de ginastica
+Swimming pools/piscina/piscina comunale/nuoto/piscinas/piscinas municipales/nadar/piscines/nager/schwimmbad/schwimmbader/hallenbad/freibad/schwimmen
+Leisure centres/centro sportivo/centri sportivi/palazzetto dello sport/polideportivo/polideportivos/centre sportif/complexe sportif/gymnase/sportzentrum/sporthalle/centro desportivo
+Climbing walls/arrampicata/palestra di arrampicata/parete di arrampicata/escalada/rocodromo/escalade/mur d'escalade/kletterhalle/klettern/boulderhalle/bouldern/parede de escalada
+Tennis courts/campo da tennis/campi da tennis/padel/campo da padel/pista de tenis/pistas de tenis/pistas de padel/court de tennis/courts de tennis/tennisplatz/tennisplatze/quadra de tenis
+Football pitches/calcetto/campo da calcio/campi da calcio/campo da calcetto/campo di calcio/campo de futbol/campos de futbol/terrain de foot/terrain de football/fussballplatz/fussballplatze/bolzplatz/campo de futebol
+Ice rinks/pista di pattinaggio/pattinaggio su ghiaccio/pista de hielo/patinaje sobre hielo/patinoire/patinoires/eisbahn/eislaufen/eishalle/pista de gelo
+Skate parks/pista skate/pista de skate
+Stadiums/stadio/stadi/estadio/estadios/stade/stades/stadion/stadien
+Horse riding/maneggio/equitazione/hipica/equitacion/paseos a caballo/centre equestre/equitation/reiten/reitstall/reiterhof/hipismo
+Schools/scuola/scuole/escuela/escuelas/colegio/colegios/ecole/ecoles/schule/schulen/escola/escolas
+Driving schools/autoscuola/autoscuole/scuola guida/autoescuela/autoescuelas/auto-ecole/auto-ecoles/fahrschule/fahrschulen/escola de conducao/autoescola
+Language schools/scuola di lingue/corso di inglese/escuela de idiomas/ecole de langues/sprachschule/escola de linguas
+Universities/universita/facolta/universidad/universidades/facultad/universite/universites/faculte/universitat/universitaten/hochschule/universidade/faculdade
+Nurseries/asilo/asilo nido/asili/scuola materna/scuola dell'infanzia/guarderia/guarderias/ecole maternelle/kita/kitas/jardim de infancia
+Police stations/polizia/questura/carabinieri/commissariato/caserma dei carabinieri/vigili urbani/policia/comisaria/comisarias/guardia civil/commissariat/gendarmerie/polizei/polizeiwache/polizeirevier/esquadra/delegacia
+Fire stations/vigili del fuoco/caserma dei vigili del fuoco/pompieri/bomberos/parque de bomberos/pompiers/caserne de pompiers/feuerwehr/feuerwache/bombeiros
+Courts/tribunale/tribunali/juzgado/juzgados/palais de justice/tribunal/gericht/amtsgericht
+Tourist information/ufficio turistico/informazioni turistiche/pro loco/oficina de turismo/informacion turistica/office de tourisme/office du tourisme/touristeninformation/touristinformation/fremdenverkehrsamt/posto de turismo/turismo
+Embassies/ambasciata/ambasciate/consolato/consolati/embajada/embajadas/consulado/consulados/ambassade/ambassades/consulat/consulats/botschaft/botschaften/konsulat/konsulate/embaixada/embaixadas
+Town halls/municipio/comune/anagrafe/ayuntamiento/ayuntamientos/mairie/mairies/hotel de ville/rathaus/rathauser/burgeramt/camara municipal/prefeitura
+Cemeteries/cimitero/cimiteri/camposanto/cementerio/cementerios/cimetiere/cimetieres/friedhof/friedhofe/cemiterio/cemiterios
+
+Electronics repair/riparazione computer/riparazione pc/reparacion de ordenadores/computerreparatur
+Appliance shops/elettrodomestico/elettrodomestici/electrodomesticos/electromenager/haushaltsgerate/eletrodomesticos
+Games shops/videogiochi/videogioco/videojuegos/videojuego/jeux video/videospiele
+Car parts shops/ricambi auto/autoricambi/recambios/recambios de coche/pieces auto/autoteile/autopecas

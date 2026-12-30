@@ -7,7 +7,7 @@ class KindSearch(
 	val kind: PlaceKind,
 	/** "Pubs near King's Cross open now": typed again, it finds the same. */
 	val title: String,
-	/** What the place is that they are near to, and where. */
+	/** What the place is that they are near to, and where. Without one, which kinds of places have it, if that is no kind itself. */
 	val detail: String = "",
 	/** Null for the part of the map that is on the screen. */
 	val around: LatLon? = null,
