@@ -402,6 +402,9 @@ def close_up():
     closer as it is. So the map is first moved, and taken well further off: a map that is half a level
     short of that zoom counts as there already."""
     bars()
+    if find("Close"):
+        # A slow runner can take a finger that goes up and down for one that is held: then there is a pin, and its sheet
+        back(2)
     finger.move((540, 1500, 540, 1350), ms=300, hold=150)
     time.sleep(2)
     # More goes than the levels there are to cross: on a slow runner the moves of the fingers come in one
@@ -418,8 +421,10 @@ def close_up():
     return wait_map()
 
 def scale():
-    """The distance on the map's scale bar, in metres."""
+    """The distance on the map's scale bar, in metres. The sheet of a place has one as well, and stands higher."""
     for n in shown(nodes(), r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
+        if bounds(n)[1] < 2150:
+            continue
         number, unit = re.fullmatch(r"([\d.,]+) ?(\w+)", n.get("text")).groups()
         return float(number.replace(",", "")) * {"mi": 1609, "yd": 0.914, "ft": 0.305, "km": 1000, "m": 1}[unit]
 
@@ -1521,6 +1526,9 @@ def _():
         sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=24), 20)
         shot("home-sign")
         check("the engine draws the sign of the saved place", told and sign, f"{told and told[-1][0]}; {sign}")
+    else:
+        # With OsmAnd's engine there is nothing of ours to be seen
+        taken.add("home-sign")
 
 @step("search page", 620, "page-kinds page-instead page-typed page-street page-place page-turned page-recent page-history page-forgotten", extra=True)
 def _():
