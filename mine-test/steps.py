@@ -4433,7 +4433,7 @@ def _():
     found = dump("online-place")
     check("the place opens on the map with Directions", opened)
     # The maps on the phone know no street there: OsmAnd wrote "No address determined"
-    check("the line under its name has its address", shown(found, "Place of worship, .*Barcelona"),
+    check("the line under its name has its address", shown(found, "Place of worship · .*Barcelona"),
           [n.get("text") for n in shown(found, "Place of worship.*")])
     # Its sheet has what OpenStreetMap says of it, as that of a place on the phone's maps. That far away the phone's
     # clock does not tell whether it is open now
