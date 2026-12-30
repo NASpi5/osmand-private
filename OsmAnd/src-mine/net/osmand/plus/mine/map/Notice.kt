@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.osmand.plus.R
+import net.osmand.plus.mine.timeToAct
 
 /** A word about something that was asked for, on the map under the search bar. With a button, if there is something to do about it. */
 class Notice(@StringRes val text: Int, @StringRes val action: Int = 0, val onAction: () -> Unit = {})
@@ -31,8 +33,9 @@ class Notice(@StringRes val text: Int, @StringRes val action: Int = 0, val onAct
 @Composable
 fun NoticeStrip(notice: Notice, night: Boolean, onGone: () -> Unit) {
 	val hasAction = notice.action != 0
+	val context = LocalContext.current
 	LaunchedEffect(notice) {
-		delay(if (hasAction) LONG_MILLIS else SHORT_MILLIS)
+		delay(timeToAct(context, if (hasAction) LONG_MILLIS else SHORT_MILLIS, hasAction))
 		onGone()
 	}
 	val colors = MaterialTheme.colorScheme

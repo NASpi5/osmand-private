@@ -17,6 +17,7 @@ import net.osmand.plus.mine.directions.PhoneRoutes
 import net.osmand.plus.mine.directions.RouteWay
 import net.osmand.plus.mine.directions.timeAndDay
 import net.osmand.plus.mine.directions.tripTime
+import net.osmand.plus.mine.timeToAct
 import net.osmand.plus.mine.traffic.ToldWay
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.routing.RouteCalculationResult
@@ -33,8 +34,8 @@ import kotlin.math.max
  */
 class TripTraffic(private val app: OsmandApplication, private val traffic: TrafficTimes, private val routes: OtherRoutes) : OsmAndLocationListener {
 
-	/** Another way than the one that is followed, which it leaves at that one's point [parting]. [madeAt]: when it was made, by the phone's own clock. */
-	class Offer(val way: RouteWay, val parting: Int, val title: String, val about: String, val madeAt: Long)
+	/** Another way than the one that is followed, which it leaves at that one's point [parting]. [madeAt]: when it was made, by the phone's own clock, and how long it [lasts]. */
+	class Offer(val way: RouteWay, val parting: Int, val title: String, val about: String, val madeAt: Long, val lasts: Long)
 
 	/** What is offered just now. */
 	var offer by mutableStateOf<Offer?>(null)
@@ -153,10 +154,10 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 		val arrival = timeAndDay(app, Date(System.currentTimeMillis() + other.seconds * 1000L))
 		offeredSeconds = worth
 		offer = Offer(way, parting, app.getString(if (isClosed) R.string.mine_trip_closed else R.string.mine_trip_faster, less),
-			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, app.getString(R.string.mine_way_arrive, arrival)).joinToString(" · "), now)
+			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, app.getString(R.string.mine_way_arrive, arrival)).joinToString(" · "), now, timeToAct(app, OFFER_MS))
 		routes.offer(way, if (saved > 0) app.getString(R.string.mine_way_less, less) else tripTime(app, other.seconds))
 		handler.removeCallbacks(refused)
-		handler.postDelayed(refused, OFFER_MS)
+		handler.postDelayed(refused, timeToAct(app, OFFER_MS))
 	}
 
 	/** The phone is past the place where the other way begins, or nearly. */
@@ -188,9 +189,9 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 				before = route
 				takenSeconds = seconds
 				handler.removeCallbacks(settled)
-				handler.postDelayed(settled, UNDO_MS)
+				handler.postDelayed(settled, timeToAct(app, UNDO_MS))
 			} else if (offer === this.offer) {
-				handler.postDelayed(refused, OFFER_MS)
+				handler.postDelayed(refused, offer.lasts)
 			}
 		}
 	}
@@ -206,7 +207,7 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 				refusedSeconds = takenSeconds
 				refusedUntil = SystemClock.elapsedRealtime() + REFUSED_MS
 			} else {
-				handler.postDelayed(settled, UNDO_MS)
+				handler.postDelayed(settled, timeToAct(app, UNDO_MS))
 			}
 		}
 	}
@@ -270,7 +271,7 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 		private val LOG = PlatformUtil.getLog(TripTraffic::class.java)
 		private const val SOON_MS = 3000L
 		/** How long an offer stands. */
-		const val OFFER_MS = 25_000L
+		private const val OFFER_MS = 25_000L
 		private const val UNDO_MS = 10_000L
 		private const val REFUSED_MS = 10 * 60_000L
 		/** What the driver is about to do stays: another way begins no sooner than that. */
