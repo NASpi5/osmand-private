@@ -113,10 +113,15 @@ def wait_gone(pattern, seconds=60):
 
 # Input
 
+# Where the system's own bar begins, with the phone upright. What a page has below it is in the dump, and nobody can see or tap it
+SCREEN_FOOT = 2337
+
 def tap(pattern, wait=2.0, tries=3, text_only=False):
     for _ in range(tries):
         p = find(pattern, text_only)
-        if p:
+        if p and p[1] >= SCREEN_FOOT:
+            say("OUT OF VIEW:", pattern, p)
+        elif p:
             sh(f"input tap {p[0]} {p[1]}")
             time.sleep(wait)
             return True

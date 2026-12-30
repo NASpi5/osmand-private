@@ -177,7 +177,8 @@
 	<string name="mine_way_not_found" translatable="false">No way found</string>
 	<string name="mine_way_no_maps" translatable="false">The phone has no map for this trip</string>
 	<string name="mine_way_old_maps" translatable="false">The maps on the phone are too old for this trip</string>
-	<string name="mine_way_no_maps_about" translatable="false">The way is worked out on the phone itself, with the maps that are saved there. This trip needs: %1$s.</string>
+	<string name="mine_way_no_maps_about" translatable="false">The phone works the way out itself, and for this trip it needs the maps of %1$s.</string>
+	<string name="mine_names_and_more" translatable="false">%1$s and %2$d more</string>
 	<string name="mine_way_get_maps" translatable="false">Download maps</string>
 	<string name="mine_way_no_start" translatable="false">Your location is not known</string>
 	<string name="mine_way_no_start_about" translatable="false">Choose where the trip begins, or wait until the phone knows where it is.</string>
@@ -425,7 +426,7 @@
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
 	<!-- Ways that a server finds where the phone finds none: mine.ways.OnlineWays -->
 	<string name="mine_ways_find" translatable="false">Find it online</string>
-	<string name="mine_ways_offer" translatable="false">A free server can find the way instead: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
+	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
 	<string name="mine_ways_maps_about" translatable="false">Without a connection the phone needs the maps of %1$s.</string>
 	<string name="mine_ways_no_connection" translatable="false">No connection</string>
 	<string name="mine_ways_no_connection_about" translatable="false">The phone finds no way itself, and the server that finds it online cannot be reached.</string>

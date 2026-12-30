@@ -5483,6 +5483,8 @@ def _():
         told = [n.get("text") for n in shown(found, "(?s).*FOSSGIS.*", text_only=True)]
         check("where the phone has no map the sheet offers to have the way found online, and says who gets to know what", offered
               and any("the start, the stops and the destination" in t and "for all trips until you turn it off" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
+        both = [bounds(n) for n in shown(found, "Find it online|Download maps", text_only=True)]
+        check("both buttons are in view without a pull", len(both) == 2 and all(foot < SCREEN_FOOT - 20 for *_, foot in both), both)
         check("nobody is asked before that is tapped", not server.ways, len(server.ways))
 
         tap("Find it online", 1, text_only=True)

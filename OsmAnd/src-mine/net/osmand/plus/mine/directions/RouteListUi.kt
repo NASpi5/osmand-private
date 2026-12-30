@@ -45,6 +45,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +78,7 @@ fun RouteListUi(list: RouteList) {
 						state.climb?.let { Climb(it) }
 						if (state.isTold && state.lacking.isNotEmpty()) {
 							// Before the steps, of which there are many on so long a way: without a connection the phone finds no other
-							More(R.drawable.mine_ic_download, stringResource(R.string.mine_ways_get_maps), stringResource(R.string.mine_ways_get_maps_about, state.lacking.joinToString(", "))) {
+							More(R.drawable.mine_ic_download, stringResource(R.string.mine_ways_get_maps), stringResource(R.string.mine_ways_get_maps_about, state.lacking)) {
 								list.getMapsForWay()
 							}
 						}
@@ -102,16 +105,21 @@ fun RouteListUi(list: RouteList) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Trouble(trouble: RouteTrouble) {
-	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp)) {
+	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp).semantics { isTraversalGroup = true }) {
 		Text(trouble.title, style = MaterialTheme.typography.titleMedium)
 		if (trouble.about.isNotEmpty()) {
 			Text(trouble.about, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
 				color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Spacer(Modifier.height(16.dp))
-		FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		// Read out, the note comes before the buttons that it is about
+		FlowRow(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }, horizontalArrangement = Arrangement.spacedBy(8.dp),
+			verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Pill(trouble.icon, trouble.action, filled = true, onClick = trouble.act)
 			trouble.instead?.let { Pill(it.icon, it.action, onClick = it.act) }
+		}
+		if (trouble.note.isNotEmpty()) {
+			Text(trouble.note, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 	}
 }
