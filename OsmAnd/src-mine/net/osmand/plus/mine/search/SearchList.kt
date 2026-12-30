@@ -120,6 +120,9 @@ internal fun isAirport(result: SearchResult): Boolean =
 private fun isStop(result: SearchResult): Boolean =
 	typesOf(result).filter { it != "tunnel" && it != "bridge" }.let { all -> all.isNotEmpty() && all.all { "stop" in it || "platform" in it } }
 
+/** All the shops of a brand, as OsmAnd has a row for them. */
+internal fun isBrandRow(row: SearchResult): Boolean = row.objectType == ObjectType.POI_TYPE && row.`object` !is AbstractPoiType && row.`object` !is KindSearch
+
 /** A line of public transport is what the text says, and there is a row for that above the list. */
 internal fun isLineMeant(result: SearchResult): Boolean = result.`object` is AllLines || (result.`object` as? NamedLine)?.isMeant == true
 
@@ -268,7 +271,25 @@ internal class SearchList(private val question: Question, private val around: La
 	private val farOnes: List<FarResult> = meantSpots.ifEmpty { finds.far.takeUnless { it.isEmpty() || isKindMisspelt }.orEmpty() }
 
 	/** There is a place far away that all of the text is for, and nobody has to guess that. */
-	val isFarSure: Boolean = farOnes.firstOrNull()?.match?.fit?.isSure == true
+	val isFarSure: Boolean = farOnes.any { it.match.fit.isSure }
+
+	/** And that is what is meant. */
+	private val isFarMeant: Boolean by lazy { isFarSure && !isNearlyCalledHere() }
+
+	/**
+	 * A street here that is written nearly so is meant before one of just that name in another part of the world, unless the text says that it is there: "delancy street" is
+	 * no street of the Bahamas to somebody in London.
+	 */
+	private fun isNearlyCalledHere(): Boolean {
+		val news = finds.found?.takeIf { it.corrected } ?: return false
+		val slips = Misspelling(wordsOf(question.name), emptySet()).slipsTo(wordsOf(news.searched)) ?: return false
+		val here = news.results.take(news.fitting).filter { it.objectType != ObjectType.SUGGESTION && it.location != null }.minOfOrNull(::distanceTo) ?: return false
+		return slips < MOST_SLIPS && here <= AROUND_METRES && farOnes.none { it.match.fit.isSure && (it.match.isPlaced || distanceTo(it.result) <= here * BEYOND_TIMES) }
+	}
+
+	/** A word for a kind of places is nearly what was typed. But a few places have just that for a name: "alchemist". They stand below all of that kind. */
+	val isMaybeCalled: Boolean get() = isKindMisspelt && !isLine && !question.isNearMe && points.isEmpty() && named.isEmpty()
+	private val farCalled: List<FarResult> = if (isKindMisspelt) finds.far.filter { it.match.fit == Fit.NAMED }.take(MOST_CALLED) else emptyList()
 
 	/** The places of the world are asked for as it was typed. */
 	private val asTyped = NameRanking(question.name)
@@ -278,7 +299,7 @@ internal class SearchList(private val question: Question, private val around: La
 	 * around there, in the tiles of the map, or in the world, as the Eiffel Tower has. London's maps have a Riffel Road.
 	 */
 	private val own: Found? = finds.found?.takeUnless { news ->
-		news.corrected && (isFarSure || finds.tiled.isNotEmpty() && news.searched.trim() != finds.tiledName || finds.world.any {
+		news.corrected && (isFarMeant || finds.tiled.isNotEmpty() && news.searched.trim() != finds.tiledName || finds.world.any {
 			!isOnPhone(it) && (isKnownAs(asTyped, it) && !isOutdone(it, news.searched) || asTyped.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH) }
 			// The same with a kind of places after it: "eiffel tower restaurant"
 			|| question.called.isNotEmpty() && finds.worldSpots.any { NameRanking(question.calledPlainly).isNamed(it) && lengthOf(it) >= TOWN_LENGTH })
@@ -802,12 +823,18 @@ internal class SearchList(private val question: Question, private val around: La
 			finds.online.any { (it.`object` as OnlinePlace).isPostcode } -> false
 			// "Via Toledo restaurants" and "restaurants Via Toledo" are those there
 			isManyAsked || question.kind != null && !isKindUnsure -> false
-			finds.tiled.isNotEmpty() || finds.atSpot.isNotEmpty() || chain != null || brand != null || world.any(typed::fits) -> false
+			// What goes by a line of an address is none, as long as nobody knows of the town that this is in
+			finds.tiled.isNotEmpty() || finds.atSpot.isNotEmpty() && finds.spot != null || chain != null || brand != null || world.any(typed::fits) -> false
+			isElsewhere -> true
 			// Another spelling is a guess as well, but one of a place that all know is a good one
 			(fitting + called).any { it.objectType != ObjectType.SUGGESTION && (!isCorrected || isNotable(it)) } -> false
 			else -> isCorrected || isSpotMeant || likely.none { ranking.answers(it) && !ranking.isOtherAddress(it) }
 		}
 	}
+
+	/** The text says that it is in a town far away, and nobody has found it there by now: with "starbucks vienna" none of those around here is meant. */
+	private val isElsewhere: Boolean get() = question.kind == null && question.what.isNotEmpty() && finds.atSpot.isEmpty() && isSpotKnown
+		&& spots[0].let { isTown(it) && !isNear(it.location, around, AROUND_METRES) }
 
 	/** The same for where the places of a kind are to be: that has to be known before these can be looked for. */
 	val isSpotUnknown: Boolean get() = !isChoosing && !question.isAddress && !isFarSure && spots.isEmpty()
@@ -870,7 +897,7 @@ internal class SearchList(private val question: Question, private val around: La
 			finds.atSpot.take(MOST_AT_ADDRESS).forEach(rows::add)
 		}
 		// "Trattoria maro firenze" is none of the restaurants around here, even if nobody knows of just that
-		if ((isFarSure || question.isUnsure) && isUnknown) {
+		if ((isFarMeant || question.isUnsure) && isUnknown) {
 			farAway.forEach { rows.add(it.result) }
 		}
 		codes.forEach(rows::add)
@@ -943,7 +970,7 @@ internal class SearchList(private val question: Question, private val around: La
 		stops.take(MOST_STOPS).forEach(rows::add)
 		own?.asTyped.orEmpty().filter(::isWanted).take(MOST_AS_TYPED).forEach(rows::add)
 		places.forEach(rows::add)
-		farAway.forEach { rows.add(it.result) }
+		(farAway + farCalled).forEach { rows.add(it.result) }
 		// Another spelling is worth a row where nothing goes by this one
 		if (named.isEmpty() && called.isEmpty() && finds.world.none(typed::isNamed)) {
 			fitting.filter { it.objectType == ObjectType.SUGGESTION }.forEach(rows::add)
@@ -1009,9 +1036,14 @@ internal class SearchList(private val question: Question, private val around: La
 	private val farAway: List<FarResult> by lazy {
 		if (question.isAddress && finds.spot != null) farOnes.filter { isNear(it.result.location, finds.spot?.location, AREA_METRES) } else farOnes }
 
-	/** The one of these that goes best by the text. Null where several do, each of them somewhere else. */
-	private val farMeant: SearchResult? get() = farAway.firstOrNull()?.let { first ->
-		first.result.takeIf { farAway.none { it.match.isAsGoodAs(first.match) && !isNear(it.result.location, first.result.location, SAME_PLACE_METRES) } } }
+	/**
+	 * The one of these that goes best by the text. Null where several do, each of them somewhere else and none much farther away, and where the first is only what the service
+	 * thinks of first, while others have the name.
+	 */
+	private val farMeant: SearchResult? get() = farAway.firstOrNull()?.takeIf { it.match.fit.isSure || !isFarSure }?.let { first ->
+		val farthest = maxOf(BEYOND_METRES, distanceTo(first.result) * BEYOND_TIMES)
+		first.result.takeIf { farAway.none { it.match.isAsGoodAs(first.match) && distanceTo(it.result) <= farthest
+			&& !isNear(it.result.location, first.result.location, SAME_PLACE_METRES) } } }
 
 	/** What the search key does. [online]: how it stands with the search of a service online for the name. */
 	fun choose(online: Online): Choice {
@@ -1020,7 +1052,7 @@ internal class SearchList(private val question: Question, private val around: La
 		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing && (question.kind.soldAt.isEmpty() || named.isEmpty())) {
 			return Choice.Open(knownEnd ?: words.rowOf(question.kind, question))
 		}
-		if (isFarSure && farAway.isNotEmpty() && isUnknown) {
+		if (isFarMeant && farAway.isNotEmpty() && isUnknown) {
 			return farMeant?.let { Choice.Open(it) } ?: Choice.None
 		}
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
@@ -1053,6 +1085,11 @@ internal class SearchList(private val question: Question, private val around: La
 				(lead ?: sight)?.let { return Choice.Open(it) }
 			}
 			if (finds.atSpot.isNotEmpty() && !isName) {
+				if (finds.spot == null && !question.isAddress && online == Online.OFFERED && NameRanking(question.lines[0]).let { line ->
+						finds.atSpot.none { line.fits(it) || line.answers(it) } }) {
+					// The 5th Avenue around here is not that of "350 5th Ave, New York, NY 10118"
+					return Choice.AskOnline
+				}
 				// "The Shard, London" is one place, "Tesco in Camden" is several, also if one of them is a "Tesco" and the others have more to it
 				if (chain != null) {
 					return Choice.ShowAll(chain.title, chain.places, chain.name)
@@ -1414,9 +1451,6 @@ internal class SearchList(private val question: Question, private val around: La
 	/** A kind of places by OsmAnd's word for it, or all that is of a brand. */
 	private fun isTypeRow(row: SearchResult): Boolean = row.objectType == ObjectType.POI_TYPE && row.`object` !is KindSearch
 
-	/** All the shops of a brand, as OsmAnd has a row for them. */
-	private fun isBrandRow(row: SearchResult): Boolean = row.objectType == ObjectType.POI_TYPE && row.`object` !is AbstractPoiType && row.`object` !is KindSearch
-
 	/**
 	 * The same for places of one kind that are called just that, in so many spots: the Shard can be on the map as a building and
 	 * as a sight, and Heathrow as a weather station and as a junction of a motorway.
@@ -1654,6 +1688,12 @@ internal class SearchList(private val question: Question, private val around: La
 		/** The second place of a name is not meant from here on, and this many times farther than the first. */
 		const val FAR_METRES = 3000.0
 		const val FAR_TIMES = 5
+		/** The same for two places that are both far away. */
+		const val BEYOND_METRES = 100_000.0
+		const val BEYOND_TIMES = 3
+		/** With so many letters wrong a text is not the name of a street here, but that of one somewhere else. */
+		const val MOST_SLIPS = 2
+		const val MOST_CALLED = 2
 		const val FEW_STREETS = 3
 		const val MOST_SPOTS = 4
 		const val MOST_AT_ADDRESS = 5

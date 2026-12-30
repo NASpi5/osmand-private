@@ -51,7 +51,6 @@ import net.osmand.plus.mine.search.KindIcons
 import net.osmand.plus.mine.search.KindSearch
 import net.osmand.plus.mine.search.KindsSheet
 import net.osmand.plus.mine.search.LastFix
-import net.osmand.plus.mine.search.MapCover
 import net.osmand.plus.mine.search.MapSearch
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
@@ -107,14 +106,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ addStop(it.location, describe(it)) }, ::clearSearch)
 	private val placeKinds = PlaceKinds({ app.resources.openRawResource(R.raw.mine_kinds) }, { app.resources.openRawResource(R.raw.mine_things) })
 		.also { thread(name = "Kinds of places", block = it::prepare) }
-	private val mapCover = MapCover(app)
-	private val tilePlaces = TilePlaces(app, mapCover)
+	private val tilePlaces = TilePlaces(app, plugin.onlineSources.cover)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
 	private val lines = TflLines { app.resources.openRawResource(R.raw.mine_lines).bufferedReader() }
 	private val quickStart = QuickStart(activity)
-	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
+	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, plugin.onlineSources, tilePlaces, lastFix, sheetRise,
 		ShortcutDrives(app, plugin.trafficTimes), lines, plugin.transitSources, quickStart, ::findWay, ::showLine)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
 	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
