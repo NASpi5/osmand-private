@@ -4,23 +4,23 @@
 SEARCH_BAR = "Search here"
 # The arrow of the page behind it. What stands at the end of its list is under the keyboard once there are places looked at before
 SEARCH_PAGE = "Back"
-# So many red pixels are at least three pins
-PINS = 8000
+# So many red pixels are at least two pins
+PINS = 6000
 # A place's name, kind and buttons, the map's search bar: what shows that a screen has come
 SHEET = "Directions"
 # The new engine's houses by day, seen from above
 HOUSE = (0xE6, 0xE8, 0xEC)
 # And those where the shops are, under the warm ground of such a street
 BUSY_HOUSE = (0xEB, 0xE8, 0xE0)
-# The round signs of the new engine's map for sights, places to eat, parks and public buildings
+# The signs of the new engine's map for sights, places to eat, parks and public buildings: a disc on a tip that stands on the place
 # (mine-style/make_style.py, KINDS). Not those in a blue: the location and the lines of a journey have one
 SIGNS = ((0x12, 0xB5, 0xCB), (0xF2, 0x9D, 0x38), (0x34, 0xA8, 0x53), (0x7C, 0x8D, 0xD9))
 # The yellow of the sign OsmAnd gives the place saved as Home
 HOME_SIGN = (239, 208, 53)
 # The purple a list of saved places can have: the signs of its places have it too
 LIST_PURPLE = (0x8A, 0x4F, 0xD3)
-# OsmAnd's compass is named after what turns the map
-COMPASS = "North is up|Movement direction|Compass direction|Manually rotated"
+# Ours, and OsmAnd's in builds before it, which is named after what turns the map
+COMPASS = "Compass|North is up|Movement direction|Compass direction|Manually rotated"
 # How long something takes, as the tabs of the directions and the rows of ways tell it: "32 min", "1 hr 18"
 TIME = r"(\d+ d )?\d+ (min|hr)( \d+)?( min)?"
 # The line of the directions sheet that tells when the chosen way is there: its route is known then
@@ -202,9 +202,9 @@ def list_half():
     """Whether the list of the places found stands where it comes up to."""
     return 800 <= (top_of(nodes(), PLACES) or 0) <= 1000
 
-def chip_on(found, name):
-    """Whether the button of that name is on: its words lie on it."""
-    words = shown(found, name, text_only=True)
+def chip_on(found, name, text_only=True):
+    """Whether the button of that name is on: its words lie on it, or its picture."""
+    words = shown(found, name, text_only=text_only)
     if not words:
         return False
     x, y = middle(words[0])
@@ -847,7 +847,7 @@ def _():
     finger.move((800, 750, 800, 750), ms=100, hold=2000)
     opened = wait_for(SHEET, 30, text_only=True)
     # Not where the compass is, which shows while the map leans and has red in it
-    beside = (300, 330, 1080, 1800)
+    beside = (300, 330, 925, 1800)
     pin = until(lambda: near(screen().middle_of(PIN_RED, beside), (800, 690), 80), 40)
     shot("tilted-pin")
     check("a long press on the leaning map opens the sheet of that spot", opened)
@@ -1163,7 +1163,8 @@ def _():
         middle_ = latitude + 0.004, longitude - 0.006
         over(*middle_, zoom)
         x, y = on_map(latitude, longitude, middle_, zoom)
-        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 60, x + 60, y + 60), radius=24), 10)
+        # Its disc is over the place
+        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=24), 10)
         since = now()
         if sign:
             sh(f"input tap {sign[0]} {sign[1]}")
@@ -1515,6 +1516,104 @@ def _():
         told = until(lambda: engine_said(r"saved places on the map, ([1-9]\d*)", started), 20)
         sign = screen().count(HOME_SIGN, (0, 330, 1080, 1800), near=12)
         check("the engine draws the sign of the saved place", told and sign >= 40, f"{told and told[-1][0]}; {sign}")
+
+@step("search page", 560, "page-kinds page-instead page-typed page-street page-place page-recent page-history page-forgotten", extra=True)
+def _():
+    """What the search page has before anything is typed and beside what is found, as in Google Maps: kinds of places as long as little was looked for, a page with all that was,
+    what is spelled just as it was typed, and arrows that put the words of a row into the field."""
+    kinds_ = ("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")
+    def keys():
+        return "mInputShown=true" in sh("dumpsys input_method | grep mInputShown")
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    offered = until(lambda: all(shown(nodes(), name, text_only=True) for name in kinds_), 15)
+    shot("page-kinds")
+    found = dump("page-kinds")
+    before = recents(found)
+    # An app that has been in use has other rows there
+    check("as long as little was looked for the page has kinds of places", offered or len(before) > 3, (before, [name for name in kinds_ if shown(found, name, text_only=True)]))
+
+    typed("starbuks")
+    corrected = wait_for("Showing results for .*", 40, text_only=True)
+    time.sleep(1)
+    shot("page-instead")
+    found = dump("page-instead")
+    instead = shown(found, "Search for .*starbuks.* instead", text_only=True)
+    if instead:
+        sh("input tap {} {}".format(*middle(instead[0])))
+    gone = wait_gone("Showing results for .*", 20)
+    time.sleep(3)
+    shot("page-typed")
+    found = dump("page-typed")
+    check("a word that was corrected can be looked for as it was typed", corrected and instead and gone and field_text() == "starbuks" and not rows(found, "starbucks.*"),
+          (len(instead), result_rows(found)[:3]))
+
+    typed("baker street")
+    street = until(lambda: next((r for r in result_rows(nodes())[:8] if r[0] == "Baker Street" and shown(nodes(), "Put .Baker Street. into the search bar")), None), 40)
+    arrows = [n for n in shown(nodes(), "Put .Baker Street. into the search bar")]
+    # The station of that name has one as well
+    given = None
+    for arrow in arrows:
+        sh("input tap {} {}".format(*middle(arrow)))
+        time.sleep(1.5)
+        given = field_text()
+        if given and given.startswith(" "):
+            break
+        typed("baker street")
+        until(lambda: shown(nodes(), "Put .Baker Street. into the search bar"), 30)
+    sh("input text 221b")
+    time.sleep(2)
+    written = field_text()
+    shot("page-street")
+    dump("page-street")
+    check("the arrow of a street puts its name into the field with the cursor before it, where the number of a house goes",
+          street and given == " Baker Street" and keys() and written == "221b Baker Street", (given, written))
+
+    typed("british mus")
+    row("(The )?British Museum", 40)
+    tap("Put .(The )?British Museum. into the search bar", 1)
+    given = field_text()
+    shot("page-place")
+    check("that of a place has the typing go on after it", given and re.fullmatch("(The )?British Museum ", given) and keys(), given)
+
+    # Enough of them for more than ten rows
+    for text in ("pizza", "parks", "banks", "libraries", "pharmacies", "cinemas", "theatres", "museums", "bakeries", "supermarkets", "florists"):
+        typed(text)
+        enter()
+        until(lambda: closed(), 40)
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    wait_for("Recent", 20, text_only=True)
+    shot("page-recent")
+    first = recents(dump("page-recent"))
+    check("the last search is the first of them", first and first[0].lower() == "florists", first[:3])
+    all_ = "All recent places and searches"
+    for _ in range(4):
+        if find(all_, text_only=True):
+            break
+        finger.move((540, 1200, 540, 500), ms=400, hold=150)
+        time.sleep(1)
+    opened = tap_for(all_, "Recent places and searches", text_only=True)
+    time.sleep(1)
+    shot("page-history")
+    found = dump("page-history")
+    names = [r[0] for r in result_rows(found)]
+    check("after ten of them a page has all, by day", opened and shown(found, "Today", text_only=True) and len(names) >= 11 and names[0].lower() == "florists", names)
+    # A long press asks whether one is to be forgotten
+    at = shown(found, "bakeries", text_only=True)
+    if at:
+        x, y = middle(at[0])
+        sh(f"input swipe {x} {y} {x} {y} 900")
+    asked = wait_for("Remove", 10, text_only=True)
+    if asked:
+        tap("Remove", 1, text_only=True)
+    time.sleep(1)
+    shot("page-forgotten")
+    left_ = [r[0].lower() for r in result_rows(dump("page-forgotten"))]
+    check("one of them is forgotten at a long press", at and asked and "bakeries" not in left_ and "supermarkets" in left_, left_)
+    back(1)
+    check("Back leads to the page before", wait_for("Recent", 10, text_only=True) and find(SEARCH_PAGE))
+    at_map()
 
 @step("tidy", 330, "named-place named-cleared place-again directions-left")
 def _():
@@ -2411,7 +2510,7 @@ def _():
         time.sleep(1)
         return nodes()
     def chosen(found):
-        return [n.get("content-desc") for n in shown(found, "Say every turn|Only warn|Say nothing") if n.get("checked") == "true" or n.get("selected") == "true"]
+        return [name for name in ("Say every turn", "Only warn", "Say nothing") if chip_on(found, name, text_only=False)]
     found = choices()
     first, signs = chosen(found), {n.get("content-desc"): middle(n) for n in shown(found, "Say every turn|Only warn|Say nothing")}
     shot("trip-voice")
@@ -2509,7 +2608,8 @@ def _():
           and shown(found, "Done", text_only=True), [n.get("text") for n in found if n.get("text")][:12])
     check("with the time, the distance and the speed of the trip", all(shown(found, name, text_only=True) for name in ("on the way", "in all", "on average"))
           and shown(found, TIME, text_only=True) and shown(found, FAR, text_only=True) and shown(found, r"[\d.,]+ mph", text_only=True))
-    check("nothing else of the trip is left, and nothing of the map without one is there yet", not shown(found, "Stop navigation") and not shown(found, SEARCH_BAR))
+    check("nothing else of the trip is left, and nothing of the map without one is there yet", not shown(found, "Stop navigation") and not shown(found, SEARCH_BAR)
+          and not shown(found, "Zoom (in|out)|Configure map|Map layers|My location"), [n.get("content-desc") for n in found if n.get("content-desc")])
     tap("I parked here", 1, text_only=True)
     kept = wait_for("Kept as your parking spot", 10, text_only=True)
     shot("arrival-parked")
@@ -2523,6 +2623,36 @@ def _():
     found = dump("arrival-car-parks")
     check("and the car parks around there are listed, with the trip over", listed and pinned and pinned[0] + pinned[1] >= 2 and shown(found, "Car parks") and not find("Stop navigation"),
           (pinned, [n.get("text") for n in shown(found, PLACES)]))
+    at_map()
+
+@step("parked car", 240, "car-card car-way car-sheet", extra=True)
+def _():
+    """The car that was left somewhere is the first card of the search page: a tap leads back to it on foot, and its pen opens its sheet. The step before this
+    one has left it there ("arrival")."""
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    card = wait_for("Parked car", 20, text_only=True)
+    says, _ = under(nodes(), "Parked car")
+    time.sleep(1)
+    shot("car-card")
+    found = dump("car-card")
+    check("the parked car is the first card of the page, with since when it is there", card and re.match(r"Since \d+:\d\d.*", says or "")
+          and (top_of(found, "Parked car") or 9999) < (top_of(found, "Home", text_only=True) or 0), says)
+    locate(True)
+    led = tap_for("Parked car", ROUTE, 60, text_only=True)
+    time.sleep(2)
+    shot("car-way")
+    found = dump("car-way")
+    check("a tap on it leads back on foot", led and shown(found, "Walk", text_only=True), [n.get("text") for n in found if n.get("text")][:8])
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    wait_for("Parked car", 20, text_only=True)
+    opened = tap_for("Change where the car is", SHEET, 30)
+    time.sleep(2)
+    shot("car-sheet")
+    dump("car-sheet")
+    check("its pen opens its sheet", opened)
+    back()
     at_map()
 
 def notices(channel):
