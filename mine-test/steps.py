@@ -1106,7 +1106,7 @@ def _():
     seen = screen()
     sign = None
     for colour in SIGNS:
-        sign = seen.dot_of((colour,), (40, 620, 900, 1700), radius=24)
+        sign = seen.dot_of((colour,), (40, 620, 900, 1700), radius=28)
         if sign:
             break
     since = now()
@@ -1165,7 +1165,7 @@ def _():
         x, y = on_map(latitude, longitude, middle_, zoom)
         wait_map(seconds=40)
         # Its disc is over the place
-        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=24), 25)
+        sign = until(lambda: screen().dot_of((SIGHT,), (x - 60, y - 110, x + 60, y + 60), radius=28), 25)
         since = now()
         if sign:
             sh(f"input tap {sign[0]} {sign[1]}")
@@ -1518,7 +1518,7 @@ def _():
         back(2)
         until(lambda: shown(nodes(), SEARCH_BAR), 20)
         wait_map(seconds=40)
-        sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=24), 20)
+        sign = until(lambda: screen().dot_of((HOME_SIGN,), (100, 500, 900, 1900), near=4, radius=28), 20)
         shot("home-sign")
         check("the engine draws the sign of the saved place", told and sign, f"{told and told[-1][0]}; {sign}")
 
@@ -4388,7 +4388,7 @@ def _():
     # The sign of a place, clear of the round buttons and of the card. Pins and the route's line have other colours
     def sign():
         seen = screen()
-        return next((at for at in (seen.dot_of((colour,), (40, CARD_FOOT + 60, 860, 1560), radius=24) for colour in SIGNS) if at), None)
+        return next((at for at in (seen.dot_of((colour,), (40, CARD_FOOT + 60, 860, 1560), radius=28) for colour in SIGNS) if at), None)
     def open_place():
         at = until(sign, 20)
         if at:
@@ -4887,7 +4887,7 @@ def _():
         fresh()
         # The sign of the stop on the map: no map on the phone has this town
         over(*spot, 19)
-        sign = until(lambda: screen().dot_of((TRANSIT_SIGN,), (420, 1060, 660, 1300), radius=24), 20)
+        sign = until(lambda: screen().dot_of((TRANSIT_SIGN,), (420, 1060, 660, 1300), radius=28), 20)
         if sign:
             sh("input tap {} {}".format(*sign))
         opened = sign and wait_for(SHEET, 30, text_only=True)
@@ -6394,7 +6394,7 @@ def _():
     back(2)
     until(lambda: shown(nodes(), SEARCH_BAR), 20)
     wait_map(seconds=40)
-    sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=24), 20)
+    sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=28), 20)
     shot("list-sign")
     if on_engine():
         check("the map shows it in the colour of the list", sign, sign)
@@ -6660,7 +6660,7 @@ def _():
     back()
     until(lambda: shown(nodes(), SEARCH_BAR), 15)
     until(lambda: not pinned(), 15)
-    sign = until(lambda: screen().dot_of((SIGNS[2],), (40, 620, 900, 1700), radius=24), 60)
+    sign = until(lambda: screen().dot_of((SIGNS[2],), (40, 620, 900, 1700), radius=28), 60)
     time.sleep(3)
     shot("peak")
     since = now()

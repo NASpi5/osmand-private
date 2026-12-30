@@ -64,6 +64,8 @@ import net.osmand.plus.mine.saved.SavedPlaces
 import net.osmand.plus.mine.settings.SettingsPage
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.FollowSheet
+import net.osmand.plus.mine.transit.TflLines
+import net.osmand.plus.mine.transit.TransitLine
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitPlanner
 import net.osmand.plus.mine.transit.TransitSheet
@@ -103,8 +105,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
 	private val kindsSheet = KindsSheet(activity, placeKinds, KindIcons(app)) { mapSearch.show(KindSearch(it, it.title)) }
 	private val sheetRise = SheetRise(activity, plugin.wikipedia, ::isMoreToCome)
+	private val lines = TflLines { app.resources.openRawResource(R.raw.mine_lines).bufferedReader() }
 	private val searchPage = SearchPage(activity, mapSearch, placeKinds, plugin.knownMaps, mapCover, tilePlaces, lastFix, sheetRise,
-		ShortcutDrives(app, plugin.trafficTimes), ::findWay)
+		ShortcutDrives(app, plugin.trafficTimes), lines, ::findWay, ::showLine)
 	private val navigation = NavigationPanels(activity, plugin.trafficTimes, plugin.tripTraffic, plugin.tripVoice, ::openRouteSearch, ::openLayers)
 	private val arrival = Arrival(activity, plugin.tripLog, ::findCarParks)
 	private val layersSheet = LayersSheet(activity, plugin.tomtom, ::openConfigureMap)
@@ -124,7 +127,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val transit = TransitPlanner(activity, plugin.transitSources, plugin.transitLayer, plugin.journeyTrip, plugin.askedTime, timeWindow, lastFix, mapFit) {
 		choosePoint(PointType.START)
 	}
-	private val transitSheet = TransitSheet(activity, plugin.transitSources, plugin.transitLayer, mapFit, transit,
+	private val transitSheet = TransitSheet(activity, plugin.transitSources, lines, plugin.transitLayer, mapFit, transit,
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
@@ -239,10 +242,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val routeTaps = RouteTaps(activity, object : RouteTaps.Screen {
 		override val hasDirections: Boolean get() = wholeRoute || activity.mapRouteInfoMenu.isVisible
 		override val isCovered: Boolean get() = transitSheet.isOpen
+		override val hasLine: Boolean get() = transitSheet.isOverMap
 		override val isPlanning: Boolean get() = tidyMap.isPlanning && activity.pointToNavigate != null
 		override fun openBeside(open: () -> Boolean): Boolean = tidyMap.openBeside(open)
 		override fun onNothing() {
-			if (!showRouteSheet() && !showWholeRoute()) {
+			if (hasLine) {
+				transitSheet.sheet.moveTo(SheetHeight.LOW)
+			} else if (!showRouteSheet() && !showWholeRoute()) {
 				activity.mapRouteInfoMenu.hide()
 			}
 		}
@@ -318,6 +324,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.onPage = ::onJourneyPage
 		transit.onRun = { openTransit(it, transit.state.night) }
 		transit.onSetOff = ::onSetOff
+		transitSheet.onSearchAgain = { searchPage.reopen(state.night) }
 		routePoints.edgeOver = transitSheet::edge
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
@@ -424,6 +431,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Where a bus or a train goes, or all that leaves a stop: over the sheet that is there. */
 	fun openTransit(page: TransitPage, night: Boolean) = transitSheet.open(page, night)
 
+	fun openLine(id: String, around: LatLon, night: Boolean) = transitSheet.openLine(id, around, night)
+
+	/** A line of public transport that was looked for, or null for all of them. */
+	private fun showLine(line: TransitLine?) {
+		activity.contextMenu.close()
+		transitSheet.search(line, lastFix.origin(), state.night)
+	}
+
 	/** The question for the key of National Rail. */
 	fun askRailKey() = settingsPage.openRailKey(state.night)
 
@@ -505,6 +520,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// By car, by bicycle or on foot from now on
 			journey.end()
 		}
+		if (state.searchTitle != null && transitSheet.isOverMap) {
+			transitSheet.leave()
+		}
 
 		val alongRoute = following && mapSearch.isOnTrip
 		showNavigation(active && following && !routeDialog, alongRoute, button.isNight)
@@ -522,9 +540,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& visibility.shouldShowTopButtons(isSheetHalf() || isPlaceCovered)
 				&& (bottomShown || activity.contextMenu.isVisible)
 				&& !activity.isTopToolbarActive
-		// The map without a sheet of OsmAnd's
-		val isBare = state.barVisible && bottomShown
-		state.layersVisible = isBare || state.barVisible && isSheetLow() && !isPlaceCovered
+		// The map without a sheet of OsmAnd's, and without a line of public transport that was looked for
+		val isBare = state.barVisible && bottomShown && !transitSheet.isOverMap
+		state.layersVisible = isBare || state.barVisible && (isSheetLow() && !isPlaceCovered || isSheetHalf() && transitSheet.isOverMap)
 		showLayer()
 		showCompass(active && !routeDialog && !arrival.isShown && !visibility.shouldHideCompass())
 		// Not over what was looked for, which has filters of its own in the list
@@ -534,7 +552,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// On a trip the map is there as a rule, and brought back by a button of its own
 		state.locationVisible = active && !routeDialog && !arrival.isShown && (!following || alongRoute)
 				&& visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown
+		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown && !transitSheet.isOverMap
 		val isHere = app.mapViewTrackingUtilities.isMapLinkedToLocation
 		// The map turns with the phone only while it is at the location, and not on a route
 		if (routing.isFollowingMode || routing.isRoutePlanningMode) {
@@ -655,7 +673,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/** How high that is, or the one of ours that lies over it: in OsmAnd's words. 0 without one. */
-	private fun sheetState(): Int = transitSheet.menuState?.takeIf { isPlaceCovered } ?: if (sheet() != null) activity.contextMenu.currentMenuState else 0
+	private fun sheetState(): Int = transitSheet.menuState?.takeIf { isPlaceCovered || transitSheet.isOverMap }
+		?: if (sheet() != null) activity.contextMenu.currentMenuState else 0
 
 	/** True while a place's sheet shows no more than its name, kind and buttons: its low state. */
 	private fun isSheetLow(): Boolean = sheetState() == MenuState.HEADER_ONLY
@@ -723,6 +742,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val isOpen = menu.isActive && menu.isVisible
 		val name = when {
 			isOpen -> menu.titleStr?.ifBlank { null }
+			transitSheet.isOverMap -> transitSheet.title
 			// The bar goes with the name in it, and comes back so when the directions there are left
 			app.routingHelper.isRoutePlanningMode -> state.placeTitle
 			else -> null
@@ -940,7 +960,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			return
 		}
 		// The street that OsmAnd found beside a dropped pin is not the name of anything
-		val place = state.placeTitle?.takeIf { activity.contextMenu.`object` != null }
+		val place = state.placeTitle?.takeIf { transitSheet.isOverMap || activity.contextMenu.`object` != null }
 		searchPage.open(state.searchTitle ?: place.orEmpty(), state.night)
 	}
 
@@ -1092,6 +1112,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			return
 		}
 		clearOnBack.isEnabled = false
+		if (transitSheet.isOverMap) {
+			transitSheet.close()
+		}
 		activity.contextMenu.close()
 		mapSearch.clear()
 	}

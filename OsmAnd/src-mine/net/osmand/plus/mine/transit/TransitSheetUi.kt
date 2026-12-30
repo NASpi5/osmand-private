@@ -43,6 +43,8 @@ internal fun TransitSheetUi(sheet: TransitSheet) {
 				when (page) {
 					is RunPage -> RunHead(sheet, page)
 					is BoardPage -> BoardHead(sheet, page)
+					is LinePage -> LineHead(sheet, page)
+					is StatesPage -> StatesHead(sheet)
 					null -> Unit
 				}
 			}
@@ -54,6 +56,8 @@ internal fun TransitSheetUi(sheet: TransitSheet) {
 			when (page) {
 				is RunPage -> RunRows(sheet, page, free)
 				is BoardPage -> BoardRows(sheet, page, free)
+				is LinePage -> LineRows(sheet, page, free)
+				is StatesPage -> StatesRows(sheet, page, free)
 				null -> Unit
 			}
 		}

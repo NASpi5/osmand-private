@@ -112,7 +112,7 @@ class Departures {
 			tag = LINES_TAG
 			setContent {
 				MineTheme(nightMode) {
-					LinesRow(state.board?.lines.orEmpty().ifEmpty { offline }) { if (isShown) menu.updateLayout() }
+					LinesRow(state.board?.lines.orEmpty().ifEmpty { offline }, { plugin?.openLine(it.id, state.place.latLon, nightMode) }) { if (isShown) menu.updateLayout() }
 				}
 			}
 		}
