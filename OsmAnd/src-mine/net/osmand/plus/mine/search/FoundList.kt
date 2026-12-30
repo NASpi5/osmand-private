@@ -1,13 +1,10 @@
 package net.osmand.plus.mine.search
 
-import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
 import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +19,7 @@ import net.osmand.data.LatLon
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
+import net.osmand.plus.mine.map.SheetView
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.place.mayDiffer
 
@@ -74,12 +72,6 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private val onClose: () -> Unit) {
 
 	val state = FoundListState()
-	val sheet = RisingSheet(HALF_SHARE) {
-		view.visibility = View.GONE
-		if (found.isEmpty()) {
-			emptyRows()
-		}
-	}
 
 	/** Called when the list has come to be about one part of the trip, or about all of it again. */
 	var onPart: () -> Unit = {}
@@ -108,10 +100,8 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	/** Whether the map has the room for it: no place, no page and no route is open. */
 	private var hasRoom = false
 
-	private val view: ComposeView = ComposeView(activity).apply {
-		visibility = View.GONE
-		setContent { FoundListUi(this@FoundList) }
-	}
+	private val view = SheetView(activity, HALF_SHARE, onGone = { if (found.isEmpty()) emptyRows() }) { FoundListUi(this) }
+	val sheet: RisingSheet get() = view.sheet
 
 	/** Whether it is all the way up, and only the search bar is left of the map. */
 	val isFull: Boolean get() = sheet.isShown && sheet.height == SheetHeight.FULL
@@ -128,20 +118,13 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	/** How much of the foot of the map it covers, or will once it is there. In pixels. */
 	val covered: Int
 		get() = if (sheet.height == SheetHeight.LOW) 0
-			else (((view.parent as? View)?.height ?: 0) * HALF_SHARE).toInt()
+			else (view.height * HALF_SHARE).toInt()
 
-	/** Where in the window its upper edge is, for the buttons that stand on it. Null while it is away. */
-	fun edge(spot: IntArray): Int? {
-		if (view.visibility != View.VISIBLE || view.height == 0) {
-			return null
-		}
-		view.getLocationInWindow(spot)
-		return spot[1] + minOf(sheet.edge, view.height.toFloat()).toInt()
-	}
+	fun edge(spot: IntArray): Int? = view.edge(spot)
 
 	fun attach(parent: ViewGroup, index: Int) {
 		scope = MainScope()
-		parent.addView(view, index, ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+		view.attach(parent, index)
 	}
 
 	fun detach() {
@@ -224,7 +207,7 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		state.draft = null
 		isNarrowed = false
 		sheet.hide()
-		if (view.visibility == View.GONE) {
+		if (view.isAway) {
 			emptyRows()
 		}
 	}
@@ -244,25 +227,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		state.night = night
 		if (!hasRoom || found.isEmpty() && !isWaiting) {
 			sheet.hide()
-		} else if ((found.isNotEmpty() || state.tripTitle != null) && !sheet.isShown) {
-			view.visibility = View.VISIBLE
-			sheet.show()
+		} else if (found.isNotEmpty() || state.tripTitle != null) {
+			view.show()
 		}
 	}
 
-	/** A tap on the map takes all that is over it away, and the next one brings it back: so it does with the list. */
-	fun fade(alpha: Float, isAway: Boolean) {
-		if (view.visibility == View.GONE) {
-			return
-		}
-		val visibility = if (isAway) View.INVISIBLE else View.VISIBLE
-		if (view.visibility != visibility) {
-			view.visibility = visibility
-		}
-		if (view.alpha != alpha) {
-			view.alpha = alpha
-		}
-	}
+	fun fade(alpha: Float, isAway: Boolean) = view.fade(alpha, isAway)
 
 	/** The map is moved: the list goes down to its first line. */
 	fun makeRoom() {

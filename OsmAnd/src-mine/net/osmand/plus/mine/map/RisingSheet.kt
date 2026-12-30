@@ -202,6 +202,9 @@ class RisingSheet(val halfShare: Float = HALF_SHARE, private val onGone: () -> U
 		/** Of the height of the screen, what it covers at half. */
 		const val HALF_SHARE = 0.5f
 
+		/** On a screen on its side there is map to both sides of it. */
+		const val WIDEST_DP = 640f
+
 		// A third of a second, and half a second after a finger: the same as OsmAnd's two sheets take, see SheetGlide
 		private const val BY_ITSELF = 900f
 	}

@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,7 +107,7 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 		val list = state.list
 		val hasNote = state.note.isNotEmpty()
 		if (list != null) {
-			DetailRow({ ListSign(list) }, { sheet.openList(list) }, if (hasNote) ({ sheet.copy(state.note) }) else null) {
+			DetailRow({ ListSign(list) }, if (sheet.takesList) ({ sheet.openList(list) }) else null, if (hasNote) ({ sheet.copy(state.note) }) else null) {
 				Column {
 					Text(stringResource(R.string.mine_place_in_list, list.name))
 					if (hasNote) {
@@ -256,14 +257,20 @@ private fun ListSign(list: SavedList) {
 
 /** One line of the details. [unfolded]: whether what a tap opens is open; null for a line that opens nothing. */
 @Composable
-private fun DetailRow(@DrawableRes iconId: Int, onClick: () -> Unit = {}, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
+private fun DetailRow(@DrawableRes iconId: Int, onClick: (() -> Unit)? = null, onCopy: (() -> Unit)? = null, unfolded: Boolean? = null, text: @Composable () -> Unit) =
 	DetailRow({ Icon(painterResource(iconId), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary) }, onClick, onCopy, unfolded, text)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DetailRow(sign: @Composable () -> Unit, onClick: () -> Unit, onCopy: (() -> Unit)?, unfolded: Boolean? = null, text: @Composable () -> Unit) {
+private fun DetailRow(sign: @Composable () -> Unit, onClick: (() -> Unit)?, onCopy: (() -> Unit)?, unfolded: Boolean? = null, text: @Composable () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = onCopy, onClick = onClick).heightIn(min = 52.dp)
+	// What a tap does nothing on does not answer to one either
+	val touch = when {
+		onClick != null -> Modifier.combinedClickable(onLongClick = onCopy, onClick = onClick)
+		onCopy != null -> Modifier.combinedClickable(remember { MutableInteractionSource() }, null, onLongClick = onCopy, onClick = {})
+		else -> Modifier
+	}
+	Row(Modifier.fillMaxWidth().then(touch).heightIn(min = 52.dp)
 		.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 		sign()
 		Spacer(Modifier.width(24.dp))

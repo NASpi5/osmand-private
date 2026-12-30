@@ -882,8 +882,9 @@ def make(night, satellite=False):
     # room for them. The places along a track are drawn as they are, and under them. OsmAnd's map markers are such pins too ----
     layout, paint = text(12, "text_major")
     small = {"icon-image": ["get", "image"], "icon-allow-overlap": True, "icon-size": ["interpolate", ["linear"], ["zoom"], 7, 0.6, 12, 1]}
-    for places_of in ("mapsand-track-points", "mapsand-saved"):
-        add(places_of, "symbol", source=places_of, minzoom=5,
+    # Those of a list can be in London, New York and Tokyo, and are to be seen together
+    for places_of, least in (("mapsand-track-points", 5), ("mapsand-saved", 0)):
+        add(places_of, "symbol", source=places_of, minzoom=least,
             layout={**pin_layout, **layout, **small, "text-field": ["step", ["zoom"], "", 11, ["coalesce", ["get", "name"], ""]]},
             paint=paint)
     add("mapsand-marker", "symbol", source="mapsand-markers", minzoom=2, layout={"icon-anchor": "bottom", **small})
