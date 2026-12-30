@@ -62,13 +62,16 @@ internal class KindPart(
 	private fun isNamed(place: Amenity, beginnings: List<String>): Boolean = place.name.orEmpty().let { name ->
 		mayHave(name, beginnings) && wordsOf(name).any { word -> beginnings.any { word.startsWith(it) } } }
 
+	/** Whether it goes by just one of the [words]: a restaurant called "Saffron". */
+	fun isCalled(place: Amenity): Boolean = isTold && place.name.orEmpty().let { mayHave(it, hints) && phrase(it) in words }
+
 	/** What the map says in words of the place about that, if its name does not have it: the sentence, or what stands around it in there. */
 	fun mention(place: Amenity): String? {
 		val text = place.getAdditionalInfo(Amenity.DESCRIPTION).orEmpty()
 		if (!isTold || isIn(place.name.orEmpty()) || !isIn(text)) {
 			return null
 		}
-		val told = text.split(SENTENCE_END).firstOrNull(::isIn)?.trim() ?: return null
+		val told = text.replace(NOTE, "").split(SENTENCE_END).firstOrNull(::isIn)?.trim { it.isWhitespace() || it in QUOTES } ?: return null
 		if (told.length <= MOST_QUOTED) {
 			return told
 		}
@@ -92,16 +95,26 @@ internal class KindPart(
 		}
 	}
 
-	/** Whether one of the [words] is in there. But a place with "no meat" has none, nor has one that is "meat free". And "Plant Hire" hires out diggers. */
+	/** Whether one of the [words] is in there. But what is "meat free" has none. And "Plant Hire" hires out diggers. */
 	private fun isIn(text: String): Boolean {
 		if (!mayHave(text, hints)) {
 			return false
 		}
-		val told = wordsAnew(text).map(::oneOf)
+		val told = phrase(text)
 		return words.any { phrase -> (0..told.size - phrase.size).any { at ->
 			val end = at + phrase.size
-			phrase.indices.all { told[at + it] == phrase[it] } && told.getOrNull(at - 1) !in NOT && told.getOrNull(end) !in NOT_AFTER
+			phrase.indices.all { told[at + it] == phrase[it] } && !isDenied(told, at) && told.getOrNull(end) !in NOT_AFTER
 				&& EXCLUDED !in told.subList(end, (end + SAID_AFTER).coerceAtMost(told.size)) } }
+	}
+
+	/** There is none of the word [at] that place: "no meat", "we do not serve any meat", "no meat or fish". */
+	private fun isDenied(told: List<String>, at: Int): Boolean {
+		var before = at - 1
+		while (told.getOrNull(before) in NOT_YET) {
+			// Before an "or" stands one more thing that there is none of
+			before -= if (told[before] in OR) 2 else 1
+		}
+		return told.getOrNull(before) in NOT
 	}
 
 	/** A quick look at the letters, before the text is taken apart. */
@@ -110,20 +123,27 @@ internal class KindPart(
 
 	companion object {
 		/** A text as it is looked for in names, each word as if there were one of it. */
-		fun phrase(text: String): List<String> = wordsAnew(text).map(::oneOf)
+		fun phrase(text: String): List<String> = wordsAnew(inPlainLetters(text)).map(::oneOf)
 
 		private val NAY = setOf("no", "none", "limited", "")
 
 		/** Where the map says in words what a place has. Not its notes: those are of who drew the map, for others who do. */
 		private val TOLD = listOf(Amenity.DESCRIPTION, "cuisine", "shop", "brewery_additional")
 		private val NOT = setOf("no", "not", "non", "without", "fancy")
+		private val OR = setOf("or", "nor")
+		/** Between one of those and what it is about. */
+		private val NOT_YET = OR + setOf("any", "serve", "sell")
 		private val NOT_AFTER = setOf("free", "hire", "rental", "repair")
 		/** "Shellfish and pork are excluded from menus". */
 		private const val EXCLUDED = "excluded"
 		private const val SAID_AFTER = 5
 		private const val PUB = "pub"
 		private const val HINT_LETTERS = 4
-		private val SENTENCE_END = Regex("(?<=[.!?])\\s+|[\\n;]")
+		/** But "i.e." and "St." are not the end of one. */
+		private val SENTENCE_END = Regex("(?<=[^.\\s]{3}[.!?])\\s+|[\\n;]")
+		/** Said by who drew the map: "[description from sign]". And many have copied a sign with quotes around it. */
+		private val NOTE = Regex("\\s*\\[[^\\]]*]")
+		private const val QUOTES = "\"\u201c\u201d"
 		private const val MOST_QUOTED = 90
 		private const val WORDS_AROUND = 8
 		private const val ASCII = 128

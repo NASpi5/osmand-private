@@ -99,7 +99,7 @@ def at_map():
         found = nodes()
         return shown(found, SEARCH_BAR) and shown(found, "Restaurants") and not shown(found, "Back")
     # A screen that cannot be read says nothing about what is open: no Back on it
-    if not again and until(nodes, 20):
+    if not again and not is_stuck() and until(nodes, 20):
         if bare():
             return True
         for _ in range(3):
@@ -1277,8 +1277,9 @@ def _():
     dump("areas-saved")
     check("the area on the screen is saved", saved and not saved[-1][1] and int(saved[-1][2]) > 10 and said,
           f"{saved and saved[-1][0]}; the scale at {far} m")
-    # The letters of the names come along: nine scripts of each of the map's three fonts
-    check("with the letters of its names", saved and int(saved[-1][3]) >= 27, saved and saved[-1][3])
+    # Nine scripts of each of the map's three fonts, but where they are made from the phone's own font these are on the phone already
+    own_ = int(sh(f"find /data/data/{PKG}/no_backup/map-letters -type f 2>/dev/null | wc -l").strip() or 0)
+    check("with the letters of its names", saved and (int(saved[-1][3]) >= 27 or own_ >= 27 and int(saved[-1][3]) == 0), (saved and saved[-1][3], own_))
     check("and is in the list", listed)
     back()
     at_map()
@@ -1958,6 +1959,70 @@ def _():
     got = opened and tap("Bakeries", 1, text_only=True) and until(brought, 40)
     check("More at the end of the chips has all kinds of places, and a tap finds those of one", got and got[0] == "list"
           and got[2] == ["Bakeries"], got)
+    tap_for("Clear", SEARCH_BAR)
+
+@step("things", 720, "things-typed things-meat things-full things-carne things-with things-said things-guessed", extra=True)
+def _():
+    """What somebody wants to eat or to buy, as in Google Maps: "meat" brings the butchers and the steakhouses around, in whichever language it is
+    typed. Its row is there with the keys and tells where one gets that. Where only what the map says of a place in words speaks for it, the list has
+    these words."""
+    def rows_of(found):
+        """What each of the rows says that its place is, from the top."""
+        return [text for _, text in sorted((bounds(n)[1], n.get("text").split(" · ")[0]) for n in found
+                                           if " · " in (n.get("text") or "") and bounds(n)[0] == 42 and not re.match("(Open|Closed)", n.get("text")))]
+    def names_of(found):
+        return [n.get("text") for n in sorted(found, key=lambda n: bounds(n)[1]) if n.get("text") and bounds(n)[0] == 42 and " · " not in n.get("text")
+                and not re.fullmatch(PLACES, n.get("text"))]
+    def looked_for(text, title):
+        since = typed(text)
+        there = row(title, 30)
+        enter()
+        got = until(brought, 60)
+        pinned = pins_drawn(since)
+        wait_map(ABOVE_LIST, 40)
+        time.sleep(1)
+        return there, got, pinned
+    since = typed("meat")
+    known = row("Meat")
+    shot("things-typed")
+    found = dump("things-typed")
+    check("what one can buy has a row with the keys, and it tells where one gets that",
+          known and shown(found, "Butchers, steakhouses and more", text_only=True), result_rows(found)[:3])
+    enter()
+    got = until(brought, 60)
+    pinned = pins_drawn(since)
+    wait_map(ABOVE_LIST, 40)
+    time.sleep(1)
+    shot("things-meat")
+    first = names_of(dump("things-meat"))
+    check("the search key puts the places that have it on the map and in the list", got and got[0] == "list" and got[2] == ["Meat"] and pinned and pinned[3] >= 8,
+          (got, pinned, first[:5]))
+    finger.move((540, 1900, 540, 600), ms=400, hold=150)
+    until(lambda: (top_of(nodes(), PLACES) or 9999) < 400, 20)
+    time.sleep(1)
+    shot("things-full")
+    found = dump("things-full")
+    are = rows_of(found)
+    check("there are butchers and places to eat among the first of them", any("utcher" in a for a in are) and any(re.match("Restaurant|Bar|Pub", a) for a in are), are)
+    there, got, pinned = looked_for("carne", "Meat")
+    shot("things-carne")
+    again_ = names_of(dump("things-carne"))
+    check("the same places by its name in another language", there and got and got[2] == ["Meat"] and first and again_[:3] == first[:3], (there, got, again_[:4], first[:4]))
+    there, got, pinned = looked_for("restaurants with meat", "Restaurants with meat")
+    shot("things-with")
+    are = rows_of(dump("things-with"))
+    check("restaurants that have it are no butchers", there and got and got[2] == ["Restaurants with meat"] and are and all("utcher" not in a for a in are), (there, got, are))
+    # One of the first is a restaurant that nothing but its description speaks for
+    there, got, pinned = looked_for("charcuterie", "Charcuterie")
+    shot("things-said")
+    found = dump("things-said")
+    said = [n.get("text") for n in shown(found, "“.*”", text_only=True)]
+    check("what the map says of a place in words is quoted where nothing else tells that it has it", there and got and got[0] == "list"
+          and any("charcuterie" in text.lower() for text in said), (there, got, said, names_of(found)))
+    there, got, pinned = looked_for("cargo pants", "Cargo pants")
+    shot("things-guessed")
+    dump("things-guessed")
+    check("what the lists do not have is looked for where such things are sold", there and got and got[0] == "list" and pinned and pinned[3] >= 5, (there, got, pinned))
     tap_for("Clear", SEARCH_BAR)
 
 @step("wishes", 420, "wishes-dogs wishes-dogs-off wishes-all-night wishes-near wishes-begun", extra=True)

@@ -255,7 +255,7 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		val text = query
 		if (type != null) {
 			startAreaSearch()
-			findType(type, box) { places ->
+			findType(type, box, from = box.centerLatLon) { places ->
 				if (places.none { box.containsLatLon(it.location) }) {
 					fitPins()
 				}
@@ -272,9 +272,10 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 	}
 
 	private fun findType(type: PoiUIFilter, box: RotatedTileBox, around: LatLon? = null, least: Int = 1,
-		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, onShown: (List<Amenity>) -> Unit) {
+		counts: ((Amenity) -> Boolean)? = null, isNearest: Boolean = around != null, from: LatLon = around ?: lastFix.origin(),
+		onShown: (List<Amenity>) -> Unit) {
 		val kind = (type as? KindFilter)?.kind
-		typeFinder.find(type, box, least, counts = counts, from = around ?: lastFix.origin()) { places, isUnsure ->
+		typeFinder.find(type, box, least, counts = counts, from = from) { places, isUnsure ->
 			handler.removeCallbacks(showSearching)
 			state.searchingArea = false
 			// The museums that everybody goes to, but the nearest petrol station. For meat a butcher before the supermarket at the corner

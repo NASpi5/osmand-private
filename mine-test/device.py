@@ -33,7 +33,16 @@ def until(test, seconds, every=1.0):
 
 ANR = re.compile(r".*(isn.t responding|not responding).*", re.I)
 
+# How often that was on the screen since the app was started last
+unanswered = 0
+
+def is_stuck():
+    """Android says again and again that the app does not respond: it waits for a window that is there no more, puts the dialog up anew every five seconds,
+    and the taps of a step go there. Only a new start ends that."""
+    return unanswered > 3
+
 def nodes(answer=True):
+    global unanswered
     # A dump fails ("null root node", "could not get idle state") while the app's UI thread is busy, which says
     # nothing about the screen. It then leaves the last dump in place, which shows an old screen
     for _ in range(6):
@@ -57,6 +66,7 @@ def nodes(answer=True):
             if n.get("text", "").lower() == "wait":
                 x, y = middle(n)
                 sh(f"input tap {x} {y}")
+                unanswered += 1
                 say("ANR dialog answered with Wait")
                 time.sleep(3)
                 return nodes(False)
@@ -369,6 +379,8 @@ def stop():
         # An engine that got through its start once is not on trial again while its app lives: a new screen of
         # the same app attaches, and says no more
         return bool(logged(rf"\(\s*{said[-1][1]}\): .*Map engine: started well", first))
+    global unanswered
+    unanswered = 0
     if asked and not until(through, 25):
         say("the new map engine has not said that it started well")
     time.sleep(1)

@@ -596,7 +596,8 @@ public class RoutingHelper {
 						voiceRouter.interruptRouteCommands();
 						voiceRouterStopped = true; // Prevents excessive execution of stop() code
 					}
-					if (!inRecalc && !wrongMovementDirection && !isDeviatedFromRoute) {
+					// Mapsand: that one is on the way as it was says nothing of the next one, which is still looked for
+					if (!inRecalc && !wrongMovementDirection && !isDeviatedFromRoute && !keptRoute.isOld()) {
 						routeRecalculationHelper.onRouteFollowed(System.currentTimeMillis());
 					} else {
 						routeRecalculationHelper.onRouteNotFollowed();
@@ -1071,6 +1072,11 @@ public class RoutingHelper {
 
 	public boolean isRouteBeingCalculated() {
 		return routeRecalculationHelper.isRouteBeingCalculated();
+	}
+
+	/** Mapsand: until the next route is there nothing leads one. False while the old one is kept, see mine.ways.KeptRoute. */
+	public boolean isRouteAwaited() {
+		return isRouteBeingCalculated() && !keptRoute.isOld();
 	}
 
 	@NonNull

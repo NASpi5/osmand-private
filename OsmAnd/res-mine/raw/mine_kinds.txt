@@ -77,7 +77,7 @@ Caribbean restaurants | | caribbean, caribbean food, jamaican, jerk chicken | re
 African restaurants | | african, african food, nigerian, nigerian restaurant, jollof, west african, west african restaurant | restaurant, fast_food | cuisine=african, cuisine=ethiopian, cuisine=moroccan, cuisine=senegalese, cuisine=egyptian
 Ethiopian restaurants | | ethiopian, ethiopian food, eritrean, eritrean restaurant | restaurant, fast_food, cafe | cuisine=ethiopian, ~ethiopia
 Moroccan restaurants | | moroccan, moroccan food, tagine | restaurant, fast_food, cafe | cuisine=moroccan, ~morocc
-American restaurants | | american food, american restaurant, american diner, diner, bbq, barbecue restaurant | restaurant, fast_food | cuisine=american, cuisine=diner, cuisine=barbecue, ~diner
+American restaurants | | american food, american restaurant, american diner, diner, bbq, barbecue, barbecue restaurant | restaurant, fast_food | cuisine=american, cuisine=diner, cuisine=barbecue, ~diner
 Brazilian restaurants | | brazilian, brazilian food, churrascaria, rodizio | restaurant, fast_food, cafe | cuisine=brazilian, ~brazil, ~rodizio
 Argentinian restaurants | | argentinian, argentinian food, argentine restaurant, argentinian steakhouse | restaurant | cuisine=argentinian, ~argentin
 Peruvian restaurants | | peruvian, peruvian food, ceviche | restaurant, fast_food, cafe | cuisine=peruvian, ~peru, ~ceviche
@@ -113,7 +113,7 @@ Vintage and second-hand | second_hand | second hand, second hand shop, second ha
 Discount shops | variety_store | discount store, pound shop, bargain store
 *Bookshops | books | book shop, bookstore, book store, book
 *Electronics shops | electronics, computer | electronics, electronics store, computer shop
-Phone shops | mobile_phone, telecommunication | mobile phone, mobile phone shop, phone repair, phone store
+Phone shops | mobile_phone, telecommunication | phone, mobile phone, mobile phone shop, phone repair, phone store
 *Hardware shops | hardware, doityourself, trade | diy, diy store, hardware store, hardware, tools, ironmonger, builders merchant
 Appliance shops | appliance, vacuum_cleaner | appliance, appliance shop, appliance store, kitchen appliances, household appliances, white goods
 Furniture shops | furniture, bed | furniture, furniture store, bed shop
@@ -143,7 +143,9 @@ Newsagents | newsagent, kiosk | newspaper, magazines, kiosk
 Stationers | stationery | stationery, stationery shop
 Art shops | art, shop_craft | art supplies, craft shop
 Music shops | musical_instrument, music | record shop, record store, guitar shop, instruments
-Vape shops | e_cigarette, tobacco | vape, vape shop, tobacconist
+Vape shops | e_cigarette | vape, vape shop
+Tobacconists | tobacco | tobacconist, tobacco shop, cigar shop
+Ticket offices | ticket | ticket, ticket office, ticket shop, ticket agency
 Pawnbrokers | pawnbroker, money_lender | pawn shop
 
 [Services]
@@ -154,7 +156,7 @@ Currency exchange | bureau_de_change, money_transfer | bureau de change, money e
 Post boxes | post_box | postbox, letter box, letterbox, mailbox
 *Parcel lockers | parcel_locker | parcel locker, parcel, inpost, amazon locker, locker
 Left luggage | luggage_locker | luggage storage, luggage lockers, baggage storage, bag storage
-Copy shops | copyshop, craft_printer | printing, print shop, photocopying, photocopy, printer
+Copy shops | copyshop, craft_printer | printing, print, print shop, photocopying, photocopy, printer
 Key cutting | craft_key_cutter, locksmith, craft_locksmith | keys, key cutter, locksmith
 Electronics repair | craft_electronics_repair | electronics repair shop, computer repair, computer repair shop, laptop repair, pc repair, mac repair, tv repair, printer repair | electronics, computer, mobile_phone | electronics_repair, ~repair, ~fix
 Shoe repair | shoe_repair, craft_shoemaker | cobbler, shoe repair shop
@@ -171,6 +173,21 @@ Estate agents | estate_agent | estate agent, letting agent, real estate
 Solicitors | lawyer, notary | lawyer, solicitor, notary
 Travel agents | travel_agency, travel_agent | travel agency
 Funeral directors | funeral_directors | funeral, funeral home, undertaker
+Plumbers | craft_plumber, craft_hvac | plumber, plumbing, emergency plumber, heating engineer, boiler repair
+Electricians | craft_electrician | electrician, emergency electrician
+Carpenters | craft_carpenter | carpenter, joiner, carpentry
+Builders | craft_builder, craft_roofer | builder, roofer, roofing, bricklayer
+Painters and decorators | craft_painter | decorator, painter and decorator, painting and decorating
+Glaziers | craft_glaziery, glaziery | glazier, window repair
+Gardeners | craft_gardener | gardener, gardening services, landscape gardener
+House cleaning | craft_cleaning | cleaning service, cleaning company, house cleaner
+Removals | moving_company | removal company, movers, moving company, man and van, house removals
+Dog grooming | pet_grooming | dog groomer, pet grooming | pet | ~groom
+Insurance | insurance | insurance broker, insurance company
+Accountants | accountant, tax_advisor | accountant, accounting, bookkeeper, tax adviser, tax advisor
+Job centres | | job centre, jobcentre, job centre plus, jobcentre plus, job center | employment_agency | ~job
+Recruitment agencies | employment_agency | recruitment agency, recruitment, employment agency, temp agency
+Architects | architect | architect
 Tool hire | tool_hire | tool rental
 Internet cafes | internet_cafe | internet cafe, cyber cafe
 Wi-Fi | internet_access_yes | wifi, free wifi, internet, internet access
@@ -263,6 +280,7 @@ Go-karting | karting | go karting, karting, go kart
 *+Libraries | library | library
 *+Hotels | hotel, motel | hotel, motel, accommodation, place to stay, somewhere to stay
 *Hostels | hostel | hostel, youth hostel, backpackers
+Mountain huts | alpine_hut, wilderness_hut | mountain hut, alpine hut, mountain refuge, bothy
 Guest houses | guest_house | guest house, b&b, b and b, bed and breakfast
 Holiday flats | apartment, chalet | holiday flat, holiday home, holiday let, holiday apartment, apartment, airbnb, self catering
 Campsites | camp_site, caravan_site | campsite, camping, caravan park
@@ -292,6 +310,9 @@ Horse riding | horse_riding, equestrian, stables | riding school, stables
 Rowing and canoeing | rowing, canoe, sailing | rowing, canoe, canoeing, kayak, kayaking, paddle boarding, sailing, water sports
 *Yoga | yoga, pilates | yoga, yoga studio, pilates
 Ice rinks | ice_rink, ice_skating | ice rink, ice skating
+^<Skiing | ski_resort, skiing, piste_downhill, piste_nordic, piste_snow_park | ski slope, ski resort, ski area, ski run, ski pass, lift pass, snow park, snowboarding, cross country skiing
+Ski lifts | aerialway_chair_lift, aerialway_drag_lift, aerialway_t_bar, aerialway_platter, aerialway_magic_carpet, aerialway_mixed_lift | ski lift, chair lift, chairlift, drag lift
+Ski hire | ski_rental | ski rental, snowboard hire, snowboard rental
 Skate parks | skateboard | skate park, skatepark
 ^Stadiums | stadium | stadium, arena
 Outdoor gyms | fitness_station | outdoor gym

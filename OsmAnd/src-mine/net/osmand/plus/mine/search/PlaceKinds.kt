@@ -90,23 +90,27 @@ class PlaceKind internal constructor(
 	/**
 	 * The nearest to a spot first. If they are [isMixed], those that surely have what is looked for come before those nearer by that only
 	 * may, and none of the kinds of places before all of the others: a butcher after some steakhouses, however many of these are nearer.
+	 * What is called just that may well be what is meant.
 	 */
 	fun inOrder(places: List<Amenity>, at: LatLon): List<Amenity> {
-		class Row(val place: Amenity, val rank: Int, val part: KindPart?, val metres: Double)
+		class Row(val place: Amenity, val rank: Int, val part: KindPart?, val metres: Double, val isCalled: Boolean)
 		val rows = places.map { place ->
 			val those = partsWith(place).toList()
-			Row(place, those.firstOrNull()?.rank ?: SURE, those.firstOrNull { !it.isTold }, MapUtils.getDistance(place.location, at))
+			Row(place, those.firstOrNull()?.rank ?: SURE, those.firstOrNull { !it.isTold }, MapUtils.getDistance(place.location, at),
+				those.any { it.isCalled(place) })
 		}.sortedBy { it.metres }
 		if (!isMixed) {
 			return rows.map { it.place }
 		}
-		val hasEnough = rows.count { it.rank == SURE } >= ENOUGH
+		// Where it only may be is of no use if there are so many that surely have it, and are as good as near
+		val last = rows.filter { it.rank == SURE }.getOrNull(ENOUGH - 1)?.metres
 		val before = HashMap<KindPart?, Int>()
-		return rows.filter { it.rank < MAYBE || !hasEnough }.map { row ->
+		return rows.filter { it.rank < MAYBE || last == null || it.metres * FARTHER[MAYBE] + LATER[MAYBE] < last + LATER[SURE] }.map { row ->
 			val turn = (before[row.part] ?: 0) + 1
 			before[row.part] = turn
 			val isNameless = row.place.name.isNullOrEmpty()
-			row to (row.metres * FARTHER[row.rank] + LATER[row.rank]) * turn * if (isNameless) NAMELESS else 1.0
+			row to if (row.isCalled) row.metres / NAMESAKE
+				else (row.metres * FARTHER[row.rank] + LATER[row.rank]) * turn * if (isNameless) NAMELESS else 1.0
 		}.sortedBy { it.second }.map { it.first.place }
 	}
 
@@ -114,13 +118,17 @@ class PlaceKind internal constructor(
 	fun isFor(tag: String, value: String): Boolean = parts.any { it.isFor(tag, value) }
 
 	/** Why a place is one of these where neither its kind nor its name tells that: what the map says in words of it. */
-	fun mentionIn(place: Amenity): String? = parts.firstNotNullOfOrNull { it.mention(place) }
+	fun mentionIn(place: Amenity): String? {
+		val types = typesOf(place)
+		return if (parts.any { !it.isTold && it.rank == SURE && it.accepts(place, types) }) null else parts.firstNotNullOfOrNull { it.mention(place) }
+	}
 
 	/**
 	 * Those of the places that are of the other [kind] too: "Restaurants with meat". Null if there are none. Any shop is one where that is
 	 * sold. [said]: what somebody calls it who looks for that, if it is not the title: "Restaurants with steak", which are no steakhouses.
 	 */
-	internal fun among(kind: PlaceKind, said: String? = null): PlaceKind? = if (kind.isAnyShop) inShops(said) else of(kind.title, kind, said, kind::mayBe)
+	internal fun among(kind: PlaceKind, said: String? = null): PlaceKind? =
+		if (!kind.isAnyShop) of(kind.title, kind, said, kind::mayBe) else if (isSold) inShops(said) else null
 
 	/** Where that is sold and not served: the butchers of a "meat shop". But a pie shop has tables. */
 	internal fun inShops(said: String? = null): PlaceKind = if (parts.none { part -> FOOD.any(part::mayBe) }) this
@@ -129,8 +137,10 @@ class PlaceKind internal constructor(
 	private fun of(places: String, kind: PlaceKind?, said: String?, isMeant: (String) -> Boolean): PlaceKind? {
 		val those = parts.mapNotNull { it.among(isMeant) }
 		val first = those.filter { !it.isTold }.minOfOrNull { it.rank } ?: return null
-		// An "Indian takeaway"
-		val called = if (title.endsWith(RESTAURANTS)) "${title.removeSuffix(RESTAURANTS)} ${inText(places)}" else "$places with ${said ?: inText(title)}"
+		// An "Indian takeaway", but "Pubs with British food": all pubs here are British
+		val nation = title.removeSuffix(RESTAURANTS)
+		val isShort = nation != title && (said == null || said.equals(nation, ignoreCase = true))
+		val called = if (isShort) "$nation ${inText(places)}" else "$places with ${said ?: inText(title)}"
 		return PlaceKind(called, those.map { it.at((it.rank - first).coerceAtLeast(SURE)) }, heading = heading, other = kind)
 	}
 
@@ -138,7 +148,7 @@ class PlaceKind internal constructor(
 	internal fun calledSo(text: String): PlaceKind {
 		val told = KindPart(emptyList(), parts.flatMap { it.types + it.maybe }.distinct(), words = listOf(KindPart.phrase(text)))
 		return PlaceKind(text.replaceFirstChar { it.uppercase() }, listOf(told) + parts.map { if (it.isTold) it.at(LIKELY) else it }.sortedBy { it.rank },
-			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) })
+			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) }, other = other)
 	}
 
 	/** All its types, as OsmAnd's filters take them. */
@@ -169,6 +179,8 @@ class PlaceKind internal constructor(
 		private val FARTHER = listOf(1.0, 2.5, 3.0)
 		private val LATER = listOf(100.0, 1500.0, 4000.0)
 		private const val NAMELESS = 3.0
+		/** By how much nearer a place counts that is called just what is looked for. */
+		private const val NAMESAKE = 5.0
 		/** With so many that surely have it, nobody wants to see where it may be as well. */
 		private const val ENOUGH = 15
 	}
@@ -188,6 +200,8 @@ internal fun stemOf(words: List<String>): String = words.filter { it != "and" }.
 internal fun oneOf(word: String): String {
 	val one = when {
 		word.length > 4 && word.endsWith("ies") -> word.dropLast(3) + "y"
+		// And one of the "cookies" is a "cookie"
+		word.length > 4 && word.endsWith("ie") -> word.dropLast(2) + "y"
 		LONG_PLURALS.any { word.endsWith(it) } -> word.dropLast(2)
 		else -> word
 	}
@@ -196,8 +210,15 @@ internal fun oneOf(word: String): String {
 	return if (isPlural) one.dropLast(1) else one
 }
 
+/** "Weißwein" and "œufs" as they are typed without these letters, which nothing else takes apart. */
+internal fun inPlainLetters(text: String): String =
+	if (text.none { it in TWO_IN_ONE }) text else text.map { TWO_IN_ONE[it] ?: it.toString() }.joinToString("")
+
+private val TWO_IN_ONE = mapOf('ß' to "ss", 'œ' to "oe", 'Œ' to "oe", 'æ' to "ae", 'Æ' to "ae")
+
 private const val SHOP = "shop"
-private val LONG_PLURALS = listOf("ches", "shes", "ses", "xes", "zes")
+/** But one of the "houses", "purses", "cheeses" and "prizes" has the "e" as well. */
+private val LONG_PLURALS = listOf("ches", "shes", "sses", "buses", "tuses", "puses", "lenses", "xes", "tzes", "atoes", "ngoes")
 private const val VOWELS = "aeiou"
 
 /** A title of one of our lists within a line of text: "steakhouses", but "Italian restaurants". */

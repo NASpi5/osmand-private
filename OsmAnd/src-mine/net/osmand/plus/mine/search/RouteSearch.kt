@@ -86,10 +86,20 @@ class RouteSearch(private val app: OsmandApplication) {
 	/** Whether there is a route to look along, of a trip that is planned or under way. */
 	val hasRoute: Boolean get() = app.routingHelper.let { (it.isRoutePlanningMode || it.isFollowingMode) && it.isRouteCalculated }
 
-	/** Calls [onFound] on the UI thread with the places of the kind along the route, in their order. */
-	fun ofKind(kind: PlaceKind, onFound: (List<PlaceOnWay>) -> Unit) = find(onFound) { search, way, reach ->
-		val filter = KindFilter(kind, app)
-		app.resourceManager.amenitySearcher.searchAmenitiesOnThePath(way.points, reach.toDouble(), filter, filter.wrapResultMatcher(search))
+	/** Calls [onFound] on the UI thread with the places of the kind along the route, in their order: those that only may have it if there are no others. */
+	fun ofKind(kind: PlaceKind, onFound: (List<PlaceOnWay>) -> Unit) {
+		val farthest = reaches().last()
+		// Those that only may have it, as close to the route as there are enough of them
+		var doubtful = emptyList<Amenity>()
+		find(onFound) { search, way, reach ->
+			val filter = KindFilter(kind, app)
+			val places = app.resourceManager.amenitySearcher.searchAmenitiesOnThePath(way.points, reach.toDouble(), filter, filter.wrapResultMatcher(search))
+			if (doubtful.size < ENOUGH) {
+				doubtful = places
+			}
+			val sure = if (kind.isMixed) places.filter { kind.rankOf(it) != PlaceKind.MAYBE } else places
+			if (sure.isEmpty() && reach == farthest) doubtful else sure
+		}
 	}
 
 	/** The same with the places of a name: "Tesco". */

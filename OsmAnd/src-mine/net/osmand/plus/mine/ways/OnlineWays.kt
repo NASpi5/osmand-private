@@ -144,8 +144,8 @@ class OnlineWays(private val app: OsmandApplication) {
 		val route = routing.route
 		return when {
 			failure == null && !hasTold(route) -> false
-			// It is asked again as the trip goes on, until there is one
-			!route.isCalculated -> routing.isFollowingMode && failure?.isPassing == true
+			// It is asked again as the trip goes on, until there is one: from the next road, if there is none here. With a route that lacks maps OsmAnd would look for no other
+			!route.isCalculated -> routing.isFollowingMode && failure != null && failure != Failure.TOO_FAR
 			routing.isFollowingMode || routing.isPauseNavigation -> true
 			else -> params.onlyStartPointChanged && isNear(route, params.start)
 		}

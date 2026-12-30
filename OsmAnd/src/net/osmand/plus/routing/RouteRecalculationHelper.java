@@ -245,10 +245,11 @@ class RouteRecalculationHelper {
 		return online != null && online.hasTold(route);
 	}
 
-	/** Mapsand: the server may still find the route of the last task: until then no maps are missing for it. */
+	/** Mapsand: the phone lacks maps for the route of the last task, but the server may still find it: until then none is missing. */
 	private boolean isLooking() {
 		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
-		return online != null && lastTask != null && online.isLooking(lastTask.params.calculationProgress);
+		return online != null && lastTask != null && lastTask.params.calculationProgress.hasAnyMissingMaps()
+				&& online.isLooking(lastTask.params.calculationProgress);
 	}
 
 	private boolean shouldAnnounceNewRoute(RouteCalculationResult res) {
@@ -616,7 +617,7 @@ class RouteRecalculationHelper {
 						routeCalcErrorShort = app.getString(R.string.empty_route_calculated);
 					}
 					app.getSettings().IGNORE_MISSING_MAPS = false; // reset on routing error
-					if (!routeCalcError.equals(last)) { // Mapsand: once is enough while it goes on trying
+					if (!params.onlyStartPointChanged || !routeCalcError.equals(last)) { // Mapsand: once is enough while it goes on trying
 						app.showToastMessage(routeCalcError);
 					}
 				}
@@ -642,7 +643,10 @@ class RouteRecalculationHelper {
 					task = tasksMap.remove(r);
 				}
 			}
-			if (t == null && task != null) {
+			// Mapsand: one that was given up says nothing: who drives beside the way, now off it and now on it, would ask the server each time
+			boolean isGivenUp = task != null && task.params.calculationProgress.isCancelled
+					&& !task.params.calculationProgress.memoryLimitExceeded && isTold(routingHelper.getRoute());
+			if (t == null && task != null && !isGivenUp) {
 				evalWaitInterval = task.evalWaitInterval;
 				lastRouteCalcError = task.routeCalcError;
 				lastRouteCalcErrorShort = task.routeCalcErrorShort;

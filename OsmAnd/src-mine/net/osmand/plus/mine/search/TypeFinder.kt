@@ -83,7 +83,8 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 			var counted = 0
 			var isUnsure = false
 			for (widening in WIDENINGS) {
-				if (widening.isForNone && counted > 0) {
+				// Who asks for one part of the map does not mean the only place at the other end of the country that surely has it
+				if (widening.isForNone && (counted > 0 || least == 1 && places.isNotEmpty())) {
 					break
 				}
 				// Further out there is only a spread of them: those close by stay
@@ -132,7 +133,8 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		}
 		val taken = HashSet<Pair<Int, Int>>()
 		val zoom = (box.zoom + 4).toFloat()
-		return (if (kind.isMixed) places.sortedBy { kind.rankOf(it) } else places).filter { place ->
+		// It takes a look at all that is said of a place to tell how surely it is one: once for each
+		return (if (kind.isMixed) places.map { it to kind.rankOf(it) }.sortedBy { it.second }.map { it.first } else places).filter { place ->
 			taken.add(MapUtils.getTileNumberX(zoom, place.location.longitude).toInt() to
 				MapUtils.getTileNumberY(zoom, place.location.latitude).toInt())
 		}

@@ -38,7 +38,12 @@ class KeptRoute {
 	 * have come before it.
 	 */
 	fun isLeftOut(route: RouteCalculationResult, ahead: MutableList<LatLon>?): Boolean {
-		val stop = (stops ?: return false).removeFirstOrNull()
+		val kept = stops ?: return false
+		// The route passes one by itself once that lies behind, as where nobody knew in a tunnel where the phone was
+		while (kept.size > route.intermediatePointsToPass) {
+			ahead?.remove(kept.removeAt(0))
+		}
+		val stop = kept.removeFirstOrNull()
 		if (stop != null && ahead?.remove(stop) == true) {
 			ahead.add(0, stop)
 			return false

@@ -136,7 +136,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 
 		/** What everybody around here knows by a name that is written much like the text. A "resturant" is no name. */
 		private val near: Meant? by lazy {
-			asked.trim().takeIf { corrects && !isKindBegun && kinds.named(it) == null && kinds.misspelt(it) == null }?.let { nearly(it, around) }
+			asked.trim().takeIf { corrects && !isKindBegun && kinds.wanted(it) == null && kinds.misspelt(it) == null }?.let { nearly(it, around) }
 		}
 
 		fun search(text: String) {
