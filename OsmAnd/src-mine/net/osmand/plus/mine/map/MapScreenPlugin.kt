@@ -26,6 +26,7 @@ import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
+import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
@@ -60,6 +61,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** And the page of a line that was looked for. */
 	internal var keptLine: TransitSheet.Kept? = null
+
+	/** And the list of saved places over the map. */
+	internal var keptList: ListSheet.Kept? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
@@ -372,10 +376,13 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** All of a line of London, by what TfL calls it. [around]: where one looks at it from. False if there is none of that name. */
 	fun openLine(id: String, around: LatLon, night: Boolean): Boolean = screen?.takeIf { isActive }?.openLine(id, around, night) == true
 
-	/** The page of saved places with one of its lists open, by OsmAnd's name for its group. */
+	/** Opens one of the lists of saved places over the map, by OsmAnd's name for its group, from the sheet of a place in it. */
 	fun openList(id: String, night: Boolean) {
 		screen?.takeIf { isActive }?.openList(id, night)
 	}
+
+	/** Whether the map has the room for that. */
+	val takesList: Boolean get() = screen?.takesList == true
 
 	/** Asks for the key that National Rail tells of its trains for. */
 	fun askRailKey() {

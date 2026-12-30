@@ -69,6 +69,9 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 	private ContextMenuLayer contextMenuLayer;
 	private boolean showFavorites;
 	private boolean showHiddenParking;
+	// Mapsand: the group whose list is open over the map
+	@Nullable
+	private String openList;
 	private float textScale = 1f;
 	private boolean textVisible;
 	private boolean nightMode;
@@ -133,7 +136,8 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 		boolean textVisible = isTextVisible();
 		boolean textVisibleChanged = this.textVisible != textVisible;
 		this.textVisible = textVisible;
-		boolean showFavorites = this.settings.SHOW_FAVORITES.get() || customObjectsDelegate != null;
+		// Mapsand: an open list shows its places in any case
+		boolean showFavorites = this.settings.SHOW_FAVORITES.get() || customObjectsDelegate != null || openList != null;
 		boolean showFavoritesChanged = !Algorithms.objectEquals(this.showFavorites, showFavorites);
 		this.showFavorites = showFavorites;
 		long favoritesChangedTime = favouritesHelper.getLastModifiedTime();
@@ -279,11 +283,23 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 		}
 	}
 
+	/** Mapsand: with the list of a group open the map shows the places of that, of a hidden one too, and of no other. Null: each group as it is set. */
+	public void setOpenList(@Nullable String group) {
+		if (!Algorithms.objectEquals(openList, group)) {
+			openList = group;
+			invalidated = true;
+		}
+	}
+
 	/**
 	 * The parking favorite stays on the map while the Parking position plugin is active,
 	 * even if its folder is hidden. Other points follow the visibility of their folder.
 	 */
 	private boolean isPointVisibleOnMap(@NonNull FavouritePoint point) {
+		// Mapsand: with a list open its places are there alone, beside home, work and the parked car
+		if (openList != null && !point.isSpecialPoint()) {
+			return openList.equals(point.getCategory());
+		}
 		return point.isVisible() || showHiddenParking && point.getSpecialPointType() == SpecialPointType.PARKING;
 	}
 
@@ -374,7 +390,7 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			List<FavouritePoint> points = customObjectsDelegate.getMapObjects();
 			showFavoritePoints(textScale, false, points);
 			favoritesMapLayerProvider.drawSymbols(mapRenderer);
-		} else if (settings.SHOW_FAVORITES.get() && favouritesHelper.isFavoritesLoaded()) {
+		} else if ((settings.SHOW_FAVORITES.get() || openList != null) && favouritesHelper.isFavoritesLoaded()) {
 			for (FavoriteGroup group : getFavoriteGroups()) {
 				boolean synced = isSynced(group);
 				List<FavouritePoint> points = new ArrayList<>(group.getPoints());
@@ -469,7 +485,7 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 
 	@Override
 	public void collectObjectsFromPoint(@NonNull MapSelectionResult result, @NonNull MapSelectionRules rules) {
-		if (settings.SHOW_FAVORITES.get() && result.getTileBox().getZoom() >= START_ZOOM) {
+		if ((settings.SHOW_FAVORITES.get() || openList != null) && result.getTileBox().getZoom() >= START_ZOOM) {
 			collectFavoritesFromPoint(result);
 		}
 	}

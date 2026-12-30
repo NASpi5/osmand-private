@@ -28,8 +28,6 @@ import net.osmand.data.LatLon
 import net.osmand.data.MapObject
 import net.osmand.data.PointDescription
 import net.osmand.data.SpecialPointType
-import net.osmand.gpx.GPXUtilities
-import net.osmand.osm.MapPoiTypes
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
@@ -144,27 +142,7 @@ class PlaceDetails {
 	private fun amenityOf(menu: MapContextMenu): Amenity? {
 		val place = menu.`object`
 		return place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
-			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: savedWith(it) }
-	}
-
-	/** What was saved with a place that the maps on the phone do not have. */
-	private fun savedWith(point: FavouritePoint): Amenity? {
-		val saved = point.amenityExtensions
-		val kind = saved[GPXUtilities.AMENITY_PREFIX + Amenity.SUBTYPE] ?: return null
-		val types = MapPoiTypes.getDefault()
-		val place = Amenity()
-		place.type = saved[GPXUtilities.AMENITY_PREFIX + Amenity.TYPE]?.let { types.getPoiCategoryByName(it) } ?: types.otherPoiCategory
-		place.subType = kind
-		place.name = point.name
-		place.setLocation(point.latitude, point.longitude)
-		for ((key, value) in saved) {
-			val own = key.removePrefix(GPXUtilities.OSM_PREFIX)
-			if (!key.startsWith(GPXUtilities.AMENITY_PREFIX) && !key.startsWith(Amenity.COLLAPSABLE_PREFIX)) {
-				place.setAdditionalInfo(own, value)
-			}
-		}
-		saved[GPXUtilities.AMENITY_PREFIX + Amenity.OPENING_HOURS]?.let { place.setAdditionalInfo(Amenity.OPENING_HOURS, it) }
-		return place
+			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: placeSavedWith(it) }
 	}
 
 	/** The saved place that the sheet is of. */
@@ -411,6 +389,9 @@ class PlaceSheet(private val context: Context, private val menu: MapContextMenu,
 
 	/** The place's pin is in sight again. */
 	fun showOnMap() = menu.openMenuHalfScreen()
+
+	/** Not on a trip and not while a route is planned: the list would take the map from that. */
+	val takesList: Boolean = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.takesList == true
 
 	fun openList(list: SavedList) {
 		PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.openList(list.id, night)

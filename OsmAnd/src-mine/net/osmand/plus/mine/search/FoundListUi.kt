@@ -58,6 +58,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.osmand.plus.R
+import net.osmand.plus.mine.map.MapPill
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Popping
 import net.osmand.plus.mine.map.RisingSheetUi
@@ -79,21 +80,9 @@ fun FoundListUi(list: FoundList) {
 	}) { below -> Rows(list, below) }
 	MineTheme(state.night) {
 		Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-			Popping(list.isFull) { MapButton(list) }
+			Popping(list.isFull) { MapPill(list.sheet) }
 		}
 		FilterPage(list)
-	}
-}
-
-/** Over a list that has the whole screen: back to the map. */
-@Composable
-private fun MapButton(list: FoundList) {
-	val colors = MaterialTheme.colorScheme
-	Surface(onClick = { list.sheet.moveTo(SheetHeight.LOW) }, shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
-		Row(Modifier.height(48.dp).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(painterResource(R.drawable.mine_ic_map), null, Modifier.size(20.dp))
-			Text(stringResource(R.string.mine_list_map), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-		}
 	}
 }
 

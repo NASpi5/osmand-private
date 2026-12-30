@@ -49,6 +49,9 @@ class MapScreenState {
 	/** The name of the place whose sheet is open. */
 	var placeTitle by mutableStateOf<String?>(null)
 
+	/** That of the list of saved places which is over the map. */
+	var listTitle by mutableStateOf<String?>(null)
+
 	// The search on the map
 	var searchTitle by mutableStateOf<String?>(null)
 	var areaOffered by mutableStateOf(false)

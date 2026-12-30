@@ -140,7 +140,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 @Composable
 private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 	val colors = MaterialTheme.colorScheme
-	val title = state.searchTitle ?: state.placeTitle
+	val title = state.searchTitle ?: state.listTitle ?: state.placeTitle
 	Surface(
 		onClick = screen::openSearch,
 		modifier = Modifier

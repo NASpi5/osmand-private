@@ -106,7 +106,7 @@ private fun Details(sheet: PlaceSheet, modifier: Modifier) {
 		val list = state.list
 		val hasNote = state.note.isNotEmpty()
 		if (list != null) {
-			DetailRow({ ListSign(list) }, { sheet.openList(list) }, if (hasNote) ({ sheet.copy(state.note) }) else null) {
+			DetailRow({ ListSign(list) }, if (sheet.takesList) ({ sheet.openList(list) }) else ({}), if (hasNote) ({ sheet.copy(state.note) }) else null) {
 				Column {
 					Text(stringResource(R.string.mine_place_in_list, list.name))
 					if (hasNote) {
