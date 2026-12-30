@@ -39,6 +39,8 @@ internal class StartSearch(private val host: SearchHost, private val way: Questi
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) = Unit
 
+	override fun onNothingHere() = Unit
+
 	override fun carryOut(choice: Choice, wishes: Set<Wish>) {
 		val place = placeOf(choice)
 		if (place == null && !asksWorld && services.isOn) {

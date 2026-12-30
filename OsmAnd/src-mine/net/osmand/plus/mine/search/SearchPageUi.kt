@@ -441,15 +441,16 @@ private fun Results(page: SearchPage) {
 					stringResource(R.string.mine_search_online, state.text.text.trim())) { page.searchOnline() }
 			}
 		}
-		OUTCOMES[state.online]?.let { outcome ->
-			item { Note(stringResource(if (state.online == Online.NO_CONNECTION) noConnectionText(LocalContext.current, outcome) else outcome)) }
+		val isNothing = state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING
+		if (state.online in OUTCOMES && !(isNothing && state.trouble == state.online)) {
+			item { Note(outcomeOf(state.online).orEmpty()) }
 		}
 		items(state.results.drop(named.size)) { ResultRow(it, page, typed = typed) }
-		if (state.results.isEmpty() && state.quick.isEmpty() && !state.searching && state.online != Online.NOTHING) {
+		if (isNothing) {
 			item {
 				Column(Modifier.padding(horizontal = SIGNS, vertical = 16.dp)) {
 					Text(stringResource(R.string.mine_nothing_found), style = MaterialTheme.typography.bodyLarge)
-					Text(stringResource(if (state.isCutOff) noConnectionText(LocalContext.current, R.string.mine_online_no_connection) else R.string.mine_nothing_found_try),
+					Text(outcomeOf(state.trouble) ?: stringResource(R.string.mine_nothing_found_try),
 						Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 				}
 			}
@@ -462,6 +463,13 @@ private fun Results(page: SearchPage) {
 			}
 		}
 	}
+}
+
+/** What came of a question to somebody online. Null if it had places, or if none went out. */
+@Composable
+private fun outcomeOf(online: Online?): String? {
+	val text = if (online == null) null else OUTCOMES[online]
+	return if (text == null) null else stringResource(if (online == Online.NO_CONNECTION) noConnectionText(LocalContext.current, text) else text)
 }
 
 @Composable
