@@ -4214,15 +4214,18 @@ def _():
     check("some of the map is left above it, darker than the sheet", strip < 235 and paper >= 250, (strip, paper))
     # OsmAnd's rows make the page longer than the screen
     tap("More details", 3)
-    before = top_of(nodes(), "More details") or top_of(nodes(), "Fewer details")
-    since = now()
-    finger.move((540, 1700, 540, 1300), ms=120)
-    time.sleep(3)
+    # What the emulator makes of the finger's speed is a quarter of it at times, and the page runs as far as that tells it to. Of nothing it does not run
+    for _ in range(3):
+        before = top_of(nodes(), "More details") or top_of(nodes(), "Fewer details")
+        since = now()
+        finger.move((540, 1700, 540, 1300), ms=120)
+        time.sleep(3)
+        speed = [int(m[1]) for m in logged(r"Sheet: let go at -?\d+, (-?\d+) pixels", since)]
+        if not speed or speed[-1]:
+            break
     shot("sheet-read")
     found = dump("sheet-read")
     after = top_of(found, "More details") or top_of(found, "Fewer details")
-    # What the emulator makes of the finger's speed is a quarter of it at times, and the page runs as far as that tells it to
-    speed = [int(m[1]) for m in logged(r"Sheet: let go at -?\d+, (-?\d+) pixels", since)]
     run = None if before is None or after is None else before - after - 400
     check("thrown, its page runs on after the finger", before and speed and (run is None or run > (200 if speed[-1] < -2000 else 10)),
           (before, after, speed))
@@ -5734,11 +5737,13 @@ def _():
         check("the later ones of its line are beside it", len(tabs) >= 3, [clock for _, clock in tabs])
         lines = logged(r"Journey on the map: (\d+) stops, (\d+) points", since)
         check("the map shows where it goes", lines and int(lines[-1][1]) >= 15 and int(lines[-1][2]) > 50, lines and lines[-1][0])
+        first = stops_listed(found, from_)
         pull_up((540, 1900, 540, 500), from_, text_only=True)
         shot("stops-way")
         found = dump("stops-way")
+        # The list goes on by itself for a bit where the finger left the page
         listed = stops_listed(found, from_)
-        check("its stops have their times", len(listed) >= 8 and in_time(listed) and {"Oxford Road Station", "Aquatics Centre"} <= {stop[0] for stop in listed},
+        check("its stops have their times", len(listed) >= 8 and in_time(listed) and {"Oxford Road Station", "Aquatics Centre"} <= {stop[0] for stop in first + listed},
               [stop[:2] for stop in listed])
         since = now()
         tap("Aquatics Centre", 1, text_only=True)
@@ -7109,25 +7114,26 @@ def _():
         time.sleep(3)
         shot("faster-again")
         found, seen = dump("faster-again"), screen()
-        pale = spots(seen, OTHER_ROUTE, (0, 480, 1080, 1600))
         check("it is offered again once it saves much more", again_ and shown(found, offer, text_only=True), [m[0] for m in logged("Trip: .*|Traffic: .*", since)])
         tap("Take it", 0.5, text_only=True)
         taken = until(lambda: logged("Trip: the route is another now", since), 20, every=0.5)
-        # The way back is there for ten seconds, and a look at the screen takes some of them here. The map comes some seconds after its lines have changed
-        turned = 0
+        # The way back is there for ten seconds, and a look at the screen takes some of them here. The map comes some seconds after its lines have changed,
+        # and may have made room for the whole way anew: what tells is that nothing is pale or held up any more
+        def lines(of):
+            return [len(spots(of, colours, (0, 480, 1080, 1600))) for colours in (OTHER_ROUTE, [SLOWER, STANDING], ROUTE_LINE)]
+        before, turned = lines(seen), False
         for _ in range(3):
             time.sleep(1)
             after = screen()
-            if on_engine():
-                blue = set(spots(after, ROUTE_LINE, (0, 480, 1080, 1600)))
-                turned = sum(spot in blue for spot in pale)
-            if not on_engine() or turned >= len(pale) * 0.6:
+            now_ = lines(after)
+            turned = before[0] >= 15 and before[1] >= 15 and now_[0] < before[0] / 3 and now_[1] < before[1] / 3 and now_[2] > before[2]
+            if not on_engine() or turned:
                 break
         back_ = tap("Undo", 1, text_only=True)
         shot("faster-taken", after)
         check("a tap takes it, and for a moment there is a way back", taken and back_, [m[0] for m in logged("Trip: .*", since)])
         if on_engine():
-            check("the way that was pale is the route on the map now", len(pale) >= 15 and turned >= len(pale) * 0.6, f"{turned} of {len(pale)}")
+            check("the way that was pale is the route on the map now", turned, (before, now_))
         returned = until(lambda: len(logged("Trip: the route is another now", since)) >= 2, 20)
         time.sleep(3)
         shot("faster-back")

@@ -72,6 +72,10 @@ def step(name, seconds, shots, always=False, extra=False):
     """A step: about how long it takes (measured in run 48969763466), which decides whether an earlier one can be done
     again, and the screenshots it must take. always: each emulator needs it. extra: only when asked for by name."""
     def register(f):
+        # The later one would write over the pictures of the earlier
+        twice = {s for each in steps for s in each.shots} & set(shots.split())
+        if twice:
+            sys.exit(f"step {name} has pictures of another step: " + ", ".join(sorted(twice)))
         steps.append(Step(name, seconds, shots.split(), f, always, extra))
         return f
     return register
