@@ -99,7 +99,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					}
 				}
 				AnimatedVisibility(
-					visible = state.layersVisible && !screen.isListFull && (state.areaOffered || state.searchingArea),
+					visible = state.isBare && !screen.isListFull && (state.areaOffered || state.searchingArea),
 					modifier = Modifier.align(Alignment.CenterHorizontally),
 					enter = fadeIn() + slideInVertically { -it / 2 },
 					exit = fadeOut()

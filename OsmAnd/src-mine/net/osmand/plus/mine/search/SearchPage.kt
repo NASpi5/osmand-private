@@ -54,10 +54,12 @@ import net.osmand.plus.search.history.SearchHistoryHelper
 import net.osmand.plus.search.listitems.QuickSearchListItem
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.HistorySource
+import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -209,6 +211,20 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (app.searchHistoryHelper.getHistoryEntries(false).isEmpty()) {
 			recentSearches.clear()
 		}
+		handler.removeCallbacks(readPast)
+		handler.postDelayed(readPast, PAST_MILLIS)
+	}
+
+	/**
+	 * What was looked for before, as it was read last: the list of the page as such, and that for a point of a route. Read again once
+	 * something has changed there, and not only when the page opens: rows that move under a finger are tapped by mistake.
+	 */
+	private val past = ConcurrentHashMap<Boolean, List<Recent>>()
+
+	private val readPast = Runnable {
+		if (!state.open) {
+			Thread { listOf(false, true).forEach { past[it] = recentPlaces.list(it) } }.start()
+		}
 	}
 
 	private var keysTaken = false
@@ -312,6 +328,20 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		open("", night, null, NewWay())
 	}
 
+	/** What the page is about, for the screen that comes once the phone is turned. */
+	class Kept(internal val text: String, internal val point: PointType?, internal val way: NewWay?, internal val travel: ApplicationMode?)
+
+	/** Null if it is not there. */
+	fun keep(): Kept? = if (state.open) Kept(query.trim(), state.routePoint, state.newWay, state.travel) else null
+
+	fun restore(kept: Kept) {
+		if (kept.way != null) {
+			state.travels = modesInOrder(app)
+			state.travel = kept.travel
+		}
+		open(kept.text, app.daynightHelper.isNightMode(ThemeUsageContext.MAP), kept.point, kept.way)
+	}
+
 	/** One of the ends is to be typed. What is there already stands in the field, and what is typed takes its place. */
 	fun chooseEnd(point: PointType) {
 		state.routePoint = point
@@ -351,6 +381,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val to = end.at ?: app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) }
 		if (to == null) {
 			app.showShortToastMessage(R.string.mine_way_no_start)
+			// The page may have made room for the map, and what was chosen there stays
+			open("", state.night, null, NewWay(start))
+			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
 		close()
@@ -1118,6 +1151,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun remove(recent: Recent) {
 		state.removing = null
+		past.clear()
 		state.recents = state.recents - recent
 		state.history = state.history?.mapNotNull { days -> PastDays(days.title, days.all - recent).takeIf { it.all.isNotEmpty() } }
 		Thread {
@@ -1151,8 +1185,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well
 		val forRoute = pointAsked != null
+		past[forRoute]?.let { state.recents = it }
 		Thread {
 			val recents = recentPlaces.list(forRoute)
+			past[forRoute] = recents
 			onlinePlaces.keep(app.searchHistoryHelper.getHistoryEntries(true))
 			app.runInUIThread {
 				state.recents = recents
@@ -1165,6 +1201,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		private val LOG = PlatformUtil.getLog(SearchPage::class.java)
 		private const val TYPING_MILLIS = 120L
 		private const val EXIT_MILLIS = 250L
+		private const val PAST_MILLIS = 500L
 		private const val PLACE_ZOOM = 16
 		/** By their titles in mine_kinds.txt. */
 		private val FIRST_KINDS = listOf("Restaurants", "Hotels", "Petrol stations", "Doctors", "Attractions")

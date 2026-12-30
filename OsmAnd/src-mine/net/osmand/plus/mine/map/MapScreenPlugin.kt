@@ -27,6 +27,7 @@ import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.search.KnownMaps
+import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.traffic.TrafficTimes
@@ -50,6 +51,9 @@ import java.util.function.Consumer
 class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	private var screen: MapScreen? = null
+
+	/** The search page of the screen before this one, which went because the phone was turned. */
+	internal var keptSearch: SearchPage.Kept? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)

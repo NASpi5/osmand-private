@@ -44,7 +44,7 @@ class TflLines(private val open: () -> BufferedReader) {
 
 	/** "Tube status", "train delays": it is about all of them. */
 	fun areAllMeant(text: String): Boolean {
-		val words = wordsOf(text).filter { it !in ARTICLES }
+		val words = wordsOf(text).filter { it !in ARTICLES && it != "and" }
 		return words.size in 2..MOST_WORDS && words.any { it in SOME_LINES } && words.any { it in STATES || it in LINE_WORDS } && words.all { it in SOME_LINES || it in STATES || it in LINE_WORDS }
 	}
 

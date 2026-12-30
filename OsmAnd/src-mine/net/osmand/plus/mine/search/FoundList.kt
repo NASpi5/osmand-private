@@ -74,7 +74,12 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 	private val onClose: () -> Unit) {
 
 	val state = FoundListState()
-	val sheet = RisingSheet(HALF_SHARE) { view.visibility = View.GONE }
+	val sheet = RisingSheet(HALF_SHARE) {
+		view.visibility = View.GONE
+		if (found.isEmpty()) {
+			emptyRows()
+		}
+	}
 
 	/** Called when the list has come to be about one part of the trip, or about all of it again. */
 	var onPart: () -> Unit = {}
@@ -198,6 +203,10 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 				"${state.filters.size} filters of ${state.all.size}")
 			narrow()
 			if (!atOnce) {
+				if (state.chosen.isEmpty()) {
+					// The last filter was turned off meanwhile
+					pins.show(places)
+				}
 				onPins()
 			}
 			follow(hasRoom, state.night)
@@ -215,6 +224,15 @@ class FoundList(private val activity: MapActivity, private val pins: SearchPinsL
 		state.draft = null
 		isNarrowed = false
 		sheet.hide()
+		if (view.visibility == View.GONE) {
+			emptyRows()
+		}
+	}
+
+	/** Out of sight they would still be read on, and what a stop at each of them costs worked out. */
+	private fun emptyRows() {
+		state.places = emptyList()
+		state.doubtful = emptyList()
 	}
 
 	/** The cross at the head of the list of a trip. */

@@ -2220,7 +2220,7 @@ internal class EngineHost private constructor(
 	 * The place of the map's own that shows nearest to a spot on the screen, within a fingertip: a sign with
 	 * or without a name (a car park, a cash machine), or the name of a town, a part of one, a country or a lake.
 	 */
-	fun placeAt(tapped: PointF): TilePlace? {
+	fun placeAt(tapped: PointF): TappedPlace? {
 		val map = map
 		if (destroyed || map == null || map.style == null || placeLayers.isEmpty()) {
 			return null
@@ -2229,16 +2229,21 @@ internal class EngineHost private constructor(
 		val point = toScreen(tapped.x, tapped.y)
 		val reach = TAP_REACH_DP * density
 		val area = RectF(point.x - reach, point.y - reach, point.x + reach, point.y + reach)
+		var isUnder = true
 		val features = try {
 			// What is drawn under the finger itself goes before what is only near: the name of a sign that was
 			// tapped, not the suburb whose name starts beside it
-			map.queryRenderedFeatures(point, *placeLayers).ifEmpty { map.queryRenderedFeatures(area, *placeLayers) }
+			map.queryRenderedFeatures(point, *placeLayers).ifEmpty {
+				isUnder = false
+				map.queryRenderedFeatures(area, *placeLayers)
+			}
 		} catch (e: RuntimeException) {
 			LOG.warn("Map engine: could not ask the map what is at a tap", e)
 			return null
 		}
 		var nearest: TilePlace? = null
 		var nearestDistance = Float.MAX_VALUE
+		var isOnName = false
 		for (feature in features) {
 			val at = feature.geometry() as? Point ?: continue
 			if (abs(at.latitude()) > 90.0) {
@@ -2248,9 +2253,12 @@ internal class EngineHost private constructor(
 			// The sign of a place stands over it, on its foot: the finger is on the head
 			val aside = onScreen.x - point.x
 			val under = onScreen.y - point.y
-			val distance = min(hypot(aside, under), hypot(aside, under - PinShape.SIGN.height * density))
+			val overHead = under - PinShape.SIGN.height * density
+			val distance = min(hypot(aside, under), hypot(aside, overHead))
 			if (distance < nearestDistance) {
 				nearestDistance = distance
+				// The room that a sign keeps free around itself counts as under the finger as well. Its name is in the line of its middle
+				isOnName = isUnder && distance > PinShape.SIGN.radius * density && min(abs(under), abs(overHead)) < NAME_DP * density
 				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation
 				val number = feature.id()
 				val id = number?.toLongOrNull() ?: number?.toDoubleOrNull()?.toLong() ?: 0L
@@ -2259,7 +2267,7 @@ internal class EngineHost private constructor(
 					textOf(feature, "name:latin").orEmpty(), textOf(feature, "name_en").orEmpty(), at.latitude(), at.longitude())
 			}
 		}
-		return nearest
+		return nearest?.let { TappedPlace(it, if (isOnName) 0f else nearestDistance) }
 	}
 
 	private fun textOf(feature: Feature, key: String): String? = try {
@@ -2455,6 +2463,9 @@ internal class EngineHost private constructor(
 		private const val CHECK_TURNED = 10f
 
 		private const val TAP_REACH_DP = 14f
+
+		/** Half the height of a name of two lines. */
+		private const val NAME_DP = 14f
 
 		/**
 		 * Two fingers: a pinch begins when their distance has changed by so many dp, and under a turn that

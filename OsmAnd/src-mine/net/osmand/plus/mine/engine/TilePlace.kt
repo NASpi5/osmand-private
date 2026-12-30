@@ -7,6 +7,9 @@ import net.osmand.osm.PoiType
 import net.osmand.osm.edit.Entity.EntityType
 import java.util.concurrent.ConcurrentHashMap
 
+/** A place of the map that a finger is on, or near: [far] pixels from the middle of its sign. Nothing at all if it is on its name. */
+internal class TappedPlace(val place: TilePlace, val far: Float)
+
 /** A place as the tiles of the map tell of it. */
 class TilePlace(
 	/** Its number at OpenStreetMap times ten, plus 1 for a point, 2 for a line and 3 for an area. 0 where the tile does not tell. */
