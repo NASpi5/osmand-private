@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
 from far import DRIVEN, FORT, FarServer, metres, road
+from photon import PhotonServer
 from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
 from traffic import TrafficServer, lengths, together
@@ -187,6 +188,9 @@ def run(step, later):
                     (OUT / f"failed-{step.name.replace(' ', '-')}-1-{name}.png").write_bytes(picture.read_bytes())
             say("once more:", step.name)
     return list(results)
+
+# Of what nobody here knows the search asks this one, and not komoot's
+photon = PhotonServer()
 
 exec((pathlib.Path(__file__).parent / "steps.py").read_text())
 

@@ -3,10 +3,8 @@ package net.osmand.plus.mine.search
 import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.WorkerThread
-import net.osmand.binary.ObfConstants
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
-import net.osmand.osm.edit.Entity.EntityType
 import net.osmand.util.MapUtils
 import org.json.JSONArray
 import org.json.JSONException
@@ -21,19 +19,19 @@ import kotlin.math.roundToInt
 
 /**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
- * written, postcodes. Two services, and neither asks for a key (a third is asked by [WorldPlaces]):
+ * written, postcodes. Two services, and neither asks for a key ([WorldPlaces] and [Photon] ask two more, while somebody types):
  *
  * - Nominatim knows the names, addresses and outlines of all of OpenStreetMap. Its rules
  *   (https://operations.osmfoundation.org/policies/nominatim/) allow no search while a text is being typed and a
  *   request a second at most, and want to be told which app asks. So it is asked for what somebody sends off: by a
  *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
- *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: never the phone's
- *   own place. And it is asked for the address and the hours of a place that [WorldPlaces] or [TilePlaces] have named,
+ *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: where the phone is, it
+ *   is not told. And it is asked for the address and the hours of a place that [WorldPlaces], [Photon] or [TilePlaces] have named,
  *   once that is opened. The rules also want an app to be able to go to another server without an update: see [server].
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
- * Its switch is on our settings page, and turns [WorldPlaces] and [TilePlaces] off as well.
+ * Its switch is on our settings page, and turns [WorldPlaces], [Photon] and [TilePlaces] off as well.
  */
 class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
@@ -153,22 +151,22 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	private fun readPlace(found: JSONObject, ranking: NameRanking): OnlinePlace? {
 		val latitude = text(found, "lat").toDoubleOrNull() ?: return null
 		val longitude = text(found, "lon").toDoubleOrNull() ?: return null
-		val address = found.optJSONObject("address") ?: JSONObject()
-		val street = listOf(text(address, "house_number"), first(address, STREETS)).filter { it.isNotEmpty() }.joinToString(" ")
+		val parts = found.optJSONObject("address") ?: JSONObject()
+		val address = OnlineAddress(text(parts, "house_number"), first(parts, STREETS), first(parts, PARTS), text(parts, "postcode"), first(parts, TOWNS),
+			text(parts, "country"), text(parts, "country_code"))
 		val names = LinkedHashSet<String>()
 		names.add(text(found, "name"))
 		found.optJSONObject("namedetails")?.let { all -> NAMES.forEach { names.add(text(all, it)) } }
 		names.remove("")
 		// The Sagrada Família is the Basilica of the Holy Family in English, but that is not what was typed
 		val name = names.firstOrNull { ranking.fits(it) } ?: names.firstOrNull()
-			?: street.ifEmpty { text(found, "display_name").substringBefore(',') }
+			?: address.street.ifEmpty { text(found, "display_name").substringBefore(',') }
 		if (name.isEmpty()) {
 			return null
 		}
-		val where = listOf(street.ifEmpty { first(address, PARTS) }, first(address, TOWNS), text(address, "country"))
-			.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(", ")
-		return OnlinePlace(name, names.filter { it != name }, kind(found), where, LatLon(latitude, longitude),
-			zoom(found.optInt("place_rank", HOUSE_RANK)), id = number(found), address = written(address, name),
+		return OnlinePlace(name, names.filter { it != name }, kindInWords(text(found, "category"), text(found, "type"), text(found, "addresstype")),
+			address.inShort(name), LatLon(latitude, longitude), zoomOfRank(found.optInt("place_rank", HOUSE_RANK)),
+			id = osmNumber(text(found, "osm_type"), found.optLong("osm_id")), address = address.inFull(name),
 			tags = tags(found.optJSONObject("extratags") ?: JSONObject()), outline = found.optJSONObject("geojson")?.let(::outline))
 	}
 
@@ -195,32 +193,6 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 			sum += from.getDouble(0) * to.getDouble(1) - to.getDouble(0) * from.getDouble(1)
 		}
 		return abs(sum)
-	}
-
-	/** OpenStreetMap numbers points, lines and areas apart, and OsmAnd puts that into the number. */
-	private fun number(found: JSONObject): Long? {
-		val type = when (text(found, "osm_type")) {
-			"node" -> EntityType.NODE
-			"way" -> EntityType.WAY
-			"relation" -> EntityType.RELATION
-			else -> return null
-		}
-		val id = found.optLong("osm_id")
-		return if (id > 0) ObfConstants.createMapObjectIdFromCleanOsmId(id, type) else null
-	}
-
-	/** "221B Baker Street, London NW1 6XE, United Kingdom", or "Carrer de Mallorca 401, 08013 Barcelona, Spain". */
-	private fun written(address: JSONObject, name: String): String {
-		val country = text(address, "country_code")
-		val number = text(address, "house_number")
-		val road = first(address, STREETS)
-		// A town has all of its postcodes there
-		val code = text(address, "postcode").takeIf { ';' !in it && ',' !in it }.orEmpty()
-		val town = first(address, TOWNS)
-		val street = if (country in NUMBER_FIRST) listOf(number, road) else listOf(road, number)
-		val place = if (country in CODE_LAST) listOf(town, code) else listOf(code, town)
-		return listOf(if (road.isEmpty()) "" else street.joinToString(" ").trim(), place.joinToString(" ").trim(), text(address, "country"))
-			.filter { it.isNotEmpty() && it != name }.joinToString(", ")
 	}
 
 	/** Those that a place's sheet has a use for. Nominatim has the keys as OpenStreetMap writes them: "diet:vegan". */
@@ -266,32 +238,6 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		}
 	}
 
-	/** OpenStreetMap's word for what a place is, as a person would write it: "bus_stop" is "Bus stop". */
-	private fun kind(found: JSONObject): String {
-		val category = text(found, "category")
-		val type = text(found, "type")
-		val word = when {
-			category == "highway" && type != "bus_stop" -> "street"
-			category == "boundary" || category == "place" -> text(found, "addresstype")
-			type == "yes" -> if (category == "building") "" else category
-			else -> type
-		}
-		return if (word == "house" || word == "house_number") ""
-			else word.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
-	}
-
-	/** By Nominatim's ranks: 4 is a country, 8 a state, 12 a county, 16 a town, 19 a part of one, 26 a street, 30 a house. */
-	private fun zoom(rank: Int): Int = when {
-		rank <= 5 -> 5
-		rank <= 9 -> 7
-		rank <= 13 -> 10
-		rank <= 16 -> 12
-		rank <= 21 -> 14
-		rank <= 25 -> 15
-		rank <= 27 -> 16
-		else -> 17
-	}
-
 	private fun first(o: JSONObject, keys: Array<String>): String =
 		keys.firstNotNullOfOrNull { key -> text(o, key).takeIf { it.isNotEmpty() } }.orEmpty()
 
@@ -326,9 +272,6 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		private val STREETS = arrayOf("road", "pedestrian", "footway", "square")
 		private val PARTS = arrayOf("suburb", "quarter", "neighbourhood", "borough")
 		private val TOWNS = arrayOf("city", "town", "village", "hamlet", "municipality", "county", "state")
-		/** Where the number of a house goes before its street, and where a postcode goes after its town. */
-		private val NUMBER_FIRST = setOf("gb", "ie", "us", "ca", "au", "nz", "fr", "lu", "mc", "za", "in", "sg", "hk", "my", "ph")
-		private val CODE_LAST = setOf("gb", "ie", "us", "ca", "au", "nz", "in", "sg", "hk", "ph")
 		private val SITES = arrayOf("website", "contact:website", "url")
 		private val PHONES = arrayOf("phone", "contact:phone", "contact:mobile", "mobile")
 		private val TAGS = setOf("opening_hours", "description", "wikipedia", "wikidata", "wikimedia_commons", "email", "cuisine",
