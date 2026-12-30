@@ -179,6 +179,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** What stands beside its pin on the map. */
 	private var nameByPin: String? = null
+	private var isPlaceOpen = false
 
 	/** Directions from where the phone is, while the user is asked whether the app may know that. */
 	private var waitingWay: AskedWay? = null
@@ -347,6 +348,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.mapLayers.mapControlsLayer
 			.addCustomMapButton(roundButtons, false, false, false, true)
 		hideIdleCompass()
+		plugin.keptSearch?.let(searchPage::restore)
+		plugin.keptSearch = null
 	}
 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
@@ -356,12 +359,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	fun detach() {
-		if (!activity.isChangingConfigurations) {
+		if (activity.isChangingConfigurations) {
+			plugin.keptSearch = searchPage.keep()
+		} else {
 			timeWindow.close()
 		}
 		// The questions for a key go with the screen
 		plugin.tomtom.endTrial()
 		plugin.transitSources.rail.endTrial()
+		// It would stay beside the next pin without a name: the map knows it longer than this screen lives
+		MapEngine.namePin(null)
 		phoneTurn.detach()
 		mapFit.detach()
 		plugin.trafficTimes.removeListener(onTraffic)
@@ -545,6 +552,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				&& !activity.isTopToolbarActive
 		// The map without a sheet of OsmAnd's, and without a line of public transport that was looked for
 		val isBare = state.barVisible && bottomShown && !transitSheet.isOverMap
+		state.isBare = isBare
 		state.layersVisible = isBare || state.barVisible && (isSheetLow() && !isPlaceCovered || isSheetHalf() && transitSheet.isOverMap)
 		showLayer()
 		showCompass(active && !routeDialog && !arrival.isShown && !visibility.shouldHideCompass())
@@ -615,7 +623,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Whether the map shows more than it does by itself. Not looked at with every picture of the map. */
 	private fun showLayer() {
 		val now = SystemClock.uptimeMillis()
-		if (now >= layersKnownUntil) {
+		if (now >= layersKnownUntil || layersSheet.state.open) {
 			layersKnownUntil = now + LAYERS_MILLIS
 			state.hasLayer = layersSheet.isAnyOn
 		}
@@ -759,6 +767,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			nameByPin = beside
 			MapEngine.namePin(beside)
 			activity.refreshMap()
+		}
+		if (isOpen != isPlaceOpen) {
+			isPlaceOpen = isOpen
+			if (isOpen) {
+				mapSearch.onPlaceOpened()
+			}
 		}
 		val place = if (isOpen) menu.`object` else null
 		if (place !== openPlace) {

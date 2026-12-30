@@ -24,6 +24,8 @@ class MapScreenState {
 	var night by mutableStateOf(false)
 	var barVisible by mutableStateOf(false)
 	var layersVisible by mutableStateOf(false)
+	/** No sheet lies on the map. */
+	var isBare by mutableStateOf(false)
 	/** The map shows more than it does by itself: lines, traffic, pictures from above. */
 	var hasLayer by mutableStateOf(false)
 	/** While the map is not north up, or leans back: how far it is turned. */

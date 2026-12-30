@@ -165,7 +165,7 @@ public class MapActions {
 				appMode = routePointAppMode;
 			}
 		}
-		ApplicationMode mode = appMode != null ? appMode : getRouteMode();
+		ApplicationMode mode = appMode != null ? appMode : getRouteMode(gpxFile != null);
 		if (app.getSettings().getApplicationMode() != ApplicationMode.DEFAULT) {
 			app.getSettings().setApplicationMode(mode, false);
 		}
@@ -226,6 +226,10 @@ public class MapActions {
 	}
 
 	public ApplicationMode getRouteMode() {
+		return getRouteMode(false);
+	}
+
+	private ApplicationMode getRouteMode(boolean alongTrack) {
 		MarkersPlanRouteContext planRouteContext = app.getMapMarkersHelper().getPlanRouteContext();
 		if (planRouteContext.isNavigationFromMarkers() && planRouteContext.getSnappedMode() != ApplicationMode.DEFAULT) {
 			planRouteContext.setNavigationFromMarkers(false);
@@ -246,9 +250,10 @@ public class MapActions {
 					settings.LAST_ROUTING_APPLICATION_MODE != ApplicationMode.DEFAULT) {
 				mode = settings.LAST_ROUTING_APPLICATION_MODE;
 			}
-			// Mapsand: the way of travelling that directions had the last time, as in Google Maps
+			// Mapsand: the way of travelling that directions had the last time, as in Google Maps. No bus goes along a track
 			ApplicationMode last = settings.LAST_ROUTE_APPLICATION_MODE.get();
-			if (last != ApplicationMode.DEFAULT && ApplicationMode.values(app).contains(last)) {
+			if (last != ApplicationMode.DEFAULT && ApplicationMode.values(app).contains(last)
+					&& !(alongTrack && last.isDerivedRoutingFrom(ApplicationMode.PUBLIC_TRANSPORT))) {
 				mode = last;
 			}
 		}

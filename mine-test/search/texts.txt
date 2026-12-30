@@ -2055,6 +2055,7 @@ superloop sl8 | Bus SL8 | line
 tube status | Tube and train status | line
 tfl status | Tube and train status | line
 london tube lines | Tube and train status | line
+Tube and train status | Tube and train status | line
 train delays | Tube and train status | line
 > jubilee | ~Jubilee line
 > victoria l | ~Victoria line

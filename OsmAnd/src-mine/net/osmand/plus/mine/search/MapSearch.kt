@@ -217,6 +217,9 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 		}
 	}
 
+	/** The sheet of a place opens, and the map moves to that by itself: no other part of it is looked at. */
+	fun onPlaceOpened() = waitForMap()
+
 	/** A place of the list is opened, and the map goes there. */
 	fun leave(place: Amenity) {
 		left = Left(mapView.rotatedTileBox, state.areaOffered, place.location)
@@ -245,6 +248,8 @@ class MapSearch(private val activity: MapActivity, private val pins: SearchPinsL
 
 	/** Repeats the search in the part of the map that is in view. */
 	fun searchArea() {
+		// The map does not go back to where it was before
+		left = null
 		val box = mapView.rotatedTileBox
 		val type = type
 		val text = query

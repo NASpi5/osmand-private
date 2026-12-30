@@ -249,7 +249,7 @@ object MapEngine {
 	internal fun tapOnAttribution(point: PointF): Boolean = current?.tapOnAttribution(point.x, point.y) ?: false
 
 	/** The place of the map's own that shows at a spot on the screen, if the engine draws the map. */
-	internal fun placeAt(point: PointF): TilePlace? = current?.placeAt(point)
+	internal fun placeAt(point: PointF): TappedPlace? = current?.placeAt(point)
 
 	/**
 	 * OsmAnd's location layer tells what it would paint over the map now, and the engine draws that with its
@@ -360,20 +360,19 @@ object MapEngine {
 	 */
 	@JvmStatic
 	fun isOnHead(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, reach: Float): Boolean =
-		farFromSign(latitude, longitude, tapped, box, true)?.let { it <= reach } == true
+		farFromSign(latitude, longitude, tapped, box, PinShape.SIGN.height)?.let { it <= reach } == true
 
 	/**
-	 * How far a finger is, in pixels, from the middle of the sign that this engine has at a place: over it if the sign [stands] on its
-	 * foot there. Null on OsmAnd's own map.
+	 * How far a finger is, in pixels, from the middle of the sign that this engine has at a place, which is [height] dp over that. Null on
+	 * OsmAnd's own map.
 	 */
-	fun farFromSign(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, stands: Boolean): Float? {
+	fun farFromSign(latitude: Double, longitude: Double, tapped: PointF, box: RotatedTileBox, height: Float): Float? {
 		val host = current ?: return null
 		val x = box.getPixXFromLatLon(latitude, longitude)
 		val y = box.getPixYFromLatLon(latitude, longitude)
 		val foot = host.onScreen(x, y) ?: PointF(x, y)
 		val tap = host.onScreen(tapped.x, tapped.y) ?: tapped
-		val height = if (stands) PinShape.SIGN.height * box.density else 0f
-		return hypot(tap.x - foot.x, tap.y - foot.y + height)
+		return hypot(tap.x - foot.x, tap.y - foot.y + height * box.density)
 	}
 
 	/**

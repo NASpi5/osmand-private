@@ -2242,12 +2242,18 @@ def _():
     lower = until(lambda: (top_of(nodes(), SHEET, text_only=True) or 0) >= 700, 15)
     check("a tap on the address brings the map back into sight", lower, top_of(nodes(), SHEET, text_only=True))
     whole_sheet()
-    tap(r"(Open|Closed)( · .*)?", 2, text_only=True)
+    # The head of the sheet says the same, and is under the bar by now
+    row_ = shown(nodes(), r"(Open|Closed)( · .*)?", text_only=True)
+    if row_:
+        sh("input tap {} {}".format(*middle(row_[-1])))
+    time.sleep(2)
     shot("place-week")
     found = dump("place-week")
     days = [d for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday") if shown(found, d)]
     check("the hours open to the week", len(days) >= 5 and shown(found, r"\d+(:\d\d)? ?[ap]m – \d+(:\d\d)? ?[ap]m"), days)
-    tap(r"(Open|Closed)( · .*)?", 1, text_only=True)
+    if row_:
+        sh("input tap {} {}".format(*middle(row_[-1])))
+    time.sleep(1)
     tap("Photo 1", 4)
     shot("place-photo")
     found = dump("place-photo")
@@ -2455,7 +2461,7 @@ def end_trip():
         tap("End the trip", 1)
     return wait_for(SEARCH_BAR, 30)
 
-@step("trip screen", 660, "trip-card trip-turn trip-moved trip-whole trip-raised trip-voice trip-lost trip-ask trip-left-out", extra=True)
+@step("trip screen", 700, "trip-card trip-fast trip-turn trip-moved trip-whole trip-raised trip-voice trip-lost trip-ask trip-left-out", extra=True)
 def _():
     """What there is to see and to do on a trip, as in Google Maps: the card with the next turn has those after it beside it, and the map goes to each. A map that
     was moved has a button that brings it back, another shows all of the way. The sheet at the foot has the rest when it is pulled up, with all turns in a list.
@@ -2477,6 +2483,26 @@ def _():
     check("the map is with the phone, and no button is there for that", not shown(found, "My location") and not shown(found, FOLLOW) and shown(found, "Whole route")
           and shown(found, "Search along the route"))
     hangs = shown(found, "And then", text_only=True)
+
+    # The speed comes with the location: a phone that tells one and stays where it is does for what the badge makes of it, and the screen is at rest
+    fills = [[(0x2B, 0x2F, 0x33), (0x3A, 0x3F, 0x44)], [(0xF2, 0xAC, 0x20)], [(0xC5, 0x28, 0x1C)]]
+    seen_as = []
+    for knots in (8, 19.6, 30, 0):
+        adb("emu", "geo", "fix", "-0.1276", "51.5072", "0", "10", str(knots))
+        time.sleep(4)
+        says_ = nodes()
+        seen, speed, unit = screen(), speed_shown(says_), shown(says_, "mph")
+        if speed is None or not unit:
+            continue
+        left, top, right, bottom = bounds(unit[0])
+        limit = [int(n.get("text")) for n in shown(says_, r"\d+", text_only=True) if right <= bounds(n)[0] < right + 200 and abs(middle(n)[1] - top) <= 60]
+        shares = [sum(seen.count(colour, (left - 12, top - 70, right + 6, bottom + 4), 12) for colour in colours) for colours in fills]
+        if limit:
+            meant = 0 if speed <= limit[0] else 1 if speed < limit[0] + 5 else 2
+            seen_as.append((speed, limit[0], meant, shares.index(max(shares)) if max(shares) else None))
+        if knots == 30:
+            shot("trip-fast")
+    check("the badge has the speed and the limit, dark, amber or red", len(seen_as) == 4 and len({s[2] for s in seen_as}) == 3 and all(s[2] == s[3] for s in seen_as), seen_as)
 
     # A finger on the card takes it to the turn after that
     before, since = screen(), now()
@@ -2604,7 +2630,7 @@ def _():
 @step("arrival", 660, "arrival-way arrival-there arrival-parked arrival-car-parks", extra=True)
 def _():
     """The end of a trip by car, on a page of our own: where one is, how long it took, how far and how fast it was. The parking spot is kept at a tap, and car parks
-    around there are a tap away. On the way the badge with the speed and the limit goes by whether one keeps to that. A trial drive moves the location."""
+    around there are a tap away. A trial drive moves the location."""
     at_map()
     opened = tap_for("Map layers", ENGINE)
     armed = opened and tap_for("Trial drive at the next Start", "Trial drive at the next Start: on")
@@ -2616,42 +2642,16 @@ def _():
     wait_for(ROUTE, 90)
     since = now()
     going = tap_for("Start|Go", "Stop navigation", 30)
-    def badge(found):
-        """The speed, the limit beside it, and where both are."""
-        speed, unit = speed_shown(found), shown(found, "mph")
-        if speed is None or not unit:
-            return None
-        left, top, right, bottom = bounds(unit[0])
-        limit = [int(n.get("text")) for n in shown(found, r"\d+", text_only=True) if bounds(n)[0] >= right and abs(middle(n)[1] - top) <= 60 and bounds(n)[0] < right + 200]
-        return speed, limit[0] if limit else None, (left - 12, top - 70, right + 6, bottom + 4)
-    def state(told):
-        speed, limit, _ = told
-        return None if limit is None else 0 if speed <= limit else 1 if speed < limit + 5 else 2
-    fills = [[(0x2B, 0x2F, 0x33), (0x3A, 0x3F, 0x44)], [(0xF2, 0xAC, 0x20)], [(0xC5, 0x28, 0x1C)]]
-    seen_as = []
-    # A map that goes with the car keeps the emulator's graphics so busy that what is on the screen is some seconds old
-    tap("Whole route", 1)
-    end = time.time() + 45
-    while time.time() < end and len(seen_as) < 5:
-        told = badge(nodes())
-        seen = screen()
-        later = badge(nodes())
-        # It may have changed while the screen was read
-        if told and later and state(told) is not None and state(told) == state(later):
-            shares = [sum(seen.count(colour, told[2], 12) for colour in colours) for colours in fills]
-            seen_as.append((told[:2], state(told), shares.index(max(shares)) if max(shares) else None))
+    tap("Whole route", 20)
     shot("arrival-way")
-    dump("arrival-way")
     tap("Follow again", 1)
-    right = sum(meant == is_ for _, meant, is_ in seen_as)
-    check("the badge has the speed and the limit, in the colour that goes with them", going and armed and right and right * 2 >= len(seen_as), seen_as)
     there = until(lambda: logged("Trip: the page at its end is there", since), 300, every=3)
     time.sleep(3)
     edge = (top_of(nodes(), "You have arrived", text_only=True) or 1750) - 80
     shows = there and until(lambda: screen().count(PIN_RED, (0, 150, 1080, edge)) > 900, 40)
     shot("arrival-there")
     found = dump("arrival-there")
-    check("where the trip ends a page says so, with the name of the place", there and shown(found, "You have arrived", text_only=True) and shown(found, "National Gallery.*", text_only=True)
+    check("where the trip ends a page says so, with the name of the place", armed and going and there and shown(found, "You have arrived", text_only=True) and shown(found, "National Gallery.*", text_only=True)
           and shown(found, "Done", text_only=True), [n.get("text") for n in found if n.get("text")][:12])
     check("with the time, the distance and the speed of the trip", all(shown(found, name, text_only=True) for name in ("on the way", "in all", "on average"))
           and shown(found, TIME, text_only=True) and shown(found, FAR, text_only=True) and shown(found, r"[\d.,]+ mph", text_only=True))
@@ -4491,24 +4491,29 @@ def _():
     found = dump("line-ways")
     check("a tap on one of them opens its page", at and northern and int(northern[-1][1]) >= 4 and named(found, "Northern line"), northern and northern[-1][0])
     ways_, whole = [], "Tube · .* to .*"
-    pull_up((540, 1900, 540, 500), whole, text_only=True)
-    for _ in range(6):
+    for go in range(7):
         found = nodes()
         ways_ = [n for n in shown(found, ".+ – .+", text_only=True) if bounds(n)[3] < 2250]
         if len(ways_) > 1:
             break
-        finger.move((540, 1900, 540, 1100), ms=400, hold=150)
+        # The page of all lines may have been at full height, and this one is then
+        if go == 0:
+            pull_up((540, 1900, 540, 500), whole, text_only=True)
+        else:
+            finger.move((540, 1900, 540, 1100), ms=400, hold=150)
         time.sleep(1.5)
     chosen, ends = None, None
     if len(ways_) > 1:
-        chosen = sorted((middle(n), n.get("text")) for n in ways_)[1]
+        # The way that goes by the nearest station is chosen already, with a tick before its name
+        chosen = min((middle(n), n.get("text")) for n in ways_)
         sh("input tap {} {}".format(*chosen[0]))
         time.sleep(2)
         ends = re.fullmatch(r"(.+) – (.+?)( via .+)?", chosen[1])
     shot("line-other")
     found = dump("line-other")
     first_ = ends and [bounds(n)[1] for n in shown(found, re.escape(ends[1]), text_only=True)]
-    check("where a line has more than one way to go, each of them has a chip and its own stations", ends and first_, [n.get("text") for n in ways_])
+    ticked = chosen and [n.get("text") for n in shown(found, re.escape(chosen[1]), text_only=True) if bounds(n)[0] > chosen[0][0] - (bounds(ways_[0])[2] - bounds(ways_[0])[0]) // 2 + 20]
+    check("where a line has more than one way to go, each of them has a chip and its own stations", ends and first_ and ticked, ([n.get("text") for n in ways_], ticked))
     sh("cmd uimode night yes")
     time.sleep(5)
     for _ in range(4):

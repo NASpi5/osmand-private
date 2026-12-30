@@ -55,7 +55,7 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 				}
 			saved(ranking).filter { place -> rows.none { isSame(it, place) } }.take(MOST_SAVED).mapTo(rows) { it }
 		}
-		ofLines.filter { !it.isMeant }.mapTo(rows, ::row)
+		ofLines.filter { line -> !line.isMeant && rows.none { it.text.title == line.line.title } }.mapTo(rows, ::row)
 		if (named == null && !onlyPlaces) {
 			kinds.begunBy(question.name).map { row(search(it, question.isNearMe, question.wishes)) }
 				.filter { kind -> rows.none { it.text.title == kind.text.title } }.take(MOST_KINDS).mapTo(rows) { it }
