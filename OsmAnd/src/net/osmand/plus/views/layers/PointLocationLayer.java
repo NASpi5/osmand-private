@@ -72,6 +72,8 @@ public class PointLocationLayer extends OsmandMapLayer
 		implements OsmAndLocationListener, OsmAndCompassListener, IContextMenuProvider {
 
 	private static final int MODEL_3D_MAX_SIZE_DP = 6;
+	// Mapsand: a map that turns with the phone is up to so many degrees behind it, see getBeamTurn
+	private static final int MAP_BEHIND = 20;
 	protected static final float BEARING_SPEED_THRESHOLD = 0.1f;
 	protected static final int MIN_ZOOM = 3;
 	protected static final int RADIUS = 7;
@@ -619,6 +621,20 @@ public class PointLocationLayer extends OsmandMapLayer
 				&& settings.VIEW_ANGLE_VISIBILITY.getModeValue(appMode).isVisible(isArrow ? MOVE : STAY);
 	}
 
+	/**
+	 * Mapsand: the way the beam points. While the map turns with the phone that is up the screen: the map goes after the compass on a
+	 * spring, and a beam that did so by itself went ahead of it and back. Only what the map is further behind shows on the beam as well.
+	 */
+	@Nullable
+	private Float getBeamTurn(@NonNull RotatedTileBox box) {
+		Float heading = locationProvider.getHeading();
+		if (heading == null || !mapViewTrackingUtilities.isTurningWithPhone()) {
+			return heading;
+		}
+		double ahead = MapUtils.degreesDiff(heading, -box.getRotate());
+		return -box.getRotate() + (float) (Math.abs(ahead) <= MAP_BEHIND ? 0 : ahead - Math.signum(ahead) * MAP_BEHIND);
+	}
+
 	@Nullable
 	private Float getBearingToShow(@Nullable Location location) {
 		if (!locationOutdated && location != null && !isDiscOnly()) {
@@ -689,8 +705,8 @@ public class PointLocationLayer extends OsmandMapLayer
 					atCentre, box.getPixDensity(), isAnimateMyLocation(),
 					// The place where the phone was last is a grey dot and no more, as in Google Maps
 					shouldShowLocationRadius(currentMarkerState) && !locationOutdated ? lastKnownLocation.getAccuracy() : 0,
-					shouldShowBeam(box, lastKnownLocation, bearing != null) ? locationProvider.getHeading() : null,
-					locationProvider.getCompassAccuracy(),
+					shouldShowBeam(box, lastKnownLocation, bearing != null) ? getBeamTurn(box) : null,
+					mapViewTrackingUtilities.isTurningWithPhone(), locationProvider.getCompassAccuracy(),
 					withMap ? Float.valueOf(-box.getRotate()) : bearing, withMap,
 					// The disc of ours, unless the profile has another icon of OsmAnd's
 					LocationIcon.STATIC_DEFAULT.name().equals(locationIconName) ? null : locationIcon,

@@ -23,6 +23,16 @@ def carried_to(latitude, longitude, knots, course):
         total ^= byte
     adb("emu", "geo", "nmea", f"${said}*{total:02X}")
 
+@contextmanager
+def offline():
+    """The phone has no network meanwhile."""
+    sh("svc wifi disable; svc data disable")
+    time.sleep(4)
+    try:
+        yield
+    finally:
+        sh("svc wifi enable; svc data enable")
+
 def say(*text):
     print(*text, flush=True)
 

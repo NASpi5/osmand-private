@@ -90,6 +90,8 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 	private boolean followingMode;
 	private boolean routePlanningMode;
 	private boolean showViewAngle;
+	// Mapsand: the map goes after the compass
+	private boolean turnsWithPhone;
 	private String locationProvider;
 	private Location myLocation;
 	private long myLocationTime;
@@ -200,8 +202,10 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 			if (routePlanningMode) {
 				preventCompassRotation = MapRouteInfoMenu.isRelatedFragmentVisible(mapView);
 			}
-			if (settings.isCompassMode(COMPASS_DIRECTION) && !preventCompassRotation && allowRotationAfterReset()
-					&& !trackingPaused) {
+			// Mapsand: the layer of the location asks for this as well
+			turnsWithPhone = settings.isCompassMode(COMPASS_DIRECTION) && !preventCompassRotation && allowRotationAfterReset()
+					&& !trackingPaused;
+			if (turnsWithPhone) {
 				if (Math.abs(MapUtils.degreesDiff(mapView.getRotate(), -val)) > 1.0) {
 					mapView.setRotate(-val, false);
 				}
@@ -215,6 +219,11 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 		if (contextMenu != null && headingChanged) {
 			contextMenu.updateCompassValue(val);
 		}
+	}
+
+	/** Mapsand: whether the map goes after the compass. */
+	public boolean isTurningWithPhone() {
+		return turnsWithPhone;
 	}
 
 	public void setDashboard(DashboardOnMap dashboard) {
