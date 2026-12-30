@@ -5,7 +5,9 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import net.osmand.plus.R
 import net.osmand.plus.mine.transit.TripTime
+import net.osmand.plus.mine.transit.dayOf
 import java.util.Date
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -68,6 +70,12 @@ fun timeAndDay(context: Context, at: Date): String = DateUtils.formatDateTime(co
 
 /** The same for a full hour, as short as it goes: "6 PM", "Sun 6 PM". */
 fun hourAndDay(context: Context, at: Date): String = DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_TIME or dayOf(at))
+
+/** The hour of one end of a trip, with its day only if the [other] end is on another one: who drives all night arrives on "Fri, 06:10". */
+fun timeBeside(context: Context, at: Date, other: Date): String {
+	val zone = TimeZone.getDefault()
+	return if (dayOf(at.time, zone) == dayOf(other.time, zone)) DateFormat.getTimeFormat(context).format(at) else timeAndDay(context, at)
+}
 
 /** An hour, for under a bar: "18:00", "6 PM", "6:30 PM". */
 internal fun clockHour(context: Context, at: Date): String = if (DateFormat.is24HourFormat(context)) DateFormat.format("HH:mm", at).toString()

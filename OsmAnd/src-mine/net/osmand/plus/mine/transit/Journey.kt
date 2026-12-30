@@ -28,11 +28,15 @@ class Journey(
 	/** The first ride, which decides when to leave; null for a way on foot. */
 	val firstRide: Leg? = legs.firstOrNull { !it.isWalk }
 
-	/** What one walks before that. */
+	/** What one walks before that, or is driven. */
 	val walkBefore: Int = legs.takeWhile { it.isWalk }.sumOf { it.minutes }
 
 	/** What one walks in all. */
-	val walk: Int = legs.filter { it.isWalk }.sumOf { it.minutes }
+	val walk: Int = legs.filter { it.isWalk && !it.isDriven }.sumOf { it.minutes }
+
+	/** The first stop is too far to walk to, or the last one to walk from. */
+	val isDrivenAtStart: Boolean = legs.takeWhile { it.isWalk }.any { it.isDriven }
+	val isDrivenAtEnd: Boolean = legs.takeLastWhile { it.isWalk }.any { it.isDriven }
 
 	/** How many buses or trains one gets into. */
 	val rides: Int = legs.count { !it.isWalk }
@@ -108,7 +112,7 @@ class Stop(
 
 /** One part of a journey: a walk, or a ride on one line. */
 class Leg(
-	/** As TfL calls it: walking, bus, tube, dlr, overground, elizabeth-line, national-rail, tram, river-bus, cable-car, coach. */
+	/** As TfL calls it: walking, bus, tube, dlr, overground, elizabeth-line, national-rail, tram, river-bus, cable-car, coach. And [DRIVE]. */
 	val mode: String,
 	val lineId: String?,
 	/** The name of the line or the number of the bus; null for a walk. */
@@ -140,7 +144,11 @@ class Leg(
 	/** Who tells where it is, if that is not the service that planned the journey. */
 	val teller: TransitService? = null
 ) {
-	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE
+	/** One goes by oneself, whenever one likes: on foot, by bicycle, or [isDriven]. */
+	val isWalk: Boolean get() = mode == WALKING || mode == CYCLE || isDriven
+
+	/** By car or by taxi: no stop is near enough to walk. No timetable knows who drives. */
+	val isDriven: Boolean get() = mode == DRIVE
 
 	/** A ride from station to station, and not on the road: a station is large, and where its way is can be known to some two hundred metres only. */
 	val isRail: Boolean get() = !isWalk && mode !in ON_THE_ROAD
@@ -156,6 +164,7 @@ class Leg(
 	companion object {
 		const val WALKING = "walking"
 		const val CYCLE = "cycle"
+		const val DRIVE = "car"
 		const val BUS = "bus"
 		private const val STEP_M = 50
 		private val ON_THE_ROAD = setOf(BUS, "coach", "replacement-bus", "tram")
@@ -183,6 +192,9 @@ class LegEnd(
 	val isHeld: Boolean = false
 ) {
 	val punctuality: Punctuality get() = if (isHeld) Punctuality.LATE else if (isLive) Punctuality.of(at, planned) else Punctuality.PLANNED
+
+	/** Which day it is there by then: see [dayOf]. */
+	val day: Long get() = dayOf(at.time, zone)
 
 	/** The same at another time, as that is known by now. */
 	fun atTime(at: Date, isLive: Boolean = this.isLive) = LegEnd(name, stopId, platform, at, planned, isLive, zone, place, address)
@@ -243,3 +255,8 @@ class TripTime(val at: Date?, val arriving: Boolean, val isLast: Boolean = false
 }
 
 private fun minutesBetween(from: Date, to: Date): Int = maxOf(0, ((to.time - from.time) / 60_000.0).roundToInt())
+
+/** The days by the clocks of that [zone], counted one after the other. */
+internal fun dayOf(at: Long, zone: TimeZone): Long = Math.floorDiv(at + zone.getOffset(at), DAY_MS)
+
+private const val DAY_MS = 24 * 3600_000L

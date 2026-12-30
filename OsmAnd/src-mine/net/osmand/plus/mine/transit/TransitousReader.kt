@@ -2,6 +2,7 @@ package net.osmand.plus.mine.transit
 
 import android.graphics.Color
 import net.osmand.data.LatLon
+import net.osmand.plus.mine.readPolyline
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.ParseException
@@ -30,7 +31,7 @@ internal class TransitousReader {
 
 	fun parseLeg(o: JSONObject, isStepFree: Boolean): Leg? {
 		val mode = MODES[text(o, "mode")] ?: OTHER
-		val isWalk = mode == Leg.WALKING
+		val isWalk = mode == Leg.WALKING || mode == Leg.DRIVE
 		val from = parseEnd(o, "from", "startTime", "scheduledStartTime") ?: return null
 		val to = parseEnd(o, "to", "endTime", "scheduledEndTime") ?: return null
 		val name = if (isWalk) null else lineName(o, mode)
@@ -38,7 +39,7 @@ internal class TransitousReader {
 			mode = mode,
 			lineId = text(o, "routeId").ifEmpty { null },
 			lineName = name,
-			color = if (name == null) TflColors.WALK else parseColour(text(o, "routeColor")) ?: colourOf(name, mode),
+			color = if (mode == Leg.DRIVE) LINE_COLOUR else if (name == null) TflColors.WALK else parseColour(text(o, "routeColor")) ?: colourOf(name, mode),
 			towards = text(o, "headsign").ifEmpty { null },
 			direction = text(o, "directionId").ifEmpty { null },
 			from = from,
@@ -46,7 +47,7 @@ internal class TransitousReader {
 			stops = if (isWalk) emptyList() else objects(o.optJSONArray("intermediateStops")).map { parseStop(it, isLive = o.optBoolean("realTime")) } +
 				Stop(to.name, to.place, to.stopId, to.at, to.planned, to.isLive, to.platform),
 			metres = if (isWalk) o.optDouble("distance", 0.0).toInt() else 0,
-			path = o.optJSONObject("legGeometry")?.let { decode(text(it, "points"), it.optInt("precision", 6)) }.orEmpty(),
+			path = o.optJSONObject("legGeometry")?.let { readPolyline(text(it, "points"), it.optInt("precision", 6)) }.orEmpty(),
 			notices = if (isWalk) emptyList() else parseNotices(o, isStepFree),
 			company = if (isWalk) null else text(o, "agencyName").ifEmpty { null },
 			run = text(o, "tripId").ifEmpty { null },
@@ -152,35 +153,6 @@ internal class TransitousReader {
 		return COLOURS[words.first()]?.takeIf { words.size == 1 || words[1] == "line" } ?: if (mode == RAIL) RAIL_COLOUR else LINE_COLOUR
 	}
 
-	/** The way of a leg, in few letters as Google's maps write it: each point as the step from the one before. */
-	private fun decode(text: String, precision: Int): List<LatLon> {
-		val points = ArrayList<LatLon>()
-		var unit = 1.0
-		repeat(precision) { unit *= 10 }
-		var at = 0
-		var latitude = 0L
-		var longitude = 0L
-		fun next(): Long {
-			var value = 0L
-			var shift = 0
-			while (at < text.length) {
-				val bits = text[at++].code - 63
-				value = value or ((bits and 0x1F).toLong() shl shift)
-				shift += 5
-				if (bits < 0x20) {
-					break
-				}
-			}
-			return if (value and 1L == 0L) value shr 1 else (value shr 1).inv()
-		}
-		while (at < text.length) {
-			latitude += next()
-			longitude += next()
-			points.add(LatLon(latitude / unit, longitude / unit))
-		}
-		return points
-	}
-
 	private fun parse(text: String): Date? = try {
 		if (text.isEmpty()) null else SimpleDateFormat(ANSWERED, Locale.US).parse(text)
 	} catch (e: ParseException) {
@@ -196,8 +168,8 @@ internal class TransitousReader {
 		private const val RAIL = "national-rail"
 		private const val OTHER = "bus"
 		/** Its names for them, and TfL's, by which the rest of the app knows them. */
-		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "BUS" to Leg.BUS, "COACH" to "coach", "TRAM" to "tram", "SUBWAY" to "tube",
-			"SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
+		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "CAR" to Leg.DRIVE, "CAR_DROPOFF" to Leg.DRIVE, "BUS" to Leg.BUS, "COACH" to "coach",
+			"TRAM" to "tram", "SUBWAY" to "tube", "SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,
 			"HIGHSPEED_RAIL" to RAIL, "NIGHT_RAIL" to RAIL, "METRO" to RAIL, "FERRY" to "river-bus", "AERIAL_LIFT" to "cable-car", "CABLE_CAR" to "tram",
 			"FUNICULAR" to "tram")
 		private const val RAIL_COLOUR = 0xFF3C4043.toInt()

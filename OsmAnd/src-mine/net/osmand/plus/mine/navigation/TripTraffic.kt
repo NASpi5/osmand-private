@@ -3,7 +3,6 @@ package net.osmand.plus.mine.navigation
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.format.DateFormat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +15,7 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.PhoneRoutes
 import net.osmand.plus.mine.directions.RouteWay
+import net.osmand.plus.mine.directions.timeAndDay
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.traffic.ToldWay
 import net.osmand.plus.mine.traffic.TrafficTimes
@@ -150,7 +150,7 @@ class TripTraffic(private val app: OsmandApplication, private val traffic: Traff
 			return
 		}
 		val less = tripTime(app, saved)
-		val arrival = DateFormat.getTimeFormat(app).format(Date(System.currentTimeMillis() + other.seconds * 1000L))
+		val arrival = timeAndDay(app, Date(System.currentTimeMillis() + other.seconds * 1000L))
 		offeredSeconds = worth
 		offer = Offer(way, parting, app.getString(if (isClosed) R.string.mine_trip_closed else R.string.mine_trip_faster, less),
 			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, app.getString(R.string.mine_way_arrive, arrival)).joinToString(" · "), now)
