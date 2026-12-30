@@ -6,10 +6,12 @@ step that failed is done once more if there is time: the emulator draws in softw
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
 import collections, os, pathlib, sys, threading, time, traceback
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
-from journeys import BY, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
+from far import DRIVEN, FORT, FarServer, metres, road
+from journeys import BY, SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
 from traffic import TrafficServer, lengths, together
 

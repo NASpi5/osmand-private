@@ -5150,13 +5150,12 @@ def _():
     """Public transport chosen while the car's route is still being worked out."""
     journeys(car_route_first=False)
 
-def set_elsewhere(on):
-    """The settings page, with the switch of public transport outside London as asked for."""
+def set_switch(name, on):
+    """The settings page, with that switch as asked for."""
     at_map()
     tap_for("Menu", "All tools")
     if not tap_for("Settings", "Distance units"):
         return False
-    name = "Public transport outside London"
     for _ in range(4):
         if find(name):
             break
@@ -5165,6 +5164,10 @@ def set_elsewhere(on):
     if switch(nodes(), name) != on:
         tap(name, 2)
     return until(lambda: switch(nodes(), name) == on, 10)
+
+def set_elsewhere(on):
+    """The same for public transport outside London."""
+    return set_switch("Public transport outside London", on)
 
 @step("transit options", 330, "ride-options ride-chosen ride-by-bus ride-reset", extra=True)
 def _():
@@ -5375,6 +5378,171 @@ def _():
         stop()
         server.close()
         sh(f"rm -f {settings}")
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        fresh()
+
+@step("far trip", 960, "far-offer far-way far-ways far-steps far-maps far-on-foot far-trip far-lost far-journeys far-night far-journey far-off", extra=True)
+def _():
+    """A trip across the country, to a Roman fort on Hadrian's Wall. The phone has the map of London only, and no bus goes there. By car the sheet offers to have the way found online, and
+    nobody is asked before that is tapped; then the way is there as one of the phone's own, with the other ways, its steps and the maps that it leads through, and a trip goes along it. By
+    public transport somebody has to drive from the last station. Both from servers of the test's own."""
+    fort, lacks, there = "Housesteads Roman Fort", "The phone has no map for this trip", r"Arrive .*\d:\d\d.*"
+    link, name = "geo:{0},{1}?q={0},{1}({2})".format(*FORT, fort), "Ways beyond the phone's maps"
+    london = ZoneInfo("Europe/London")
+    server = FarServer()
+    files = []
+    def by(mode, pattern, seconds=60):
+        """The directions to the fort by that mode, with what they are to show."""
+        follow(link)
+        wait_for(fort, 60)
+        tap_for(SHEET, "Driving.*", 30, text_only=True)
+        return tap_for(mode + ".*", pattern, seconds, tries=2)
+    def is_near(place, other, most=150):
+        return metres((place["lat"], place["lon"]), other) <= most
+    try:
+        stop()
+        files += [preset("mapsand_ways", {"address": server.way_address}), preset("mapsand_transit", {"address": server.journey_address}, transitous=True)]
+        fresh()
+        offered = by("Driving", lacks)
+        time.sleep(3)
+        shot("far-offer")
+        found = dump("far-offer")
+        told = [n.get("text") for n in shown(found, ".*FOSSGIS.*", text_only=True)]
+        check("where the phone has no map the sheet offers to have the way found online, and says who gets to know what", offered
+              and any("the start, the stops and the destination" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
+        check("nobody is asked before that is tapped", not server.ways, len(server.ways))
+
+        tap("Find it online", 1, text_only=True)
+        came = wait_for(there, 60, text_only=True)
+        line = until(lambda: (lambda on: len(on) >= 25 and max(y for _, y in on) - min(y for _, y in on) >= 350 and on)(spots(screen(), ROUTE_LINE, ABOVE_WAYS)), 60, every=3)
+        shot("far-way")
+        found = dump("far-way")
+        times = tab_times(found)
+        check("then the way is there, with how long it takes and how far it is", came and times.get("Driving") == "6 hr 18" and shown(found, r".*\b306 mi\b.*", text_only=True),
+              (times, [n.get("text") for n in shown(found, r".*\d mi\b.*", text_only=True)]))
+        check("and it is on the map from end to end", line, line and len(line))
+        asked = [question for _, question, _ in server.ways]
+        cars = [question for question in asked if question["costing"] == "auto"]
+        who = {key.lower(): value for key, value in server.ways[0][2].items()} if server.ways else {}
+        check("the server gets the two ends, how one travels and the app's name, and nothing else", len(cars) == 1 and {question["costing"] for question in asked} <= {"auto", "bicycle"}
+              and all(set(question) <= {"locations", "costing", "costing_options", "units", "directions_type", "turn_lanes", "alternates"} and len(question["locations"]) == 2
+                      and all(set(place) == {"lat", "lon", "type"} for place in question["locations"])
+                      and is_near(question["locations"][0], (51.5072, -0.1276)) and is_near(question["locations"][1], FORT) for question in asked)
+              and who.get("user-agent") == "Mapsand, a map app for Android" and who.get("x-client-id") == "mapsand", (asked, who.get("user-agent"), who.get("x-client-id")))
+
+        pull_up((540, 1900, 540, 700), WAYS)
+        shot("far-ways")
+        found = dump("far-ways")
+        others = ways(found)
+        check("the other two ways are in the list, and that one of them costs a toll", len(others) == 2 and sum("Tolls" in " ".join(texts) for _, texts in others) == 1, others)
+        maps = [n.get("text") for n in shown(found, "With .* the phone finds a new way without a connection", text_only=True)]
+        check("and the maps that the way leads through", shown(found, "Download the maps for this way", text_only=True) and maps and "Greater London" not in maps[0] and "Yorkshire" in maps[0], maps)
+        for _ in range(3):
+            finger.move((540, 1900, 540, 700), ms=400, hold=150)
+            time.sleep(1)
+        shot("far-steps")
+        found = dump("far-steps")
+        steps = [n.get("text") for n in shown(found, STEP + "|Take exit .*", text_only=True)]
+        check("its steps are those of a road sign", len(steps) >= 5 and any(re.match(r"Take exit \d+ onto [MA]\d+", text) for text in steps), steps)
+        for _ in range(12):
+            if find("Download the maps for this way", text_only=True):
+                break
+            finger.move((540, 800, 540, 1800), ms=400, hold=150)
+            time.sleep(1)
+        page = tap_for("Download the maps for this way", "Missing maps", 20, text_only=True)
+        time.sleep(5)
+        shot("far-maps")
+        dump("far-maps")
+        check("OsmAnd's page has these maps", page)
+        back(3)
+        asked = len(server.ways)
+
+        far = tap_for("Walking.*", "Too far for one trip", 60) or by("Walking", "Too far for one trip")
+        shot("far-on-foot")
+        dump("far-on-foot")
+        check("on foot it is too far, which the phone knows without asking", far and not any(question["costing"] == "pedestrian" for _, question, _ in server.ways), len(server.ways) - asked)
+
+        # A trip along that way: as long as the phone is on it nothing more is asked
+        by("Driving", there)
+        points = road(server.told)
+        near = [points[0]]
+        while metres(near[-1], points[len(near)]) < 60 and sum(metres(a, b) for a, b in zip(near, near[1:])) < 700:
+            near.append(points[len(near)])
+        since, asked = now(), len(server.ways)
+        going = tap_for("Start|Go", "Stop navigation", 40)
+        time.sleep(3)
+        first = card_says(nodes())
+        travel(near, 10).join()
+        time.sleep(3)
+        shot("far-trip")
+        found = dump("far-trip")
+        after = card_says(found)
+        check("a trip goes along it, with the next turn on its card", going and first[1] and after[1] and first != after and shown(found, "Stop navigation"), (first, after))
+        check("and as long as the phone is on that way nothing more is asked", len(server.ways) == asked, len(server.ways) - asked)
+        # Half a mile aside. The server has no time at first
+        server.busy = True
+        aside = near[-1][0], near[-1][1] + 0.011
+        travel([near[-1], aside], 14).join()
+        refused = until(lambda: len(server.ways) > asked, 45)
+        time.sleep(6)
+        kept = find("Stop navigation")
+        server.busy = False
+        turned = until(lambda: logged(r"Way online: 1 in \d+ ms", since), 150, every=2)
+        time.sleep(5)
+        shot("far-lost")
+        found = dump("far-lost")
+        last = server.ways[-1][1]
+        check("off the way the server is asked again, also when it had no time at first, and the trip goes on meanwhile", refused and kept and turned and card_says(found)[1], (refused, kept, turned, card_says(found)))
+        check("from where the phone is now, for one way only, and with where it is heading", is_near(last["locations"][0], aside, 400) and "alternates" not in last and "heading" in last["locations"][0], last)
+        end_trip()
+        adb("emu", "geo", "fix", "-0.1276", "51.5072")
+        time.sleep(3)
+
+        listed = by("Public transport", JOURNEY)
+        time.sleep(4)
+        shot("far-journeys")
+        found = dump("far-journeys")
+        questions = [given for _, given, _ in server.journeys]
+        check("no stop is near enough to walk: Transitous is asked once more, for journeys that end with a drive", listed and len(questions) == 2 and set(questions[0]) == SENT
+              and set(questions[1]) == SENT | {"postTransitModes"} and questions[1]["postTransitModes"] == DRIVEN and questions[1]["maxPostTransitTime"] == "1800", questions)
+        check("the card says so", shown(found, "No stop with a known timetable is within walking distance of the destination. The way from the last one is by car or taxi.", text_only=True))
+        pull_up((540, 1900, 540, 900), WAYS)
+        shot("far-night")
+        found = dump("far-night")
+        def clock(at):
+            return rf"{at.hour % 12 or 12}:{at.minute:02d}\s{'AM' if at.hour < 12 else 'PM'}"
+        begins, ends = (at.replace(tzinfo=timezone.utc).astimezone(london) for at in server.hours[-1])
+        today = datetime.now(timezone.utc).astimezone(london).date()
+        if begins.date() != ends.date():
+            hours = rf"{clock(begins)} \({begins:%a}\) – {clock(ends)} \({ends:%a}\)"
+        else:
+            hours = f"{clock(begins)} – {clock(ends)}" + ("" if begins.date() == today else rf" \({begins:%a}\)")
+        check("a journey over a night has both days", shown(found, hours, text_only=True), (hours, [n.get("text") for n in shown(found, JOURNEY, text_only=True)]))
+        opened = tap_for(JOURNEY, PAGE, 20)
+        time.sleep(2)
+        drive = r"Car or taxi 13 min \(7.8 mi\)"
+        for _ in range(4):
+            if find(drive, text_only=True):
+                break
+            finger.move((540, 1900, 540, 900), ms=400, hold=150)
+            time.sleep(1)
+        shot("far-journey")
+        found = dump("far-journey")
+        check("the page of a journey has the drive as a part of its own", opened and shown(found, drive, text_only=True) and shown(found, r"Walk \d+ min.*", text_only=True),
+              [n.get("text") for n in shown(found, "Walk .*|Car or taxi .*", text_only=True)])
+
+        # The switch on the settings page takes it back
+        asked = len(server.ways)
+        off = set_switch(name, True) and set_switch(name, False)
+        shot("far-off")
+        back()
+        offered = by("Driving", lacks)
+        time.sleep(4)
+        check("the settings switch it off again, and nothing more is asked", off and offered and find("Find it online", text_only=True) and len(server.ways) == asked, (off, offered, len(server.ways) - asked))
+    finally:
+        stop()
+        server.close()
+        sh("rm -f " + " ".join(files))
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 

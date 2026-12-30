@@ -107,9 +107,9 @@ def at_stop(start, given, late):
     return sorted(({**{key: v for key, v in bus.items() if key not in ("intermediateStops", "from", "to", "legGeometry")}, "place": stop}
                    for bus in trips.values() for stop in bus["intermediateStops"] if is_meant(stop)), key=lambda bus: bus["place"]["departure"])
 
-def way(leg):
-    """The way of one part of a journey, in few letters as Google's maps write it: each point as the step from the one before. As (latitude, longitude)."""
-    text, unit = leg["legGeometry"]["points"], 10 ** leg["legGeometry"]["precision"]
+def decoded(text, digits):
+    """The points of a line in few letters, as Google's maps write it: each as the step from the one before. As (latitude, longitude)."""
+    unit = 10 ** digits
     at, place, points = 0, [0, 0], []
     while at < len(text):
         for axis in (0, 1):
@@ -122,6 +122,18 @@ def way(leg):
             place[axis] += ~(value >> 1) if value & 1 else value >> 1
         points.append((place[0] / unit, place[1] / unit))
     return points
+
+def way(leg):
+    """The way of one part of a journey."""
+    return decoded(leg["legGeometry"]["points"], leg["legGeometry"]["precision"])
+
+def move_all(it, by):
+    """A journey as it is, so much later."""
+    for leg in it["legs"]:
+        moved(leg, ("startTime", "endTime", "scheduledStartTime", "scheduledEndTime"), by)
+        for stop in leg.get("intermediateStops", []):
+            moved(stop, SAID + PLANNED, by)
+    moved(it, ("startTime", "endTime"), by)
 
 def spots_along(points, metres):
     """Spots on that way, each so many metres after the one before, and its end."""
