@@ -120,7 +120,7 @@ private fun DueRow(row: BoardRow, departure: Departure, now: Long, opens: Boolea
 
 /** There is more than what is to be seen. */
 @Composable
-private fun MoreRow(text: String, onClick: () -> Unit) {
+internal fun MoreRow(text: String, onClick: () -> Unit) {
 	Box(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = SIDE), contentAlignment = Alignment.CenterStart) {
 		Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 	}
