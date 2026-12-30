@@ -216,7 +216,7 @@ private fun ServiceRow(service: AskedService, page: PrivacyPage) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Column(Modifier.weight(1f)) {
 				Text(stringResource(service.purpose), style = MaterialTheme.typography.bodyLarge)
-				Text(name + " · " + if (purposes.isEmpty() && !page.hasKey(service)) stringResource(R.string.mine_privacy_no_key) else askedText(asked),
+				Text(name + " · " + if (purposes.isEmpty() && !page.hasKey(service)) stringResource(R.string.mine_privacy_no_key) else askedText(asked, state.forgottenAt),
 					color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 				if (service in state.turnedAway) {
 					Text(stringResource(if (service == AskedService.TFL) R.string.mine_privacy_tfl_away else R.string.mine_privacy_away), color = colors.error,
@@ -293,16 +293,21 @@ private fun Questions(asked: AskedServer?) {
 }
 
 @Composable
-private fun askedText(asked: AskedServer?): String =
-	if (asked == null) stringResource(R.string.mine_privacy_not_asked)
-	else pluralStringResource(R.plurals.mine_privacy_asked, asked.times, asked.times, DateFormat.getTimeFormat(LocalContext.current).format(Date(asked.lastAt)))
+private fun askedText(asked: AskedServer?, forgottenAt: Long): String {
+	val time = DateFormat.getTimeFormat(LocalContext.current)
+	return when {
+		asked != null -> pluralStringResource(R.plurals.mine_privacy_asked, asked.times, asked.times, time.format(Date(asked.lastAt)))
+		forgottenAt > 0 -> stringResource(R.string.mine_privacy_not_asked_since, time.format(Date(forgottenAt)))
+		else -> stringResource(R.string.mine_privacy_not_asked)
+	}
+}
 
 /** A server that is none of those services. */
 @Composable
 private fun OtherRow(server: AskedServer) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
 		Text(server.name, style = MaterialTheme.typography.bodyLarge)
-		Text(askedText(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+		Text(askedText(server, 0), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		Questions(server)
 	}
 }

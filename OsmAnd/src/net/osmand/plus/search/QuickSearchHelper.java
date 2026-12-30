@@ -37,6 +37,8 @@ import net.osmand.plus.download.IndexItem;
 import net.osmand.plus.myplaces.favorites.FavoriteGroup;
 import net.osmand.plus.myplaces.favorites.FavouritesHelper;
 import net.osmand.plus.plugins.PluginsHelper;
+import net.osmand.plus.mine.privacy.OnlineHabits;
+import net.osmand.plus.mine.search.PlaceSearch;
 import net.osmand.plus.poi.NominatimPoiFilter;
 import net.osmand.plus.poi.PoiFiltersHelper;
 import net.osmand.plus.poi.PoiUIFilter;
@@ -107,7 +109,8 @@ public class QuickSearchHelper implements ResourceListener {
 		this.app = app;
 		OsmandSettings settings = app.getSettings();
 		core = new SearchUICore(app.getPoiTypes(), settings.MAP_PREFERRED_LOCALE.get(),
-				settings.MAP_TRANSLITERATE_NAMES.get(), () -> settings.isInternetConnectionAvailable());
+				// Mapsand: this is asked for nothing but the short links of Google Maps, which have a switch on the page on privacy
+				settings.MAP_TRANSLITERATE_NAMES.get(), () -> settings.isInternetConnectionAvailable() && new OnlineHabits(app).getFollowsShortLinks());
 		app.getResourceManager().addResourceListener(this);
 		applySearchStatSetting(core.getSearchSettings());
 	}
@@ -920,7 +923,10 @@ public class QuickSearchHelper implements ResourceListener {
 			DownloadResources indexes = app.getDownloadThread().getIndexes();
 			DownloadIndexesThread thread = app.getDownloadThread();
 			if (!indexes.isDownloadedFromInternet && app.getSettings().isInternetConnectionAvailable()) {
-				app.runInUIThread(thread::runReloadIndexFilesSilent);
+				// Mapsand: not before somebody types, and not where that is switched off on the page on privacy, was always
+				if (!PlaceSearch.WARM_UP.equals(phrase.getFullSearchPhrase().trim()) && new OnlineHabits(app).getLooksForMaps()) {
+					app.runInUIThread(thread::runReloadIndexFilesSilent);
+				}
 			} else {
 				String query = phrase.getFullSearchPhrase();
 				String plainQuery = plainName(query);

@@ -912,7 +912,8 @@ public class PluginsHelper {
 		Map<String, String> params = new HashMap<>();
 		params.put("nightly", Version.isDeveloperBuild(app) ? "true" : "false");
 		params.put("os", "android");
-		params.put("version", Version.getAppVersion(app));
+		// Mapsand: OsmAnd's version, was with the number of our release
+		params.put("version", Version.getAppVersion(app).replaceFirst("[^0-9.].*$", ""));
 		params.put("lang", app.getLocaleHelper().getLanguage());
 		// Mapsand: not for how many days the phone has had the app, how often it was started, and which phone it is
 		AndroidNetworkUtils.sendRequestAsync(app, ONLINE_PLUGINS_URL, params, null,

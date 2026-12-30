@@ -6,6 +6,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -69,6 +70,8 @@ class PrivacyState {
 
 	/** Who was asked since the app was started, and who else. */
 	var asked by mutableStateOf(emptyMap<AskedService, AskedServer>())
+	/** When somebody has cleared that; 0 if nobody has. */
+	var forgottenAt by mutableLongStateOf(0L)
 	var others by mutableStateOf(emptyList<AskedServer>())
 
 	/** Those that do not answer anybody who comes the way that the app does. */
@@ -138,6 +141,7 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 			.mapValues { (_, address) -> address?.let(::nameOf) }
 		fun serviceOf(server: AskedServer): AskedService? = AskedService.entries.find { it.has(server.name) || own[it] == server.name }
 		val byService = seen.servers.groupBy(::serviceOf)
+		state.forgottenAt = door.sent.forgottenAt
 		state.asked = byService.mapNotNull { (service, servers) -> service?.let { it to together(servers) } }.toMap()
 		state.others = byService[null].orEmpty().sortedByDescending { it.lastAt }
 		state.turnedAway = setOfNotNull(AskedService.TFL.takeIf { sources?.run { asksTfl && isTurnedAway } == true },
@@ -240,6 +244,7 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 
 	fun forgetQuestions() {
 		door.sent.forget()
+		state.forgottenAt = door.sent.forgottenAt
 		state.asked = emptyMap()
 		state.others = emptyList()
 	}

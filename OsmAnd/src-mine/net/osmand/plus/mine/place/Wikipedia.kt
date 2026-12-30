@@ -102,11 +102,11 @@ class Wikipedia(private val app: OsmandApplication) {
 	fun knows(place: Amenity): Boolean = isOn && keyOf(place) != null
 
 	/** What has been fetched for the place already. */
-	fun known(place: Amenity): PlaceArticle? = keyOf(place)?.let { articles.get(it) }
+	fun known(place: Amenity): PlaceArticle? = if (isOn) keyOf(place)?.let { articles.get(it) } else null
 
 	/** The article on the place in that language, or the one that the map links. Null when nothing came. */
 	suspend fun articleOn(place: Amenity, language: String): PlaceArticle? {
-		val key = keyOf(place) ?: return null
+		val key = keyOf(place)?.takeIf { isOn } ?: return null
 		articles.get(key)?.let { return it }
 		return withContext(Dispatchers.IO) {
 			try {
@@ -129,6 +129,9 @@ class Wikipedia(private val app: OsmandApplication) {
 
 	/** The addresses of a small picture for each place with one of these numbers that has one. Null when nothing came. */
 	suspend fun smallPhotos(numbers: List<String>): Map<String, String>? = withContext(Dispatchers.IO) {
+		if (!isOn) {
+			return@withContext null
+		}
 		try {
 			val answer = json("https://www.wikidata.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail%7Cname&pilimit=50" +
 				"&pithumbsize=$ROW_PIXELS&titles=" + numbers.joinToString("%7C") { Uri.encode(it) } + COMMON)
@@ -144,6 +147,9 @@ class Wikipedia(private val app: OsmandApplication) {
 	fun knownPicture(address: String): ImageBitmap? = pictures.get(address)
 
 	suspend fun picture(address: String): ImageBitmap? = pictures.get(address) ?: withContext(Dispatchers.IO) {
+		if (!isOn) {
+			return@withContext null
+		}
 		try {
 			ask(address) { BitmapFactory.decodeStream(it.byteStream()) }?.asImageBitmap()?.also { pictures.put(address, it) }
 		} catch (e: IOException) {

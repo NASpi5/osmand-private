@@ -46,7 +46,7 @@ enum class SearchService(val key: String) {
  *
  * Its switch is on our settings page, and turns [WorldPlaces], [Photon] and [TilePlaces] off as well. The page on privacy has one for each: see [asks].
  */
-class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
+class OnlineSearch @JvmOverloads constructor(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
 	private val preferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
