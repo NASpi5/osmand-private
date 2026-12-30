@@ -3721,6 +3721,82 @@ def _():
         fresh()
     at_map()
 
+def beam(at):
+    """By how much the map is bluer above a location drawn there than below it: the beam of a phone that points north, as the emulator's does."""
+    seen = screen()
+    def blue(y):
+        some = seen.sample((at[0] - 8, y - 8, at[0] + 8, y + 8), 2)
+        return sum(b - r for r, _, b in some) / len(some)
+    return round(blue(at[1] - 45) - blue(at[1] + 45))
+
+@step("beam", 480, "beam-walk beam-bus beam-with-phone beam-directions beam-trip beam-after", extra=True)
+def _():
+    """The phone's place is a blue disc with a beam for the way the phone points, also while somebody walks or sits in a bus, as in Google Maps. It is an arrow on
+    a trip only. OsmAnd has the arrow as soon as anything moves the phone."""
+    arrow, disc = "the location is an arrow", "the location is a disc"
+    mall = [(51.5069, -0.1291), (51.5040, -0.1352)]
+    def carried(metres, seconds):
+        """The phone goes along The Mall by so many metres a second. The emulator tells a fix of its own each second, of a phone at rest: two of these come for each."""
+        def go():
+            spots = list(spots_along(mall, metres / 2))
+            for (a, b), (c, d) in list(zip(spots, spots[1:]))[:2 * seconds]:
+                began = time.time()
+                carried_to(c, d, metres * 1.944, math.degrees(math.atan2((d - b) * math.cos(math.radians(a)), c - a)) % 360)
+                time.sleep(max(0, began + 0.5 - time.time()))
+        moving = threading.Thread(target=go, daemon=True)
+        moving.start()
+        return moving
+    def told():
+        """What Android has of a phone under way: metres a second, and degrees."""
+        return [said for said in re.findall(r"vel=([\d.]+)[^\]]*? bear=([\d.]+)", sh("dumpsys location")) if float(said[0]) > 1 and float(said[1]) > 90]
+    at_map()
+    close_up()
+    wait_map()
+    locate(True)
+    for name, metres_, what in (("beam-walk", 1.4, "somebody who walks"), ("beam-bus", 9, "somebody in a bus")):
+        since = now()
+        moving = carried(metres_, 30)
+        under_way = until(told, 15)
+        time.sleep(4)
+        at = dot()
+        lit = at and beam(at)
+        shot(name)
+        moving.join()
+        arrows = engine_said(arrow, since)
+        check(f"{what} is a disc with a beam, and no arrow", under_way and at and lit >= 40 and not arrows, (under_way and under_way[0], at, lit, len(arrows)))
+    # The map turns with the phone, and the beam points up it
+    close_up()
+    since = now()
+    tap("My location", 4)
+    turns = until(lambda: logged("Map screen: the map turns with the phone(?! no longer)", since), 15)
+    until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
+    at = dot()
+    lit = at and beam(at)
+    shot("beam-with-phone")
+    check("the beam stays while the map turns with the phone", turns and at and lit >= 40, (at, lit))
+    tap("My location", 4)
+    # On the page of the directions too
+    since = now()
+    opened = open_gallery() and tap_for(SHEET, "Driving.*", text_only=True) and wait_for(ROUTE, 90)
+    moving = carried(1.4, 20)
+    until(told, 15)
+    at = dot()
+    shot("beam-directions")
+    moving.join()
+    check("while a trip is planned it is a disc too", opened and at and not engine_said(arrow, since), at)
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    arrows = until(lambda: engine_said(arrow, since), 20)
+    time.sleep(4)
+    shot("beam-trip")
+    check("on a trip it is an arrow", going and arrows)
+    since = now()
+    ended = end_trip()
+    discs = until(lambda: engine_said(disc, since), 20)
+    at = dot()
+    shot("beam-after")
+    check("and a disc again once the trip is over", ended and discs and at, at)
+    at_map()
+
 @step("typos", 110, "typos")
 def _():
     """Two misspelt words, the second still being typed, find the place in one go, and the page says by which

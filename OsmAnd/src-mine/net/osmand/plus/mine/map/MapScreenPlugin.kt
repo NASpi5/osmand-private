@@ -158,6 +158,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
+		// The place of the phone is the same disc whatever one travels by. OsmAnd has a larger one for a car and a ring for a bicycle
+		app.settings.LOCATION_ICON.setDefaultValues(null)
 		tellNothingOfPhone()
 	}
 

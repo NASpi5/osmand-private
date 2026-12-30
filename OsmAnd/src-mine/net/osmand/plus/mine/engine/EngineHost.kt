@@ -2104,9 +2104,9 @@ internal class EngineHost private constructor(
 
 	/** OsmAnd's location layer, whenever it draws: see [EnginePuck.show]. */
 	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
-		beam: Bitmap?, colour: Int, scale: Float): Boolean =
-		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
+		accuracy: Float, heading: Float?, compass: Int, bearing: Float?, withMap: Boolean, rest: Drawable?,
+		moving: Drawable?, beam: Bitmap?, colour: Int, scale: Float): Boolean =
+		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, compass, bearing,
 			withMap, rest, moving, beam, colour, scale)
 
 	/** OsmAnd's route layer, whenever it draws: see [EngineRoute.show]. */

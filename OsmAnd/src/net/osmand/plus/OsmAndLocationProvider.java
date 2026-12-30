@@ -151,6 +151,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private long lastSensorUpdateTime = 0;
 
 	private Float heading;
+	private int compassAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM; // Mapsand: see getCompassAccuracy
 
 	// Current screen orientation
 	private int currentScreenOrientation;
@@ -451,6 +452,11 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	public void onAccuracyChanged(Sensor sensor, int accuracy) {
 	}
 
+	/** Mapsand: how sure the compass is, by its own word: SensorManager.SENSOR_STATUS_ACCURACY_HIGH and so on. The beam at the location shows it. */
+	public int getCompassAccuracy() {
+		return compassAccuracy;
+	}
+
 	@Override
 	public void onSensorChanged(SensorEvent event) {
 		// Throttle updates to avoid overloading
@@ -459,6 +465,10 @@ public class OsmAndLocationProvider implements SensorEventListener {
 			return;
 		}
 		lastSensorUpdateTime = now;
+		// Mapsand: see getCompassAccuracy
+		if (event.sensor.getType() != Sensor.TYPE_ACCELEROMETER) {
+			compassAccuracy = event.accuracy;
+		}
 
 		// Quickly copy data off the main thread
 		final int type = event.sensor.getType();

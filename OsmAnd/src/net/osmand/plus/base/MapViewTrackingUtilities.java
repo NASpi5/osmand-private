@@ -333,7 +333,10 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 						rotation = alongRoute != null ? Float.valueOf(-alongRoute) : null;
 					}
 				} else if (currentMapRotation == OsmandSettings.ROTATE_MAP_COMPASS) {
-					showViewAngle = routePlanningMode; // disable compass rotation in that mode
+					// Mapsand: with our screen the beam stays, and points up the map that turns with the phone, as in Google Maps
+					if (!PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
+						showViewAngle = routePlanningMode; // disable compass rotation in that mode
+					}
 					pendingRotation = true;
 				} else if (currentMapRotation == OsmandSettings.ROTATE_MAP_NONE) {
 					rotation = 0.0f;
