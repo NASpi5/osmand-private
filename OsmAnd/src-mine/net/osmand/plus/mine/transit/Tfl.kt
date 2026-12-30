@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import net.osmand.data.LatLon
 import net.osmand.plus.R
+import net.osmand.plus.mine.patience
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -331,10 +332,10 @@ class Tfl(private val appKey: String?) : JourneySource {
 
 	private fun encoded(text: String): String = URLEncoder.encode(text, "UTF-8")
 
-	private fun coordinate(value: Double): String = String.format(Locale.US, "%.6f", value)
+	/** To a metre: nobody has to know more. */
+	private fun coordinate(value: Double): String = String.format(Locale.US, "%.5f", value)
 
-	private fun point(latLon: LatLon): String =
-		String.format(Locale.US, "%.6f,%.6f", latLon.latitude, latLon.longitude)
+	private fun point(latLon: LatLon): String = "${coordinate(latLon.latitude)},${coordinate(latLon.longitude)}"
 
 	private fun get(url: String): String = try {
 		ask(url)
@@ -348,8 +349,8 @@ class Tfl(private val appKey: String?) : JourneySource {
 	}
 
 	private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-		connectTimeout = TIMEOUT_MS
-		readTimeout = TIMEOUT_MS
+		connectTimeout = patience(TIMEOUT_MS)
+		readTimeout = patience(TIMEOUT_MS)
 		setRequestProperty("Accept", "application/json")
 	}
 

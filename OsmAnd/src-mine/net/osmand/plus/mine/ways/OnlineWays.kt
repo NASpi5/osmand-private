@@ -9,6 +9,7 @@ import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.patience
 import net.osmand.plus.mine.directions.Pace
 import net.osmand.plus.mine.isTooSlow
 import net.osmand.plus.mine.traffic.avoidedBy
@@ -322,8 +323,8 @@ class OnlineWays(private val app: OsmandApplication) {
 	private fun send(connection: HttpURLConnection, question: String): String {
 		connection.requestMethod = "POST"
 		connection.doOutput = true
-		connection.connectTimeout = CONNECT_MS
-		connection.readTimeout = READ_MS
+		connection.connectTimeout = patience(CONNECT_MS)
+		connection.readTimeout = patience(READ_MS)
 		connection.setRequestProperty("Content-Type", "application/json")
 		connection.setRequestProperty("Accept", "application/json")
 		connection.setRequestProperty("User-Agent", PLAIN_CLIENT_NAME)

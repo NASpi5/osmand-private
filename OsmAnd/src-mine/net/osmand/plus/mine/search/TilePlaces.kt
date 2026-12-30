@@ -8,6 +8,7 @@ import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.engine.TilePlace
 import net.osmand.plus.mine.engine.TileReader
 import net.osmand.plus.mine.engine.TileWords
+import net.osmand.plus.mine.privacy.DoorClient
 import net.osmand.util.MapUtils
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -28,7 +29,7 @@ import kotlin.math.hypot
  *
  * Their server learns which tiles that were, as it does from the map on the screen, and nothing of what was looked for.
  * An area is read from its middle on until there is enough: a tile of a big city is half a megabyte. What was read is
- * kept on the phone for a day. The switch of the search online is that of this one as well.
+ * kept on the phone for a day. The switch of the search online is that of this one as well, and the page on privacy has one for it alone.
  */
 class TilePlaces(private val app: OsmandApplication, private val cover: MapCover) {
 
@@ -36,8 +37,10 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 	private val words by lazy { TileWords(app.poiTypes) }
 
 	private val client by lazy {
-		OkHttpClient.Builder().cache(Cache(File(app.cacheDir, "places"), CACHE_BYTES))
-			.connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS).readTimeout(READ_SECONDS, TimeUnit.SECONDS).build()
+		DoorClient(app.onlineDoor) {
+			OkHttpClient.Builder().cache(Cache(File(app.cacheDir, "places"), CACHE_BYTES))
+				.connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS).readTimeout(READ_SECONDS, TimeUnit.SECONDS)
+		}
 	}
 
 	/** The last tiles that were read, or are being read. */
@@ -47,7 +50,7 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 
 	/** Whether this is where to look for places around that spot: no map on the phone has it, and the search may go online. */
 	@WorkerThread
-	fun isFor(at: LatLon): Boolean = online.isOn && !cover.has(at)
+	fun isFor(at: LatLon): Boolean = online.asks(SearchService.TILES) && !cover.has(at)
 
 	/** The places of a kind around the spot. No more tiles are read once there are [enough] that surely are one. Waits; an IOException if none comes. */
 	@WorkerThread
@@ -132,7 +135,7 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 
 	private fun load(x: Int, y: Int): List<TilePlace> {
 		val request = Request.Builder().url("$TILES$ZOOM/$x/$y.pbf").build()
-		client.newCall(request).execute().use { answer ->
+		client.get().newCall(request).execute().use { answer ->
 			// The sea has no tiles
 			if (answer.code == 404 || answer.code == 204) {
 				return emptyList()

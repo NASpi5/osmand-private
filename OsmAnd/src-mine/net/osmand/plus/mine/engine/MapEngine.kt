@@ -51,6 +51,7 @@ object MapEngine {
 	private const val KEY_SINCE = "starting_since"
 	private const val KEY_FAILED = "failed"
 	private const val KEY_SATELLITE = "satellite"
+	private const val KEY_FETCHES = "fetches"
 
 	/** On from the first start. Its switch in the layers sheet goes back to OsmAnd's own renderer. */
 	private const val ON_AT_FIRST = true
@@ -522,6 +523,21 @@ object MapEngine {
 	fun setSatellite(context: Context, on: Boolean) {
 		satellite = on
 		preferences(context).edit().putBoolean(KEY_SATELLITE, on).apply()
+		current?.refresh()
+	}
+
+	// Whether the map asks for the parts of it that the phone does not have. Null: not read yet
+	@Volatile
+	private var fetches: Boolean? = null
+
+	/** Its server is asked for the parts of the map that the phone does not have. Off, there are only those kept from before and the areas saved. */
+	fun isFetching(context: Context): Boolean =
+		fetches ?: preferences(context).getBoolean(KEY_FETCHES, true).also { fetches = it }
+
+	/** What waits for that is asked for within a second: see [EngineFetch]. */
+	fun setFetching(context: Context, on: Boolean) {
+		fetches = on
+		preferences(context).edit().putBoolean(KEY_FETCHES, on).apply()
 		current?.refresh()
 	}
 

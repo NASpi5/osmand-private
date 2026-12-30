@@ -5,6 +5,10 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import net.osmand.PlatformUtil
+import net.osmand.plus.OsmandApplication
+import net.osmand.plus.mine.NO_NAME
+import net.osmand.plus.mine.privacy.DoorClient
+import net.osmand.plus.mine.privacy.DoorShutException
 import okhttp3.Call
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
@@ -47,6 +51,9 @@ import javax.net.ssl.SSLException
  * And nothing of this happens with no connection at all: MapLibre does not ask then, and asks when there is
  * one again.
  *
+ * How the app goes online is chosen on the page on privacy (privacy.OnlineDoor), and there the map can be told to ask
+ * for nothing at all. As long as nothing is to go out, requests wait here.
+ *
  * A request is asked for again only while a map is on the screen: a map that is off the screen still wants
  * its tiles, and a trip with the screen off would ask every fifteen seconds for hours with nobody to see it.
  * Such requests wait here until a map is back on the screen, and end once no map is left at all.
@@ -70,6 +77,9 @@ internal object EngineFetch {
 	/** A request whose map is off the screen looks this often whether it is back, in milliseconds. */
 	private const val OFF_SCREEN_STEP_MILLIS = 1000L
 
+	/** And one that is not to go out looks this often whether it may by now, in milliseconds. */
+	private const val DOOR_STEP_MILLIS = 500L
+
 	/**
 	 * A request ends so many of its pauses early on word that the connection works: one that fails all the
 	 * same has a reason of its own, and goes on at its own pace.
@@ -78,6 +88,9 @@ internal object EngineFetch {
 
 	/** No address answers a call for so long on a connection that is there in name only, in seconds. */
 	private const val CONNECT_SECONDS = 5L
+
+	/** Who has the map: the style names it. */
+	private const val TILES_HOST = "tiles.openfreemap.org"
 
 	private val installed = AtomicBoolean()
 	private val asking = AtomicInteger()
@@ -111,11 +124,11 @@ internal object EngineFetch {
 
 	// As the client MapLibre makes for itself otherwise: 20 requests to a host at a time. A call that no
 	// address answers is given up sooner than by the client's own measure (10 s): it is made again anyway
-	private val client by lazy {
+	private fun makeClient(app: OsmandApplication): OkHttpClient.Builder {
 		val dispatcher = Dispatcher()
 		dispatcher.maxRequestsPerHost = 20
-		OkHttpClient.Builder().dispatcher(dispatcher).connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
-			.addInterceptor(Again()).build()
+		return OkHttpClient.Builder().dispatcher(dispatcher).connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
+			.addInterceptor(Again(app))
 	}
 
 	/**
@@ -125,10 +138,15 @@ internal object EngineFetch {
 	 */
 	fun install(context: Context) {
 		if (installed.compareAndSet(false, true)) {
+			val app = context.applicationContext as OsmandApplication
+			val client = DoorClient(app.onlineDoor) { makeClient(app) }
 			HttpRequestUtil.setOkHttpClient(object : Call.Factory {
-				override fun newCall(request: Request): Call = client.newCall(request)
+				// MapLibre would say which app this is, and which release of it
+				override fun newCall(request: Request): Call =
+					client.get().newCall(request.newBuilder().header("User-Agent", NO_NAME).build())
 			})
-			watch(context.applicationContext)
+			app.onlineDoor.onChange { works.incrementAndGet() }
+			watch(app)
 		}
 	}
 
@@ -159,7 +177,9 @@ internal object EngineFetch {
 		}
 	}
 
-	private class Again : Interceptor {
+	private class Again(private val app: OsmandApplication) : Interceptor {
+
+		private val door = app.onlineDoor
 
 		override fun intercept(chain: Interceptor.Chain): Response {
 			if (Traffic.isAsked(chain.request().url)) {
@@ -184,6 +204,9 @@ internal object EngineFetch {
 			var go = 1
 			var early = 0
 			while (true) {
+				if (!waitForDoor(chain, counted)) {
+					throw DoorShutException(door.whyShut())
+				}
 				try {
 					val response = chain.proceed(chain.request())
 					if (response.code >= 500 && go <= SERVER_GOES && !EngineAreas.isSaving) {
@@ -232,6 +255,30 @@ internal object EngineFetch {
 					go++
 				}
 			}
+		}
+
+		/**
+		 * Waits while the app is not to go online, or the map is to ask for nothing. That counts as failing: the map says that parts of it are missing.
+		 * False once MapLibre has given the request up, or no map is left that could want it; the download of an area waits by itself.
+		 */
+		private fun waitForDoor(chain: Interceptor.Chain, counted: BooleanArray): Boolean {
+			val isMap = chain.request().url.host == TILES_HOST
+			while (isMap && !MapEngine.isFetching(app) || door.whyShut() != null) {
+				if (!counted[0]) {
+					counted[0] = true
+					failing.incrementAndGet()
+				}
+				if (EngineAreas.isSaving || chain.call().isCanceled() || maps.get() <= 0) {
+					return false
+				}
+				try {
+					Thread.sleep(if (drawing.get() <= 0) OFF_SCREEN_STEP_MILLIS else DOOR_STEP_MILLIS)
+				} catch (e: InterruptedException) {
+					Thread.currentThread().interrupt()
+					return false
+				}
+			}
+			return true
 		}
 
 		/**

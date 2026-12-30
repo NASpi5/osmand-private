@@ -79,6 +79,7 @@ import net.osmand.plus.mapmarkers.MapMarkersDbHelper;
 import net.osmand.plus.mapmarkers.MapMarkersHelper;
 import net.osmand.plus.measurementtool.MeasurementEditingContext;
 import net.osmand.plus.mine.engine.MapEngine;
+import net.osmand.plus.mine.privacy.OnlineDoor;
 import net.osmand.plus.myplaces.favorites.FavouritesHelper;
 import net.osmand.plus.myplaces.favorites.dialogs.FavoriteSortModesHelper;
 import net.osmand.plus.notifications.NotificationHelper;
@@ -247,6 +248,7 @@ public class OsmandApplication extends MultiDexApplication {
 	private boolean appInForeground;
 	private boolean androidAutoInForeground;
 	private float density = 0f;
+	private OnlineDoor onlineDoor;
 	// Typeface
 
 	@Override
@@ -281,6 +283,9 @@ public class OsmandApplication extends MultiDexApplication {
 		appCustomization = new OsmAndAppCustomization();
 		appCustomization.setup(this);
 		settings = appCustomization.getOsmandSettings();
+		// Mapsand: before anything asks a server
+		onlineDoor = new OnlineDoor(this);
+		onlineDoor.install();
 		appInitializer.initVariables();
 		if (appInitializer.isAppVersionChanged() && appInitializer.getPrevAppVersion() < AppVersionUpgradeOnInit.VERSION_2_3) {
 			settings.freezeExternalStorageDirectory();
@@ -1263,6 +1268,12 @@ public class OsmandApplication extends MultiDexApplication {
 			}
 		}
 		return null;
+	}
+
+	/** Mapsand: how the app goes online, and whom it has asked. */
+	@NonNull
+	public OnlineDoor getOnlineDoor() {
+		return onlineDoor;
 	}
 
 	@NonNull

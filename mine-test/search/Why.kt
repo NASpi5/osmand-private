@@ -20,7 +20,9 @@ internal class Why(private val describe: (SearchResult) -> String) {
 				method.isAccessible = true
 				method.name to { method.invoke(list) }
 			}
-		return (values + answers).distinctBy { it.first }.sortedBy { it.first }.mapNotNull { (name, value) ->
+		// By which of its words the engine has found what is likely
+		val words = "likelyBy" to { (values.first { it.first == "likely" }.second() as List<*>).take(3).map { "${(it as SearchResult).spatialResult}" } }
+		return (values + answers + words).distinctBy { it.first }.sortedBy { it.first }.mapNotNull { (name, value) ->
 			val told = try {
 				tell(value())
 			} catch (e: InvocationTargetException) {
