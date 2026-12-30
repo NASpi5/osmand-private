@@ -42,6 +42,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.place.PinShape
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
@@ -77,6 +78,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -2243,7 +2245,10 @@ internal class EngineHost private constructor(
 				continue
 			}
 			val onScreen = map.projection.toScreenLocation(LatLng(at.latitude(), at.longitude()))
-			val distance = hypot(onScreen.x - point.x, onScreen.y - point.y)
+			// The sign of a place stands over it, on its foot: the finger is on the head
+			val aside = onScreen.x - point.x
+			val under = onScreen.y - point.y
+			val distance = min(hypot(aside, under), hypot(aside, under - PinShape.SIGN.height * density))
 			if (distance < nearestDistance) {
 				nearestDistance = distance
 				// The tiles number a thing as OpenStreetMap does, times ten, plus 1 for a node, 2 for a way, 3 for a relation

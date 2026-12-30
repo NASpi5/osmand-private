@@ -18,6 +18,7 @@ import net.osmand.data.RotatedTileBox
 import net.osmand.plus.helpers.LocaleHelper
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
+import net.osmand.plus.mine.place.PlaceGlyphs
 import net.osmand.plus.render.RenderingIcons
 import net.osmand.plus.utils.NativeUtilities
 import net.osmand.plus.views.layers.ContextMenuLayer.IContextMenuProvider
@@ -31,7 +32,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * The places a search found, on the map: pins with names, and dots where there is no room for a pin, which
+ * The places a search found, on the map: pins with names beside them, and dots where there is no room for a pin, which
  * turn into pins as the map is zoomed in (see [PinSpace]). Tapping one opens the place.
  */
 class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuProvider {
@@ -184,7 +185,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 
 	/** What shows of the places, for the log. */
 	private fun looks(): String {
-		val told = "${spots.count { it.shown == PinLook.NAMED_PIN }} with names, ${spots.count { it.shown == PinLook.PIN }} without, " +
+		val told = "${spots.count { it.shown.isPin && it.shown != PinLook.PIN }} with names, ${spots.count { it.shown == PinLook.PIN }} without, " +
 			"${spots.count { it.shown == PinLook.DOT }} dots, of ${minOf(sure, spots.size)} places"
 		return if (spots.size > sure) "$told and ${spots.size - sure} that may be some" else told
 	}
@@ -257,9 +258,10 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			when (spot.shown) {
 				PinLook.HIDDEN -> Unit
 				PinLook.DOT -> pins.pin(place.latitude, place.longitude, "dot", "", null)
-				PinLook.PIN -> pins.pin(place.latitude, place.longitude, "pin", iconOf(spot.place), null)
-				PinLook.NAMED_PIN ->
-					pins.pin(place.latitude, place.longitude, "named", iconOf(spot.place), spot.nameLines)
+				PinLook.PIN -> pins.pin(place.latitude, place.longitude, "pin", pictureOf(spot.place), null)
+				PinLook.NAMED_RIGHT -> pins.pin(place.latitude, place.longitude, "right", pictureOf(spot.place), spot.nameLines)
+				PinLook.NAMED_LEFT -> pins.pin(place.latitude, place.longitude, "left", pictureOf(spot.place), spot.nameLines)
+				PinLook.NAMED_BELOW -> pins.pin(place.latitude, place.longitude, "below", pictureOf(spot.place), spot.nameLines)
 			}
 		}
 		return pins.toString()
@@ -316,7 +318,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		arrangedCenter = box.centerLatLon
 		arrangedZoom = box.fullZoom
 		arrangedRotation = box.rotate
-		val space = PinSpace(art)
+		val space = PinSpace(art, if (onEngine) NAME_SIDES else NAME_BELOW)
 		val edgeX = box.pixWidth * EDGE
 		val edgeY = box.pixHeight * EDGE
 		// The best matches in view have the pins, as in Google Maps, and the rest are dots, however much room
@@ -331,7 +333,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 				val inView = x >= 0 && x <= box.pixWidth && y >= 0 && y <= box.pixHeight
 				val pinLeft = !spot.isDoubtful && if (inView) pinsInView < MOST_PINS else pinsAround < MOST_PINS * AROUND
 				spot.look = space.lookAt(x, y, pinLeft) { spot.nameSize }
-				if (spot.look == PinLook.PIN || spot.look == PinLook.NAMED_PIN) {
+				if (spot.look.isPin) {
 					if (inView) pinsInView++ else pinsAround++
 				}
 			}
@@ -395,17 +397,17 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			.setPinIconVerticalAlignment(if (isDot) MapMarker.PinIconVerticalAlignment.CenterVertical
 				else MapMarker.PinIconVerticalAlignment.Top)
 			.setPinIconHorisontalAlignment(MapMarker.PinIconHorisontalAlignment.CenterHorizontal)
-		if (spot.look == PinLook.NAMED_PIN) {
+		if (spot.look == PinLook.NAMED_BELOW) {
 			builder.setCaptionStyle(art.nameStyle).setCaptionTopSpace(0.0).setCaption(spot.name)
 		}
 		return builder.buildAndAddToCollection(markers(renderer))
 	}
 
-	private fun pinOf(place: Amenity, art: PinArt): Bitmap = art.pin(iconOf(place))
+	private fun pinOf(place: Amenity, art: PinArt): Bitmap = art.pin(pictureOf(place))
 
-	/** OsmAnd's icon for the kind of place, empty when it has none. */
-	private fun iconOf(place: Amenity): String =
-		RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty()
+	/** The name of our picture for the kind of place, or of OsmAnd's icon. Empty when it has neither. */
+	private fun pictureOf(place: Amenity): String =
+		PlaceGlyphs.of(application).of(place)?.name ?: RenderingIcons.getBigIconNameForAmenity(application, place).orEmpty()
 
 	/** One collection for all searches: the engine drops what leaves it and loads what is new. */
 	private fun markers(renderer: MapRendererView): MapMarkersCollection =
@@ -454,8 +456,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		}
 		val slop = TOUCH_SLOP_DP * density
 		val onPin = abs(x) <= art.pinWidth / 2 + slop && y in -art.pinHeight - slop..slop
-		val name = if (spot.shown == PinLook.NAMED_PIN) spot.nameSize else null
-		val onName = name != null && abs(x) <= name.x / 2 && y in 0f..name.y
+		val onName = spot.nameSize?.let { PinSpace.nameAt(spot.shown, 0f, 0f, it, art) }?.contains(x, y) == true
 		return if (onPin || onName) hypot(x, y + art.pinHeight / 2) else null
 	}
 
@@ -485,6 +486,9 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val LEFT_STEP = 0.4f
 		/** How far off the screen (in screens) the pins are arranged too. */
 		const val EDGE = 0.5f
+		/** Where a name may stand, the best side first. OsmAnd's engine writes it under the pin and nowhere else. */
+		val NAME_SIDES = listOf(PinLook.NAMED_RIGHT, PinLook.NAMED_LEFT, PinLook.NAMED_BELOW)
+		val NAME_BELOW = listOf(PinLook.NAMED_BELOW)
 		/** The pins of one screen, and how many screens lie around it within [EDGE]. */
 		const val MOST_PINS = 20
 		const val AROUND = 3

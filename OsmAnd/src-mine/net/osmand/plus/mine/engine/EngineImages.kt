@@ -12,6 +12,8 @@ import androidx.appcompat.content.res.AppCompatResources
 import net.osmand.data.BackgroundType
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.TimeArt
+import net.osmand.plus.mine.place.PinShape
+import net.osmand.plus.mine.place.PlaceGlyphs
 import net.osmand.plus.mine.search.PinArt
 import net.osmand.plus.mine.transit.LineArt
 import net.osmand.plus.render.RenderingIcons
@@ -19,8 +21,8 @@ import net.osmand.plus.views.PointImageUtils
 import kotlin.math.roundToInt
 
 /**
- * The images the map style asks for by name, drawn when it first needs each: the signs of places with OsmAnd's
- * icons on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
+ * The images the map style asks for by name, drawn when it first needs each: the signs of places with the pictures
+ * of their kinds on them, the signs behind the numbers of roads and junctions, the arrows of one-way streets, the pins
  * and dots of a search, the signs of saved places, the flags of map markers, the bubbles with the times of the
  * ways to go, the dots of those that are walked, the names of the lines of a journey. The names say what to draw, colours included;
  * mine-style/make_style.py writes them, [EngineOverlays.Saved] those of saved places, [EngineOverlays.Markers]
@@ -33,6 +35,7 @@ internal class EngineImages(private val context: Context) {
 	private val pinArt by lazy(LazyThreadSafetyMode.NONE) { PinArt(context, density, false, 1f) }
 	private val timeArt by lazy(LazyThreadSafetyMode.NONE) { TimeArt(context) }
 	private val lineArt by lazy(LazyThreadSafetyMode.NONE) { LineArt(context) }
+	private val glyphs by lazy(LazyThreadSafetyMode.NONE) { PlaceGlyphs.of(context) }
 
 	/** The image of this name; null when the name is not one of ours. */
 	fun draw(name: String): Bitmap? = try {
@@ -57,42 +60,71 @@ internal class EngineImages(private val context: Context) {
 		null
 	}
 
-	/** poi/shape/colour/subclass/class: a disc (o) or a square (s) in the colour, the icon of the place in white. */
+	/**
+	 * poi/shape/colour/subclass/class: a small pin whose foot is on the place (p), a disc (o) or a square (s) in the colour, with a white
+	 * edge that keeps it apart from the map under it, and on it in white the picture of the kind of place.
+	 */
 	private fun place(parts: List<String>): Bitmap? {
 		if (parts.size != 5) {
 			return null
 		}
-		val size = (PLACE_DP * density).roundToInt()
-		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val isPin = parts[1] == "p"
+		val shape = PinShape.SIGN
+		val width = ((if (isPin) 2 * (shape.radius + PLACE_SHADE_DP) else PLACE_DP) * density).roundToInt()
+		val height = ((if (isPin) shape.height + shape.radius + 2 * PLACE_SHADE_DP else PLACE_DP) * density).roundToInt()
+		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 		val canvas = Canvas(bitmap)
 		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-		val area = RectF(0f, 0f, size.toFloat(), size.toFloat())
-		val square = parts[1] == "s"
-		// A white edge keeps the sign apart from the map under it
-		paint.color = Color.WHITE
-		sign(canvas, area, square, paint)
-		area.inset(PLACE_EDGE_DP * density, PLACE_EDGE_DP * density)
-		paint.color = Color.parseColor("#" + parts[2])
-		sign(canvas, area, square, paint)
-
-		val icon = if (parts[4] == CHOSEN) {
-			chosenIcon(parts[3])
-		} else {
-			iconOf(parts[4], parts[3])?.let { RenderingIcons.getBigIcon(context, it) }
-		}
-		if (icon != null) {
-			val half = (size * PLACE_ICON / 2).roundToInt()
-			val middle = size / 2
-			icon.mutate().apply {
-				setTint(Color.WHITE)
-				setBounds(middle - half, middle - half, middle + half, middle + half)
-				draw(canvas)
-			}
+		// From here on in dp, and the middle of the sign is zero
+		canvas.translate(width / 2f, if (isPin) height - (PLACE_SHADE_DP + shape.height) * density else height / 2f)
+		canvas.scale(density, density)
+		val colour = Color.parseColor("#" + parts[2])
+		if (isPin) {
+			canvas.save()
+			canvas.translate(0f, shape.height)
+			paint.style = Paint.Style.STROKE
+			paint.strokeWidth = 2 * PLACE_SHADE_DP
+			paint.color = PLACE_SHADE
+			canvas.drawPath(shape.outline, paint)
+			paint.style = Paint.Style.FILL
+			paint.color = Color.WHITE
+			canvas.drawPath(shape.outline, paint)
+			canvas.restore()
+			paint.color = colour
+			canvas.drawCircle(0f, 0f, shape.radius - PIN_EDGE_DP, paint)
 		} else {
 			paint.color = Color.WHITE
-			canvas.drawCircle(size / 2f, size / 2f, size * PLACE_NO_ICON / 2, paint)
+			sign(canvas, PLACE_DP / 2, parts[1] == "s", paint)
+			paint.color = colour
+			sign(canvas, PLACE_DP / 2 - PLACE_EDGE_DP, parts[1] == "s", paint)
 		}
+		paint.color = Color.WHITE
+		picture(parts[3], parts[4], canvas, if (isPin) PIN_PICTURE_DP else PLACE_PICTURE_DP, paint)
 		return bitmap
+	}
+
+	/** The picture of a kind of place around zero, on a square of [side] dp. A dot if there is none. */
+	private fun picture(subclass: String, kind: String, canvas: Canvas, side: Float, paint: Paint) {
+		// The tiles have offices that tell about something among these, with the sign of an office
+		val glyph = if (kind == CHOSEN) glyphs.of(subclass) else glyphs.of(subclass.takeIf { kind != INFORMATION }, kind)
+		val icon = when {
+			glyph != null -> null
+			kind == CHOSEN -> chosenIcon(subclass)
+			else -> iconOf(kind, subclass)?.let { RenderingIcons.getBigIcon(context, it) }
+		}
+		when {
+			glyph != null -> glyph.draw(canvas, 0f, 0f, side, paint)
+			icon != null -> {
+				// Android's pictures take whole numbers for their bounds
+				canvas.scale(side / ICON_SIDE, side / ICON_SIDE)
+				icon.mutate().apply {
+					setTint(Color.WHITE)
+					setBounds(-ICON_SIDE / 2, -ICON_SIDE / 2, ICON_SIDE / 2, ICON_SIDE / 2)
+					draw(canvas)
+				}
+			}
+			else -> canvas.drawCircle(0f, 0f, PLACE_NO_PICTURE_DP, paint)
+		}
 	}
 
 	/** dot/colour: a place for whose sign the map has no room. */
@@ -105,12 +137,12 @@ internal class EngineImages(private val context: Context) {
 		return bitmap
 	}
 
-	private fun sign(canvas: Canvas, area: RectF, square: Boolean, paint: Paint) {
+	private fun sign(canvas: Canvas, half: Float, square: Boolean, paint: Paint) {
 		if (square) {
-			val corner = area.width() * SQUARE_CORNER
-			canvas.drawRoundRect(area, corner, corner, paint)
+			val corner = 2 * half * SQUARE_CORNER
+			canvas.drawRoundRect(-half, -half, half, half, corner, corner, paint)
 		} else {
-			canvas.drawOval(area, paint)
+			canvas.drawCircle(0f, 0f, half, paint)
 		}
 	}
 
@@ -326,12 +358,22 @@ internal class EngineImages(private val context: Context) {
 
 		private const val SPOT_DP = 7f
 
+		/** A disc or a square, its white edge, and the square its picture is drawn on. */
 		private const val PLACE_DP = 22f
 		private const val PLACE_EDGE_DP = 1.5f
-		/** How much of the sign the icon takes, and the white dot of a place without one. */
-		private const val PLACE_ICON = 0.62f
-		private const val PLACE_NO_ICON = 0.3f
+		private const val PLACE_PICTURE_DP = 13.6f
 		private const val SQUARE_CORNER = 0.22f
+
+		/** The same of a pin. Around its white there is a thin shade: the ground of the map is nearly white. */
+		private const val PIN_EDGE_DP = 1.75f
+		private const val PIN_PICTURE_DP = 13.2f
+		private const val PLACE_SHADE_DP = 0.4f
+		private const val PLACE_SHADE = 0x47000000
+
+		/** The dot of a place that there is no picture for. */
+		private const val PLACE_NO_PICTURE_DP = 3.3f
+		private const val ICON_SIDE = 48
+		private const val INFORMATION = "information"
 
 		/** At zoom 18 of the engine; the style makes the arrow smaller further off and larger closer up. */
 		private const val ONE_WAY_LENGTH_DP = 11f
