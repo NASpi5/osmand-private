@@ -2152,7 +2152,7 @@ def open_gallery():
     follow("geo:51.5081,-0.1281?q=51.5081,-0.1281(National Gallery)")
     return wait_for("National Gallery.*", 60) and wait_for(SHEET, 20, text_only=True)
 
-@step("place", 300, "place place-behind place-located place-full place-week place-photo place-more")
+@step("place", 330, "place place-share place-behind place-located place-full place-week place-photo place-more")
 def _():
     since = now()
     opened = open_gallery()
@@ -2172,6 +2172,13 @@ def _():
     title = max((bounds(n) for n in shown(found, "National Gallery.*", text_only=True)), key=lambda box: box[1], default=None)
     check("round ones to save it, to share it and to close the sheet, beside its name", title and len(beside) == 3 and beside == sorted(beside)
           and all(box[0] >= title[2] and abs((box[1] + box[3]) / 2 - (title[1] + title[3]) / 2) < 60 for box in beside), (title, beside))
+    # What goes to somebody else: Android's own window for sharing shows it at its top
+    told = tap("Share", 1) and until(lambda: [n.get("text") for n in nodes() if "openstreetmap.org" in n.get("text", "")], 20)
+    shot("place-share")
+    dump("place-share")
+    check("it is shared as a short text with one link", told and re.search(r"National Gallery", told[0]) and "osmand.net" not in told[0] and told[0].count("http") == 1, told)
+    back(2)
+    wait_for("National Gallery.*", 15)
     # What else OsmAnd can do there is a sheet of its own behind the last one
     if tap("More", 2, text_only=True):
         shot("place-behind")
@@ -2231,6 +2238,10 @@ def _():
     check("its address, its hours, its website and what it offers",
           all(shown(found, p, text_only=True) for p in (r"Trafalgar Square.*", r"(Open|Closed)( · .*)?",
               r"nationalgallery\.org\.uk.*", "Free entry")))
+    tap(r"Trafalgar Square.*", 2, text_only=True)
+    lower = until(lambda: (top_of(nodes(), SHEET, text_only=True) or 0) >= 700, 15)
+    check("a tap on the address brings the map back into sight", lower, top_of(nodes(), SHEET, text_only=True))
+    whole_sheet()
     tap(r"(Open|Closed)( · .*)?", 2, text_only=True)
     shot("place-week")
     found = dump("place-week")
@@ -6580,7 +6591,7 @@ def _():
     check("home opens its place from there", home and not shown(nodes(), "Your lists"))
     at_map()
 
-@step("lists", 360, "save-sheet list-new list-saved list-sign list-places list-moved list-view")
+@step("lists", 400, "save-sheet list-new list-saved list-row list-sign list-places list-moved list-view")
 def _():
     """Save on the sheet of a place offers the lists, as in Google Maps, and a new list is made right there. The page
     of saved places moves the place, shows its list on the map, takes it out, brings it back, and deletes a list. In
@@ -6613,9 +6624,19 @@ def _():
     found = dump("list-saved")
     check("a new list takes the place", said and "not" not in said[-1][1] and shown(found, "Saved")
           and shown(found, place), said and said[-1][1])
-    # Under the pin of the open place there is no small one
-    back(2)
-    until(lambda: shown(nodes(), SEARCH_BAR), 20)
+    # A row of the sheet names the list, and leads to it
+    pull_up((540, 2050, 540, 700), SHEET, text_only=True)
+    whole_sheet()
+    named = wait_for("Saved in Museums", 20, text_only=True)
+    shot("list-row")
+    dump("list-row")
+    led = named and tap_for("Saved in Museums", "Nearest", text_only=True)
+    check("a row of the sheet names the list and leads to it", led and find(place, text_only=True), (named, led))
+    # Under the pin of the open place there is no small one: both that page and the sheet go, which has more than one height
+    for _ in range(6):
+        if shown(nodes(), SEARCH_BAR):
+            break
+        back(2)
     wait_map(seconds=40)
     sign = until(lambda: screen().dot_of((LIST_PURPLE,), (100, 500, 900, 1900), radius=24), 20)
     shot("list-sign")

@@ -355,6 +355,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive }?.openLine(id, around, night)
 	}
 
+	/** The page of saved places with one of its lists open, by OsmAnd's name for its group. */
+	fun openList(id: String, night: Boolean) {
+		screen?.takeIf { isActive }?.openList(id, night)
+	}
+
 	/** Asks for the key that National Rail tells of its trains for. */
 	fun askRailKey() {
 		screen?.takeIf { isActive }?.askRailKey()
