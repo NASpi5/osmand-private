@@ -570,9 +570,11 @@
 	<string name="mine_transit_walk_far" translatable="false">Walk %1$s (%2$s)</string>
 	<string name="mine_transit_drive" translatable="false">Car or taxi %1$s</string>
 	<string name="mine_transit_drive_far" translatable="false">Car or taxi %1$s (%2$s)</string>
-	<string name="mine_transit_driven_start" translatable="false">No stop with a known timetable is within walking distance of the start. The way to the first one is by car or taxi.</string>
-	<string name="mine_transit_driven_end" translatable="false">No stop with a known timetable is within walking distance of the destination. The way from the last one is by car or taxi.</string>
-	<string name="mine_transit_driven_both" translatable="false">No stop with a known timetable is within walking distance of the start or of the destination. The ways to the first one and from the last one are by car or taxi.</string>
+	<string name="mine_transit_driven_start" translatable="false">Nothing was found that stops within walking distance of the start. The way to the first stop is by car or taxi.</string>
+	<string name="mine_transit_driven_end" translatable="false">Nothing was found that stops within walking distance of the destination. The way from the last stop is by car or taxi.</string>
+	<string name="mine_transit_driven_both" translatable="false">Nothing was found that stops within walking distance of the start and of the destination. The ways to the first stop and from the last one are by car or taxi.</string>
+	<string name="mine_transit_driven_some" translatable="false">Some of these are hours faster, with a car or taxi for part of the way.</string>
+	<string name="mine_transit_driven_wished" translatable="false">Other options may find a stop nearer by.</string>
 	<string name="mine_transit_all_journeys" translatable="false">All journeys</string>
 	<string name="mine_transit_in_min" translatable="false">in %1$d min</string>
 	<string name="mine_transit_next" translatable="false">Then %1$s</string>

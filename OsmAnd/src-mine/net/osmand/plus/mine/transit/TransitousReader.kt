@@ -113,7 +113,7 @@ internal class TransitousReader {
 
 	/** Each with its line and with the platform or the side of the road that it leaves from. */
 	fun parseStopTime(o: JSONObject): StopTime? {
-		val stop = o.optJSONObject("place") ?: return null
+		val stop = o.optJSONObject("place")?.takeIf { text(o, "mode") != PLANE } ?: return null
 		val at = parse(text(stop, "departure")) ?: return null
 		val mode = MODES[text(o, "mode")] ?: OTHER
 		val name = lineName(o, mode)
@@ -167,6 +167,8 @@ internal class TransitousReader {
 
 		private const val RAIL = "national-rail"
 		private const val OTHER = "bus"
+		/** Not a thing to run for: see [Transitous]. */
+		private const val PLANE = "AIRPLANE"
 		/** Its names for them, and TfL's, by which the rest of the app knows them. */
 		private val MODES = mapOf("WALK" to Leg.WALKING, "BIKE" to Leg.CYCLE, "CAR" to Leg.DRIVE, "CAR_DROPOFF" to Leg.DRIVE, "BUS" to Leg.BUS, "COACH" to "coach",
 			"TRAM" to "tram", "SUBWAY" to "tube", "SUBURBAN" to RAIL, "RAIL" to RAIL, "REGIONAL_RAIL" to RAIL, "REGIONAL_FAST_RAIL" to RAIL, "LONG_DISTANCE" to RAIL,

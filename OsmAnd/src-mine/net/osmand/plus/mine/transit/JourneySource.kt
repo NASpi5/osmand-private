@@ -12,9 +12,9 @@ interface JourneySource {
 	/** Whether it knows what runs around that place. */
 	fun covers(place: LatLon): Boolean
 
-	/** The best journeys, as the service puts them in order: none that is not as [wish] has it. */
+	/** The best journeys, as the service puts them in order: none that is not as [wish] has it. [isWanted]: somebody still waits for them, if that takes several questions. */
 	@Throws(IOException::class)
-	fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey>
+	fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, isWanted: () -> Boolean = { true }): List<Journey>
 
 	/**
 	 * What another question brings that the first one did not: with fewer changes, by other means. [known]: what came of those before,

@@ -76,16 +76,16 @@ class JourneyService : Service() {
 		return START_NOT_STICKY
 	}
 
-	/** [isNear]: it is under way or about to begin, so that the phone has to stay awake and to look where it is. Else it may sleep until [wakesAt]. */
-	fun follow(isNear: Boolean, wakesAt: Long) {
-		if (isNear) {
+	/** The phone has to stay awake and to look where it is, or may sleep until [restsUntil], if that is not 0. */
+	fun follow(restsUntil: Long) {
+		if (restsUntil == 0L) {
 			locate()
 			stayAwake()
 			setAlarm(0)
 		} else {
 			stopLocating()
 			sleep()
-			setAlarm(wakesAt)
+			setAlarm(restsUntil)
 		}
 	}
 

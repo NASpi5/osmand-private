@@ -84,6 +84,9 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	private var askAt = 0L
 	private var laterAskedAt = 0L
 
+	/** Somebody drives to the station, or from it, and OsmAnd tells them the way. */
+	private var isLed = false
+
 	private val tick = object : Runnable {
 		override fun run() {
 			main.postDelayed(this, TICK_MS)
@@ -147,7 +150,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	/** The service runs, and wants to have the notification that it stands for. */
 	internal fun attach(service: JourneyService) {
 		this.service = service
-		service.follow(isNear(), wakesAt())
+		service.follow(restsUntil())
 	}
 
 	internal fun notification() = notice.build()
@@ -160,9 +163,8 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	/** Works out where one is by now, and what there is to do there. */
 	internal fun look() {
 		val followed = followed ?: return
-		if (app.routingHelper.isFollowingMode) {
-			// By car, by bicycle or on foot from now on
-			return end()
+		if (giveWay()) {
+			return
 		}
 		val now = System.currentTimeMillis()
 		val here = place(now)
@@ -177,6 +179,17 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		}
 	}
 
+	/** While OsmAnd leads somebody along a route they are on no journey any more, unless that is the way to its station or from it. True if it is over with that. */
+	fun giveWay(): Boolean {
+		val isFollowing = app.routingHelper.isFollowingMode
+		isLed = isFollowing && (isLed || step?.let { it.journey.legs[it.progress.index].isDriven } == true)
+		if (followed == null || !isFollowing || isLed) {
+			return false
+		}
+		end()
+		return true
+	}
+
 	/** Another way from here, or from where one gets off: the one that is there first takes the place of this one. */
 	fun searchAnew() {
 		val followed = followed ?: return
@@ -187,8 +200,10 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		isSearching = true
 		val now = System.currentTimeMillis()
 		val here = place(now)?.place
+		// Where no stop is near the end none will be there for this one either. Not for who is in the taxi already: it is not to turn round
+		val wish = if (followed.journey.driven.contains(TripEnd.DESTINATION) && followed.ride != null) goal.wish.copy(driven = setOf(TripEnd.DESTINATION)) else goal.wish
 		asker.execute {
-			val found = runCatching { OtherWay(goal.source, goal.place, goal.wish) { sources.withTrains(it) { true } }.find(followed, here, now) }
+			val found = runCatching { OtherWay(goal.source, goal.place, wish) { sources.withTrains(it) { true } }.find(followed, here, now) }
 			main.post {
 				if (this.followed === followed) {
 					isSearching = false
@@ -230,7 +245,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		service?.let {
 			// Without it nobody would take the notification away again
 			notice.refresh()
-			it.follow(isNear(), wakesAt())
+			it.follow(restsUntil())
 		}
 		if (isNew) {
 			onStep()
@@ -238,14 +253,20 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		ask(followed)
 	}
 
-	/** It is under way, or about to begin. Before that there is nothing to be seen, and the phone may sleep. */
-	private fun isNear(): Boolean {
-		val step = step ?: return false
-		val isBefore = step.journey.legs.take(step.progress.index).all { it.isStep } && (step.progress.doing == Doing.LEAVE || step.progress.doing == Doing.WAIT)
-		return !isBefore || System.currentTimeMillis() > wakesAt()
+	/** Before it begins, and while one waits for the first train of the morning, there is nothing to be seen, and the phone may sleep until then. 0: it is under way. */
+	private fun restsUntil(): Long {
+		val step = step ?: return 0
+		val progress = step.progress
+		val legs = step.journey.legs
+		val now = System.currentTimeMillis()
+		val isBefore = legs.take(progress.index).all { it.isStep } && (progress.doing == Doing.LEAVE || progress.doing == Doing.WAIT)
+		val next = when {
+			isBefore -> step.journey.start.at.time
+			progress.doing == Doing.WAIT && !progress.isAstray && !progress.isLeft -> legs[progress.index].from.at.time.takeIf { it - now > LONG_WAIT_MS }
+			else -> null
+		}
+		return next?.minus(NEAR_MS)?.takeIf { it > now } ?: 0
 	}
-
-	private fun wakesAt(): Long = (step?.journey?.start?.at?.time ?: 0L) - NEAR_MS
 
 	/** How it goes on from here, asked for again and again: the nearer that is the more often. */
 	private fun ask(followed: FollowedJourney) {
@@ -337,6 +358,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		const val SILENT_MS = 15_000L
 		/** So long before one has to go the phone looks where it is. */
 		const val NEAR_MS = 15 * 60_000L
+		const val LONG_WAIT_MS = 60 * 60_000L
 		const val NEAR_REST_MS = 30_000L
 		const val LATER_REST_MS = 120_000L
 		const val FAR_MS = 300_000L

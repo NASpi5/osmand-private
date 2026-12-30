@@ -535,7 +535,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val journey = plugin.journeyTrip
 		if (following) {
 			// By car, by bicycle or on foot from now on
-			journey.end()
+			journey.giveWay()
 		}
 		if (state.searchTitle != null && transitSheet.isOverMap) {
 			transitSheet.leave()
@@ -611,7 +611,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
 		mapSearch.follow(hasRoom)
-		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routeDialog, state.night)
+		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routing.isFollowingMode && !routeDialog, state.night)
 
 		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible || state.compassVisible)
