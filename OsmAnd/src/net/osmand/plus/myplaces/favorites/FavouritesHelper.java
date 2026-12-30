@@ -486,6 +486,8 @@ public class FavouritesHelper {
 				if (point.isHomeOrWork()) {
 					app.getLauncherShortcutsHelper().updateLauncherShortcuts();
 				}
+				// Mapsand: an address that comes later would make its group again
+				cancelAddressRequest(point);
 				removeFavouritePoint(point);
 			}
 			for (FavoriteGroup group : groupsToSync) {
@@ -499,6 +501,8 @@ public class FavouritesHelper {
 			for (FavoriteGroup g : groupsToDelete) {
 				tmpFlatGroups.remove(g.getName());
 				tmpFavoriteGroups.remove(g);
+				// Mapsand: as above
+				new ArrayList<>(g.getPoints()).forEach(this::cancelAddressRequest);
 				removeFavouritePoints(g.getPoints());
 				removeFromMarkers(g);
 				if (g.isPersonal()) {
@@ -537,6 +541,8 @@ public class FavouritesHelper {
 				group.getPoints().remove(p);
 				runSyncWithMarkers(group);
 			}
+			// Mapsand: an address that comes later would make its group again
+			cancelAddressRequest(p);
 			removeFavouritePoint(p);
 			if (p.isHomeOrWork()) {
 				app.getLauncherShortcutsHelper().updateLauncherShortcuts();
@@ -573,7 +579,8 @@ public class FavouritesHelper {
 		FavouritePoint point = getSpecialPoint(specialType);
 		if (point != null) {
 			point.setIconId(specialType.getIconId(app));
-			editFavourite(point, latLon.getLatitude(), latLon.getLongitude(), address);
+			// Mapsand: without one what was written about the place before goes too, was null: home was still called by the name of that
+			editFavourite(point, latLon.getLatitude(), latLon.getLongitude(), address == null ? "" : address);
 			lookupAddress(point);
 		} else {
 			point = new FavouritePoint(latLon.getLatitude(), latLon.getLongitude(), specialType.getName(), specialType.getCategory());
@@ -645,7 +652,7 @@ public class FavouritesHelper {
 		if (options.lookupAddress && !point.isAddressSpecified()) {
 			lookupAddress(point);
 		}
-		app.getSettings().SHOW_FAVORITES.set(true);
+		// Mapsand: one more does not bring all of them back to the map, as SHOW_FAVORITES.set(true) did. There is a switch for that
 
 		FavoriteGroup group = getOrCreateGroup(point, pointsGroup);
 		if (!pointName.isEmpty()) {

@@ -40,6 +40,7 @@ import kotlin.math.max
 internal class EnginePuck(context: Context) {
 
 	private val densityDpi = context.resources.displayMetrics.densityDpi
+	private val art = PuckArt(context.resources.displayMetrics.density)
 	private val tint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
 	private var style: Style? = null
@@ -47,6 +48,7 @@ internal class EnginePuck(context: Context) {
 	private var iconLayer: LocationIndicatorLayer? = null
 	private var failed = false
 	private var told = false
+	private var toldUnderWay: Boolean? = null
 	private var asked = false
 
 	// What the layers show now. The place is where the location is going; it shows at shownLatitude,
@@ -74,11 +76,13 @@ internal class EnginePuck(context: Context) {
 	private var turnsWithMap = false
 	private var cameFrom = 0.0
 	private var cameSince = 0L
-	private var icon: Drawable? = null
+	private var icon: Any? = null
 	private var iconScale = 0f
 	private var iconUnderWay = false
-	private var beam: Bitmap? = null
+	private var iconColour = 0
+	private var beam: Any? = null
 	private var beamColour = 0
+	private var beamScale = 0f
 	private var iconImage = ""
 	private var beamImage = ""
 
@@ -151,37 +155,48 @@ internal class EnginePuck(context: Context) {
 
 	/**
 	 * What OsmAnd would paint now. [atCentre]: the map follows the location, which stays where it is on the
-	 * screen while the map moves on. [heading] is where the phone points, [bearing] the way it travels: with
-	 * one, [moving] shows, turned that way, in place of [rest]. [withMap]: that bearing is the map's own turn,
-	 * new at every frame while the map turns to the way of travel, and the icon is to point up the screen all
-	 * the while. False if the engine cannot draw it.
+	 * screen while the map moves on. [heading] is where the phone points, by a compass that says of itself how
+	 * good it is ([compass]), [bearing] the way it travels: with one, [moving] shows, turned that way, in place
+	 * of [rest]. Without a [rest] it is the disc and the beam of ours ([PuckArt]), in the [colour] of the
+	 * profile. [withMap]: that bearing is the map's own turn, new at every frame while the map turns to the way
+	 * of travel, and the icon is to point up the screen all the while. False if the engine cannot draw it.
 	 */
 	fun show(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
-		beam: Bitmap?, colour: Int, scale: Float): Boolean {
+		accuracy: Float, heading: Float?, compass: Int, bearing: Float?, withMap: Boolean, rest: Drawable?,
+		moving: Drawable?, beam: Bitmap?, colour: Int, scale: Float): Boolean {
 		val style = style ?: return false
 		val beamLayer = beamLayer ?: return false
 		val iconLayer = iconLayer ?: return false
 		asked = true
 		try {
 			val underWay = bearing != null
-			val wanted = if (underWay) moving else rest
-			if (wanted !== icon || scale != iconScale || underWay != iconUnderWay) {
+			val wanted: Any? = if (underWay) moving else rest ?: OUR_DISC
+			if (wanted !== icon || scale != iconScale || underWay != iconUnderWay || wanted === OUR_DISC && colour != iconColour) {
 				icon = wanted
 				iconScale = scale
 				iconUnderWay = underWay
-				// OsmAnd turns the icon of a phone under way by its bearing less a quarter turn
-				iconImage = if (wanted == null) "" else imageOf(style, wanted, scale, underWay, 0) {
-					draw(wanted, scale, if (underWay) -90f else 0f)
+				iconColour = colour
+				iconImage = when (wanted) {
+					OUR_DISC -> imageOf(style, OUR_DISC, scale, false, colour) { art.disc(colour, scale) }
+					// OsmAnd turns the icon of a phone under way by its bearing less a quarter turn
+					is Drawable -> imageOf(style, wanted, scale, underWay, 0) { draw(wanted, scale, if (underWay) -90f else 0f) }
+					else -> ""
 				}
 				iconLayer.setProperties(LocationPropertyFactory.topImage(iconImage))
 			}
-			val beamWanted = if (heading != null) beam else null
-			if (beamWanted !== this.beam || beamWanted != null && colour != beamColour) {
+			if (underWay != toldUnderWay) {
+				toldUnderWay = underWay
+				LOG.info("Map engine: the location is ${if (underWay) "an arrow" else "a disc"}")
+			}
+			val beamWanted: Any? = if (heading == null) null else if (rest == null) PuckArt.Beam.of(compass) else beam
+			if (beamWanted !== this.beam || beamWanted != null && (colour != beamColour || scale != beamScale)) {
 				this.beam = beamWanted
 				beamColour = colour
-				beamImage = if (beamWanted == null) "" else imageOf(style, beamWanted, 1f, false, colour) {
-					drawBeam(beamWanted, colour)
+				beamScale = scale
+				beamImage = when (beamWanted) {
+					is PuckArt.Beam -> imageOf(style, beamWanted, scale, false, colour) { art.beam(beamWanted, colour, scale) }
+					is Bitmap -> imageOf(style, beamWanted, 1f, false, colour) { drawBeam(beamWanted, colour) }
+					else -> ""
 				}
 				beamLayer.setProperties(LocationPropertyFactory.bearingImage(beamImage))
 			}
@@ -189,7 +204,7 @@ internal class EnginePuck(context: Context) {
 				this.colour = colour
 				beamLayer.setProperties(
 					LocationPropertyFactory.accuracyRadiusColor(ColorUtilities.getColorWithAlpha(colour, ACCURACY_ALPHA)),
-					LocationPropertyFactory.accuracyRadiusBorderColor(colour))
+					LocationPropertyFactory.accuracyRadiusBorderColor(ColorUtilities.getColorWithAlpha(colour, ACCURACY_EDGE_ALPHA)))
 			}
 			if (accuracy != this.accuracy) {
 				this.accuracy = accuracy
@@ -410,8 +425,12 @@ internal class EnginePuck(context: Context) {
 		/** The lowest layer of the pins, in mine-style/make_style.py: the location lies under them. */
 		const val UNDER = "mapsand-pin-dot"
 
+		/** Stands for the disc of ours among the icons that are known. */
+		val OUR_DISC = Any()
+
 		/** As OsmAnd fills the circle of the fix. */
 		const val ACCURACY_ALPHA = 0.16f
+		const val ACCURACY_EDGE_ALPHA = 0.4f
 
 		/** A turn of the icon or the beam takes this long, so the compass does not jump. */
 		const val TURN_MILLIS = 150L

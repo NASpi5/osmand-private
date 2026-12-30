@@ -1045,7 +1045,12 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 			trackDetailsMenu.show();
 		}
 		if (searchRequestToShow != null) {
-			fragmentsHelper.showQuickSearch(searchRequestToShow);
+			// Mapsand: on our own page, around the spot that came with the words
+			if (mine != null && mine.searchFor(this, searchRequestToShow, latLonToShow)) {
+				latLonToShow = null;
+			} else {
+				fragmentsHelper.showQuickSearch(searchRequestToShow);
+			}
 		}
 		if (latLonToShow != null) {
 			if (dashboardOnMap.isVisible()) {

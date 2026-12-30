@@ -193,7 +193,7 @@ class PlaceActions {
 			})
 			if (screen != null && !isStop && screen.canStartTo(menu)) {
 				add(Action(R.drawable.mine_ic_start, context.getString(R.string.shared_string_control_start),
-					isBusy = { screen.isStarting }) { screen.startTo(menu) })
+					isBusy = { screen.isStartingTo(menu) }) { screen.startTo(menu) })
 			}
 		}
 		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()

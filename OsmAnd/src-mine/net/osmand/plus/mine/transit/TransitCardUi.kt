@@ -76,7 +76,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 				if (state.isOffered) {
 					// Nobody plans trips there while that is switched off
 					TransitousOffer(stringResource(R.string.mine_transitous_offer), SIDE, planner::turnOnTransitous)
-					Text(stringResource(R.string.mine_transitous_without), Modifier.padding(start = SIDE, end = SIDE, bottom = 16.dp), style = MaterialTheme.typography.titleSmall)
+					OverOwnLines(stringResource(if (state.ownLines == OwnLines.NONE) R.string.mine_transitous_without_none else R.string.mine_transitous_without))
 					return@Column
 				}
 				val opened = state.selected
@@ -98,14 +98,25 @@ fun TransitCardUi(planner: TransitPlanner) {
 						}
 						ChoiceRow(choice, planner)
 					}
-					trouble != null -> Trouble(trouble)
+					trouble != null -> Trouble(trouble, isBusy = state.loading)
 					else -> Finding()
 				}
 				Source(planner)
+				when (state.ownLines) {
+					OwnLines.LOOKED_FOR -> OverOwnLines(stringResource(R.string.mine_transit_own_looking))
+					OwnLines.FOUND -> OverOwnLines(stringResource(if (planner.isWished) R.string.mine_transit_own_unwished else R.string.mine_transit_own))
+					// The card has said already that there is nothing
+					OwnLines.NONE, null -> Unit
+				}
 			}
 		}
 	}
 }
+
+/** What stands over the lines that OsmAnd has found on the phone: its cards come right under ours. */
+@Composable
+private fun OverOwnLines(text: String) =
+	Text(text, Modifier.padding(start = SIDE, end = SIDE, top = 4.dp, bottom = 16.dp), style = MaterialTheme.typography.titleSmall)
 
 /** What there is to say of all of them: that nobody knows whether they are without steps, or that there is a part which one does not walk. */
 private fun words(journeys: List<Journey>, wish: TransitWish): List<Int> {

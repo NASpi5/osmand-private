@@ -42,6 +42,9 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 	/** The modes whose time is still to be found, by their keys. */
 	private val coming = mutableStateMapOf<String, Boolean>()
 
+	/** Those whose way a server was to be asked for, and could not be. */
+	private val missed = HashSet<String>()
+
 	/** Counts the trips: an answer for one before says nothing about this one. */
 	private var trip = 0
 	private var underWay = false
@@ -72,6 +75,12 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 			val key = (route.appMode ?: routing.appMode).stringKey
 			take(key, route)
 			coming.remove(key)
+			missed.remove(key)
+			if (missed.isNotEmpty() && online.hasTold(route)) {
+				// It answers again
+				missed.forEach { coming[it] = true }
+				missed.clear()
+			}
 		}
 		// Where there is no way by the chosen mode the others are worth the more
 		val hasNone = !route.isCalculated && !routing.isPublicTransportMode && !routing.isRouteBeingCalculated
@@ -119,6 +128,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 	private fun forget() {
 		stop()
 		end = null
+		missed.clear()
 		routes.clear()
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
@@ -154,6 +164,8 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 						if (route != null && route.isCalculated) {
 							take(key, route)
 							traffic.ask(route)
+						} else if (online.failureOf(mode, to)?.isPassing == true) {
+							missed.add(key)
 						}
 						coming.remove(key)
 						LOG.info("The trip by $key: ${seconds[key]} s, found in $took ms")

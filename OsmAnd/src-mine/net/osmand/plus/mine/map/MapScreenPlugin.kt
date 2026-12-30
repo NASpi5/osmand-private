@@ -158,6 +158,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
+		// The place of the phone is the same disc whatever one travels by. OsmAnd has a larger one for a car and a ring for a bicycle
+		app.settings.LOCATION_ICON.setDefaultValues(null)
 		tellNothingOfPhone()
 	}
 
@@ -281,9 +283,23 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
 	}
 
+	/** Words that another app has handed over are looked for on our own search page: see [MapScreen.searchFor]. */
+	fun searchFor(activity: MapActivity, words: String, at: LatLon?): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.searchFor(words, at)
+		return true
+	}
+
+	/** It is there also for whoever asks OsmAnd for a search. */
+	fun openSearch(activity: MapActivity): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.showSearch()
+		return true
+	}
+
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
 	fun canStartTo(menu: MapContextMenu): Boolean = isActive && screen?.canStartTo(menu) == true
-	val isStarting: Boolean get() = screen?.isStarting == true
+	fun isStartingTo(menu: MapContextMenu): Boolean = screen?.isStartingTo(menu) == true
 
 	fun startTo(menu: MapContextMenu) {
 		screen?.startTo(menu)

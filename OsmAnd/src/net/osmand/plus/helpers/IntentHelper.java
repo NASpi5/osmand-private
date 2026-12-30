@@ -950,7 +950,14 @@ public class IntentHelper {
 					app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
 				}
 			} else {
-				app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
+				// Mapsand: "google.navigation:q=1+Strand" has an address in place of a spot. It is looked for
+				String words = new net.osmand.plus.mine.place.SharedPlace(app).wordsIn(data.toString());
+				if (!Algorithms.isBlank(words) && PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
+					app.getSettings().setSearchRequestToShow(words);
+					mapActivity.readLocationToShow();
+				} else {
+					app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
+				}
 			}
 			clearIntent(intent);
 		}
@@ -1007,6 +1014,12 @@ public class IntentHelper {
 	private boolean handleSendText(Intent intent) {
 		String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
 		if (!Algorithms.isEmpty(sharedText)) {
+			// Mapsand: our search page takes it from there once the map is on the screen, see MapActivity.readLocationToShow
+			if (PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
+				app.getSettings().setSearchRequestToShow(sharedText);
+				clearIntent(intent);
+				return true;
+			}
 			return QuickSearchDialogFragment.showInstance(
 					mapActivity,
 					sharedText,

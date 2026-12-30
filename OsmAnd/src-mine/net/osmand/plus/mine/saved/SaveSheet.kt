@@ -38,9 +38,10 @@ class SaveState {
 
 /**
  * "Save to list", as in Google Maps: each list has a box, and the place is in those that are ticked once "Done" is pressed. It opens from the sheet of a
- * place, and for a row in the sheet of a list. OsmAnd has a form for this, with the list as one of its fields.
+ * place, and for a row in the sheet of a list. OsmAnd has a form for this, with the list as one of its fields. [onRemoved]: the place whose sheet is open was
+ * taken out of lists, with what was written about it there, and can come back to them, see [undo].
  */
-class SaveSheet(private val activity: MapActivity, private val places: SavedPlaces) {
+class SaveSheet(private val activity: MapActivity, private val places: SavedPlaces, private val onRemoved: (RemovedPlace) -> Unit) {
 
 	val state = SaveState()
 
@@ -48,7 +49,7 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	/** The sheet of the place that is to be saved; null for a row in the sheet of a list. */
 	private var menu: MapContextMenu? = null
-	private var onChange: () -> Unit = {}
+	private var onChange: (RemovedPlace?) -> Unit = {}
 
 	/** "Done": this sheet is on its way out, and a second tap on it is none. */
 	private var isDone = false
@@ -68,14 +69,14 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 		if (point?.isSpecialPoint == true) {
 			return false
 		}
-		begin(menu, point, night) {}
+		begin(menu, point, night) { it?.let(onRemoved) }
 		return true
 	}
 
-	/** For a saved place. [onChange]: called when it is in other lists, or has another name. */
-	fun open(point: FavouritePoint, night: Boolean, onChange: () -> Unit) = begin(null, point, night, onChange)
+	/** For a saved place. [onChange]: called when it is in other lists, or has another name, with what can come back if it was only taken out of some. */
+	fun open(point: FavouritePoint, night: Boolean, onChange: (RemovedPlace?) -> Unit) = begin(null, point, night, onChange)
 
-	private fun begin(from: MapContextMenu?, point: FavouritePoint?, night: Boolean, changed: () -> Unit) {
+	private fun begin(from: MapContextMenu?, point: FavouritePoint?, night: Boolean, changed: (RemovedPlace?) -> Unit) {
 		menu = from
 		onChange = changed
 		isDone = false
@@ -109,27 +110,47 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 			return
 		}
 		// Out of one list and into another it takes along what was written about it
-		val moved = left.zip(come)
+		val leaving = left.sortedBy { it.note.isEmpty() }
+		val moved = leaving.zip(come)
+		val gone = leaving.drop(moved.size)
 		moved.forEach { (from, to) -> places.move(from.point, to) }
 		val points = (kept + moved.map { it.first }).mapTo(ArrayList()) { it.point }
 		come.drop(moved.size).forEach { list -> (points.firstOrNull()?.let { places.copy(it, list) } ?: save(list))?.let(points::add) }
-		left.drop(moved.size).forEach { places.remove(it.point) }
-		tell(before.size, left, come, points.size)
-		renew(before, points)
-	}
-
-	private fun tell(before: Int, left: List<SavedIn>, come: List<SavedList>, now: Int) {
-		val said = when {
-			now == 0 && before == 0 -> app.getString(R.string.mine_save_failed, come.first().name)
-			come.size == 1 && left.isEmpty() -> app.getString(R.string.mine_saved_to, come.first().name)
-			come.size == 1 && left.size == 1 -> app.getString(R.string.mine_moved_to, come.first().name)
-			come.isEmpty() && left.size == 1 -> app.getString(R.string.mine_removed_from, left.first().list.name)
-			now == 0 -> app.getString(R.string.mine_saved_removed)
-			else -> app.resources.getQuantityString(R.plurals.mine_saved_in_lists, now, now)
+		gone.forEach { places.remove(it.point) }
+		moved.lastOrNull()?.first?.let { last ->
+			// Out of more lists than it came into: what was written about it in all of these
+			val notes = gone.map { it.note }.filter { it.isNotEmpty() }
+			if (notes.isNotEmpty()) {
+				places.describe(last.point, last.point.name, (listOf(last.note) + notes).joinToString("\n"))
+			}
 		}
 		// Neither the place nor the lists
-		LOG.info("Saved places: a place is in $now lists, and was in $before")
-		app.showShortToastMessage(said)
+		LOG.info("Saved places: a place is in ${points.size} lists, and was in ${before.size}")
+		val removed = if (come.isEmpty()) RemovedPlace(gone.map { it.point }, gone.singleOrNull()?.list) else null
+		if (removed == null) {
+			tell(before.size, left.size, come, points.size)
+		}
+		renew(before, points, removed)
+	}
+
+	private fun tell(before: Int, left: Int, come: List<SavedList>, now: Int) = app.showShortToastMessage(when {
+		now == 0 && before == 0 -> app.getString(R.string.mine_save_failed, come.first().name)
+		come.size == 1 && left == 0 -> app.getString(R.string.mine_saved_to, come.first().name)
+		come.size == 1 && left == 1 -> app.getString(R.string.mine_moved_to, come.first().name)
+		else -> app.resources.getQuantityString(R.plurals.mine_saved_in_lists, now, now)
+	})
+
+	/** The place is in the lists again that it was taken out of. */
+	fun undo(removed: RemovedPlace) {
+		removed.points.forEach(places::restore)
+		LOG.info("Saved places: a place is back")
+		activity.refreshMap()
+		// Another place may have its sheet there by now
+		val menu = activity.contextMenu
+		val point = if (menu.isVisible) places.of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) else null
+		if (point != null && removed.points.any { it === point }) {
+			menu.update(menu.latLon, point.getPointDescription(activity), point)
+		}
 	}
 
 	/** A new list, with the place in it. */
@@ -141,12 +162,21 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 		done()
 	}
 
-	/** For a place in one list. One in several has a note in each, which is written where that stands. */
-	fun describe(name: String, note: String) {
-		val point = state.saved.singleOrNull()?.point ?: return
+	/**
+	 * For a place in one list. One in several has a note in each, which is written where that stands. The boxes count with it, as with a new list. False if none
+	 * of them is ticked: whoever has written a note did not want the place to go.
+	 */
+	fun describe(name: String, note: String): Boolean {
+		val point = state.saved.singleOrNull()?.point ?: return true
 		state.describing = false
 		places.describe(point, name, note)
-		renew(state.saved, listOf(point))
+		state.saved = places.listsOf(point)
+		renew(state.saved, listOf(point), null)
+		if (state.ticked.isEmpty()) {
+			return false
+		}
+		done()
+		return true
 	}
 
 	private fun save(list: SavedList): FavouritePoint? {
@@ -159,10 +189,14 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 		return places.save(name, menu.latLon, street, menu.`object`, list)
 	}
 
-	/** The map, and the sheet of the place if it is open, show it as it is [now]. [before]: as it was saved until then. */
-	private fun renew(before: List<SavedIn>, now: List<FavouritePoint>) {
+	/** The map, and the sheet of the place if it is open, show it as it is [now]. [before]: as it was saved until then. [removed]: what of that can come back. */
+	private fun renew(before: List<SavedIn>, now: List<FavouritePoint>, removed: RemovedPlace?) {
 		activity.refreshMap()
-		onChange()
+		showAnew(before, now)
+		onChange(removed)
+	}
+
+	private fun showAnew(before: List<SavedIn>, now: List<FavouritePoint>) {
 		val menu = activity.contextMenu
 		val shown = savedIn(menu.`object`)
 		val saved = now.firstOrNull() ?: before.firstOrNull()?.point ?: return

@@ -68,7 +68,7 @@ fun RouteListUi(list: RouteList) {
 		val colors = MaterialTheme.colorScheme
 		Surface(color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-				state.trouble?.let { Trouble(it) }
+				state.trouble?.let { Trouble(it, isBusy = state.isLate) }
 				if (state.lines.isNotEmpty()) {
 					Column(Modifier.alpha(if (state.isLate) FAINT else 1f)) {
 						state.lines.filter { !it.isRoute }.forEach { line -> WayRow(line) { list.take(line) } }
@@ -104,7 +104,7 @@ fun RouteListUi(list: RouteList) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Trouble(trouble: RouteTrouble) {
+internal fun Trouble(trouble: RouteTrouble, isBusy: Boolean = false) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp).semantics { isTraversalGroup = true }) {
 		Text(trouble.title, style = MaterialTheme.typography.titleMedium)
 		if (trouble.about.isNotEmpty()) {
@@ -115,7 +115,7 @@ internal fun Trouble(trouble: RouteTrouble) {
 		// Read out, the note comes before the buttons that it is about
 		FlowRow(Modifier.semantics { isTraversalGroup = true; traversalIndex = 1f }, horizontalArrangement = Arrangement.spacedBy(8.dp),
 			verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			Pill(trouble.icon, trouble.action, filled = true, onClick = trouble.act)
+			Pill(trouble.icon, trouble.action, filled = true, isBusy = isBusy, onClick = trouble.act)
 			trouble.instead?.let { Pill(it.icon, it.action, onClick = it.act) }
 		}
 		if (trouble.note.isNotEmpty()) {

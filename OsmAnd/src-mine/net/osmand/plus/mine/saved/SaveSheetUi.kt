@@ -84,8 +84,9 @@ fun SaveSheetUi(sheet: SaveSheet) {
 		val point = state.saved.singleOrNull()?.point
 		if (state.describing && point != null) {
 			PlaceDialog(point, { name, note ->
-				sheet.describe(name, note)
-				leave()
+				if (sheet.describe(name, note)) {
+					leave()
+				}
 			}) { state.describing = false }
 		}
 	}

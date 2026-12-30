@@ -31,6 +31,7 @@ import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.leadingMode
@@ -192,6 +193,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal var isTakenUp = false
 		private set
 	private val host by lazy { PageSearch(this) }
+
+	/** The list lacks what comes from online, for want of a connection. */
+	internal val backOnline = BackOnline(app, activity.lifecycle, ::searchMissed)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
@@ -207,6 +211,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** Where the place is that was opened from here last. */
 	private var openedAt: LatLon? = null
+
+	/** Words of another app can come with a spot: around there they are looked for, as long as they are in the field. */
+	internal var spot: LatLon? = null
+		private set
 
 	private val query: String get() = state.text.text
 
@@ -283,6 +291,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun detach() {
+		backOnline.follow(false)
 		voice.detach()
 		app.searchHistoryHelper.removeListener(historyChanged)
 		releaseKeys()
@@ -429,11 +438,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun reopen(night: Boolean) = open(query.trim(), night)
 
 	/** What was said is searched for at once, as if it had been typed and sent off. */
-	fun searchFor(said: String, night: Boolean) {
+	fun searchFor(said: String, night: Boolean, at: LatLon? = null) {
 		if (!state.open) {
 			open("", night)
 		}
-		setText(said)
+		// An address can be written in several lines
+		setText(said.lines().map(String::trim).filter { it.isNotEmpty() }.joinToString(", "))
+		spot = at
 		submit()
 	}
 
@@ -506,10 +517,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	fun close() {
 		if (state.open) {
-			left = searching.takeIf { state.searching }
+			left = searching.takeIf { state.searching || state.trouble != null || state.online == Online.NO_CONNECTION }
 		}
 		releaseKeys()
 		stopSearch()
+		backOnline.follow(false)
 		drives.stop()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
@@ -546,6 +558,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun onQueryChanged() {
+		spot = null
 		handler.removeCallbacks(searchTyped)
 		isTakenUp = false
 		state.history = null
@@ -734,6 +747,18 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.searching = true
 		search.foresee(before)
 		begin()
+	}
+
+	/** There is a connection again. What was found without one stays where it is. */
+	private fun searchMissed() {
+		val before = searching ?: return
+		val isAsked = state.online == Online.NO_CONNECTION
+		if (state.open && (isAsked || state.trouble == Online.NO_CONNECTION)) {
+			takeUp(before)
+			if (isAsked) {
+				searching?.askForNames()
+			}
+		}
 	}
 
 	private fun newSearch(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) =

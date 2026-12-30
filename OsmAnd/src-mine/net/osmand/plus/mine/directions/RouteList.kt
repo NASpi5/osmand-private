@@ -10,6 +10,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
@@ -17,6 +18,7 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.privacy.noConnectionText
@@ -68,6 +70,9 @@ class RouteTrouble(val title: String, val about: String, val action: String, @Dr
 	val note: String = "", val act: () -> Unit) {
 
 	class Instead(val action: String, @DrawableRes val icon: Int, val act: () -> Unit)
+
+	/** It says the same, and offers the same. */
+	fun isAs(other: RouteTrouble): Boolean = title == other.title && about == other.about && action == other.action && note == other.note && instead?.action == other.instead?.action
 }
 
 /** What the list of ways shows. */
@@ -131,6 +136,13 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** A route was being worked out since the list was last without trouble: what went wrong was that one. */
 	private var began = false
+
+	/** The way of travelling that there was none for. */
+	private var troubleMode: ApplicationMode? = null
+
+	/** A server was to be asked for the way and could not be. */
+	private val backOnline = BackOnline(app, activity.lifecycle, ::findMissed)
+	private val again = Runnable { if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) findMissed() else findMissedLater() }
 
 	private val late = Runnable { state.isLate = state.finding }
 	private val giveUp = Runnable { giveUp() }
@@ -201,8 +213,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val isUnderWay = routing.isRouteBeingCalculated
 		if (isUnderWay) {
 			began = true
-			state.trouble = null
-		} else if (state.trouble != null) {
+			if (troubleMode != routing.appMode) {
+				// OsmAnd tries again by itself now and then: what was wrong stays there until something else is known
+				state.trouble = null
+			}
+		} else if (state.trouble != null && !began) {
 			// It is said already why there is none, and nothing more is on its way
 			return
 		}
@@ -231,6 +246,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.finding = false
 		state.isLate = false
 		state.trouble = null
+		backOnline.follow(false)
+		main.removeCallbacks(again)
 	}
 
 	/** Says why there is no way, in place of the list. */
@@ -246,10 +263,42 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.steps = emptyList()
 		state.climb = null
 		told = null
-		state.trouble = if (routing.lastFixedLocation != null) noWay() else RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+		val before = state.trouble
+		val trouble = if (routing.lastFixedLocation != null) noWay() else RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
 			app.getString(R.string.mine_choose_start), act = chooseStart)
-		// The sheet makes room for it
-		activity.mapRouteInfoMenu.updateMenu()
+		state.trouble = trouble
+		troubleMode = routing.appMode
+		val isMissed = failure == OnlineWays.Failure.NO_CONNECTION || failure == OnlineWays.Failure.NO_ANSWER
+		backOnline.follow(isMissed)
+		if (isMissed) findMissedLater() else main.removeCallbacks(again)
+		if (before == null || !before.isAs(trouble)) {
+			// The sheet makes room for it
+			activity.mapRouteInfoMenu.updateMenu()
+		}
+	}
+
+	/** Why a server has no way either, if one was asked. */
+	private val failure: OnlineWays.Failure?
+		get() = if (online.isOn) routing.finalLocation?.let { online.failureOf(routing.appMode, it) } else null
+
+	private fun tryAgain() = routing.onSettingsChanged(true)
+
+	private fun findMissed() {
+		if (!routing.isRoutePlanningMode) {
+			// The directions were left meanwhile
+			backOnline.follow(false)
+		} else if (state.trouble != null && !routing.isPublicTransportMode && !routing.isRouteBeingCalculated) {
+			LOG.info("Directions: the way is asked for again")
+			tryAgain()
+		}
+	}
+
+	/** The server had too much to do, or was not to be reached though the phone is online: nobody should have to tap until it answers. */
+	private fun findMissedLater() {
+		main.removeCallbacks(again)
+		if (routing.isRoutePlanningMode) {
+			main.postDelayed(again, AGAIN_MILLIS)
+		}
 	}
 
 	/**
@@ -261,10 +310,10 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val missing = routing.route.missingMapsCalculationResult?.takeIf { it.hasMissingMaps() }
 		val lacking = missing?.getMissingMaps().orEmpty()
 		val names = inWords(namesOf(missing))
-		val failure = if (online.isOn) routing.finalLocation?.let { online.failureOf(mode, it) } else null
+		val failure = failure
 		LOG.info("Directions: the phone finds no way, ${lacking.size} maps are missing; online: ${if (!online.isOn) "off" else failure ?: "not asked"}")
 		val download = missing?.let { RouteTrouble.Instead(app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download, ::getMaps) }
-		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh) { routing.onSettingsChanged(true) }
+		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh, ::tryAgain)
 		// The door that the app goes online by may be what keeps the question in
 		val shut = failure?.takeIf { it == OnlineWays.Failure.NO_CONNECTION }?.title?.let { usual -> noConnectionText(app, usual).takeIf { it != usual } }
 		val title = app.getString(when {
@@ -298,7 +347,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	private fun askOnline() {
 		LOG.info("Directions: ways are looked for online from now on")
 		online.isOn = true
-		routing.onSettingsChanged(true)
+		tryAgain()
 	}
 
 	/** OsmAnd's page with the maps for the trip. */
@@ -321,7 +370,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (!routing.isFollowingMode || !routing.route.isCalculated) {
 			if (!routing.route.isCalculated || online.hasTold(routing.route)) {
 				LOG.info("Directions: the maps are others now, the way is looked for anew")
-				routing.onSettingsChanged(true)
+				tryAgain()
 			}
 		} else if (state.lacking.isNotEmpty()) {
 			// The way that is followed stays. The next one is the phone's, if it knows the roads by now
@@ -486,6 +535,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	fun show(step: RouteStep) = mapFit.look(step.place, STEP_METRES, isLow = true)
 
 	fun detach() {
+		backOnline.follow(false)
+		main.removeCallbacks(again)
 		main.removeCallbacks(late)
 		main.removeCallbacks(giveUp)
 		worker.shutdownNow()
@@ -502,6 +553,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		const val MOST_NAMES = 4
 		const val OVER_MILLIS = 60_000L
 		const val IDLE_MILLIS = 700L
+		const val AGAIN_MILLIS = 60_000L
 		/** So much of the map around a step is shown, to each side. */
 		const val STEP_METRES = 90.0
 		const val CHART_POINTS = 80

@@ -1309,6 +1309,10 @@ internal class SearchList(private val question: Question, private val around: La
 	 * has its middle where each of them thinks it is.
 	 */
 	private fun isSame(a: SearchResult, b: SearchResult): Boolean {
+		if ((a.objectType == ObjectType.FAVORITE) != (b.objectType == ObjectType.FAVORITE)) {
+			// The café is there as the saved one already
+			return isNear(a.location, b.location, SAVED_METRES) && words.titleOf(a).equals(words.titleOf(b), ignoreCase = true)
+		}
 		val isFirst = a.`object` is OnlinePlace
 		val place = (if (isFirst) a else b).`object` as? OnlinePlace
 		if (place == null) {
@@ -1588,7 +1592,9 @@ internal class SearchList(private val question: Question, private val around: La
 				return
 			}
 			val row = kind?.let { words.rowOf(it, question) } ?: result
-			val thing = (row.`object` as? KindSearch)?.title ?: row.`object` ?: row
+			val thing = (row.`object` as? KindSearch)?.title
+				// To OsmAnd a saved place is another thing for each list that it is in
+				?: if (row.objectType == ObjectType.FAVORITE) Triple(row.localeName, row.location?.latitude, row.location?.longitude) else row.`object` ?: row
 			val isAbove = isAbove(row)
 			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row) || isLine && isPartOfLine(row)) {
 				return
@@ -1686,6 +1692,8 @@ internal class SearchList(private val question: Question, private val around: La
 		/** A place from online this near a place of the same name on the phone is that place. */
 		const val SAME_PLACE_METRES = 300.0
 		const val SAME_HOUSE_METRES = 100.0
+		/** The next one of a chain is farther away. */
+		const val SAVED_METRES = 60.0
 		const val SAME_TOWN_METRES = 8000.0
 		const val SAME_SPOT_METRES = 1000.0
 		/** A part of a town and its station, and all that is named after that part. */

@@ -262,6 +262,9 @@ private fun LinkText(text: String, onClick: () -> Unit) {
 	Text(text, Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
 }
 
+/** Addresses have a plus for a space, and other signs by their numbers. */
+private fun readable(text: String): String = Uri.decode(text.replace('+', ' '))
+
 /** What went out last, as it was, but for the keys. */
 @Composable
 private fun Questions(asked: AskedServer?) {
@@ -274,7 +277,7 @@ private fun Questions(asked: AskedServer?) {
 	Text(stringResource(R.string.mine_privacy_questions), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
 	for (question in if (isAll) questions else questions.take(FEW_QUESTIONS)) {
 		var isWhole by remember(question) { mutableStateOf(false) }
-		Text(time.format(Date(question.at)) + "  " + Uri.decode(question.text), Modifier.fillMaxWidth().clickable { isWhole = !isWhole }.padding(vertical = 4.dp),
+		Text(time.format(Date(question.at)) + "  " + readable(question.text), Modifier.fillMaxWidth().clickable { isWhole = !isWhole }.padding(vertical = 4.dp),
 			color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = if (isWhole) Int.MAX_VALUE else FEW_LINES, overflow = TextOverflow.Ellipsis)
 	}
 	if (!isAll && questions.size > FEW_QUESTIONS) {

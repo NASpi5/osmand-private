@@ -184,6 +184,14 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 		settle()
 	}
 
+	/** Somebody does not want to go there after all: neither the directions stay nor the place that they led to. */
+	fun callOff() {
+		origin = null
+		if (isPlanning) {
+			leaveDirections()
+		}
+	}
+
 	/** Somebody has set off on a journey of the directions. They are done with, and so is the place that they led to. */
 	fun setOff() {
 		origin = null

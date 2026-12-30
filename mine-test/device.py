@@ -11,6 +11,18 @@ def adb(*args, **kw):
 def sh(cmd):
     return adb("shell", cmd).decode(errors="replace")
 
+def carried_to(latitude, longitude, knots, course):
+    """A fix of a phone that is carried along: it has the speed and the way of travel in it, which "geo fix" leaves out."""
+    def angle(value, digits):
+        return f"{int(abs(value)):0{digits}d}{abs(value) % 1 * 60:07.4f}"
+    at = time.gmtime()
+    said = ",".join(("GPRMC", time.strftime("%H%M%S", at), "A", angle(latitude, 2), "NS"[latitude < 0], angle(longitude, 3), "EW"[longitude < 0],
+                     f"{knots:.1f}", f"{course:.1f}", time.strftime("%d%m%y", at), "0.0", "E"))
+    total = 0
+    for byte in said.encode():
+        total ^= byte
+    adb("emu", "geo", "nmea", f"${said}*{total:02X}")
+
 def say(*text):
     print(*text, flush=True)
 
