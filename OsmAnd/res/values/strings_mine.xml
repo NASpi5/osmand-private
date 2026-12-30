@@ -219,6 +219,7 @@
 	<string name="mine_step_back" translatable="false">Make a U-turn</string>
 	<string name="mine_step_on" translatable="false">Continue</string>
 	<string name="mine_step_roundabout" translatable="false">At the roundabout, take the %1$s exit</string>
+	<string name="mine_step_exit" translatable="false">Take exit %1$s</string>
 	<string name="mine_step_arrive" translatable="false">Arrive at your destination</string>
 	<string name="mine_step_arrive_at" translatable="false">Arrive at %1$s</string>
 	<string name="mine_step_destination" translatable="false">Destination</string>
@@ -416,6 +417,28 @@
 	<string name="mine_way_traffic_by" translatable="false">Traffic: TomTom</string>
 	<string name="mine_way_no_traffic" translatable="false">See times with the traffic</string>
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
+	<!-- Ways that a server finds where the phone finds none: mine.ways.OnlineWays -->
+	<string name="mine_ways_find" translatable="false">Find it online</string>
+	<string name="mine_ways_offer" translatable="false">A free server can find the way instead: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way.</string>
+	<string name="mine_ways_maps_about" translatable="false">Without a connection the phone needs the maps of %1$s.</string>
+	<string name="mine_ways_no_connection" translatable="false">No connection</string>
+	<string name="mine_ways_no_connection_about" translatable="false">The phone finds no way itself, and the server that finds it online cannot be reached.</string>
+	<string name="mine_ways_no_answer" translatable="false">The server is busy</string>
+	<string name="mine_ways_no_answer_about" translatable="false">The phone finds no way itself, and the server that finds it online has too much to do. Try again in a minute.</string>
+	<string name="mine_ways_none" translatable="false">No way found</string>
+	<string name="mine_ways_none_about" translatable="false">Neither the phone nor the server online knows a way there.</string>
+	<string name="mine_ways_too_far" translatable="false">Too far for one trip</string>
+	<string name="mine_ways_too_far_about" translatable="false">The phone finds no way itself, and the server online plans trips of up to %1$s in a straight line.</string>
+	<string name="mine_ways_not_understood" translatable="false">No way found online</string>
+	<string name="mine_ways_not_understood_about" translatable="false">The phone finds no way itself, and what the server answered could not be read.</string>
+	<string name="mine_ways_by" translatable="false">Way: Valhalla at FOSSGIS, © OpenStreetMap contributors</string>
+	<string name="mine_ways_get_maps" translatable="false">Download the maps for this way</string>
+	<string name="mine_ways_get_maps_about" translatable="false">With %1$s the phone finds a new way without a connection</string>
+	<string name="mine_ways_setting" translatable="false">Ways beyond the phone\'s maps</string>
+	<string name="mine_ways_setting_about" translatable="false">Asks a free server where the phone finds no way itself</string>
+	<string name="mine_ways_sent" translatable="false">The server belongs to FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination of a trip that the phone finds no way for, how you travel and what you avoid, your IP address and the name of this app, and keeps them in its log. On the way it is asked again when you leave the route.</string>
+	<string name="mine_way_tolls" translatable="false">Tolls</string>
+	<string name="mine_way_ferry" translatable="false">Ferry</string>
 	<string name="mine_way_less" translatable="false">%1$s less</string>
 	<string name="mine_way_usually_light" translatable="false">Usually light traffic</string>
 	<string name="mine_way_usually_some" translatable="false">Usually some traffic, +%1$s</string>

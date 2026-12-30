@@ -44,7 +44,7 @@ class RouteSteps(private val app: OsmandApplication) {
 				// A bend that needs no word is part of the step before it, as in OsmAnd's own list
 				steps.last().metres += direction.distance
 			} else {
-				steps.add(Draft(words(turn, direction), roadOf(direction) ?: towards(direction) ?: whatOf(turn), turn, place, direction.distance, index, left))
+				steps.add(Draft(words(turn, direction), roadOf(direction) ?: towards(direction) ?: whatOf(turn, direction), turn, place, direction.distance, index, left))
 			}
 		}
 		return steps.map {
@@ -59,7 +59,7 @@ class RouteSteps(private val app: OsmandApplication) {
 			return StepAhead(app.getString(R.string.mine_step_destination), destination.ifEmpty { null }, null)
 		}
 		val turn = direction.turnType ?: TurnType.straight()
-		return StepAhead(whatOf(turn), roadOf(direction) ?: towards(direction), turn)
+		return StepAhead(whatOf(turn, direction), roadOf(direction) ?: towards(direction), turn)
 	}
 
 	private class Draft(val text: String, val sign: String, val turn: TurnType?, val place: LatLon, var metres: Int, val index: Int, val left: Int)
@@ -82,7 +82,7 @@ class RouteSteps(private val app: OsmandApplication) {
 	}
 
 	private fun words(turn: TurnType, direction: RouteDirectionInfo): String {
-		val what = whatOf(turn)
+		val what = whatOf(turn, direction)
 		val road = roadOf(direction)
 		val towards = towards(direction)
 		return when {
@@ -92,8 +92,15 @@ class RouteSteps(private val app: OsmandApplication) {
 		}
 	}
 
-	private fun whatOf(turn: TurnType): String =
-		if (turn.isRoundAbout) app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut)) else app.getString(wordsOf(turn))
+	private fun whatOf(turn: TurnType, direction: RouteDirectionInfo): String {
+		// To which side it is the arrow says
+		val exit = direction.exitInfo?.ref?.replace(";", ", ")
+		return when {
+			turn.isRoundAbout -> app.getString(R.string.mine_step_roundabout, ordinal(turn.exitOut))
+			!exit.isNullOrEmpty() -> app.getString(R.string.mine_step_exit, exit)
+			else -> app.getString(wordsOf(turn))
+		}
+	}
 
 	private fun towards(direction: RouteDirectionInfo): String? = direction.destinationName?.replace(";", ", ")?.ifEmpty { null }
 

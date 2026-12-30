@@ -180,6 +180,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	@Nullable
 	private net.osmand.plus.mine.place.SheetLook look;
 	private boolean hasNewState;
+	private boolean isNewView;
+	/** The map is to go with the sheet, once what lies over both is gone */
+	private boolean isMapDue;
 
 	private boolean transportBadgesCreated;
 
@@ -223,7 +226,6 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		int shadowHeight = dpToPx(SHADOW_HEIGHT_TOP_DP);
 		topScreenPosY = addStatusBarHeightIfNeeded(-shadowHeight);
 		bottomToolbarPosY = addStatusBarHeightIfNeeded(getDimensionPixelSize(R.dimen.dashboard_map_toolbar));
-		minHalfY = viewHeight - (int) (viewHeight * menu.getHalfScreenMaxHeightKoef());
 		zoomPaddingTop = getDimensionPixelSize(R.dimen.map_button_margin);
 
 		view = inflate(R.layout.fragment_map_context_menu, container, false);
@@ -232,7 +234,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
 		glide = mine == null ? null : mine.sheetGlide(mapActivity, mainView, view.findViewById(R.id.context_menu_top_shadow_all), null,
-				new int[] {R.id.context_menu_top_view, R.id.context_menu_buttons}, savedInstanceState == null, this::onGlideEnd);
+				new int[] {R.id.context_menu_top_view, R.id.context_menu_buttons}, savedInstanceState == null && glide == null, this::onGlideEnd, null);
+		isNewView = true;
 
 		toolbarContainer = view.findViewById(R.id.context_menu_toolbar_container);
 		ImageView toolbarBackButton = view.findViewById(R.id.context_menu_toolbar_back);
@@ -546,6 +549,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		localRoutesMoreTv = view.findViewById(R.id.local_routes_more_text_view);
 		nearbyRoutesLayout = view.findViewById(R.id.nearby_routes);
 		routesBadgesContainer = view.findViewById(R.id.transport_badges_container);
+		transportBadgesCreated = false; // Mapsand: the view can be a new one, after the phone has gone dark
 		mainRouteBadgeContainer = view.findViewById(R.id.main_transport_route_badge);
 
 		if (nightMode) {
@@ -902,6 +906,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		viewHeight = container.getHeight();
 		screenHeight = AndroidUtils.getScreenHeight(activity);
 		statusBarHeight = AndroidUtils.getStatusBarHeight(activity);
+		// Mapsand: with it. A sheet that is there again after the phone was turned hears of the height only later
+		minHalfY = viewHeight - (int) (viewHeight * menu.getHalfScreenMaxHeightKoef());
 	}
 
 	private void updateUi() {
@@ -959,6 +965,10 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	}
 
 	private void changeMenuState(int currentY, boolean slidingUp, boolean slidingDown) {
+		// Mapsand: what comes in for a sheet that was just thrown away does not bring it back
+		if (glide != null && glide.isLeaving()) {
+			return;
+		}
 		boolean needCloseMenu = false;
 
 		int currentMenuState = menu.getCurrentMenuState();
@@ -1165,10 +1175,14 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	private void applyPosY(int currentY, boolean needCloseMenu, boolean needMapAdjust, boolean isNewState) {
 		int posY = needCloseMenu ? viewHeight : getPosY(currentY, false, menu.getCurrentMenuState());
 		hasNewState |= isNewState;
+		hand.stopRun();
 		updateMainViewLayout(posY);
 		glide.carry(posY, needCloseMenu ? () -> menu.close(false) : null);
 		if (needMapAdjust) {
-			adjustMapPosition(menu.getCurrentMenuState() == MenuState.FULL_SCREEN ? minHalfY : posY, true, centered, 0);
+			isMapDue = placeActions.isCovered();
+			if (!isMapDue) {
+				adjustMapPosition(menu.getCurrentMenuState() == MenuState.FULL_SCREEN ? minHalfY : posY, true, centered, 0);
+			}
 		}
 	}
 
@@ -1889,8 +1903,12 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 						}
 						if (!moving && (hand == null || !hand.isBusy())) {
 							doLayoutMenu();
+						} else if (hand != null) {
+							// Mapsand: more can be on the page by now, and the finger takes it up to there
+							updateMainViewLayout(getViewY());
 						}
 						initLayout = false;
+						isNewView = false;
 					}
 				}
 
@@ -2279,8 +2297,8 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 			menuTopShadowAllHeight = menuTitleHeight;
 			ViewGroup.LayoutParams lp = mainView.getLayoutParams();
 			if (hand != null) {
-				// Mapsand: as high as it is at the end of its page: it is moved then, and not laid out anew
-				int height = view.getHeight() - Math.min(viewHeight - menuFullHeightMax, getFullScreenTopPosY());
+				// Mapsand: as high as it is at the end of its page: it is moved then, and not laid out anew. A page that gets shorter comes down from further up
+				int height = view.getHeight() - Math.min(Math.min(viewHeight - menuFullHeightMax, getFullScreenTopPosY()), getViewY());
 				if (lp.height != height) {
 					lp.height = height;
 					mainView.setLayoutParams(lp);
@@ -2325,8 +2343,9 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		}
 		zoomButtonsView.setY(getZoomButtonsY(y));
 		// Mapsand: not while another sheet lies over this one, which has the map
-		if (!customMapCenter && !placeActions.isCovered()) {
-			if (adjustMapPos) {
+		if (!customMapCenter && adjustMapPos) {
+			isMapDue = placeActions.isCovered();
+			if (!isMapDue) {
 				adjustMapPosition(mapY, animated, centered, 0);
 			}
 		}
@@ -2439,10 +2458,21 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 	}
 
 	private void doLayoutMenu() {
+		if (glide != null && glide.isLeaving()) {
+			return;
+		}
 		int state = menu.getCurrentMenuState();
-		int posY = getPosY(getViewY(), false, state);
+		// Mapsand: seen from where it is to be, which can be further on than where it is just now. A new view has been nowhere
+		int viewY = isNewView ? CURRENT_Y_UNDEFINED : glide != null ? glide.aimOr(getViewY()) : getViewY();
+		int posY = getPosY(viewY, false, state);
 		int mapPosY = state == MenuState.FULL_SCREEN ? getMenuStatePosY(MenuState.HALF_SCREEN) : posY;
-		setViewY(posY, true, !initLayout || !centered, mapPosY);
+		// Mapsand: the map goes with a sheet that goes somewhere, and not each time that this is laid out: a finger can have moved it since
+		boolean isDue = isMapDue && !placeActions.isCovered();
+		setViewY(posY, true, !isDue && (initLayout ? !centered : !isNewView && posY != viewY), mapPosY);
+		if (isDue) {
+			isMapDue = false;
+			adjustMapPosition(mapPosY, true, centered, 0);
+		}
 		updateMainViewLayout(posY);
 	}
 

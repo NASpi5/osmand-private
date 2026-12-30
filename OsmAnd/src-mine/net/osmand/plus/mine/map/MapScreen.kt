@@ -132,7 +132,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
-	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
 	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes), transit, plugin.askedTime)
 	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }

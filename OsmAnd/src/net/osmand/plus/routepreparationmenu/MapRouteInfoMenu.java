@@ -657,7 +657,6 @@ public class MapRouteInfoMenu implements IRouteInformationListener, CardListener
 				RouteCalculationCardState state = getRouteCalculationCardState(app, hasCalculatedMissingMaps);
 				// Mapsand: while nothing is amiss the list of ways holds its place, in grey (mine.directions.RouteList)
 				routeCard = mine != null && (state == null || state.getActions().length == 0) && !hasCurrentMissingMaps(app)
-						&& !targetPointsHelper.hasTooLongDistanceToNavigate()
 						? mine.routeCard(mapActivity, nightMode) : null;
 				if (routeCard != null) {
 					routeCard.setListener(this);

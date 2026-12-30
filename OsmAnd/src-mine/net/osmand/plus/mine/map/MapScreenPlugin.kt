@@ -36,6 +36,7 @@ import net.osmand.plus.mine.transit.TransitLayer
 import net.osmand.plus.mine.transit.TransitPage
 import net.osmand.plus.mine.transit.TransitSheet
 import net.osmand.plus.mine.transit.TransitSources
+import net.osmand.plus.mine.ways.OnlineWays
 import net.osmand.plus.plugins.OsmandPlugin
 import net.osmand.plus.render.RendererRegistry
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
@@ -85,8 +86,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val timeWindow = TimeWindowState()
 	val plannedTimes = PlannedTimes(app, trafficTimes, askedTime)
 
+	/** Who finds a way by road where the phone has no map. */
+	val onlineWays = OnlineWays(app)
+
 	/** The ways to go for that trip. */
-	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes)
+	val otherRoutes = OtherRoutes(app, trafficTimes, plannedTimes, onlineWays)
 
 	private val otherRoutesLayer = OtherRoutesLayer(app, otherRoutes, trafficTimes)
 
@@ -347,8 +351,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.isComing() == true
 
 	/** What takes that [sheet] to its place, see [SheetGlide]. */
-	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End): SheetGlide? =
-		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end) }
+	fun sheetGlide(activity: MapActivity, sheet: View, top: View, foot: View?, contents: IntArray, isNew: Boolean, end: SheetGlide.End, step: Runnable?): SheetGlide? =
+		screen?.takeIf { isActive && it.activity === activity }?.sheetSwap?.let { SheetGlide(it, sheet, top, foot, contents, isNew, end, step) }
 
 	/** How much of the map's top that card lies over, in pixels; 0 where OsmAnd's sheet has these rows itself. */
 	fun directionsTop(): Int = screen?.directionsTop ?: 0

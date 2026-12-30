@@ -1016,8 +1016,13 @@ public abstract class ContextMenuFragment extends BaseFullScreenFragment impleme
 				(isHeaderViewDetached() ? getHeaderViewHeight() : 0);
 	}
 
+	/** Mapsand: where the sheet is to be, which can be further on than where it is just now */
+	protected int getAimedY() {
+		return getViewY();
+	}
+
 	private void doLayoutMenu() {
-		int posY = getPosY(initLayout ? CURRENT_Y_UNDEFINED : getViewY(), false, getCurrentMenuState());
+		int posY = getPosY(initLayout ? CURRENT_Y_UNDEFINED : getAimedY(), false, getCurrentMenuState());
 		setViewY(posY, true, !initLayout);
 		updateMainViewLayout(posY);
 	}

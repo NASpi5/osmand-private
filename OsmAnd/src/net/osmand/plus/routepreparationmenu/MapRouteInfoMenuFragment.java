@@ -138,15 +138,16 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			net.osmand.plus.mine.map.MapScreenPlugin screen = getMapScreen();
 			glide = screen == null ? null : screen.sheetGlide(mapActivity, getMainView(), getTopView(), view.findViewById(R.id.control_buttons),
 					new int[] {R.id.modes_layout, R.id.mine_directions_summary, R.id.mine_directions_foot, R.id.route_menu_cards_container},
-					savedInstanceState == null, this::onGlideEnd);
+					savedInstanceState == null && glide == null, this::onGlideEnd, this::updateToolbar);
 			hand = null;
 			toolbarPlace = Integer.MIN_VALUE;
 			if (glide != null && isPortrait()) {
 				net.osmand.plus.mine.place.SheetLayout sheet = (net.osmand.plus.mine.place.SheetLayout) getMainView();
-				hand = new net.osmand.plus.mine.map.SheetHand(sheet, glide, new OnSheet());
+				hand = new net.osmand.plus.mine.map.SheetHand(sheet, glide, onSheet);
 				sheet.setListener(null);
 				sheet.setOnTouchListener(null);
 				sheet.setHand(hand);
+				((net.osmand.plus.mine.place.SheetBar) modesLayoutToolbar).setSheet(sheet, hand);
 			}
 
 			// Mapsand: the map beside the sheet hears of each touch there and can be moved, as in Google Maps; what a
@@ -254,8 +255,8 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 	protected void updateMainViewLayout(int posY) {
 		View view = getView();
 		if (hand != null && view != null) {
-			// Mapsand: as high as it is at the end of its page: it is moved then, and not laid out anew
-			int end = Math.min(getMinY(), getFullScreenTopPosY());
+			// Mapsand: as high as it is at the end of its page: it is moved then, and not laid out anew. A page that gets shorter comes down from further up
+			int end = Math.min(Math.min(getMinY(), getFullScreenTopPosY()), getViewY());
 			if (getMainView().getLayoutParams().height != view.getHeight() - end) {
 				super.updateMainViewLayout(end);
 			}
@@ -270,6 +271,25 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 	@Override
 	public boolean isMoving() {
 		return hand != null ? hand.isBusy() : super.isMoving();
+	}
+
+	/** Mapsand: what is on the sheet is about to be something else */
+	public void stopPage() {
+		if (hand != null) {
+			hand.stopRun();
+		}
+	}
+
+	/** Mapsand: a tap on its head that something there has taken */
+	public void onHeadTapped() {
+		if (hand != null) {
+			onSheet.onHeadTapped();
+		}
+	}
+
+	@Override
+	protected int getAimedY() {
+		return glide != null ? glide.aimOr(getViewY()) : super.getAimedY();
 	}
 
 	/** Mapsand: OsmAnd takes the sheet somewhere itself, after a finger has let it go or at the tap on a button */
@@ -371,6 +391,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			// Mapsand: a place in the page is kept, whichever height the sheet comes from
 			hasNewState |= previousMenuState != newMenuState;
 			previousMenuState = newMenuState;
+			hand.stopRun();
 		}
 		if (glide != null && (hand == null || !animated)) {
 			glide.stop();
@@ -378,6 +399,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 		int y = super.applyPosY(currentY, needCloseMenu, needMapAdjust, previousMenuState, newMenuState, dZoom, animated);
 		if (hand != null && (!animated || getViewY() == y)) {
 			// It is there already
+			hand.onArrival();
 			onNewState();
 		}
 		if (needMapAdjust) {
@@ -419,7 +441,7 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 		int y = getViewY();
 		if (hand != null) {
 			// Mapsand: not at each step of a finger
-			int place = Integer.compare(y, getFullScreenTopPosY()) * 8 + getCurrentMenuState();
+			int place = Integer.compare(y, getFullScreenTopPosY()) * 8 + getCurrentMenuState() + (isNightMode() ? 32 : 0);
 			if (place == toolbarPlace) {
 				return;
 			}
@@ -457,6 +479,10 @@ public class MapRouteInfoMenuFragment extends ContextMenuFragment
 			menuTitleHeight += badgesView != null ? badgesView.getBottom() + paddingHeight : 0;
 		}
 		super.calculateLayout(view, initLayout);
+		if (hand != null && isMoving()) {
+			// Mapsand: more can be on the page by now, and the finger takes it up to there
+			updateMainViewLayout(getViewY());
+		}
 	}
 
 	/**
