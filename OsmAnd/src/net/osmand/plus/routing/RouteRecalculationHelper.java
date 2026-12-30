@@ -232,8 +232,9 @@ class RouteRecalculationHelper {
 	 * Mapsand: works out a route beside the trip's own (mine.directions.ModeTimes), without a word to anyone but
 	 * the callback, which gets null if the route was given up. On the thread of all routes: the native router
 	 * reads a map from one place of its file at a time, so two routes at once would read each other's bytes.
+	 * mayAsk: a server may be asked for a way that the phone does not find.
 	 */
-	void calculateAside(@NonNull RouteCalculationParams params, @NonNull CallbackWithObject<RouteCalculationResult> onResult) {
+	void calculateAside(@NonNull RouteCalculationParams params, boolean mayAsk, @NonNull CallbackWithObject<RouteCalculationResult> onResult) {
 		RouteCalculationProgress progress = new RouteCalculationProgress();
 		params.calculationProgress = progress;
 		synchronized (routingHelper) {
@@ -243,7 +244,7 @@ class RouteRecalculationHelper {
 			RouteCalculationResult result = null;
 			try {
 				if (!progress.isCancelled) {
-					result = findRoute(params);
+					result = findRoute(params, mayAsk);
 				}
 			} finally {
 				synchronized (routingHelper) {
@@ -272,14 +273,20 @@ class RouteRecalculationHelper {
 		}
 	}
 
-	/** Mapsand: the route for a trip that is only planned as it was worked out before, or a new one. */
+	/**
+	 * Mapsand: the route for a trip that is only planned as it was worked out before, or a new one: the phone's own,
+	 * or a server's where the phone has none and its owner wants that (mine.ways.OnlineWays).
+	 */
 	@NonNull
-	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params) {
+	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params, boolean mayAsk) {
 		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
 		if (known != null) {
 			return known;
 		}
-		RouteCalculationResult result = routingHelper.getProvider().calculateRouteImpl(params);
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		RouteCalculationResult result = mine == null ? routingHelper.getProvider().calculateRouteImpl(params)
+				: mine.getOnlineWays().find(params, mayAsk, () -> routingHelper.getProvider().calculateRouteImpl(params));
 		if (!params.calculationProgress.isCancelled) {
 			knownRoutes.keep(params, result);
 		}
@@ -517,7 +524,8 @@ class RouteRecalculationHelper {
 			}
 			RouteProvider provider = routingHelper.getProvider();
 			OsmandSettings settings = getSettings();
-			RouteCalculationResult res = routingThreadHelper.findRoute(params); // Mapsand: one that is known already is taken
+			// Mapsand: one that is known already is taken, and one that a server has found
+			RouteCalculationResult res = routingThreadHelper.findRoute(params, params.alternateResultListener == null);
 			routingHelper.getApplication().getMemoryLog().onRouteCalculated();
 			if (params.calculationProgress.isCancelled && !params.calculationProgress.memoryLimitExceeded) {
 				return; // stopped by stopCalculation() or the caller; a stop by NativeRoutingMemoryGuard is an error to show

@@ -77,7 +77,7 @@ class StopCosts(private val app: OsmandApplication) {
 	}
 
 	private suspend fun ask(params: RouteCalculationParams): RouteCalculationResult? = suspendCancellableCoroutine { waiting ->
-		app.routingHelper.calculateAside(params) { route: RouteCalculationResult? ->
+		app.routingHelper.calculateAside(params, false) { route: RouteCalculationResult? ->
 			waiting.resume(route)
 			true
 		}

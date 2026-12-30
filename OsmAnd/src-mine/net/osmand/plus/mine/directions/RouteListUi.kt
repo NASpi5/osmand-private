@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.directions
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -7,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -51,6 +54,8 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.navigation.TurnArrow
+import net.osmand.plus.mine.ways.OnlineWays
+import net.osmand.plus.utils.AndroidUtils
 
 /** What there is to read when the sheet is pulled up: the other ways to go, the hills, the steps. */
 @Composable
@@ -68,10 +73,19 @@ fun RouteListUi(list: RouteList) {
 							Hours(list)
 						}
 						state.climb?.let { Climb(it) }
+						if (state.isTold && state.lacking.isNotEmpty()) {
+							// Before the steps, of which there are many on so long a way: without a connection the phone finds no other
+							More(R.drawable.mine_ic_download, stringResource(R.string.mine_ways_get_maps), stringResource(R.string.mine_ways_get_maps_about, state.lacking.joinToString(", "))) {
+								list.getMapsForWay()
+							}
+						}
 						if (state.steps.isNotEmpty()) {
 							Steps(list)
 						}
 						More(R.drawable.mine_ic_info, stringResource(R.string.mine_way_all_details)) { list.openDetails() }
+						if (state.isTold) {
+							Teller()
+						}
 						if (state.lacksTraffic) {
 							More(R.drawable.mine_ic_traffic, stringResource(R.string.mine_way_no_traffic), stringResource(R.string.mine_way_no_traffic_about)) { list.askForTraffic() }
 						} else if (state.lines.any { it.traffic?.load != null }) {
@@ -85,6 +99,7 @@ fun RouteListUi(list: RouteList) {
 	}
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Trouble(trouble: RouteTrouble) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 16.dp)) {
@@ -94,8 +109,21 @@ internal fun Trouble(trouble: RouteTrouble) {
 				color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Spacer(Modifier.height(16.dp))
-		Pill(trouble.icon, trouble.action, filled = true, onClick = trouble.act)
+		FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+			Pill(trouble.icon, trouble.action, filled = true, onClick = trouble.act)
+			trouble.instead?.let { Pill(it.icon, it.action, onClick = it.act) }
+		}
 	}
+}
+
+/** Whose server has found the way. */
+@Composable
+private fun Teller() {
+	val colors = MaterialTheme.colorScheme
+	val context = LocalContext.current
+	val isDark = colors.surface.luminance() < 0.5f
+	Text(stringResource(R.string.mine_ways_by), Modifier.fillMaxWidth().clickable { AndroidUtils.openUrl(context, Uri.parse(OnlineWays.ABOUT), isDark) }
+		.padding(horizontal = SIDE, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 /** Another way to go than the one that is chosen, with what it takes. */

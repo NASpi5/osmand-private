@@ -140,6 +140,8 @@ private fun Settings(page: SettingsPage) {
 						}
 						SwitchRow(R.drawable.mine_ic_bus, stringResource(R.string.mine_transitous_setting),
 							stringResource(R.string.mine_transitous_setting_about), state.transitous, page::setTransitous, R.string.mine_transitous_sent)
+						SwitchRow(R.drawable.mine_ic_directions_line, stringResource(R.string.mine_ways_setting), stringResource(R.string.mine_ways_setting_about), state.onlineWays,
+							page::setOnlineWays, R.string.mine_ways_sent)
 						page.rail?.let { rail ->
 							KeyRow(R.drawable.mine_ic_train, R.string.mine_rail_setting, wordFor(rail.state)) { state.editingRailKey = true }
 						}
