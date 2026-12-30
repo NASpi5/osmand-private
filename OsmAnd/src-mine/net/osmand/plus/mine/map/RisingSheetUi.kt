@@ -64,7 +64,10 @@ fun RisingSheetUi(sheet: RisingSheet, night: Boolean, low: Dp, above: Dp = 0.dp,
 	val highest = maxOf(insets.getTop(density) + with(density) { above.roundToPx() }, covered)
 	var room by remember { mutableIntStateOf(0) }
 	val scope = rememberCoroutineScope()
-	SideEffect { sheet.scope = scope }
+	SideEffect {
+		sheet.scope = scope
+		sheet.density = density.density
+	}
 	LaunchedEffect(room, lowest, highest) {
 		if (room > 0) {
 			sheet.measure(room.toFloat(), lowest.toFloat(), highest.toFloat())

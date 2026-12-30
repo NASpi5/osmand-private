@@ -39,7 +39,7 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 	private val slop: Int
 	private val slowest: Int
 	private val fastest: Float
-	private val throwLeast = THROW_LEAST_DP * sheet.resources.displayMetrics.density
+	private val throwLeast = SheetStops.THROW_LEAST_DP * sheet.resources.displayMetrics.density
 	private val scroller = OverScroller(sheet.context)
 	private var tracker: VelocityTracker? = null
 
@@ -291,9 +291,5 @@ class SheetHand(private val sheet: View, private val glide: SheetGlide, private 
 		pointer = MotionEvent.INVALID_POINTER_ID
 		isAside = false
 		isOurs = false
-	}
-
-	private companion object {
-		const val THROW_LEAST_DP = 400f
 	}
 }
