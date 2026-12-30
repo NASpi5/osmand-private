@@ -4654,6 +4654,70 @@ def _():
     check("a link opens its place with the app not running", opened and shown(found, "(The )?British Museum")
           and shown(found, r"(Open|Closed|Opens|Closes|24/7).*"), f"its sheet after {took:.0f} s")
 
+@step("links", 720, "links-address links-name links-around links-way links-shared links-search links-nowhere", extra=True)
+def _():
+    """What other apps hand over: words to look for, with a spot or without, a text that was shared, and the launcher's own way to the search. All of it comes up on our own page, and over
+    whatever was open. A link that names no place left an empty screen before."""
+    handed = "Map screen: another app has handed over words to look for"
+    # An address as a calendar or a contact has it, with a page of ours open over the map
+    opened = open_privacy()
+    since = now()
+    follow("geo:0,0?q=48+Doughty+Street,+London")
+    got = until(brought, 90)
+    time.sleep(2)
+    shot("links-address")
+    dump("links-address")
+    check("links: an address from another app opens as a place, over a page that was open", opened and got and got[0] == "place" and "Doughty" in " ".join(got[1]) and logged(handed, since), got)
+    # The name of a place that is right there: nothing has to be looked for
+    since = now()
+    follow("geo:51.5194,-0.1270?q=British+Museum")
+    there = until(lambda: [g for g in [brought()] if g and g[0] == "place" and "British Museum" in " ".join(g[1])], 60)
+    shot("links-name")
+    dump("links-name")
+    check("links: the name of a place with its spot opens the place itself", there and not logged(handed, since), there or brought())
+    # A word with a spot: Greenwich, more than five miles from the phone
+    follow("geo:51.4826,-0.0077?q=pharmacy")
+    there = until(lambda: [g for g in [brought()] if g and g[0] == "list"], 90)
+    time.sleep(2)
+    shot("links-around")
+    far = row_distances(dump("links-around"), (600, LIST_ROWS, 1080, 2330))
+    check("links: a word that comes with a spot is looked for around there", there and far and min(far) > 6500, (there, far))
+    # "&" ends a part of a link, but not where it is written by its number
+    at_map()
+    follow("geo:0,0?q=Marks+%26+Spencer")
+    got = until(brought, 90)
+    check("links: words with an ampersand are taken whole", got and "Spencer" in " ".join(got[-1]), got)
+    # The way to an address, which was "invalid" for OsmAnd
+    at_map()
+    since = now()
+    follow("google.navigation:q=48+Doughty+Street,+London")
+    got = until(brought, 90)
+    time.sleep(2)
+    shot("links-way")
+    dump("links-way")
+    check("links: one that asks for the way to an address opens the address", got and got[0] == "place" and "Doughty" in " ".join(got[1]) and logged(handed, since), got)
+    # A text that was shared, in two lines
+    at_map()
+    since = now()
+    sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '10 Downing Street\nLondon' {PKG}")
+    got = until(brought, 90)
+    time.sleep(2)
+    shot("links-shared")
+    dump("links-shared")
+    check("links: a text that is shared with the app is looked for on our page", got and "10 Downing Street" in " ".join(got[-1]) and logged(handed, since), got)
+    # The app's own list of shortcuts at its icon
+    at_map()
+    sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a android.intent.action.VIEW -d 'osmand.shortcuts://shortcut?id=search'")
+    page = wait_for("More search options", 40)
+    shot("links-search")
+    dump("links-search")
+    check("links: the launcher's shortcut to the search opens our page", page and find(SEARCH_PAGE) and field_text() == "", field_text())
+    follow("geo:nowhere")
+    back_there = until(lambda: any(shown(found, SEARCH_BAR) or shown(found, SEARCH_PAGE) for found in [nodes()]), 40)
+    shot("links-nowhere")
+    check("links: one that names no place leaves the app as it was", back_there, [n.get("text") for n in nodes() if n.get("text")][:6])
+    at_map()
+
 @step("station", 95, "station-results station-sheet departures")
 def _():
     # King's Cross St. Pancras from search, then the sheet pulled up to its departure board

@@ -212,6 +212,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	/** Where the place is that was opened from here last. */
 	private var openedAt: LatLon? = null
 
+	/** Words of another app can come with a spot: around there they are looked for, as long as they are in the field. */
+	internal var spot: LatLon? = null
+		private set
+
 	private val query: String get() = state.text.text
 
 	private val view = ComposeView(activity).apply {
@@ -434,11 +438,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	fun reopen(night: Boolean) = open(query.trim(), night)
 
 	/** What was said is searched for at once, as if it had been typed and sent off. */
-	fun searchFor(said: String, night: Boolean) {
+	fun searchFor(said: String, night: Boolean, at: LatLon? = null) {
 		if (!state.open) {
 			open("", night)
 		}
-		setText(said)
+		// An address can be written in several lines
+		setText(said.lines().map(String::trim).filter { it.isNotEmpty() }.joinToString(", "))
+		spot = at
 		submit()
 	}
 
@@ -552,6 +558,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun onQueryChanged() {
+		spot = null
 		handler.removeCallbacks(searchTyped)
 		isTakenUp = false
 		state.history = null

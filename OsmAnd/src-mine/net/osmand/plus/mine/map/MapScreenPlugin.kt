@@ -281,6 +281,20 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
 	}
 
+	/** Words that another app has handed over are looked for on our own search page: see [MapScreen.searchFor]. */
+	fun searchFor(activity: MapActivity, words: String, at: LatLon?): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.searchFor(words, at)
+		return true
+	}
+
+	/** It is there also for whoever asks OsmAnd for a search. */
+	fun openSearch(activity: MapActivity): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.showSearch()
+		return true
+	}
+
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
 	fun canStartTo(menu: MapContextMenu): Boolean = isActive && screen?.canStartTo(menu) == true
 	fun isStartingTo(menu: MapContextMenu): Boolean = screen?.isStartingTo(menu) == true

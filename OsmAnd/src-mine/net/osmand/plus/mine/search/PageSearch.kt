@@ -57,7 +57,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		}
 	}
 
-	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
+	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: page.spot ?: fix.origin() }
 
 	override val middle: LatLon get() = app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
 

@@ -1168,6 +1168,38 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tidyMap.leaveDirections()
 	}
 
+	/** Nothing of ours is to lie over the map, or over the page that comes next. */
+	fun closePages() {
+		if (searchPage.state.open) searchPage.close()
+		if (savedPage.state.open) savedPage.close()
+		settingsPage.closeAll()
+		menuCard.close()
+		layersSheet.close()
+		areasSheet.close()
+		kindsSheet.close()
+		saveSheet.close()
+	}
+
+	/** What another app has handed over, an address in most cases, is looked for as if somebody had typed it and pressed the search key. [at]: the spot that came with it. */
+	fun searchFor(words: String, at: LatLon?) {
+		LOG.info("Map screen: another app has handed over words to look for" + if (at == null) "" else ", with a spot")
+		closePages()
+		if (at != null) {
+			app.mapViewTrackingUtilities.isMapLinkedToLocation = false
+			activity.mapView.setLatLon(at.latitude, at.longitude)
+			activity.mapView.setIntZoom(SPOT_ZOOM)
+		}
+		searchPage.searchFor(words, state.night, at)
+	}
+
+	/** For whoever asks OsmAnd for its search: a shortcut of the launcher, a key, OsmAnd's own menu. */
+	fun showSearch() {
+		if (!searchPage.state.open) {
+			closePages()
+			openSearch()
+		}
+	}
+
 	/** A tap on the search bar: what stands in it can be searched for, or typed over. */
 	fun openSearch() {
 		quickStart.giveUp()
@@ -1398,6 +1430,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val RIDE_MILLIS = 200L
 		/** The map goes at least so near to a place that is opened from a list. */
 		const val PLACE_ZOOM = 17
+		const val SPOT_ZOOM = 16
 		/** A place that is so near to a point of the route is that point, and one of its name if it is so near. */
 		const val SAME_PLACE_METRES = 15.0
 		const val SAME_NAME_METRES = 300.0

@@ -171,6 +171,12 @@ class SettingsPage(private val activity: MapActivity, tiles: TilePlaces) {
 		state.open = false
 	}
 
+	/** With the page that lies over it. */
+	fun closeAll() {
+		if (privacy.state.open) privacy.close()
+		close()
+	}
+
 	/**
 	 * Light, dark or as the phone is, for the map, our screens and OsmAnd's, whatever the way of travel. A map
 	 * that OsmAnd's menu had made light or dark by itself goes with the rest again.

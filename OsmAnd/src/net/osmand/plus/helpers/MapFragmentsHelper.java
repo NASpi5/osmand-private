@@ -43,6 +43,7 @@ import net.osmand.plus.measurementtool.GpxApproximationFragment;
 import net.osmand.plus.measurementtool.MeasurementToolFragment;
 import net.osmand.plus.measurementtool.SnapTrackWarningFragment;
 import net.osmand.plus.exploreplaces.ExplorePlacesFragment;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.astronomy.StarMapFragment;
 import net.osmand.plus.plugins.rastermaps.DownloadTilesFragment;
 import net.osmand.plus.plugins.weather.dialogs.WeatherForecastFragment;
@@ -444,6 +445,12 @@ public class MapFragmentsHelper implements OnPreferenceStartFragmentCallback {
 	}
 
 	public void showQuickSearch(ShowQuickSearchMode mode, boolean showCategories) {
+		// Mapsand: the launcher's shortcut, OsmAnd's own menu, a key and a quick action lead to our search page
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mode == ShowQuickSearchMode.NEW_IF_EXPIRED && mine != null && mine.openSearch(activity)) {
+			return;
+		}
 		showQuickSearch(mode, showCategories, "", null);
 	}
 

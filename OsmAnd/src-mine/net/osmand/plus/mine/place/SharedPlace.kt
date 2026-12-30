@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.place
 
+import android.net.Uri
 import androidx.annotation.WorkerThread
 import java.net.URLDecoder
 import java.text.Normalizer
@@ -36,6 +37,27 @@ class SharedPlace(private val app: OsmandApplication) {
 		}
 		return text.substringBefore(',').trim().takeIf { name -> name.any { it.isLetter() } && '\u00B0' !in name }
 	}
+
+	/**
+	 * The spot of "geo:51.5,-0.12?q=King's Arms": OsmAnd's parser has only the words then. None in "geo:0,0?q=...", by which an app hands over
+	 * an address that it knows no more of.
+	 */
+	fun spotIn(link: String): LatLon? {
+		val (lat, lon) = SPOT_IN_LINK.find(link)?.destructured ?: return null
+		return LatLon(lat.toDouble(), lon.toDouble()).takeIf { (it.latitude != 0.0 || it.longitude != 0.0) && MapUtils.isValidLatLon(it.latitude, it.longitude) }
+	}
+
+	/**
+	 * What is to be looked for by "geo:0,0?q=1+Strand" and "google.navigation:q=1+Strand". OsmAnd's parser ends "Marks & Spencer" at the "&", and has nothing
+	 * at all where a quotation mark stands in it. A label in brackets at the end is none of it.
+	 */
+	fun wordsIn(link: String): String? = WORDS_IN_LINK.find(link)?.let { found ->
+		Uri.decode(found.groupValues[1].replace('+', ' ')).filter { it != UNREADABLE }.replace(LABEL_AT_END, "").trim()
+	}
+
+	/** The place there that is called just [name]. The words beside a spot can be a whole address too, and no part of that is meant. */
+	@WorkerThread
+	fun findCalled(name: String?, at: LatLon): Amenity? = find(name, at.latitude, at.longitude)?.takeIf { match(it, words(name.orEmpty()))?.extra == 0 }
 
 	/**
 	 * The open place called [name] near the pin, if there is one. The closest name comes first ("National
@@ -147,6 +169,11 @@ class SharedPlace(private val app: OsmandApplication) {
 		/** Further off than this only a place with a Wikipedia article: a chain has its name on the next corner too. */
 		const val NEAR_M = 150
 
+		val SPOT_IN_LINK = Regex("^geo:([+-]?\\d+(?:\\.\\d+)?)(?:,|%2C)\\s*([+-]?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
+		val WORDS_IN_LINK = Regex("^(?:(?:osmand\\.)?geo:[^?]*\\?|google\\.navigation:)(?:.*&)?q=(.*?)(?=&[a-z]+=|$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+		val LABEL_AT_END = Regex("(?<=[^\\s(])\\s*\\([^()]*\\)\\s*$")
+		/** What Android makes of a sign that is not written as it should be, as the one in "100% Juice". */
+		const val UNREADABLE = '\uFFFD'
 		val NAME_IN_LINK = Regex("/maps/place/(?!data=)([^/@?]+)")
 		val MARKS = Regex("\\p{M}+")
 		val APOSTROPHES = Regex("['’ʼ]")

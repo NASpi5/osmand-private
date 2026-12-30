@@ -736,6 +736,7 @@
 	<string name="mine_door_get_orbot" translatable="false">Get Orbot</string>
 	<string name="mine_door_vpn_settings" translatable="false">VPN settings</string>
 	<string name="mine_link_unread" translatable="false">Without a connection this link does not say where it leads</string>
+	<string name="mine_link_no_place" translatable="false">This link does not say where a place is</string>
 	<string name="mine_link_switched_off" translatable="false">Following Google\'s short links is switched off under Privacy</string>
 	<string name="mine_engine_not_fetched" translatable="false">Loading the map is switched off under Privacy. This part of it is not on the phone.</string>
 	<string name="mine_privacy" translatable="false">Privacy</string>
