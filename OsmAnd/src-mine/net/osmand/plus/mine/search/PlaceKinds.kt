@@ -151,6 +151,10 @@ class PlaceKind internal constructor(
 			heading = heading, soldAt = soldAt.ifEmpty { listOf(title) }, other = other)
 	}
 
+	/** The places of both kinds: "Bars and restaurants". */
+	internal fun or(kind: PlaceKind, text: String): PlaceKind =
+		PlaceKind(text.replaceFirstChar { it.uppercase() }, parts + kind.parts, heading = heading)
+
 	/** All its types, as OsmAnd's filters take them. */
 	internal fun accepted(all: MapPoiTypes): Map<PoiCategory, LinkedHashSet<String>> {
 		val accepted = LinkedHashMap<PoiCategory, LinkedHashSet<String>>()

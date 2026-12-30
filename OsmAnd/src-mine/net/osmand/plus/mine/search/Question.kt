@@ -470,7 +470,22 @@ class Questions(private val kinds: PlaceKinds) {
 		// "ristorante carne": where the places come first, but for "pubs Sandwich"
 		return (1 until words.size).firstNotNullOfOrNull { i ->
 			val places = words.take(i).joinToString(" ")
-			if (kinds.named(places) != null) null else placesNamed(places)?.let { had(words.drop(i), it, isMaybeName = true) } }
+			if (kinds.named(places) != null) null else placesNamed(places)?.let { had(words.drop(i), it, isMaybeName = true) } } ?: pair(words)
+	}
+
+	/**
+	 * "steak and chips": where one gets the first, there is the second as well. Of two kinds of places both are meant: "bars and restaurants". All of it
+	 * may be a name: there is a pub called "Bread & Roses".
+	 */
+	private fun pair(words: List<String>): Asked? {
+		val at = words.indexOfFirst { it.lowercase() in AND }
+		if (at !in 1 until words.lastIndex) {
+			return null
+		}
+		val first = named(words.take(at), kinds::sold)?.takeIf { it.isSold } ?: return null
+		val second = named(words.drop(at + 1), kinds::sold)?.takeIf { it.isSold } ?: return null
+		val text = words.joinToString(" ")
+		return Asked(if (first.soldAt.isEmpty() && second.soldAt.isEmpty()) first.or(second, text) else first.calledSo(text), isMaybeName = true)
 	}
 
 	/** Those of the [kind] that have what the [words] are for. "restaurants for dinner" are restaurants, and of "steak and chips" steak is enough. */

@@ -2165,8 +2165,14 @@ hoodies | Hoodie | list
 bacon and eggs | Bacon and eggs | list
 steak and chips | Steak and chips | list
 restaurants with steak and chips | Restaurants with steak | list
-camden hat shop | Shops with hats in Camden.* | list
-hat shop camden | Shops with hats in Camden.* | list
+camden hat shop | Hats in Camden.* | list
+hat shop camden | Hats in Camden.* | list
+egg and chips | Egg and chips | list
+camden steak and chips | Steak and chips in Camden.* | list
+bars and restaurants | Bars and restaurants | list
+vegan pizza | Pizza with vegan options | list
+vegan bakery | Bakeries with vegan options | list
+veggie burger | Veggie burger | list
 camden restaurants with meat | Restaurants with meat in Camden.* | list
 restaurants with meat in camden | Restaurants with meat in Camden.* | list
 shops with parking | Shops | list
@@ -2198,8 +2204,8 @@ print | Copy shops | list
 phone | Phone shops | list
 water bottle | Water bottle | list
 milkshake | Milkshakes | list
-hotels trastevere | Hotels (in|near) Trastevere.* | list
-farmacia trastevere | Pharmacies (in|near) Trastevere.* | list
+hotels trastevere | Hotels (in|near) (Taverna )?Trastevere.* | list
+farmacia trastevere | Pharmacies (in|near) (Taverna )?Trastevere.* | list
 plumber | Plumbers | list
 idraulico | Plumbers | list
 electrician | Electricians | list

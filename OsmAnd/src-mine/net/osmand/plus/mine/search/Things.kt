@@ -36,7 +36,8 @@ internal class Things(private val open: () -> InputStream, private val kindOf: (
 	/** The same, or a kind of places, by what they are called in another language: "carne", "farmacia". */
 	fun inOtherWords(text: String): PlaceKind? = lists.byOther[phraseOf(text)]?.kind
 
-	fun isWord(word: String): Boolean = stemOf(word) in words
+	/** Whether that is a word of one of the titles, or all of what a thing is called in another language: "viande" is no "Vantaa". */
+	fun isWord(word: String): Boolean = stemOf(word) in words || inOtherWords(word) != null
 
 	/**
 	 * What the text is most of, or all: with "batt" somebody is on the way to Battersea, and with "batter" to batteries. Of what most people
