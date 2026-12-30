@@ -20,8 +20,8 @@ import java.util.TimeZone
  * ninety countries publish. It costs nothing, and wants an app to be open source, to say its name, its version and how to
  * reach its makers, and to send no more than some hundred questions a day.
  *
- * It gets the start and the end of a trip, and the stops that one looks at, so it is off until the owner of the phone turns it on: the
- * card of public transport says what is sent, and has the button, and so has the sheet of a stop. The switch is on our settings page too.
+ * It gets the start and the end of a trip for which one looks at the directions, and the stops that one looks at. Our settings page says so and has
+ * the switch. Once that is off, the card of public transport and the sheet of a stop say who could tell, and have a button.
  */
 class Transitous(private val app: OsmandApplication) : JourneySource {
 
@@ -40,7 +40,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	override val stops: StopSource by lazy { TransitousStops(this, reader) }
 
 	var isOn: Boolean
-		get() = preferences.getBoolean(ON, false)
+		get() = preferences.getBoolean(ON, true)
 		set(on) = preferences.edit().putBoolean(ON, on).apply()
 
 	/** Of most places somebody has put a timetable there. Where not, it finds no journey. */
@@ -104,7 +104,7 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	/** They are among the journeys, live where the operator says so: asking again is asking for those. */
 	override fun departures(ride: Leg): List<Departure>? = null
 
-	/** What it answers to one of its questions. Nothing is sent as long as it is not turned on. */
+	/** What it answers to one of its questions. Nothing is sent while it is switched off. */
 	@Throws(IOException::class)
 	internal fun ask(question: String, wanted: String): JSONObject {
 		if (!isOn) {

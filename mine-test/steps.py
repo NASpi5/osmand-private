@@ -5356,43 +5356,36 @@ def _():
     tap("Close", 3)
     at_map()
 
-@step("other city", 720, "other-offer other-journeys other-options other-by-tram other-by-train other-opened other-stops other-late other-on-map other-none "
-      "other-settings other-off other-no-map other-maps", extra=True)
+@step("other city", 720, "other-journeys other-options other-by-tram other-by-train other-opened other-stops other-late other-on-map other-none "
+      "other-settings other-off other-again other-no-map other-maps", extra=True)
 def _():
-    """Public transport outside London, which TfL knows nothing of. Transitous could plan the trip: the card says so and
-    what it would get to know, and nothing is asked before the button is tapped. Then the journeys are there as in London.
-    From a server of the test's own in the place of the real one."""
+    """Public transport outside London, which TfL knows nothing of: Transitous plans the trip, and the journeys are there as in London, without a word before that. Once it is switched
+    off nothing is asked any more: then the card says who could plan the trip and what that gets to know, and has the button. From a server of the test's own in the place of the real one."""
     station, ground = (53.4774, -2.2309), (53.4631, -2.2913)
     server = JourneyServer()
-    settings = f"/data/data/{PKG}/shared_prefs/mapsand_transit.xml"
+    files = []
     offer = r"Look for journeys online\?"
     try:
         stop()
-        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
-        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
-           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        # The end of it is about the map that the phone lacks for a drive. "far trip" has the ways that are found online
+        files += [preset("mapsand_transit", {"address": server.address}), preset("mapsand_ways", {}, on=False)]
         # Manchester Piccadilly to Old Trafford
         adb("emu", "geo", "fix", str(station[1]), str(station[0]))
         fresh()
         since = now()
         follow("geo:{0},{1}?q={0},{1}(Old Trafford)".format(*ground))
         wait_for("Old Trafford", 60)
+        # Nobody is told of a place that is only looked at
+        time.sleep(3)
+        quiet = not server.asked
         tap_for(SHEET, "Public transport.*", 30, text_only=True)
-        offered = tap_for("Public transport.*", offer, 40, tries=2)
-        time.sleep(8)
-        shot("other-offer")
-        found = dump("other-offer")
-        told = [n.get("text") for n in shown(found, ".*Transitous.*", text_only=True)]
-        check("outside London the card says who could plan the trip, and what that service gets to know",
-              offered and any("start and the end of a trip" in t for t in told) and shown(found, "Turn on"), told)
-        check("nothing is asked before the button is tapped", not server.asked, len(server.asked))
-        tap("Turn on", 1)
-        came = wait_for(JOURNEY, 40)
+        came = tap_for("Public transport.*", JOURNEY, 60, tries=2)
         time.sleep(3)
         shot("other-journeys")
         found = dump("other-journeys")
         said = [n.get("text") for n in shown(found, LEAVES, text_only=True)]
-        check("then the journeys are there", came and rows(found, JOURNEY) >= 2, rows(found, JOURNEY))
+        check("outside London the journeys are there too, and nobody has to say yes to anything first", came and rows(found, JOURNEY) >= 2 and not shown(found, "Turn on"), rows(found, JOURNEY))
+        check("but nothing is asked before the directions are opened", quiet, len(server.asked))
         check("with what leaves next, on time or delayed",
               any(re.match(r"in \d+ min \(on time\), \d+ min \(delayed\) from Palace Theatre", t) for t in said), said)
         check("and with the names of the lines", shown(found, "250", text_only=True)
@@ -5402,8 +5395,10 @@ def _():
               server.asked and all(is_trip(given, station, ground) for _, given, _ in server.asked)
               and all(re.fullmatch(r"Mapsand/[\w.-]+ \(https://github\.com/NASpi5/osmand-private\)", agent)
                       for _, _, agent in server.asked), server.asked and server.asked[-1][1:])
-        check("once, for all that goes but planes", len(server.asked) == 1 and {"BUS", "COACH", "RAIL", "TRAM", "FERRY"} <= set(server.asked[0][1]["transitModes"].split(","))
-              and "AIRPLANE" not in server.asked[0][1]["transitModes"], (len(server.asked), server.asked[0][1]["transitModes"]))
+        # The tab may have asked a minute before the card did
+        first = len(server.asked)
+        check("once, for all that goes but planes", first in (1, 2) and {"BUS", "COACH", "RAIL", "TRAM", "FERRY"} <= set(server.asked[0][1]["transitModes"].split(","))
+              and "AIRPLANE" not in server.asked[0][1]["transitModes"], (first, server.asked and server.asked[0][1]["transitModes"]))
         # The options are those of public transport, not those of a car
         opened = tap_for("Route options", "Only by", 15)
         tap("Tram and light rail", 1)
@@ -5411,20 +5406,20 @@ def _():
         shot("other-options")
         found = dump("other-options")
         check("the metro of another town is no Tube", opened and shown(found, "Metro", text_only=True) and not shown(found, "Tube", text_only=True))
-        check("nothing is asked while one chooses", len(server.asked) == 1, len(server.asked))
+        check("nothing is asked while one chooses", len(server.asked) == first, len(server.asked) - first)
         tap("Done", 1)
-        until(lambda: len(server.asked) > 2, 20)
+        until(lambda: len(server.asked) > first + 1, 20)
         time.sleep(3)
         shot("other-by-tram")
         found = dump("other-by-tram")
-        given = server.asked[1][1]
+        given = server.asked[first][1]
         check("the service is asked for journeys by tram and without steps",
               is_trip(given, station, ground, wished=STEP_FREE) and "TRAM" in given["transitModes"].split(",")
               and "BUS" not in given["transitModes"].split(",") and given["pedestrianProfile"] == "WHEELCHAIR", given)
         check("where it knows of no such tram, for walks without steps and with time to change, and the card says what is not known",
-              len(server.asked) == 3 and is_trip(server.asked[2][1], station, ground, wished=STEP_FREE_WALKS)
+              len(server.asked) == first + 2 and is_trip(server.asked[first + 1][1], station, ground, wished=STEP_FREE_WALKS)
               and shown(found, "The walks are step-free. Nothing is known of the vehicles and of some changes.", text_only=True),
-              len(server.asked))
+              len(server.asked) - first)
         lines = {n.get("text") for n in shown(found, ".* Line", text_only=True)}
         check("a change without a way free of steps, or without the time for it, is no journey",
               "Green Line" in lines and not lines & {"Navy Line", "Purple Line"}, sorted(lines))
@@ -5443,8 +5438,8 @@ def _():
         tap("Reset", 1)
         tap("Done", 1)
         check("Reset brings the others back", wait_for("250", 20, text_only=True) and not find(".*Step-free"))
-        asked = len(server.asked)
-        check("each time one question, or two without steps", asked == 6, asked)
+        asked = len(server.asked) - first
+        check("each time one question, or two without steps", asked == 5, asked)
         tap_for(JOURNEY, LEG, 20)
         time.sleep(1)
         shot("other-opened")
@@ -5501,10 +5496,17 @@ def _():
         wait_for("Old Trafford", 60)
         tap_for(SHEET, "Public transport.*", 30, text_only=True)
         offered = tap_for("Public transport.*", offer, 40, tries=2)
-        time.sleep(5)
+        time.sleep(8)
         shot("other-off")
-        check("the settings switch it off again, and nothing more is asked", off and offered and len(server.asked) == asked,
+        found = dump("other-off")
+        told = [n.get("text") for n in shown(found, ".*Transitous.*", text_only=True)]
+        check("the settings have the switch for it, and once that is off nothing more is asked", off and offered and len(server.asked) == asked,
               (shown_on, off, offered, len(server.asked) - asked))
+        check("then the card says who could plan the trip, and what that service gets to know", offered and any("start and the end of a trip" in t for t in told) and shown(found, "Turn on"), told)
+        tap("Turn on", 1)
+        came = wait_for(JOURNEY, 40)
+        shot("other-again")
+        check("and a tap on its button brings the journeys back", came and len(server.asked) > asked, len(server.asked) - asked)
         # A drive is worked out on the phone, which has the map of London only. OsmAnd went on saying that it was working on it
         lacks = "The phone has no map for this trip"
         lacking = tap_for("Driving.*", lacks, 40, tries=2)
@@ -5524,15 +5526,15 @@ def _():
     finally:
         stop()
         server.close()
-        sh(f"rm -f {settings}")
+        sh("rm -f " + " ".join(files))
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 
-@step("far trip", 960, "far-offer far-way far-ways far-steps far-maps far-on-foot far-trip far-lost far-journeys far-night far-journey far-off", extra=True)
+@step("far trip", 1020, "far-way far-ways far-steps far-maps far-on-foot far-trip far-lost far-journeys far-night far-journey far-settings far-off far-again", extra=True)
 def _():
-    """A trip across the country, to a Roman fort on Hadrian's Wall. The phone has the map of London only, and no bus goes there. By car the sheet offers to have the way found online, and
-    nobody is asked before that is tapped; then the way is there as one of the phone's own, with the other ways, its steps and the maps that it leads through, and a trip goes along it. By
-    public transport somebody has to drive from the last station. Both from servers of the test's own."""
+    """A trip across the country, to a Roman fort on Hadrian's Wall. The phone has the map of London only, and no bus goes there. By car the way is found online, without a word before
+    that: it is there as one of the phone's own, with the other ways, its steps and the maps that it leads through, and a trip goes along it. By public transport somebody has to drive from
+    the last station. Once the switch for it is off nobody is asked any more, and the sheet says who could be and has a button. Both from servers of the test's own."""
     fort, lacks, there = "Housesteads Roman Fort", "The phone has no map for this trip", r"Arrive .*\d:\d\d.*"
     link, name = "geo:{0},{1}?q={0},{1}({2})".format(*FORT, fort), "Ways beyond the phone's maps"
     london = ZoneInfo("Europe/London")
@@ -5548,26 +5550,19 @@ def _():
         return metres((place["lat"], place["lon"]), other) <= most
     try:
         stop()
-        files += [preset("mapsand_ways", {"address": server.way_address}), preset("mapsand_transit", {"address": server.journey_address}, transitous=True)]
+        files += [preset("mapsand_ways", {"address": server.way_address}), preset("mapsand_transit", {"address": server.journey_address})]
         fresh()
-        offered = by("Driving", lacks)
-        time.sleep(3)
-        shot("far-offer")
-        found = dump("far-offer")
-        told = [n.get("text") for n in shown(found, "(?s).*FOSSGIS.*", text_only=True)]
-        check("where the phone has no map the sheet offers to have the way found online, and says who gets to know what", offered
-              and any("the start, the stops and the destination" in t and "for all trips until you turn it off" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
-        both = [bounds(n) for n in shown(found, "Find it online|Download maps", text_only=True)]
-        check("both buttons are in view without a pull", len(both) == 2 and all(foot < SCREEN_FOOT - 20 for *_, foot in both), both)
-        check("nobody is asked before that is tapped", not server.ways, len(server.ways))
-
-        tap("Find it online", 1, text_only=True)
-        came = wait_for(there, 60, text_only=True)
+        follow(link)
+        wait_for(fort, 60)
+        time.sleep(5)
+        check("nobody is told of a place that is only looked at", not server.ways and not server.journeys, (len(server.ways), len(server.journeys)))
+        came = by("Driving", there)
         line = until(lambda: (lambda on: len(on) >= 25 and max(y for _, y in on) - min(y for _, y in on) >= 350 and on)(spots(screen(), ROUTE_LINE, ABOVE_WAYS)), 60, every=3)
         shot("far-way")
         found = dump("far-way")
         times = tab_times(found)
-        check("then the way is there, with how long it takes and how far it is", came and re.fullmatch("6 hr (18|19|20)", times.get("Driving") or "") and shown(found, r".*\b306 mi\b.*", text_only=True),
+        check("where the phone has no map the way is there all the same, with how long it takes and how far it is, and nobody has to say yes to anything first", came
+              and re.fullmatch("6 hr (18|19|20)", times.get("Driving") or "") and shown(found, r".*\b306 mi\b.*", text_only=True) and not shown(found, "Find it online"),
               (times, [n.get("text") for n in shown(found, r".*\d mi\b.*", text_only=True)]))
         check("and it is on the map from end to end", line, line and len(line))
         asked = [question for _, question, _ in server.ways]
@@ -5691,11 +5686,22 @@ def _():
         # The switch on the settings page takes it back
         asked = len(server.ways)
         off = set_switch(name, True) and set_switch(name, False)
-        shot("far-off")
+        shot("far-settings")
         back()
         offered = by("Driving", lacks)
         time.sleep(4)
-        check("the settings switch it off again, and nothing more is asked", off and offered and find("Find it online", text_only=True) and len(server.ways) == asked, (off, offered, len(server.ways) - asked))
+        shot("far-off")
+        found = dump("far-off")
+        check("the settings have the switch for it, and once that is off nothing more is asked", off and offered and len(server.ways) == asked, (off, offered, len(server.ways) - asked))
+        told = [n.get("text") for n in shown(found, "(?s).*FOSSGIS.*", text_only=True)]
+        check("then the sheet offers to have the way found online, and says who gets to know what", offered
+              and any("the start, the stops and the destination" in t and "for all trips until you turn it off" in t for t in told) and shown(found, "Find it online", text_only=True) and shown(found, "Download maps", text_only=True), told)
+        both = [bounds(n) for n in shown(found, "Find it online|Download maps", text_only=True)]
+        check("both buttons are in view without a pull", len(both) == 2 and all(foot < SCREEN_FOOT - 20 for *_, foot in both), both)
+        tap("Find it online", 1, text_only=True)
+        came = wait_for(there, 60, text_only=True)
+        shot("far-again")
+        check("and a tap on its button brings the way back", came and len(server.ways) > asked, len(server.ways) - asked)
     finally:
         stop()
         server.close()
@@ -5705,18 +5711,16 @@ def _():
 
 @step("other stops", 560, "stops-offer stops-board stops-bus stops-way stops-next stops-late stops-all stops-line stops-ride stops-taken", extra=True)
 def _():
-    """What leaves a stop outside London: from Transitous, once its button is tapped. A bus there has its stops and times as one in London, and a journey
-    goes on by another bus if one takes that. From the test's own server again."""
+    """What leaves a stop outside London: from Transitous. Where that was switched off the sheet says who could tell, and has a button that switches it on again. A bus there has its stops and
+    times as one in London, and a journey goes on by another bus if one takes that. From the test's own server again."""
     spot, station, ground = (53.47521, -2.23924), (53.4774, -2.2309), (53.4631, -2.2913)
     server = JourneyServer()
-    settings = f"/data/data/{PKG}/shared_prefs/mapsand_transit.xml"
+    file = None
     from_ = "from Palace Theatre.*"
     end = "The Trafford Centre Bus Station"
     try:
         stop()
-        owner = sh(f"stat -c %u /data/data/{PKG}").strip()
-        sh(f"""echo '<map><string name="address">{server.address}</string></map>' > {settings}; """
-           f"chown {owner}:{owner} {settings}; chmod 660 {settings}; restorecon {settings}")
+        file = preset("mapsand_transit", {"address": server.address}, transitous=False)
         adb("emu", "geo", "fix", str(station[1]), str(station[0]))
         fresh()
         # The sign of the stop on the map: no map on the phone has this town
@@ -5731,8 +5735,8 @@ def _():
         time.sleep(3)
         shot("stops-offer")
         found = dump("stops-offer")
-        check("a stop outside London says who could tell what leaves there", opened and offered and shown(found, "Turn on"), sign)
-        check("nothing is asked before the button is tapped", not server.looked and not server.asked, len(server.looked))
+        check("where that is switched off, a stop outside London says who could tell what leaves there", opened and offered and shown(found, "Turn on"), sign)
+        check("nothing is asked before its button is tapped", not server.looked and not server.asked, len(server.looked))
         tap("Turn on", 1)
         came = wait_for(end, 30, text_only=True)
         half_sheet()
@@ -5833,7 +5837,7 @@ def _():
     finally:
         stop()
         server.close()
-        sh(f"rm -f {settings}")
+        sh(f"rm -f {file}")
         adb("emu", "geo", "fix", "-0.1276", "51.5072")
         fresh()
 

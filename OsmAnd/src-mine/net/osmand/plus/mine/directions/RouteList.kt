@@ -252,8 +252,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	}
 
 	/**
-	 * The phone has found no way, most often because the trip leads over parts of the world that it has no map of, or an old one: OsmAnd's page has them to download. A server can find
-	 * it instead, once somebody has said yes to that.
+	 * The phone has found no way, most often because the trip leads over parts of the world that it has no map of, or an old one: OsmAnd's page has them to download. A server has found
+	 * none either, or was not asked because somebody has switched that off: it can be with one tap.
 	 */
 	private fun noWay(): RouteTrouble {
 		val mode = routing.appMode

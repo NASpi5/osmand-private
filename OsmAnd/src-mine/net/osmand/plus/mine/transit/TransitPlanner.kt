@@ -160,7 +160,7 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 
 /** What the card of public transport shows. [asked]: for when. */
 class TransitState(private val asked: AskedTime) {
-	/** Nobody plans trips there until the user has turned Transitous on. */
+	/** Nobody plans trips there, for Transitous is switched off. */
 	var isOffered by mutableStateOf(false)
 	/** Transitous plans the trip, not TfL. */
 	var isTransitous by mutableStateOf(false)
@@ -184,8 +184,8 @@ class TransitState(private val asked: AskedTime) {
 }
 
 /**
- * Trips by public transport on the directions sheet: planned by TfL around London, and elsewhere by [Transitous] once that is
- * turned on. OsmAnd's own search knows no times, and mostly finds nothing.
+ * Trips by public transport on the directions sheet: planned by TfL around London, and elsewhere by [Transitous] unless that is
+ * switched off. OsmAnd's own search knows no times, and mostly finds nothing.
  *
  * The journeys are asked for as soon as directions are planned, so that the tab has its time beside those of the other ways to
  * travel. The card has them once the tab is chosen, and only then one is on the map.

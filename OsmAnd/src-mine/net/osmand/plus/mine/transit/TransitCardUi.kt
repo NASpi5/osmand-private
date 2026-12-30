@@ -74,7 +74,7 @@ fun TransitCardUi(planner: TransitPlanner) {
 		Surface(Modifier.onSizeChanged { planner.resized() }, color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth()) {
 				if (state.isOffered) {
-					// Nobody plans trips there yet
+					// Nobody plans trips there while that is switched off
 					TransitousOffer(stringResource(R.string.mine_transitous_offer), SIDE, planner::turnOnTransitous)
 					Text(stringResource(R.string.mine_transitous_without), Modifier.padding(start = SIDE, end = SIDE, bottom = 16.dp), style = MaterialTheme.typography.titleSmall)
 					return@Column

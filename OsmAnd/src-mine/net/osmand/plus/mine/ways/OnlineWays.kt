@@ -40,8 +40,8 @@ import java.util.function.Supplier
  * OpenStreetMap, has a server for that, on which the program Valhalla works them out for everybody. It costs nothing and wants no key, but to know which app asks, and no more than a
  * question a second.
  *
- * It gets the start, the end and the stops of a trip, so it is off until the owner of the phone turns it on: where the directions say why there is no way they have the button, and our
- * settings have the switch. The phone always looks first, and what it finds is not asked for.
+ * Who wants to go somewhere wants to get there, so nobody is asked first. The server gets the start, the end and the stops of such a trip, and of no other: the phone always looks first, and
+ * what it finds is not asked for. Our settings say so and have the switch, and once that is off the directions have a button where they say why there is no way.
  */
 class OnlineWays(private val app: OsmandApplication) {
 
@@ -68,7 +68,7 @@ class OnlineWays(private val app: OsmandApplication) {
 	private var looking: RouteCalculationProgress? = null
 
 	var isOn: Boolean
-		get() = preferences.getBoolean(ON, false)
+		get() = preferences.getBoolean(ON, true)
 		set(on) {
 			preferences.edit().putBoolean(ON, on).apply()
 			if (!on) {

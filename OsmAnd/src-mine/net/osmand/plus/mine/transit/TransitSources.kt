@@ -6,7 +6,7 @@ import net.osmand.plus.R
 import java.io.IOException
 
 /**
- * Who is asked about public transport: TfL in and around London, everywhere else [Transitous] once it is turned on, and about the trains of Great Britain
+ * Who is asked about public transport: TfL in and around London, everywhere else [Transitous] unless that is switched off, and about the trains of Great Britain
  * [NationalRail] once there is a key for it.
  */
 class TransitSources(private val app: OsmandApplication) {
@@ -25,10 +25,10 @@ class TransitSources(private val app: OsmandApplication) {
 	/** One for each of the others, so that it stays the same one. */
 	private val joined = HashMap<StopSource?, StopsWithTrains>()
 
-	/** Who plans a trip between these places; null if nobody does yet. */
+	/** Who plans a trip between these places; null if nobody may. */
 	fun between(from: LatLon, to: LatLon): JourneySource? = if (Tfl.covers(from) && Tfl.covers(to)) tfl else transitous.takeIf { it.isOn }
 
-	/** Who knows what leaves a stop there; null if nobody does yet. */
+	/** Who knows what leaves a stop there; null if nobody may tell. */
 	fun at(place: BoardPlace): StopSource? {
 		val base = if (Tfl.covers(place.latLon)) tfl.stops else transitous.takeIf { it.isOn }?.stops
 		return if (rail.isOn && hasTrains(place)) synchronized(joined) { joined.getOrPut(base) { StopsWithTrains(base, rail.stops, ::noTrains) } } else base

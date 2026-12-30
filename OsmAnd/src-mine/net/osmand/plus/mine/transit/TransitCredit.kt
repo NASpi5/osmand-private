@@ -46,7 +46,7 @@ internal fun Credit(services: List<TransitService>, side: Dp = SIDE) {
 	}
 }
 
-/** Where nobody is asked yet: who could be, what they would get to know, and the button. */
+/** Where nobody is asked, because that is switched off: who could be, what they would get to know, and the button. */
 @Composable
 internal fun TransitousOffer(title: String, side: Dp, turnOn: () -> Unit) {
 	val open = openPage()
