@@ -71,6 +71,9 @@ class PrivacyState {
 	var asked by mutableStateOf(emptyMap<AskedService, AskedServer>())
 	var others by mutableStateOf(emptyList<AskedServer>())
 
+	/** Those that do not answer anybody who comes the way that the app does. */
+	var turnedAway by mutableStateOf(emptySet<AskedService>())
+
 	/** Null: they are still there, as far as is known. */
 	var pieces by mutableStateOf<Pieces?>(null)
 
@@ -137,6 +140,8 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 		val byService = seen.servers.groupBy(::serviceOf)
 		state.asked = byService.mapNotNull { (service, servers) -> service?.let { it to together(servers) } }.toMap()
 		state.others = byService[null].orEmpty().sortedByDescending { it.lastAt }
+		state.turnedAway = setOfNotNull(AskedService.TFL.takeIf { sources?.run { asksTfl && isTurnedAway } == true },
+			AskedService.NATIONAL_RAIL.takeIf { sources?.rail?.state == NationalRail.State.TURNED_AWAY })
 	}
 
 	private class Seen(val noWay: NoWayOut?, val hasVpn: Boolean, val hasOrbot: Boolean, val servers: List<AskedServer>)

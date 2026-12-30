@@ -8278,6 +8278,102 @@ def _():
         tor.close()
         fresh()
 
+def start_tor():
+    """The real Tor, on this machine: put here for the step that wants it. Whether it has found its way."""
+    def do(words):
+        return subprocess.run(["sudo"] + words.split(), capture_output=True, text=True, timeout=400)
+    do("apt-get update -q")
+    put = do("apt-get install -y -q tor")
+    if put.returncode:
+        say("no Tor:", put.stderr[-300:])
+        return False
+    do("systemctl start tor@default")
+    return bool(until(lambda: "Bootstrapped 100%" in do("journalctl -u tor@default --no-pager").stdout, 240, 4))
+
+@step("through tor", 1200, "real-tor-map real-tor-photos real-tor-search real-tor-way real-tor-journeys real-tor-stop real-tor-page", extra=True)
+def _():
+    """The app with the real Tor between it and the services: the map, photos, an address far away and a way beyond the phone's maps are there as without it, and nothing goes past Tor. TfL answers
+    nobody who comes from there: the journeys and the departures of London are Transitous's then."""
+    there = start_tor()
+    check("through tor: Tor has found its way", there)
+    if not there:
+        return
+    out = WaysOut()
+    files = []
+    try:
+        stop()
+        files.append(preset("mapsand_privacy", {"door": "tor", "tor": "10.0.2.2:9050"}))
+        # Photon as it really is
+        preset("mapsand_search", {})
+        out.start()
+        fresh()
+        since = now()
+        # Naples, where nobody has looked before
+        over(40.8359, 14.2488, 15)
+        drawn = wait_map(seconds=120)
+        shot("real-tor-map")
+        check("through tor: the map of a town far away is drawn", drawn)
+        follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
+        wait_for("British Museum", 60)
+        whole_sheet()
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
+        time.sleep(4)
+        shot("real-tor-photos")
+        check("through tor: a place has its photos and its words", photos)
+        since = now()
+        typed("getreidegasse 9 salzburg")
+        found_far = until(lambda: logged(r"Search page: places far away, [1-9]\d* found in", since), 60)
+        time.sleep(2)
+        shot("real-tor-search")
+        found = dump("real-tor-search")
+        check("through tor: the search finds an address far away", found_far and shown(found, "Getreidegasse 9.*", text_only=True), [n.get("text") for n in shown(found, "(?i)getreide.*")])
+
+        # Further than the phone's map
+        since = now()
+        follow("geo:51.2798,1.0828?q=51.2798,1.0828(Canterbury Cathedral)")
+        wait_for("Canterbury Cathedral", 60)
+        tap_for(SHEET, "Driving.*", 30, text_only=True)
+        came = tap_for("Driving.*", ROUTE, 120, tries=2)
+        shot("real-tor-way")
+        dump("real-tor-way")
+        check("through tor: a way that the phone cannot find comes from online", came and logged(r"Way online: \d+ in \d+ ms", since), came)
+
+        since = now()
+        at_map()
+        follow("geo:51.5308,-0.1238?q=51.5308,-0.1238(Kings Cross)")
+        wait_for(r".*King.s Cross.*", 60)
+        tap_for(SHEET, "Public transport.*", 30, text_only=True)
+        came = tap_for("Public transport.*", JOURNEY, 150, tries=2)
+        time.sleep(3)
+        shot("real-tor-journeys")
+        found = dump("real-tor-journeys")
+        turned = logged("Public transport: TfL turns this way online away.*", since)
+        by_tfl = shown(found, "Powered by TfL Open Data", text_only=True)
+        # Should Tor come out where TfL does answer, the journeys are its own
+        check("through tor: journeys in London are there, from Transitous where TfL turns Tor away", came and rows(found, JOURNEY) >= 2 and (turned or by_tfl), (came, bool(turned), bool(by_tfl), rows(found, JOURNEY)))
+        at_map()
+        follow("geo:51.5074,-0.1223?q=51.5074,-0.1223(Embankment)")
+        wait_for(SHEET, 60, text_only=True)
+        due = wait_for(r"\d+ min|Due", 90, text_only=True)
+        shot("real-tor-stop")
+        dump("real-tor-stop")
+        check("through tor: so are the departures of a station", due)
+        counts, looked_up = out.counts(), out.lookups()
+        check("through tor: and nothing of all that has gone past it", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
+        page = open_privacy() and to_row("Transport for London · .*")
+        said = page and wait_for("It turns this connection away, so Transitous is asked about London, if that is on.", 10)
+        shot("real-tor-page")
+        dump("real-tor-page")
+        check("through tor: the page on privacy says who turns the app away", said or not turned, bool(said))
+    finally:
+        stop()
+        for file in files:
+            sh(f"rm -f {file}")
+        preset("mapsand_search", {"photon": photon.address})
+        out.end()
+        subprocess.run(["sudo", "systemctl", "stop", "tor@default"], capture_output=True)
+        fresh()
+
 @step("names", 150, "town-name glide-stopped", extra=True)
 def _():
     """The name of a town answers a tap, and a finger that stops a gliding map is no tap."""

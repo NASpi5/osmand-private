@@ -43,3 +43,6 @@ open class SourceException(val code: Int) : IOException("The service answered $c
 
 /** It wants a key, and does not accept the one that it got. */
 class KeyRefusedException(code: Int) : SourceException(code)
+
+/** It answers nobody at the address that the question came from, as with those of Tor and of some VPNs. */
+class AddressRefusedException(code: Int) : SourceException(code)

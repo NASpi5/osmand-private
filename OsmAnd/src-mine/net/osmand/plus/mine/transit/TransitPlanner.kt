@@ -952,6 +952,9 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			"${journeys.sumOf { it.legs.count { leg -> !leg.isWalk && leg.from.isLive } }} live" +
 			journeys.flatMap { it.legs }.filter { !it.isWalk }.map { it.mode }.distinct().joinToString("+").let { if (it.isEmpty()) "" else ", by $it" } +
 			result.exceptionOrNull()?.let { ", " + ((it as? SourceException)?.message ?: it.javaClass.simpleName) }.orEmpty())
+		if (result.exceptionOrNull() is AddressRefusedException && turnToOther()) {
+			return
+		}
 		if (journeys.isEmpty()) {
 			// Journeys that are there say more than that newer ones did not come
 			val error = result.exceptionOrNull()
@@ -990,6 +993,21 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			hear()
 		}
 		fitSheet()
+	}
+
+	/** Whoever was asked turns the app away: another one knows the trip as well, or may be switched on. False if there is none. */
+	private fun turnToOther(): Boolean {
+		val from = trip ?: return false
+		if (sources.between(from.from, from.to) === from.source) {
+			return false
+		}
+		prepare()
+		if (state.isOffered && app.routingHelper.isPublicTransportMode) {
+			// The lines on the phone have not been looked through for it yet
+			app.transportRoutingHelper.recalculateRouteDueToSettingsChange()
+		}
+		activity.mapRouteInfoMenu.updateMenu()
+		return true
 	}
 
 	/** Further journeys go under those that are there, but for a tour of the town by bus. One on foot stays the last. */

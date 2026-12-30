@@ -283,6 +283,7 @@ private fun wordFor(context: Context, state: NationalRail.State): Int = when (st
 	NationalRail.State.CHECKING -> R.string.mine_key_checking
 	NationalRail.State.ON -> R.string.mine_rail_on
 	NationalRail.State.KEY_REFUSED -> R.string.mine_rail_refused
+	NationalRail.State.TURNED_AWAY -> R.string.mine_rail_turned_away
 	NationalRail.State.NO_CONNECTION -> noConnectionText(context, R.string.mine_rail_no_connection)
 	NationalRail.State.NO_ANSWER -> R.string.mine_rail_no_boards
 }
@@ -298,7 +299,7 @@ private fun RailKeyDialog(page: SettingsPage, rail: NationalRail) {
 		NationalRail.State.CHECKING -> KeyStand.TRIED
 		NationalRail.State.ON -> KeyStand.GOOD
 		NationalRail.State.KEY_REFUSED -> KeyStand.REFUSED
-		NationalRail.State.OFF, NationalRail.State.NO_CONNECTION, NationalRail.State.NO_ANSWER -> KeyStand.UNKNOWN
+		NationalRail.State.OFF, NationalRail.State.TURNED_AWAY, NationalRail.State.NO_CONNECTION, NationalRail.State.NO_ANSWER -> KeyStand.UNKNOWN
 	}
 	KeyDialog(R.string.mine_rail_setting, R.string.mine_rail_about, R.string.mine_rail_key, rail.isOn, stand, wordFor(LocalContext.current, rail.state), onSite = page::openRailSite,
 		onSave = { page.setRailKey(it, address) }, onRemove = page::removeRailKey, onClose = page::closeRailKey, isSafe = isSafe) { isTrying ->

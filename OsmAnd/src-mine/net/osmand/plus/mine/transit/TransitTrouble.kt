@@ -11,6 +11,7 @@ import net.osmand.plus.mine.privacy.noConnectionText
 internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed: Int, retry: () -> Unit): RouteTrouble {
 	val title = when {
 		error is KeyRefusedException -> R.string.mine_rail_refused
+		error is AddressRefusedException -> R.string.mine_turned_away
 		error.isTooSlow -> R.string.mine_transit_busy
 		error !is SourceException -> noConnectionText(context, R.string.mine_transit_offline)
 		error.isBusy -> R.string.mine_transit_busy
@@ -18,6 +19,7 @@ internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed
 	}
 	val about = when {
 		error is KeyRefusedException -> R.string.mine_rail_refused_about
+		error is AddressRefusedException -> R.string.mine_turned_away_about
 		error !is SourceException && !error.isTooSlow -> if (title == R.string.mine_transit_offline) R.string.mine_transit_offline_about else R.string.mine_door_about
 		else -> R.string.mine_transit_busy_about
 	}
