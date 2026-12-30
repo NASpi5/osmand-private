@@ -3995,10 +3995,10 @@ def _():
     tell. The pin stands in the middle of the map that this leaves. Back closes it from there, and shows the list again if
     the place was one of that, with the map where it was. Asked for by name: it needs Wikipedia."""
     def is_half(found, name):
-        return 960 <= (sheet_top(found, name) or 0) <= 1200
+        return 1120 <= (sheet_top(found, name) or 0) <= 1300
     def pin():
         """The middle of the pin on the map between the search bar and the sheet."""
-        return screen().middle_of(PIN_RED, (300, 320, 780, 940))
+        return screen().middle_of(PIN_RED, (300, 320, 780, 1080))
     typed("national gallery")
     row("(The )?National Gallery")
     since = now()
@@ -4010,7 +4010,7 @@ def _():
     found, at = dump("half-up"), pin()
     check("a place that was looked for has its sheet half up", opened and is_half(found, "National Gallery"),
           (opened, sheet_top(found, "National Gallery")))
-    check("its pin is in the middle of the map above that", near(at, (540, 650), 70), at)
+    check("its pin is in the middle of the map above that", near(at, (540, 731), 70), at)
     photos = wait_for("Photo 1", 40)
     time.sleep(3)
     shot("half-up-photos")
@@ -4048,10 +4048,10 @@ def _():
     time.sleep(2)
     shot("half-up-list")
     # The other places of the list keep their pins around it
-    found, room = dump("half-up-list"), (430, 500, 650, 780)
+    found, room = dump("half-up-list"), (430, 580, 650, 860)
     at, large = screen().middle_of(PIN_RED, room), screen().count(PIN_RED, room)
     check("so has one of the list, in the middle of the map", got and got[0] == "list" and opened and is_half(found, re.escape(first[0][1]))
-          and near(at, (540, 640), 60) and large >= 2000,
+          and near(at, (540, 721), 60) and large >= 2000,
           (first and first[0][1], sheet_top(found, re.escape(first[0][1])) if first else None, at, large))
     back(2)
     listed = until(list_half, 20)
@@ -4061,6 +4061,108 @@ def _():
     shot("half-up-list-back")
     check("Back shows the list again, and the map where it was", listed and near(before, after, 40), (listed, before, after))
     tap_for("Clear", SEARCH_BAR)
+
+@step("sheet", 480, "sheet-half sheet-full sheet-read sheet-low sheet-ways sheet-ways-read", extra=True)
+def _():
+    """A finger on the sheet of a place and on that of the directions: where they come to rest, what a page does, and how they
+    look at each height. Asked for by name: it needs Wikipedia for a page that is worth reading."""
+    HALF, FULL, LOW = (1120, 1340), (200, 350), (1850, 2250)
+    def edge():
+        """The round button that closes the sheet: it goes with the sheet's edge, and stays at the top while the page is read."""
+        at = find("Close")
+        return at and at[1]
+    def stands(where, seconds=15):
+        return until(lambda: (lambda y: y and where[0] <= y <= where[1] and y)(edge()), seconds)
+    typed("national gallery")
+    row("(The )?National Gallery")
+    enter()
+    wait_for("Photo 1", 60)
+    time.sleep(3)
+    half = stands(HALF)
+    shot("sheet-half")
+    check("a place that was looked for stands half up", half, edge())
+    if not half:
+        return
+    finger.move((540, 1160, 540, 1050), ms=500, hold=200)
+    time.sleep(2)
+    check("dragged up a little and let go, it goes back", abs((edge() or 0) - half) <= 8, (half, edge()))
+    finger.move((540, 1160, 540, 860), ms=500, hold=200)
+    full = stands(FULL)
+    time.sleep(1)
+    shot("sheet-full")
+    check("dragged by more than a fifth of the way it goes on, all the way up", full, edge())
+    strip, paper = screen().brightness((300, 60, 700, 150)), screen().brightness((40, 330, 200, 350))
+    check("some of the map is left above it, darker than the sheet", strip < 235 and paper >= 250, (strip, paper))
+    # OsmAnd's rows make the page longer than the screen
+    tap("More details", 3)
+    before = top_of(nodes(), "More details") or top_of(nodes(), "Fewer details")
+    finger.move((540, 1700, 540, 1300), ms=120)
+    time.sleep(3)
+    shot("sheet-read")
+    found = dump("sheet-read")
+    after = top_of(found, "More details") or top_of(found, "Fewer details")
+    check("thrown, its page runs on after the finger", before and (after is None or before - after > 600), (before, after))
+    small = [bounds(n) for n in shown(found, "(The )?National Gallery", text_only=True)]
+    check("the name is in a small bar at the top by now, with the round buttons", len(small) == 1 and small[0][3] < 340 and stands(FULL, 3), (small, edge()))
+    foot = find("Directions")
+    beside = [bounds(n) for n in shown(found, "Start|Website|More", text_only=True)]
+    check("and the row of buttons is at the foot, with the first one a disc", foot and foot[1] > 2150 and not shown(found, "Directions", text_only=True)
+          and beside and all(abs((box[1] + box[3]) / 2 - foot[1]) < 30 for box in beside), (foot, beside))
+    sh("input tap 420 235")
+    top = until(lambda: find("Directions", text_only=True), 15)
+    check("a tap on that bar takes the page back to its top", top and stands(FULL, 5), (top, edge()))
+    sh("input tap 420 235")
+    check("one on the name of the full sheet leaves it half up", stands(HALF), edge())
+    sh("input tap 420 1230")
+    check("and one there takes it all the way up again", stands(FULL), edge())
+    finger.move((540, 260, 540, 420), ms=80)
+    check("thrown down it stands half up", stands(HALF), edge())
+    finger.move((540, 1160, 540, 1460), ms=120)
+    low = stands(LOW)
+    time.sleep(1)
+    shot("sheet-low")
+    found = dump("sheet-low")
+    pills = top_of(found, "Directions", text_only=True)
+    check("and once more it is low, with its name and its buttons alone", low and pills and pills < 2300 and not shown(found, "(Art gallery|Museum).*", text_only=True), (low, pills))
+    # A tap on one of the round buttons is that button's alone: with OsmAnd it pulled the sheet up as well
+    tap("Share", 3)
+    back(2)
+    wait_for("Close", 20)
+    time.sleep(2)
+    check("a tap on Share leaves the sheet where it is", abs((edge() or 0) - (low or 0)) <= 8, (low, edge()))
+    # The sheet of the directions has the same hand
+    tap_for(SHEET, "Driving.*", text_only=True)
+    ways = wait_for(ROUTE, 90)
+    time.sleep(2)
+    lowest = top_of(nodes(), "Drive", text_only=True)
+    finger.move((540, 1830, 540, 830), ms=500, hold=200)
+    up = until(lambda: (top_of(nodes(), "Drive", text_only=True) or 3000) < 500, 15)
+    time.sleep(1)
+    shot("sheet-ways")
+    check("the sheet of the directions comes up with the finger", ways and lowest and up, (lowest, top_of(nodes(), "Drive", text_only=True)))
+    before = top_of(nodes(), "Drive", text_only=True)
+    finger.move((540, 1700, 540, 1300), ms=120)
+    time.sleep(3)
+    shot("sheet-ways-read")
+    found = dump("sheet-ways-read")
+    tabs = top_of(found, "Driving.*")
+    check("its page runs on, and the ways to travel stay at the top", tabs and tabs < 330, (before, top_of(found, "Drive", text_only=True), tabs))
+    finger.move((540, 700, 540, 1500), ms=120)
+    time.sleep(2)
+    finger.move((540, 700, 540, 1500), ms=120)
+    time.sleep(2)
+    finger.move((540, 1500, 540, 1900), ms=120)
+    down = until(lambda: (top_of(nodes(), "Drive", text_only=True) or 0) > 1500, 15)
+    check("thrown down it is low again, and stays while the trip is planned", down, top_of(nodes(), "Drive", text_only=True))
+    back(3)
+    wait_for("Close", 20)
+    # Half up again, as it came, or low
+    for _ in range(2):
+        at = edge() or 2100
+        finger.move((540, at - 20, 540, at + 180), ms=80)
+        if wait_gone("Close", 8):
+            break
+    check("thrown down from its lowest the place's sheet goes", until(lambda: find(SEARCH_BAR) and not find("Close"), 20), edge())
 
 @step("online search", 720, "online-world online-world-place online-town online-offered online-results online-place online-place-full "
       "online-postcode online-key online-alone online-settings", extra=True)
