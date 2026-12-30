@@ -531,6 +531,7 @@ internal class EngineHost private constructor(
 	/** The side of a picture that is on no map, and how often signs have waited for the map to rest. */
 	private var spareSide = 1
 	private var signsWaited = 0
+	private var laidOutAt = -SIGNS_AGAIN_MILLIS
 
 	/**
 	 * Signs came after a tile had asked for them. The first tile that asks for one waits for it, but may be gone from a map that moves before it comes.
@@ -543,13 +544,15 @@ internal class EngineHost private constructor(
 			if (style == null || destroyed) {
 				return
 			}
-			// Never under a finger. A map that follows a trip hardly ever rests
-			val isMoving = gliding || SystemClock.uptimeMillis() - steppedAt < SIGNS_MILLIS
-			if (movedByHand || isMoving && ++signsWaited < SIGNS_TRIES) {
+			// Never under a finger. A map that follows a trip hardly ever rests: then it is done after a while, but not over and over
+			val now = SystemClock.uptimeMillis()
+			val isMoving = gliding || now - steppedAt < SIGNS_MILLIS
+			if (movedByHand || isMoving && (++signsWaited < SIGNS_TRIES || now - laidOutAt < SIGNS_AGAIN_MILLIS)) {
 				handler.postDelayed(this, SIGNS_MILLIS)
 				return
 			}
 			signsWaited = 0
+			laidOutAt = now
 			spareSide = 3 - spareSide
 			style.addImage(SPARE, spare())
 			LOG.info("Map engine: its tiles are laid out anew, for signs that came after they had asked")
@@ -1936,6 +1939,7 @@ internal class EngineHost private constructor(
 		EngineSigns.onStyle(app, style, forNight || forSatellite)
 		style.addImage(SPARE, spare())
 		drawnFirst.clear()
+		drawFirst(EngineImages.COMMON)
 		// What our layers had on the map before this style, or before this engine
 		onLines()
 		onJourney()
@@ -2612,6 +2616,7 @@ internal class EngineHost private constructor(
 		/** So long after the last sign that was asked for, on a map that rests or has moved by itself for so many times that; and the picture for it. */
 		private const val SIGNS_MILLIS = 1000L
 		private const val SIGNS_TRIES = 8
+		private const val SIGNS_AGAIN_MILLIS = 120_000L
 		private const val SPARE = "mapsand-spare"
 
 		/** How far the map leans back while it follows a trip, in degrees, and how long it takes to. */
