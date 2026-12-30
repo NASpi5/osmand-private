@@ -60,19 +60,19 @@ class TomTom(private val app: OsmandApplication) {
 	private val background by lazy { Executors.newSingleThreadExecutor { Thread(it, "TomTom") } }
 	private val reader = TrafficReader()
 
+	/** A key, and the how-manieth it is since the app began: what comes of a question with the last one says nothing of the one that is there now. */
+	internal class Held(val key: String, val number: Int)
+
 	@Volatile
-	internal var key: String = preferences.getString(KEY, null).orEmpty()
+	internal var held = Held(preferences.getString(KEY, null).orEmpty(), 0)
 		private set
+	private val key: String get() = held.key
 
 	/** Another in place of TomTom's: only the test writes one, which has a server of its own. */
 	internal val server: String get() = preferences.getString(SERVER_KEY, null) ?: SERVER
 
 	/** The key that was there before, until it is known that the new one is good. */
 	private var before: String? = null
-
-	/** Counts the keys: what comes of a question with the last one says nothing of this one. */
-	@Volatile
-	private var version = 0
 
 	/** Until when a service is not asked: it has said that the key is none for it, or that it gives no more for now. */
 	private val silent = HashMap<Pair<Service, TomTomFamily>, Long>()
@@ -114,7 +114,7 @@ class TomTom(private val app: OsmandApplication) {
 		put(clean.ifEmpty { key })
 		state = if (hasKey) State.CHECKING else State.OFF
 		if (hasKey) {
-			val asked = version
+			val asked = held
 			background.execute { check(asked) }
 		}
 	}
@@ -128,6 +128,13 @@ class TomTom(private val app: OsmandApplication) {
 		onChange()
 	}
 
+	/** Whoever typed the last key does not see any more what comes of it. If there was one before, that is worth more than one that is refused, or is still being tried. */
+	fun endTrial() {
+		if (!before.isNullOrEmpty() && (state == State.CHECKING || state == State.KEY_REFUSED)) {
+			takeBack()
+		}
+	}
+
 	/** It is off the phone from then on, and nothing is asked any more. */
 	fun removeKey() {
 		before = null
@@ -137,8 +144,7 @@ class TomTom(private val app: OsmandApplication) {
 	}
 
 	private fun put(key: String) {
-		version++
-		this.key = key
+		held = Held(key, held.number + 1)
 		synchronized(silent) {
 			silent.clear()
 			refusing.clear()
@@ -150,7 +156,7 @@ class TomTom(private val app: OsmandApplication) {
 		}.apply()
 	}
 
-	private fun check(asked: Int) {
+	private fun check(asked: Held) {
 		val times = failureOf { ways(SOME_WAY) }
 		val map = failureOf { tryMap() }
 		LOG.info("TomTom: the key was tried, driving times: ${told(times, Service.TIMES)}, map: ${told(map, Service.MAP)}")
@@ -162,7 +168,7 @@ class TomTom(private val app: OsmandApplication) {
 			else -> State.NO_CONNECTION
 		}
 		main.post {
-			if (asked == version && hasKey) {
+			if (asked === held && hasKey) {
 				state = next
 				if (next in GOOD) {
 					before = null
@@ -180,10 +186,10 @@ class TomTom(private val app: OsmandApplication) {
 
 	/** A service has said yes or no since the key was typed: a key can be taken back at TomTom, too. */
 	private fun judge() {
-		val asked = version
+		val asked = held
 		val next = goodFor()
 		main.post {
-			if (asked == version && hasKey && state != State.CHECKING && state != next) {
+			if (asked === held && hasKey && state != State.CHECKING && state != next) {
 				state = next
 			}
 		}
@@ -209,16 +215,35 @@ class TomTom(private val app: OsmandApplication) {
 		return synchronized(silent) { listOf(first, first.other).filter { now >= (silent[service to it] ?: 0L) } }
 	}
 
-	internal fun accepted(service: Service, family: TomTomFamily) {
+	/** One that has said that it gives no more for now, but not that the key is none for it. */
+	internal fun isTired(service: Service, family: TomTomFamily): Boolean = synchronized(silent) {
+		val one = service to family
+		SystemClock.elapsedRealtime() < (silent[one] ?: 0L) && one !in refusing
+	}
+
+	/** [with]: the key that was sent. */
+	internal fun accepted(service: Service, family: TomTomFamily, with: Held) {
+		if (with !== held) {
+			return
+		}
 		synchronized(silent) { refusing.remove(service to family) }
 		if (preferences.getString(service.remembered, null) != family.name) {
 			preferences.edit().putString(service.remembered, family.name).apply()
+		}
+		main.post {
+			// Not while it is tried, when it can still be taken back. One that could not be tried when it was typed is good after all
+			if (with === held && state != State.CHECKING) {
+				before = null
+			}
 		}
 		judge()
 	}
 
 	/** Not for ever: the service can have been wrong about a key. [isForNow]: it only has had enough. That can be for the second, or for the month. */
-	internal fun refused(service: Service, family: TomTomFamily, isForNow: Boolean) {
+	internal fun refused(service: Service, family: TomTomFamily, isForNow: Boolean, with: Held) {
+		if (with !== held) {
+			return
+		}
 		val now = SystemClock.elapsedRealtime()
 		val one = service to family
 		synchronized(silent) {
@@ -236,19 +261,20 @@ class TomTom(private val app: OsmandApplication) {
 	/** The way that was asked about, with its times, and then a faster one, if that was asked for and there is one. Not on the main thread. */
 	@Throws(IOException::class)
 	internal fun ways(question: TrafficQuestion): List<ToldWay> {
+		val with = held
 		var failure: IOException = IOException("TomTom is off")
 		for (family in families(Service.TIMES)) {
 			for (isLoose in listOf(false, true)) {
 				try {
-					val told = reader.read(ask(family, question, isLoose))
-					accepted(Service.TIMES, family)
+					val told = reader.read(ask(family, question, isLoose, with))
+					accepted(Service.TIMES, family, with)
 					return told
 				} catch (e: JSONException) {
 					failure = TomTomException(HttpURLConnection.HTTP_OK, "is no way")
 				} catch (e: TomTomException) {
 					failure = e
 					if (e.isRefused || e.isUsedUp) {
-						refused(Service.TIMES, family, e.isUsedUp)
+						refused(Service.TIMES, family, e.isUsedUp, with)
 					}
 					if (e.isUsedUp || e.code >= HttpURLConnection.HTTP_INTERNAL_ERROR && !e.isRefused) {
 						throw e
@@ -263,14 +289,15 @@ class TomTom(private val app: OsmandApplication) {
 		throw failure
 	}
 
-	private fun ask(family: TomTomFamily, question: TrafficQuestion, isLoose: Boolean): JSONObject {
+	private fun ask(family: TomTomFamily, question: TrafficQuestion, isLoose: Boolean, with: Held): JSONObject {
 		val asked = question.asked(family, isLoose).joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
-		val answer = send("$server${family.routes.replace("{places}", question.places)}?$asked&key=$key", question.body)
+		val answer = send("$server${family.routes.replace("{places}", question.places)}?$asked&key=${with.key}", question.body)
 		return JSONObject(String(answer, Charsets.UTF_8))
 	}
 
 	/** A piece of the map, to see whether the key is good for those. */
 	private fun tryMap() {
+		val with = held
 		var failure: IOException = IOException("TomTom is off")
 		for (family in families(Service.MAP)) {
 			val x = MapUtils.getTileNumberX(MAP_ZOOM.toFloat(), SOME_WAY.way.first().longitude).toInt()
@@ -278,13 +305,13 @@ class TomTom(private val app: OsmandApplication) {
 			val piece = family.tiles.replace("{z}", MAP_ZOOM.toString()).replace("{x}", x.toString()).replace("{y}", y.toString())
 			val asked = family.withTiles.joinToString("") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}&" }
 			try {
-				send("$server$piece?${asked}key=$key", null)
-				accepted(Service.MAP, family)
+				send("$server$piece?${asked}key=${with.key}", null)
+				accepted(Service.MAP, family, with)
 				return
 			} catch (e: TomTomException) {
 				failure = e
 				if (e.isRefused || e.isUsedUp) {
-					refused(Service.MAP, family, e.isUsedUp)
+					refused(Service.MAP, family, e.isUsedUp, with)
 				}
 			}
 		}

@@ -97,13 +97,13 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		}
 		start = null
 		trip++
+		planned.look(this, emptyList())
 	}
 
 	private fun forget() {
 		stop()
 		end = null
 		routes.clear()
-		planned.look(this, emptyList())
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
 		}

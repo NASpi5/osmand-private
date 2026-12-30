@@ -110,6 +110,8 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 
 	fun detach() {
 		view.detach()
+		// Android may take seconds to end a map that was left: until then nothing on it is to ask for anything
+		state.shown = false
 		worker.shutdownNow()
 	}
 
@@ -125,7 +127,11 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		state.shown = shown
 		state.searching = searching
 		state.night = night
-		if (hasPlace) {
+		if (searching) {
+			// The map goes to the places, and from there back to the phone
+			state.looked = null
+		}
+		if (hasPlace || searching) {
 			sheet.moveTo(SheetHeight.LOW)
 		}
 		if (shown && !searching) {
@@ -210,6 +216,8 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 	private fun onRoute(route: RouteCalculationResult) {
 		told = route
 		next = null
+		state.index = -1
+		state.isEnd = false
 		after = null
 		all = emptyList()
 		state.then = null
@@ -221,7 +229,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		} else if (view.isWhole && route.isCalculated) {
 			view.showWhole()
 		}
-		if (!route.isCalculated) {
+		if (!route.isCalculated || worker.isShutdown) {
 			return
 		}
 		val destination = app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty()
@@ -346,7 +354,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 	/** The card at the top has come to rest at one of its pages: the first is the next turn, and each of the others one after that. */
 	fun turnedTo(page: Int) {
 		val step = state.later.getOrNull(page - 1)
-		if (page > 0 && step == null || step?.index == state.looked) {
+		if (state.searching || page > 0 && step == null || step?.index == state.looked) {
 			return
 		}
 		if (step == null) goBack() else look(step)
@@ -402,7 +410,15 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 
 	/** The cross: with a stop ahead it may be that alone which is not wanted any more. */
 	fun close() {
-		if (state.stop == null) stop() else state.asking = !state.asking
+		if (state.stop == null) {
+			stop()
+			return
+		}
+		state.asking = !state.asking
+		if (state.asking) {
+			// It is asked over the edge of the sheet, which would lie over it
+			sheet.moveTo(SheetHeight.LOW)
+		}
 	}
 
 	fun leaveOutStop() {

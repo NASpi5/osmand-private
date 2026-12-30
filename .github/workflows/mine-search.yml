@@ -141,6 +141,12 @@ jobs:
         run: |
           java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.FollowLab > out/trips.txt 2>&1 || { echo "::error::a trip is not followed as wanted"; tail -80 out/trips.txt; exit 1; }
           tail -1 out/trips.txt
+      # The ways of lines that are made up, put in order for the page of a line
+      - name: Ways of a line
+        if: matrix.part == 2
+        run: |
+          java -Xmx1g -cp "transit.jar:jars/*" net.osmand.plus.mine.transit.WaysLabKt > out/ways.txt 2>&1 || { echo "::error::the ways of a line are not as wanted"; tail -40 out/ways.txt; exit 1; }
+          tail -1 out/ways.txt
       # What TomTom would say of a way by car, laid over ours
       - name: Traffic
         if: matrix.part == 2

@@ -23,16 +23,22 @@ internal class LiveTrains(private val trains: RailStops) {
 			else Journey(plan.legs.asOf(known), plan.fare, plan.isUnsure, plan.isChangeUnsure, plan.isByHand, plan)
 	}
 
-	/** What is known of the train of a ride; null if that is no train of Great Britain, or its board does not have it. */
-	fun find(ride: Leg, isAsking: Boolean): RideNews? {
+	/** What is known of the train of a ride; null if that is no train of Great Britain, or its board does not have it. Where nobody answers that is what was known before. */
+	fun find(ride: Leg, isAsking: Boolean): RideNews? = try {
+		known(ride, isAsking)
+	} catch (e: IOException) {
+		known(ride, isAsking = false)
+	}
+
+	/** The same for who wants to know whether anybody answered. */
+	@Throws(IOException::class)
+	fun ask(ride: Leg): RideNews? = known(ride, isAsking = true)
+
+	@Throws(IOException::class)
+	private fun known(ride: Leg, isAsking: Boolean): RideNews? {
 		val line = trains.lineOf(ride.atStop()) ?: return null
 		val to = line.until?.id ?: return null
-		val planned = ride.from.planned ?: ride.from.at
-		val train = try {
-			trains.train(line, planned, ride.towards, isAsking)
-		} catch (e: IOException) {
-			trains.train(line, planned, ride.towards, isAsking = false)
-		}
+		val train = trains.train(line, ride.from.planned ?: ride.from.at, ride.towards, isAsking)
 		if (train == null || !train.callsAt(to)) {
 			return null
 		}

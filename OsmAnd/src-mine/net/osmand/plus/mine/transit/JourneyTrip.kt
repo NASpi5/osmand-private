@@ -73,6 +73,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	private var service: JourneyService? = null
 
 	private var followed: FollowedJourney? = null
+	private var over: JourneyEnd? = null
 	private var goal: Goal? = null
 
 	/** Where the phone was last, as the service has it. */
@@ -82,10 +83,6 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	private var asking: FollowedJourney? = null
 	private var askAt = 0L
 	private var laterAskedAt = 0L
-
-	/** Since when one is there, and since when something stands in the way; 0 if not. */
-	private var thereAt = 0L
-	private var wrongAt = 0L
 
 	private val tick = object : Runnable {
 		override fun run() {
@@ -123,6 +120,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		LOG.info("Journey: it ends, at ${step?.progress?.doing} ${step?.progress?.index}")
 		main.removeCallbacks(tick)
 		followed = null
+		over = null
 		goal = null
 		step = null
 		isSearching = false
@@ -137,14 +135,13 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		val known = (journey.plan ?: journey).legs.map { if (it.isWalk) null else sources.trainOf(it, isAsking = false) }
 		val next = FollowedJourney(journey, goal.frequent, known, index, isAboard)
 		followed = next
+		over = JourneyEnd(next.journey, goal.frequent)
 		now = System.currentTimeMillis()
 		step = Step(next.journey, next.progress, next.hitch)
 		isSearching = false
 		askedAt = now
 		askAt = 0
 		laterAskedAt = 0
-		thereAt = 0
-		wrongAt = 0
 	}
 
 	/** The service runs, and wants to have the notification that it stands for. */
@@ -227,10 +224,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		if (isNew) {
 			LOG.info("Journey: ${progress.doing} ${progress.index}" + (if (progress.isByClock) ", by the clock" else "") + (next.hitch?.let { ", ${it.first} ${it.second}" } ?: ""))
 		}
-		thereAt = if (progress.doing != Doing.THERE) 0 else if (thereAt == 0L) now else thereAt
-		wrongAt = if (next.hitch == null) 0 else if (wrongAt == 0L) now else wrongAt
-		val isOver = thereAt > 0 && now - thereAt > THERE_MS || wrongAt > 0 && now - wrongAt > GIVEN_UP_MS || now > next.journey.end.at.time + FORGOTTEN_MS
-		if (isOver) {
+		if (over?.isOver(now, next.journey, progress, next.hitch, followed.ride, isNew) == true) {
 			return end()
 		}
 		service?.let {
@@ -247,7 +241,7 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 	/** It is under way, or about to begin. Before that there is nothing to be seen, and the phone may sleep. */
 	private fun isNear(): Boolean {
 		val step = step ?: return false
-		val isBefore = step.progress.index == 0 && (step.progress.doing == Doing.LEAVE || step.progress.doing == Doing.WAIT)
+		val isBefore = step.journey.legs.take(step.progress.index).all { it.isStep } && (step.progress.doing == Doing.LEAVE || step.progress.doing == Doing.WAIT)
 		return !isBefore || System.currentTimeMillis() > wakesAt()
 	}
 
@@ -261,28 +255,33 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		}
 		asking = followed
 		asker.execute {
-			val answer = runCatching { askAfter(followed, goal) }
+			var isHeard = false
+			val answer = runCatching {
+				followed.ride?.let { index ->
+					isHeard = askAfter(followed, goal, index)
+					askAhead(followed, goal, index)
+				}
+			}
 			main.post {
 				asking = null
 				if (this.followed === followed) {
 					val error = answer.exceptionOrNull()
 					askAt = System.currentTimeMillis() + if (error is SourceException && error.isBusy) BUSY_MS else restOf(followed, goal)
-					if (error == null) {
+					if (isHeard) {
 						askedAt = System.currentTimeMillis()
-						look()
-					} else {
+					}
+					if (error != null) {
 						LOG.info("Journey: no news of it, ${nameOf(error)}")
 					}
+					look()
 				}
 			}
 		}
 	}
 
-	/** The ride that one sits in, or the next one. Those after it are asked for less often, and only if one could miss them. */
+	/** The rides after the one at [index] are asked for less often, and only if one could miss them. */
 	@Throws(IOException::class)
-	private fun askAfter(followed: FollowedJourney, goal: Goal) {
-		val index = followed.ride ?: return
-		askAfter(followed, goal, index)
+	private fun askAhead(followed: FollowedJourney, goal: Goal, index: Int) {
 		val now = System.currentTimeMillis()
 		if (now - laterAskedAt > LATER_REST_MS) {
 			laterAskedAt = now
@@ -295,21 +294,30 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		}
 	}
 
+	/** Whether anybody had something to say of that ride. */
 	@Throws(IOException::class)
-	private fun askAfter(followed: FollowedJourney, goal: Goal, index: Int) {
+	private fun askAfter(followed: FollowedJourney, goal: Goal, index: Int): Boolean {
 		val ride = followed.journey.legs[index]
 		val of = sources.of(ride, goal.source)
 		if (of.source.service == TransitService.NATIONAL_RAIL) {
-			sources.trainOf(ride, isAsking = true)?.let { followed.hear(index, it) }
-			return
+			val news = sources.askTrain(ride) ?: return false
+			followed.hear(index, news)
+			return true
 		}
 		val counted = followed.countedOn(index)
 		// Transitous has each of its buses and trains by a number of its own, live or not. TfL has to be asked first what leaves there
 		val isKnown = followed.isBegun(index) || of.source.service == TransitService.TRANSITOUS && counted.run != null
-		val next = (if (isKnown) counted else followed.hear(index, of.source.departures(of.line).orEmpty(), System.currentTimeMillis())) ?: return
-		if (of.source.knowsRun(of.line, next)) {
-			of.source.run(of.line, next) { followed.hear(index, next, it) }
+		val due = if (isKnown) null else of.source.departures(of.line)
+		val next = if (isKnown) counted else followed.hear(index, due.orEmpty(), System.currentTimeMillis())
+		if (next == null || !of.source.knowsRun(of.line, next)) {
+			return due != null
 		}
+		var isHeard = due != null
+		of.source.run(of.line, next) {
+			isHeard = true
+			followed.hear(index, next, it)
+		}
+		return isHeard
 	}
 
 	private fun restOf(followed: FollowedJourney, goal: Goal): Long {
@@ -329,11 +337,6 @@ class JourneyTrip(private val app: OsmandApplication, private val sources: Trans
 		const val SILENT_MS = 15_000L
 		/** So long before one has to go the phone looks where it is. */
 		const val NEAR_MS = 15 * 60_000L
-		/** So long it says that one is there. */
-		const val THERE_MS = 60_000L
-		/** Whoever has done nothing about it for so long is on another way. */
-		const val GIVEN_UP_MS = 45 * 60_000L
-		const val FORGOTTEN_MS = 90 * 60_000L
 		const val NEAR_REST_MS = 30_000L
 		const val LATER_REST_MS = 120_000L
 		const val FAR_MS = 300_000L

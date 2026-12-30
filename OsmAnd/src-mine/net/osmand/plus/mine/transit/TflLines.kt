@@ -1,0 +1,126 @@
+package net.osmand.plus.mine.transit
+
+import net.osmand.plus.mine.search.Misspelling
+import net.osmand.plus.mine.search.wordsOf
+import java.io.BufferedReader
+
+/** A line of London's public transport. [one] and [other]: where it goes, the one way and the other. */
+class TransitLine(val id: String, val name: String, val mode: String, val one: String, val other: String) {
+
+	/** "Victoria line", "Bus 24". */
+	val title: String get() = lineTitle(name, mode)
+
+	val isBus: Boolean get() = mode == "bus"
+}
+
+/** A line that a text names. [isMeant]: it does so in full, and hardly anything else goes by that. The search key opens it then. */
+class NamedLine(val line: TransitLine, val isMeant: Boolean)
+
+/** The lines and the buses of London by name and number, from a list that comes with the app: res-mine/raw/mine_lines.txt. */
+class TflLines(private val open: () -> BufferedReader) {
+
+	private val all: Map<String, TransitLine> by lazy {
+		open().use { reader ->
+			reader.readLines().filter { it.isNotEmpty() && !it.startsWith('#') }.map { it.split('|') }.filter { it.size == FIELDS }
+				.associate { (id, name, mode, one, other) -> id to TransitLine(id, name, mode, one, other) }
+		}
+	}
+
+	/** Those with a name, by its words. The rest has numbers, and goes by these. */
+	private val named: List<Pair<List<String>, TransitLine>> by lazy { all.values.filter { line -> line.name.none(Char::isDigit) }.map { wordsOf(it.name) to it } }
+
+	/** By what TfL calls it: "hammersmith-city", "n29". */
+	fun find(id: String): TransitLine? = all[id]
+
+	/** The lines that are meant by what somebody types, or may be once there is more of it: the most likely one first. */
+	fun of(text: String): List<NamedLine> {
+		val isComplete = text.endsWith(' ')
+		val words = wordsOf(text).filter { it != "and" }.dropLastWhile { it in ABOUT_IT }.let { words -> words.dropWhile { it in ARTICLES }.ifEmpty { words } }
+		return if (words.isEmpty() || words.size > MOST_WORDS) emptyList() else byNumber(words, isComplete) ?: byName(words, isComplete)
+	}
+
+	/** Null if the text has no number of a bus. */
+	private fun byNumber(words: List<String>, isComplete: Boolean): List<NamedLine>? {
+		val rest = words.filter { it !in BUS_WORDS && it !in COUNTS }
+		// "sl 8" is SL8
+		val number = rest.joinToString("").takeIf { (rest.size == 1 || rest.size == 2 && rest[0].none(Char::isDigit)) && NUMBER.matches(it) } ?: return null
+		val isSaid = words.any { it in BUS_WORDS }
+		val same = all[number]
+		val longer = if (!isSaid || isComplete) emptyList() else all.values.filter { it !== same && it.id.startsWith(number) && it.name.any(Char::isDigit) }
+		// "Number 11" is in Downing Street
+		return (listOfNotNull(same?.let { NamedLine(it, isSaid || rest.size == words.size && isOnlyBus(number)) }) + longer.map { NamedLine(it, false) }).take(MOST)
+	}
+
+	private fun byName(words: List<String>, isComplete: Boolean): List<NamedLine> {
+		if (words.dropLastWhile { it in LINE_WORDS } == OVERGROUND) {
+			return named.filter { it.second.mode == OVERGROUND.single() }.map { NamedLine(it.second, false) }
+		}
+		val name = words.dropLastWhile { it in LINE_WORDS || it in TUBE_WORDS }
+		val isLine = words.drop(name.size).any { it in LINE_WORDS }
+		val isSaid = name.size < words.size
+		if (name.isEmpty()) {
+			return emptyList()
+		}
+		(OTHER_NAMES[name.joinToString(" ")] ?: LINE_NAMES[name.joinToString(" ")]?.takeIf { isLine })?.let { all[it] }?.let { return listOf(NamedLine(it, true)) }
+		named.firstOrNull { it.first == name }?.second?.let { line ->
+			// Victoria is a station of the Tube, and Victoria line is none
+			return if (isLine || isSaid && line.id !in STATIONS || line.id in ONLY_LINES) listOf(NamedLine(line, true))
+				else if (line.id in OTHER_THINGS) emptyList() else listOf(NamedLine(line, false))
+		}
+		if (!isSaid && !isComplete && name.size > 1 && LINE_WORDS.any { it.startsWith(name.last()) }) {
+			// "victoria l"
+			val before = name.dropLast(1)
+			(named.firstOrNull { it.first == before }?.second ?: LINE_NAMES[before.joinToString(" ")]?.let(all::get))?.let { return listOf(NamedLine(it, false)) }
+		}
+		if (!isSaid && !isComplete) {
+			// "bakerl", "hammersmith c"
+			val typed = name.joinToString(" ")
+			return named.filter { (own, line) -> line.id !in OTHER_THINGS && own.joinToString(" ").startsWith(typed) && typed.length >= maxOf(LEAST, own.dropLast(1).sumOf { it.length + 1 } + 1) }
+				.map { NamedLine(it.second, false) }
+		}
+		if (!isLine) {
+			return emptyList()
+		}
+		// "picadilly line"
+		val typed = Misspelling(name, emptySet())
+		val near = named.mapNotNull { (own, line) -> typed.slipsTo(own)?.let { line to it } }
+		val least = near.minOfOrNull { it.second }
+		return near.singleOrNull { it.second == least }?.let { listOf(NamedLine(it.first, true)) }.orEmpty()
+	}
+
+	/** Not half of a postcode or a road as well: N1, E3, SL8, A10. */
+	private fun isOnlyBus(number: String): Boolean {
+		val area = number.takeWhile { !it.isDigit() }
+		return area.isEmpty() || number.drop(area.length).toInt() > (DISTRICTS[area] ?: return false)
+	}
+
+	private companion object {
+		const val FIELDS = 5
+		const val MOST_WORDS = 5
+		const val MOST = 3
+		/** So many letters of a name tell which one it is. */
+		const val LEAST = 5
+		val NUMBER = Regex("[a-z]{0,2}\\d{1,3}")
+		val ARTICLES = setOf("the", "london")
+		/** What somebody wants to know of a line is on its page. */
+		val ABOUT_IT = setOf("status", "service", "times", "timetable", "stops", "map", "today", "now")
+		val BUS_WORDS = setOf("bus", "buses", "route", "superloop", "boat")
+		/** They say no more than that a number follows. */
+		val COUNTS = setOf("number", "no", "night", "river")
+		val LINE_WORDS = setOf("line", "lines")
+		val TUBE_WORDS = setOf("tube", "underground", "train", "trains")
+		val OVERGROUND = listOf("overground")
+		/** How far the postcodes of an area go. Of an area that is not here there are none in London, but other things go by its letter: K2, U2. */
+		val DISTRICTS = mapOf("n" to 22, "sl" to 9, "el" to 0)
+
+		/** Nothing else is called that. */
+		val ONLY_LINES = setOf("bakerloo", "hammersmith-city", "waterloo-city", "suffragette")
+		/** Streets, shops and stations are, or it is a word like any other. */
+		val OTHER_THINGS = setOf("victoria", "piccadilly", "central", "northern", "circle", "district", "metropolitan", "liberty", "weaver", "elizabeth")
+		val STATIONS = setOf("victoria", "piccadilly", "metropolitan")
+		val OTHER_NAMES = mapOf("docklands light railway" to "dlr", "croydon tram" to "tram", "croydon trams" to "tram", "crossrail" to "elizabeth")
+		/** What people call a line, and only with that word behind it. */
+		val LINE_NAMES = mapOf("met" to "metropolitan", "hammersmith" to "hammersmith-city", "h c" to "hammersmith-city", "waterloo" to "waterloo-city",
+			"lizzie" to "elizabeth", "liz" to "elizabeth", "queen elizabeth" to "elizabeth", "goblin" to "suffragette", "east london" to "windrush", "north london" to "mildmay")
+	}
+}

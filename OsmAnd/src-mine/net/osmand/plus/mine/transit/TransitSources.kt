@@ -50,6 +50,10 @@ class TransitSources(private val app: OsmandApplication) {
 	/** What National Rail knows of the train of a ride; null if it is none of Great Britain. [isAsking]: false if what is known already is good enough. */
 	internal fun trainOf(ride: Leg, isAsking: Boolean): RideNews? = if (rail.isOn) liveTrains.find(ride, isAsking) else null
 
+	/** The same, asked now: whoever does not answer throws. */
+	@Throws(IOException::class)
+	internal fun askTrain(ride: Leg): RideNews? = if (rail.isOn) liveTrains.ask(ride) else null
+
 	/** What the board of a station has in place of the trains. */
 	private fun noTrains(error: IOException): Notice = if (error is KeyRefusedException) Notice(app.getString(R.string.mine_rail_refused), app.getString(R.string.mine_rail_refused_about), Notice.Weight.WARNING)
 		else Notice(app.getString(R.string.mine_rail_no_answer), app.getString(R.string.mine_rail_no_answer_about), Notice.Weight.WORD)

@@ -30,7 +30,7 @@ internal object Traffic {
 	 * The requests for one set of lines ([EngineTraffic]): how many were made, how many have no answer yet, how
 	 * many brought a tile, and why others did not.
 	 */
-	class Turn internal constructor(val number: Int, val family: TomTomFamily) {
+	class Turn internal constructor(val number: Int, val family: TomTomFamily, internal val with: TomTom.Held?) {
 		val asked = AtomicInteger()
 		val open = AtomicInteger()
 		val good = AtomicInteger()
@@ -76,7 +76,7 @@ internal object Traffic {
 
 	/** A new set of lines is about to be asked for. */
 	fun begin(family: TomTomFamily): Turn {
-		val turn = Turn(made.incrementAndGet(), family)
+		val turn = Turn(made.incrementAndGet(), family, tomtom?.held)
 		turns[turn.number] = turn
 		return turn
 	}
@@ -89,12 +89,17 @@ internal object Traffic {
 	/** What became of the lines: the next ones come from where the tiles are. */
 	fun settled(turn: Turn) {
 		val tomtom = tomtom ?: return
+		val with = turn.with ?: return
 		if (turn.good.get() > 0) {
-			tomtom.accepted(TomTom.Service.MAP, turn.family)
+			tomtom.accepted(TomTom.Service.MAP, turn.family, with)
 		} else if (turn.isRefused) {
-			tomtom.refused(TomTom.Service.MAP, turn.family, turn.failure == State.USED_UP)
+			tomtom.refused(TomTom.Service.MAP, turn.family, turn.failure == State.USED_UP, with)
 		}
 	}
+
+	/** Why the lines did not come. A key that this service refuses can be one for TomTom's other, which only gives no more for now. */
+	fun failureOf(turn: Turn): State? =
+		if (turn.failure == State.KEY_REFUSED && tomtom?.isTired(TomTom.Service.MAP, turn.family.other) == true) State.USED_UP else turn.failure
 
 	/** The address of the tiles as the engine gets it: without the key, and with the turn. */
 	fun address(turn: Turn): String =
@@ -113,7 +118,7 @@ internal object Traffic {
 		turn?.asked?.incrementAndGet()
 		turn?.open?.incrementAndGet()
 		try {
-			val address = asked.url.newBuilder().removeAllQueryParameters(TURN).addQueryParameter("key", tomtom?.key.orEmpty()).build()
+			val address = asked.url.newBuilder().removeAllQueryParameters(TURN).addQueryParameter("key", (turn?.with ?: tomtom?.held)?.key.orEmpty()).build()
 			val response = chain.proceed(asked.newBuilder().url(address).build())
 			// All of it is read here: an answer that breaks off is none. And it is given on as the answer to
 			// the request the engine made, which has no key

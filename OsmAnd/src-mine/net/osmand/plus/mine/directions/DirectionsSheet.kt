@@ -199,11 +199,12 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 
 	/** Called before each frame of the window. */
 	fun follow() {
-		val sheet = sheet ?: return
-		if (!sheet.isAttachedToWindow) {
+		val sheet = sheet
+		if (sheet == null || !sheet.isAttachedToWindow) {
 			this.sheet = null
 			content = null
-			if (!app.routingHelper.isRoutePlanningMode) {
+			// Left with their sheet, or later, when that had made way for the map or for a place: the time that was asked for goes with them
+			if (!app.routingHelper.isRoutePlanningMode && (sheet != null || list.asked.time.at != null)) {
 				tabs.leave()
 			}
 			return

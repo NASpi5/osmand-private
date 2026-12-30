@@ -35,6 +35,9 @@ import net.osmand.plus.mine.engine.TileAmenity
 import net.osmand.plus.mine.place.SharedPlace
 import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.mine.place.placeKind
+import net.osmand.plus.mine.transit.NamedLine
+import net.osmand.plus.mine.transit.TflLines
+import net.osmand.plus.mine.transit.TransitLine
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
@@ -130,7 +133,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
 	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
-	internal val drives: ShortcutDrives, private val onDirections: (AskedWay) -> Unit) {
+	internal val drives: ShortcutDrives, lines: TflLines, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine) -> Unit) {
 
 	val state = SearchPageState()
 	val voice = VoiceSearch(activity) { searchFor(it, state.night) }
@@ -144,7 +147,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val ways = Ways(questions)
 	private val links = PastedLink(activity)
 	internal val texts = RowTexts(app, lastFix)
-	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix)
+	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines)
 	private val kindIcons = KindIcons(app)
 	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
 	internal val services = OnlineSearch(activity, answers)
@@ -528,7 +531,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** What does not wait for the search. */
 	private fun showAbove(question: Question) {
-		state.quick = quickRows.read(question, state.recents, if (state.choosing == null) ownPlaces else emptyList(), isChoosing)
+		state.quick = quickRows.read(if (state.isOnTrip) "" else query, question, state.recents, if (state.choosing == null) ownPlaces else emptyList(), isChoosing)
 		state.start = if (question.from.isEmpty() || !question.isRoute || !ways.isStartKnown(question, false)) null
 			else WayStart(ways.startOf(question)?.let(::titleOf) ?: question.from, ways.startOf(question) != null)
 	}
@@ -576,7 +579,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val shortcut = state.quick.firstNotNullOfOrNull { row ->
 			row.shortcut?.takeIf { row.text.title.equals(question.name, ignoreCase = true) }
 		}
+		val line = state.quick.firstNotNullOfOrNull { row -> (row.result.`object` as? NamedLine)?.takeIf { it.isMeant } }
 		when {
+			line != null -> open(line.line)
 			// "Coffee": there is nothing to find out before the map shows it. But the way to Bank leads to a station
 			kind != null && question.where.isEmpty() && !isChoosing && !question.isRoute ->
 				open(quickRows.search(kind, question.isNearMe, question.wishes))
@@ -718,6 +723,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		}
 		when (val thing = result.`object`) {
 			is KindSearch -> return open(thing)
+			is NamedLine -> return open(thing.line)
 			is PlaceLink -> return follow(thing)
 		}
 		when (result.objectType) {
@@ -750,6 +756,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		close()
 		recentSearches.add(search.title)
 		mapSearch.show(search)
+	}
+
+	/** Its page comes up from the foot of the map, and Back leads from there to the words as they were. */
+	private fun open(line: TransitLine) {
+		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
+		close()
+		mapSearch.clear()
+		recentSearches.add(line.title)
+		LOG.info("Search page: a line is opened, ${line.id}")
+		onLine(line)
 	}
 
 	fun isPlace(result: SearchResult): Boolean =
@@ -982,6 +998,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	val tellsDrives: Boolean get() {
 		val way = state.newWay ?: return state.routePoint == null && !state.isOnTrip
 		return way.isFromHere && state.routePoint != PointType.START && state.travel?.isDerivedRoutingFrom(ApplicationMode.CAR) == true
+	}
+
+	/** The app is on the screen again, perhaps after hours and somewhere else. */
+	fun onResume() {
+		if (state.open) {
+			tellDrives()
+		}
 	}
 
 	private fun tellDrives() = if (state.choosing == null && tellsDrives && query.isBlank()) drives.show(state.shortcuts) else drives.stop()
