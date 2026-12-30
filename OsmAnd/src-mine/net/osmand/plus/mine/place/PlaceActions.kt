@@ -13,10 +13,13 @@ import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +39,7 @@ import net.osmand.plus.mapcontextmenu.other.ShareMenu
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
+import net.osmand.plus.mine.map.RoundPill
 import net.osmand.plus.mine.map.SheetButton
 import net.osmand.plus.mine.transit.Departures
 import net.osmand.plus.plugins.PluginsHelper
@@ -75,9 +79,10 @@ class PlaceActions {
 			actions = collect(sheet.context, menu, nightMode)
 		}
 		headActions = collectForHead(sheet.context, menu, nightMode, visible)
-		// Over the full sheet there is a bar with the name, and the same buttons
+		// Over a page that is read there is a bar with the name, and the same buttons
 		showHead(sheet.findViewById(R.id.mine_place_buttons))
 		showHead(sheet.findViewById(R.id.mine_place_bar_buttons))
+		showFoot(sheet.findViewById(R.id.mine_place_foot))
 		if (container.childCount == 0) {
 			// A fixed height, so the sheet measures right before the first composition
 			val height = AndroidUtils.dpToPx(sheet.context, HEIGHT_DP)
@@ -100,6 +105,16 @@ class PlaceActions {
 			container.addView(ComposeView(container.context).apply { setContent { HeadActions() } }, FrameLayout.LayoutParams(all, side))
 		} else if (container.getChildAt(0).layoutParams.width != all) {
 			container.getChildAt(0).updateLayoutParams { width = all }
+		}
+	}
+
+	/** Those of the row once more, for when that is out of sight. */
+	private fun showFoot(container: ViewGroup?) {
+		if (container != null && container.childCount == 0) {
+			// What is under it is not to get what a finger does there
+			container.isClickable = true
+			container.addView(ComposeView(container.context).apply { setContent { FootActions() } },
+				FrameLayout.LayoutParams(MATCH_PARENT, AndroidUtils.dpToPx(container.context, SheetLook.FOOT_DP)))
 		}
 	}
 
@@ -214,6 +229,25 @@ class PlaceActions {
 				horizontalArrangement = Arrangement.spacedBy(8.dp)
 			) {
 				actions.forEach { Pill(it.iconId, it.title, it.filled, it.isBusy(), it.run) }
+			}
+		}
+	}
+
+	/** As in Google Maps: of the first one only its sign. */
+	@Composable
+	private fun FootActions() {
+		MineTheme(night) {
+			Column {
+				HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+				Row(
+					modifier = Modifier
+						.fillMaxHeight()
+						.horizontalScroll(rememberScrollState())
+						.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					actions.forEach { if (it.filled) RoundPill(it.iconId, it.title, it.run) else Pill(it.iconId, it.title, false, it.isBusy(), it.run) }
+				}
 			}
 		}
 	}
