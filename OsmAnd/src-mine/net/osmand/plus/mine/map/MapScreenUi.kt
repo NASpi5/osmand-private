@@ -285,7 +285,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 	MineTheme(state.night) {
 		val colors = MaterialTheme.colorScheme
 		Column(Modifier.padding(8.dp)) {
-			Popping(state.locationVisible) {
+			Popping(state.locationVisible && !screen.isListUp) {
 				val tint by animateColorAsState(
 					if (state.locationCurrent && state.followingLocation) colors.primary else colors.onSurfaceVariant,
 					label = "location")
@@ -307,7 +307,7 @@ fun MapRoundButtons(state: MapScreenState, screen: MapScreen) {
 					RoundButton(R.drawable.ic_action_route_distance, stringResource(R.string.mine_trip_whole), 56.dp, colors.surface, tint, onClick = { screen.showWholeTrip() })
 				}
 			}
-			Popping(state.directionsVisible) {
+			Popping(state.directionsVisible && !screen.isListUp) {
 				RoundButton(R.drawable.ic_action_gdirections_dark, stringResource(R.string.mine_directions),
 					56.dp, colors.primary, colors.onPrimary, onClick = { screen.openDirections() })
 			}

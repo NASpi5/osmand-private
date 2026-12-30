@@ -29,6 +29,9 @@ enum class Wish(val words: String, before: String = "", after: String = "", inte
 	COVERED("under a roof", "covered, sheltered", "with a roof, under cover, that are covered, that is covered"),
 	BABY_CHANGING("with baby changing", after = "with changing table, with a changing table, with baby change");
 
+	/** It is about when a place is open, not about what it has. */
+	val isOfHours: Boolean get() = this == OPEN_NOW || this == OPEN_LATE || this == OPEN_ALWAYS
+
 	internal val before: List<List<String>> = phrases(before)
 	internal val after: List<List<String>> = phrases("$words, $after")
 

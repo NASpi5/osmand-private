@@ -53,7 +53,7 @@ class TransitSheet(private val activity: MapActivity, private val sources: Trans
 	/** What it was opened from. */
 	private enum class Opener { PLACE, DIRECTIONS, JOURNEY }
 
-	val sheet = RisingSheet(::onGone)
+	val sheet = RisingSheet(onGone = ::onGone)
 
 	/** What is there; null while the sheet is away. */
 	var page by mutableStateOf<TransitPage?>(null)

@@ -43,12 +43,17 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		/** For the new map engine, which draws the pin itself: the name in its lines. */
 		val nameLines by lazy(LazyThreadSafetyMode.NONE) { art.nameLines(name).joinToString("\n") }
 		val markers = EnumMap<PinLook, MapMarker>(PinLook::class.java)
+		/** It may not be what is looked for: a dot at the most. */
+		var isDoubtful = false
 		var look = PinLook.HIDDEN
 		var shown = PinLook.HIDDEN
 	}
 
 	private var places: List<Amenity> = emptyList()
 	private var placesChanged = false
+
+	/** So many of them are sure to be what is looked for, the first ones. */
+	private var sure = 0
 
 	/** The pins are off the map for now, for the directions to one of the places. */
 	var isAway = false
@@ -85,9 +90,12 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		application.osmandMap.refreshMap()
 	}
 
-	/** Best match first. */
-	fun show(found: List<Amenity>) {
-		places = found.filter { it.location != null }.take(MAX_PLACES)
+	/** Best match first. [doubtful]: places that may be what is looked for, or not. They are dots, unless there are no others. */
+	@JvmOverloads
+	fun show(found: List<Amenity>, doubtful: List<Amenity> = emptyList()) {
+		val known = found.filter { it.location != null }.take(MAX_PLACES)
+		places = (known + doubtful.filter { it.location != null }).take(MAX_PLACES)
+		sure = if (known.isEmpty()) places.size else known.size
 		placesChanged = true
 	}
 
@@ -170,10 +178,15 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			application.osmandMap.refreshMap()
 		} else if (!reported) {
 			reported = true
-			LOG.info("Search pins: ${spots.count { it.shown == PinLook.NAMED_PIN }} with names, "
-				+ "${spots.count { it.shown == PinLook.PIN }} without, "
-				+ "${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places")
+			LOG.info("Search pins: ${looks()}")
 		}
+	}
+
+	/** What shows of the places, for the log. */
+	private fun looks(): String {
+		val told = "${spots.count { it.shown == PinLook.NAMED_PIN }} with names, ${spots.count { it.shown == PinLook.PIN }} without, " +
+			"${spots.count { it.shown == PinLook.DOT }} dots, of ${minOf(sure, spots.size)} places"
+		return if (spots.size > sure) "$told and ${spots.size - sure} that may be some" else told
 	}
 
 	/**
@@ -227,9 +240,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		}
 		if (changed || !reported) {
 			// More of them show as the map comes to the places found: the log tells of each change
-			val now = "${spots.count { it.shown == PinLook.NAMED_PIN }} with names, " +
-				"${spots.count { it.shown == PinLook.PIN }} without, " +
-				"${spots.count { it.shown == PinLook.DOT }} dots, of ${spots.size} places"
+			val now = looks()
 			if (!reported || now != said) {
 				reported = true
 				said = now
@@ -274,6 +285,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			before.remove(place.id to place.location)
 				?: Spot(place, place.getName(language, transliterate).orEmpty(), art)
 		}
+		spots.forEachIndexed { index, spot -> spot.isDoubtful = index >= sure }
 		mapMarkersCollection?.let { collection ->
 			before.values.forEach { spot -> spot.markers.values.forEach { collection.removeMarker(it) } }
 			mapRenderer?.requestRender()
@@ -317,7 +329,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 			// Those further off get their turn when the map comes near them
 			if (x > -edgeX && x < box.pixWidth + edgeX && y > -edgeY && y < box.pixHeight + edgeY) {
 				val inView = x >= 0 && x <= box.pixWidth && y >= 0 && y <= box.pixHeight
-				val pinLeft = if (inView) pinsInView < MOST_PINS else pinsAround < MOST_PINS * AROUND
+				val pinLeft = !spot.isDoubtful && if (inView) pinsInView < MOST_PINS else pinsAround < MOST_PINS * AROUND
 				spot.look = space.lookAt(x, y, pinLeft) { spot.nameSize }
 				if (spot.look == PinLook.PIN || spot.look == PinLook.NAMED_PIN) {
 					if (inView) pinsInView++ else pinsAround++
@@ -460,7 +472,7 @@ class SearchPinsLayer(context: Context) : OsmandMapLayer(context), IContextMenuP
 		const val FIT_RADIUS_M = 5000.0
 		const val FIT_PADDING_DEG = 0.002
 		/** This part of the height at least is to be free for the map, or it is fitted as if nothing lay over it. */
-		const val LEAST_ROOM = 5
+		const val LEAST_ROOM = 8
 		const val TOUCH_SLOP_DP = 4f
 		const val DOT_TOUCH_DP = 16f
 

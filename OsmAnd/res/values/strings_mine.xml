@@ -331,10 +331,33 @@
 	<string name="mine_kind_in" translatable="false">%1$s in %2$s</string>
 	<string name="mine_nothing_found" translatable="false">Nothing found near here</string>
 	<string name="mine_no_map_no_connection" translatable="false">No offline map of this area, and no connection</string>
-	<string name="mine_found_no_hours" translatable="false">Opening hours are not known here</string>
-	<string name="mine_found_not_told" translatable="false">The map does not tell this of any place here: all are shown</string>
 	<string name="mine_found_open_late" translatable="false">Open late</string>
 	<string name="mine_found_open_always" translatable="false">Open 24 hours</string>
+	<string name="mine_found_open_at" translatable="false">Open at %1$s</string>
+	<string name="mine_found_open_on" translatable="false">Open %1$s</string>
+	<string name="mine_found_unknown" translatable="false">%1$s: not known</string>
+	<string name="mine_found_unknown_all" translatable="false">Not known whether they have all of that</string>
+	<string name="mine_filters" translatable="false">Filters</string>
+	<plurals name="mine_filters_on" translatable="false">
+		<item quantity="one">Filters, %1$d is on</item>
+		<item quantity="other">Filters, %1$d are on</item>
+	</plurals>
+	<string name="mine_filters_clear" translatable="false">Clear filters</string>
+	<string name="mine_filter_cuisine" translatable="false">Cuisine</string>
+	<string name="mine_filter_diet" translatable="false">Diet</string>
+	<string name="mine_filter_service" translatable="false">Good to know</string>
+	<string name="mine_filter_access" translatable="false">Access</string>
+	<string name="mine_filter_payment" translatable="false">Payment</string>
+	<string name="mine_filter_any_time" translatable="false">Any time</string>
+	<string name="mine_filter_choose_time" translatable="false">Choose a time</string>
+	<string name="mine_filter_any_cuisine" translatable="false">Any cuisine</string>
+	<plurals name="mine_filter_show" translatable="false">
+		<item quantity="one">Show %1$d place</item>
+		<item quantity="other">Show %1$d places</item>
+	</plurals>
+	<string name="mine_filter_show_doubtful" translatable="false">Show %1$d that may fit</string>
+	<string name="mine_filter_none" translatable="false">No place fits</string>
+	<string name="mine_list_map" translatable="false">Map</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
 	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
 	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>

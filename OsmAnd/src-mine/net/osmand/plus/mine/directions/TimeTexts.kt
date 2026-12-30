@@ -65,6 +65,9 @@ private const val LONG = 10 * HOUR
 /** "18:30", "Sun, 18:30" when that is not today, and which Sunday where there may be more than one. */
 fun timeAndDay(context: Context, at: Date): String = DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or dayOf(at))
 
+/** The same for a full hour, as short as it goes: "6 PM", "Sun 6 PM". */
+fun hourAndDay(context: Context, at: Date): String = DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_TIME or dayOf(at))
+
 /** An hour, for under a bar: "18:00", "6 PM", "6:30 PM". */
 internal fun clockHour(context: Context, at: Date): String = if (DateFormat.is24HourFormat(context)) DateFormat.format("HH:mm", at).toString()
 	else DateUtils.formatDateTime(context, at.time, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_TIME)
