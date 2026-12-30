@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from boards import BoardServer, at_clapham_junction, to_liverpool
 from device import *
 from far import DRIVEN, FORT, FarServer, metres, road
-from journeys import BY, SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
+from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_trip, spots_along, way
 from screen import *
 from traffic import TrafficServer, lengths, together
 

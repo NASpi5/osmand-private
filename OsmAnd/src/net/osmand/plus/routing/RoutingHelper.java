@@ -70,6 +70,8 @@ public class RoutingHelper {
 	private final VoiceRouter voiceRouter;
 	private final RouteRecalculationHelper routeRecalculationHelper;
 	private final TransportRoutingHelper transportRoutingHelper;
+	// Mapsand: a way that a server has found is followed until the next one is there
+	private final net.osmand.plus.mine.ways.KeptRoute keptRoute = new net.osmand.plus.mine.ways.KeptRoute();
 
 	private boolean isFollowingMode;
 	private boolean isRoutePlanningMode;
@@ -130,6 +132,7 @@ public class RoutingHelper {
 			return false; // checked under the lock that stopCalculation() holds
 		}
 		this.route = route;
+		keptRoute.forget(); // Mapsand
 		return true;
 	}
 
@@ -179,6 +182,23 @@ public class RoutingHelper {
 	/** Mapsand: gives up the routes beside the trip's own. */
 	public void stopAsides() {
 		routeRecalculationHelper.stopAsides();
+	}
+
+	/** Mapsand: the routes that were worked out a moment ago would be others now. */
+	public void forgetKnownRoutes() {
+		routeRecalculationHelper.forgetKnownRoutes();
+	}
+
+	/** Mapsand: whether the trip that is under way keeps its route while it changes, see mine.ways.KeptRoute. [end]: where it leads from now on. */
+	private boolean keepsRoute(@Nullable LatLon end) {
+		return (isFollowingMode || isPauseNavigation) && end != null && end.equals(finalLocation) && keptRoute.canKeep(route, mode);
+	}
+
+	/** Mapsand: looks for the next route by what the trip is like now. The one that is followed stays if there is none. */
+	private void recalculateKeptRoute(@NonNull Location start) {
+		routeRecalculationHelper.stopCalculation();
+		routeRecalculationHelper.resetEvalWaitInterval();
+		routeRecalculationHelper.recalculateRouteInBackground(start, finalLocation, intermediatePoints, currentGPXRoute, route, true, false);
 	}
 
 	long getDeviateFromRouteDetected() {
@@ -268,7 +288,7 @@ public class RoutingHelper {
 		isPausedOnAADisconnect = false;
 		if (follow && !isFollowingMode) {
 			etaSpeedStartTime = System.currentTimeMillis();
-			routeRecalculationHelper.forgetKnownRoutes(); // Mapsand: the route changes as the trip goes
+			routeRecalculationHelper.beginTrip(); // Mapsand: the route changes as the trip goes
 		}
 		isFollowingMode = follow;
 		isPauseNavigation = false;
@@ -295,6 +315,12 @@ public class RoutingHelper {
 	public synchronized void setFinalAndCurrentLocation(LatLon finalLocation, List<LatLon> intermediatePoints, Location currentLocation) {
 		app.logRoutingEvent("setFinalAndCurrentLocation finalLocation " + finalLocation + " intermediatePoints " + intermediatePoints + " currentLocation " + currentLocation);
 		RoutingHelperUtils.updateDrivingRegionIfNeeded(app, currentLocation, false);
+		if (currentLocation != null && keepsRoute(finalLocation)) { // Mapsand
+			keptRoute.keep(this.intermediatePoints);
+			this.intermediatePoints = intermediatePoints;
+			recalculateKeptRoute(currentLocation);
+			return;
+		}
 		RouteCalculationResult previousRoute = route;
 		clearCurrentRoute(finalLocation, intermediatePoints);
 		// to update route
@@ -305,6 +331,7 @@ public class RoutingHelper {
 		app.logRoutingEvent("clearCurrentRoute newFinalLocation " + newFinalLocation + " newIntermediatePoints " + newIntermediatePoints);
 		routeWasFinished = false; // Prevent stale "arrived" state from leaking into the next navigation session
 		route = new RouteCalculationResult("");
+		keptRoute.forget(); // Mapsand
 		isDeviatedFromRoute = false;
 		routeRecalculationHelper.resetEvalWaitInterval();
 		routeRecalculationHelper.onRouteCleared();
@@ -560,7 +587,7 @@ public class RoutingHelper {
 				}
 				// 5. Update Voice router
 				// Do not update in route planning mode
-				boolean inRecalc = (calculateRoute || isRouteBeingCalculated());
+				boolean inRecalc = (calculateRoute || isRouteBeingCalculated() && !keptRoute.isOld()); // Mapsand: that one is still good to go by
 				if (isFollowingMode) {
 					if (!inRecalc && !wrongMovementDirection) {
 						voiceRouter.updateStatus(currentLocation, false);
@@ -607,6 +634,8 @@ public class RoutingHelper {
 		if (calculateRoute) {
 			routeRecalculationHelper.recalculateRouteInBackground(currentLocation, finalLocation, intermediatePoints, currentGPXRoute,
 					previousRoute.isCalculated() ? previousRoute : null, false, !targetPointsChanged);
+		} else if (keptRoute.isOld()) { // Mapsand: until the next one is there
+			routeRecalculationHelper.recalculateRouteInBackground(currentLocation, finalLocation, intermediatePoints, currentGPXRoute, route, false, true);
 		} else {
 			routeRecalculationHelper.stopCalculationIfParamsNotChanged();
 		}
@@ -644,7 +673,8 @@ public class RoutingHelper {
 
 		// 2. check if intermediate found
 		if (route.getIntermediatePointsToPass() > 0
-				&& route.getDistanceToNextIntermediate(lastFixedLocation) < voiceRouter.getArrivalDistance() && !isRoutePlanningMode) {
+				&& route.getDistanceToNextIntermediate(lastFixedLocation) < voiceRouter.getArrivalDistance() && !isRoutePlanningMode
+				&& !keptRoute.isLeftOut(route, intermediatePoints)) { // Mapsand
 			app.showToastMessage(R.string.arrived_at_intermediate_point);
 			route.passIntermediatePoint();
 			TargetPointsHelper targets = app.getTargetPointsHelper();
@@ -668,7 +698,7 @@ public class RoutingHelper {
 				voiceRouter.arrivedIntermediatePoint(name);
 			}
 			// double check
-			while (intermediatePoints != null && route.getIntermediatePointsToPass() < intermediatePoints.size()) {
+			while (intermediatePoints != null && route.getIntermediatePointsToPass() < intermediatePoints.size() && !keptRoute.isOld()) { // Mapsand
 				intermediatePoints.remove(0);
 			}
 		}
@@ -986,6 +1016,11 @@ public class RoutingHelper {
 	}
 
 	public void recalculateRouteDueToSettingsChange(boolean clearCurrentRoute) {
+		if (clearCurrentRoute && lastFixedLocation != null && keepsRoute(finalLocation)) { // Mapsand
+			keptRoute.keep(intermediatePoints);
+			recalculateKeptRoute(lastFixedLocation);
+			return;
+		}
 		if (clearCurrentRoute) {
 			clearCurrentRoute(finalLocation, intermediatePoints);
 		}

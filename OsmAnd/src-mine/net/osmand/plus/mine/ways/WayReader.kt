@@ -174,6 +174,9 @@ internal class WayReader(private val isLeftSide: Boolean) {
 				in STARTS -> if (abs(angle) < BEND) null else byAngle(angle)
 				ON, STRAIGHT, RAMP_AHEAD -> silent()
 				FERRY -> TurnType.straight()
+				// The crossing ends here, whichever way it goes on
+				OFF_FERRY -> byAngle(angle).apply { isSkipToSpeak = false }
+				in INDOORS -> byAngle(angle)
 				9 -> of(TurnType.TSLR)
 				10 -> of(TurnType.TR)
 				11 -> of(TurnType.TSHR)
@@ -253,7 +256,7 @@ internal class WayReader(private val isLeftSide: Boolean) {
 
 	/** By the tags of OpenStreetMap, as in OsmAnd's maps. */
 	private fun kindsOf(task: JSONObject, type: Int): List<Pair<String, String>> = listOfNotNull(
-		"highway" to when {
+		if (type == FERRY) null else "highway" to when {
 			task.optBoolean("highway") -> "motorway"
 			type in OFF_TO_THE_RIGHT || type in OFF_TO_THE_LEFT || type == RAMP_AHEAD -> "motorway_link"
 			else -> "unclassified"
@@ -320,6 +323,9 @@ internal class WayReader(private val isLeftSide: Boolean) {
 		const val ROUNDABOUT = 26
 		const val OFF_ROUNDABOUT = 27
 		const val FERRY = 28
+		const val OFF_FERRY = 29
+		/** A lift, stairs, a moving staircase, into a building and out of it. */
+		val INDOORS = 39..43
 
 		/** Its bits for where a lane goes. One that says nothing goes on, and so does one that joins another. */
 		val LANE_TURNS = listOf(2 to TurnType.C, 4 to TurnType.TSHL, 8 to TurnType.TL, 16 to TurnType.TSLL, 32 to TurnType.TSLR, 64 to TurnType.TR, 128 to TurnType.TSHR,

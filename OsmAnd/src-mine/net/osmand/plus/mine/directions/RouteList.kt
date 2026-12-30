@@ -301,6 +301,24 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		getMaps()
 	}
 
+	/** The phone has other maps than before: perhaps it finds the way itself now. */
+	fun mapsCame() {
+		if (routing.finalLocation == null || routing.isPublicTransportMode) {
+			return
+		}
+		if (!routing.isFollowingMode) {
+			if (!routing.route.isCalculated || online.hasTold(routing.route)) {
+				LOG.info("Directions: the maps are others now, the way is looked for anew")
+				routing.onSettingsChanged(true)
+			}
+		} else if (state.lacking.isNotEmpty()) {
+			// The way that is followed stays. The next one is the phone's, if it knows the roads by now
+			maps = null
+			state.lacking = emptyList()
+			fitSheet()
+		}
+	}
+
 	/** OsmAnd's sheet measures its cards when it is told to: after ours has become higher or lower. */
 	private fun fitSheet() = card.setLayoutNeeded()
 

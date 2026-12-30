@@ -22,9 +22,9 @@ import kotlin.math.abs
  */
 class KnownRoutes(private val app: OsmandApplication) {
 
-	/** All that a route goes by, but for the maps. [profile]: made of what is set for the mode. */
+	/** All that a route goes by. [profile], [maps]: made of what is set for the mode, and of the names and days of the phone's maps. */
 	private class Trip(val mode: String, val start: Location, val end: LatLon, val stops: List<LatLon>, val fast: Boolean,
-		val leftSide: Boolean, val profile: Int, val avoided: Long)
+		val leftSide: Boolean, val profile: Int, val avoided: Long, val maps: Int)
 
 	private class Known(val trip: Trip, val route: RouteCalculationResult, val at: Long)
 
@@ -70,7 +70,7 @@ class KnownRoutes(private val app: OsmandApplication) {
 	}
 
 	private fun isSame(a: Trip, b: Trip): Boolean = a.mode == b.mode && a.end == b.end && a.stops == b.stops && a.fast == b.fast
-		&& a.leftSide == b.leftSide && a.profile == b.profile && a.avoided == b.avoided && isSameStart(a.start, b.start)
+		&& a.leftSide == b.leftSide && a.profile == b.profile && a.avoided == b.avoided && a.maps == b.maps && isSameStart(a.start, b.start)
 
 	/** Who drives sets off the way the car goes: after a turn that is another route, from the same spot as well. */
 	private fun isSameStart(a: Location, b: Location): Boolean {
@@ -96,7 +96,7 @@ class KnownRoutes(private val app: OsmandApplication) {
 			// These say how the map was last looked at
 			.filterKeys { !it.startsWith("last_") }.hashCode()
 		return Trip(mode.stringKey, start, end, params.intermediates.orEmpty().toList(), params.fast, params.leftSide, profile,
-			settings.impassableRoadsLastModifiedTime)
+			settings.impassableRoadsLastModifiedTime, app.resourceManager.indexFileNames.hashCode())
 	}
 
 	private companion object {

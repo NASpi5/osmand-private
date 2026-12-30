@@ -338,6 +338,9 @@ public class RouteDetailsFragment extends ContextMenuFragment
 			GpxTrackAnalysis analysis = gpxFile.getAnalysis(0);
 
 			for (RouteStatistics statistic : routeStatistics) {
+				if ("steepness".equals(statistic.name) && !analysis.hasElevationData()) {
+					continue; // Mapsand: a way that a server has found comes without heights, and is not flat for that
+				}
 				RouteInfoCard routeClassCard = new RouteInfoCard(mapActivity, statistic, analysis);
 				addRouteCard(cardsContainer, routeClassCard);
 			}

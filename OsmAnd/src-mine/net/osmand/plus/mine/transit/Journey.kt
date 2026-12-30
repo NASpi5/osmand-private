@@ -31,12 +31,15 @@ class Journey(
 	/** What one walks before that, or is driven. */
 	val walkBefore: Int = legs.takeWhile { it.isWalk }.sumOf { it.minutes }
 
+	/** The same in milliseconds, for somebody who has no time to lose. */
+	val wayToRide: Long = legs.takeWhile { it.isWalk }.withIndex().sumOf { (index, leg) -> leg.leastAfter(legs.getOrNull(index - 1)) }
+
 	/** What one walks in all. */
 	val walk: Int = legs.filter { it.isWalk && !it.isDriven }.sumOf { it.minutes }
 
 	/** The first stop is too far to walk to, or the last one to walk from. */
-	val isDrivenAtStart: Boolean = legs.takeWhile { it.isWalk }.any { it.isDriven }
-	val isDrivenAtEnd: Boolean = legs.takeLastWhile { it.isWalk }.any { it.isDriven }
+	val driven: Set<TripEnd> = setOfNotNull(TripEnd.START.takeIf { legs.takeWhile { it.isWalk }.any { it.isDriven } },
+		TripEnd.DESTINATION.takeIf { legs.takeLastWhile { it.isWalk }.any { it.isDriven } })
 
 	/** How many buses or trains one gets into. */
 	val rides: Int = legs.count { !it.isWalk }
@@ -249,6 +252,15 @@ data class Departure(
 
 /** When to travel: now, or so as to leave or to arrive at a time. [isLast]: by the last connection that is there by then. */
 class TripTime(val at: Date?, val arriving: Boolean, val isLast: Boolean = false) {
+
+	/** The same hour by the clocks where one wants to be then, or to set off: whoever asks for six means six there, whatever the clock of the [phone] says. [journey]: one of the same trip. */
+	fun there(journey: Journey, phone: TimeZone = TimeZone.getDefault()): TripTime {
+		val at = at ?: return this
+		val zone = if (arriving) journey.end.zone else journey.start.zone
+		val by = phone.getOffset(at.time) - zone.getOffset(at.time)
+		return if (by == 0) this else TripTime(Date(at.time + by), arriving, isLast)
+	}
+
 	companion object {
 		val NOW = TripTime(null, false)
 	}

@@ -18,10 +18,11 @@ STOPS, TRIP = "/api/v6/stoptimes", "/api/v6/trip"
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 # The times of a stop: by what the operator says of the bus, and by the timetable
 SAID, PLANNED = ("arrival", "departure"), ("scheduledArrival", "scheduledDeparture")
-# What the app is to send: the trip, and how many journeys with how long a walk
-SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostTransitTime"}
-# And what more if it is to be by certain means, and without steps: at first in vehicles too, which the real one knows of none there
-BY = {"transitModes"}
+# What the app is to send: the trip, how many journeys with how long a walk, and by what: by all there is but planes, if nobody wants anything else
+SENT = {"fromPlace", "toPlace", "numItineraries", "maxPreTransitTime", "maxPostTransitTime", "transitModes"}
+# By this name it knows all kinds of trains
+TRAINS = {"RAIL": ["HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "REGIONAL_RAIL", "SUBURBAN", "SUBWAY"]}
+# And what more if it is to be without steps: at first in vehicles too, which the real one knows of none there
 STEP_FREE = {"pedestrianProfile", "useRoutedTransfers"}
 STEP_FREE_WALKS = {"pedestrianProfile", "transferTimeFactor"}
 # The minutes until one has to set off for the first journey, and by how many the two buses are late, at first and a minute later
@@ -212,7 +213,7 @@ class JourneyServer:
                 outer.asked.append((time.time(), given, self.headers.get("User-Agent", "")))
                 if parts.path != PATH:
                     return self.answer(404, b"{}")
-                modes = [mode for mode in given.get("transitModes", "").split(",") if mode]
+                modes = [each for mode in given.get("transitModes", "").split(",") if mode for each in TRAINS.get(mode, [mode])]
                 # With a time it is one of these journeys that is asked for again: by then the first bus is late too
                 again = "time" in given and outer.start
                 outer.start = outer.start if again else soon(outer.ahead)

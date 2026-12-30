@@ -265,7 +265,7 @@ internal class SearchList(private val question: Question, private val around: La
 	val isCorrected: Boolean get() = own?.corrected == true
 
 	/** The kind of places that the corrected text is a word for: "sheo shop". */
-	private val correctedKind: PlaceKind? = if (isCorrected && question.kind == null) kinds.named(searched) else null
+	private val correctedKind: PlaceKind? = if (isCorrected && question.kind == null) kinds.wanted(searched) else null
 
 	/** What a list of all that has the name is called. */
 	private val title: String get() = if (isCorrected) searched else question.name
@@ -811,6 +811,7 @@ internal class SearchList(private val question: Question, private val around: La
 		ofStreet?.let(rows::add)
 		if (!isChoosing) {
 			guessedKind()?.let { rows.add(words.rowOf(it, question)) }
+			question.kind?.takeIf { question.isGuess && !question.isNameFirst && question.where.isEmpty() && isNoName }?.let { rows.add(words.rowOf(it, question)) }
 			question.kind?.takeIf { question.where.isNotEmpty() }?.let { kind ->
 				// The museums in London are not those near its airport at Stansted
 				val asked = NameRanking(question.where)
@@ -821,7 +822,9 @@ internal class SearchList(private val question: Question, private val around: La
 		lead?.let(rows::add)
 		knownEnd?.let(rows::add)
 		if (!isName) {
-			finds.nearest.forEach(rows::add)
+			if (!question.isNameFirst) {
+				finds.nearest.forEach(rows::add)
+			}
 			if (!question.isAddress) {
 				finds.atSpot.forEach(rows::add)
 			}
@@ -879,6 +882,10 @@ internal class SearchList(private val question: Question, private val around: La
 			fitting.filter { it.objectType == ObjectType.SUGGESTION }.forEach(rows::add)
 		}
 		onlineAt = rows.all.size
+		if (question.isNameFirst && isNoName) {
+			rows.add(words.rowOf(question.kind!!, question))
+			finds.nearest.forEach(rows::add)
+		}
 		if (rows.all.isEmpty() && above.isEmpty()) {
 			likely.take(MOST_OTHERS).forEach(rows::add)
 		} else if (question.kind == null && named.isEmpty() && called.isEmpty() && finds.world.none(typed::isNamed)) {
@@ -925,6 +932,9 @@ internal class SearchList(private val question: Question, private val around: La
 			?.takeIf { question.where.isEmpty() && finds.online.none { place -> isNear(place.location, around, HERE_METRES) } }
 	}
 
+	/** Nothing at all goes by the text: then it may be a guess what is meant by it. */
+	private val isNoName: Boolean get() = named.isEmpty() && called.isEmpty() && world.none(typed::isNamed)
+
 	/** The way to Bank leads to the station by that name, and not to the next bank. */
 	private val knownEnd: SearchResult? by lazy { if (question.isRoute && question.kind != null && question.where.isEmpty()) best?.takeIf(::isNotable) else null }
 
@@ -937,13 +947,18 @@ internal class SearchList(private val question: Question, private val around: La
 		val postcode = finds.online.firstOrNull { (it.`object` as OnlinePlace).isPostcode }
 		// The search key takes a text that is almost a kind for it: "cof". A kind farther down is only one that OsmAnd has a word for
 		val kind = if (isName) null else whole.firstOrNull { (it.`object` as? OnlinePlace)?.isPostcode != true }?.takeIf { it.`object` is KindSearch }
-			?: kinds.halfSaid(question.name).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
+			?: (kinds.halfSaid(question.name) ?: kinds.mostlySaid(question.name)).takeIf { !isChoosing && question.where.isEmpty() }?.let { words.rowOf(it, question) }
 		val lead = lead
 		val sight = sight
 		val chain = chain
 		val offered = above.firstOrNull { it.result.`object` is KindSearch }?.result?.takeIf {
-			question.kind != null && question.where.isNotEmpty() && question.isMaybeName && !isName && named.isEmpty()
-				&& spots.none(NameRanking(question.where)::isNamed) }
+			question.kind != null && question.isMaybeName && !isName && named.isEmpty()
+				&& (question.where.isEmpty() || spots.none(NameRanking(question.where)::isNamed)) }
+		if (question.isNameFirst && isNoName) {
+			// Somebody online may know of it
+			val known = typed.onlyMatch(finds.online)
+			return if (online == Online.OFFERED) Choice.AskOnline else Choice.Open(known ?: words.rowOf(question.kind!!, question))
+		}
 		if (question.isAddress && finds.atSpot.isNotEmpty()) {
 			return Choice.Open(finds.atSpot[0])
 		}

@@ -40,20 +40,20 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 	/**
 	 * Calls [onFound] on the UI thread with the places in [box], best first, or around it if it has fewer than [least]
 	 * that [counts], or fewer than that at all if it is null; and whether there may be others, which only a connection would
-	 * have told. No more tiles of the map are read once they had [enough].
+	 * have told. No more tiles of the map are read once they had [enough]. Of a kind that is mixed only those count that surely are
+	 * one, and it depends on how far they are from the spot [from] which of them are best: see [PlaceKind.inOrder].
 	 */
 	fun find(type: PoiUIFilter, box: RotatedTileBox, least: Int = 1, enough: Int = ENOUGH_IN_TILES,
-		counts: ((Amenity) -> Boolean)? = null, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
+		counts: ((Amenity) -> Boolean)? = null, from: LatLon = box.centerLatLon, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		cancel()
 		val search = Search()
 		current = search
-		if (app.isApplicationInitializing) {
-			// The maps are not open yet
-			app.appInitializer.addOnFinishListener {
-				app.runInUIThread { if (!search.cancelled) start(search, type, box, least, enough, counts, onFound) }
-			}
+		val mixed = (type as? KindFilter)?.kind?.takeIf { it.isMixed }
+		if (mixed != null) {
+			start(search, type, box, least, enough, { mixed.rankOf(it) == PlaceKind.SURE && counts?.invoke(it) != false },
+				{ places -> mixed.inOrder(places.filter { it.location != null }, from) }, onFound)
 		} else {
-			start(search, type, box, least, enough, counts, onFound)
+			start(search, type, box, least, enough, counts, { rank(it, box.centerLatLon) }, onFound)
 		}
 	}
 
@@ -62,9 +62,23 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		current = null
 	}
 
+	/** Once the maps are open. [order]: of all that was found the best first. */
 	private fun start(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, enough: Int, counts: ((Amenity) -> Boolean)?,
-		onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
+		order: (List<Amenity>) -> List<Amenity>, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
+		if (app.isApplicationInitializing) {
+			// The maps are not open yet
+			app.appInitializer.addOnFinishListener {
+				app.runInUIThread { if (!search.cancelled) look(search, type, box, least, enough, counts, order, onFound) }
+			}
+		} else {
+			look(search, type, box, least, enough, counts, order, onFound)
+		}
+	}
+
+	private fun look(search: Search, type: PoiUIFilter, box: RotatedTileBox, least: Int, enough: Int, counts: ((Amenity) -> Boolean)?,
+		order: (List<Amenity>) -> List<Amenity>, onFound: (places: List<Amenity>, isUnsure: Boolean) -> Unit) {
 		thread(name = "TypeFinder") {
+			val began = System.nanoTime()
 			var places = emptyList<Amenity>()
 			var counted = 0
 			var isUnsure = false
@@ -86,8 +100,8 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 					break
 				}
 			}
-			val ranked = rank(places, box.centerLatLon)
-			LOG.info("Found ${ranked.size} places of the type ${type.filterId}")
+			val ranked = order(places)
+			LOG.info("Found ${ranked.size} places of the type ${type.filterId} in ${(System.nanoTime() - began) / 1_000_000} ms")
 			app.runInUIThread {
 				if (!search.cancelled) {
 					onFound(ranked, isUnsure)
@@ -118,7 +132,7 @@ class TypeFinder(private val app: OsmandApplication, private val tiles: TilePlac
 		}
 		val taken = HashSet<Pair<Int, Int>>()
 		val zoom = (box.zoom + 4).toFloat()
-		return places.filter { place ->
+		return (if (kind.isMixed) places.sortedBy { kind.rankOf(it) } else places).filter { place ->
 			taken.add(MapUtils.getTileNumberX(zoom, place.location.longitude).toInt() to
 				MapUtils.getTileNumberY(zoom, place.location.latitude).toInt())
 		}

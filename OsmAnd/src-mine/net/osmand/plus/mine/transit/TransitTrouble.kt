@@ -2,9 +2,9 @@ package net.osmand.plus.mine.transit
 
 import android.content.Context
 import androidx.annotation.StringRes
-import java.net.SocketTimeoutException
 import net.osmand.plus.R
 import net.osmand.plus.mine.directions.RouteTrouble
+import net.osmand.plus.mine.isTooSlow
 
 /** Why a service has not told what it was asked for, with a button that asks it again. [failed]: what is to be read if it answered, but not with that. */
 internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed: Int, retry: () -> Unit): RouteTrouble {
@@ -23,6 +23,3 @@ internal fun sourceTrouble(context: Context, error: Throwable, @StringRes failed
 	return RouteTrouble(context.getString(title), context.getString(about),
 		context.getString(R.string.mine_transit_retry), R.drawable.mine_ic_refresh, act = retry)
 }
-
-/** It was reached, and has not got to the end of a long trip in time. */
-private val Throwable.isTooSlow: Boolean get() = this is SocketTimeoutException && "connect" !in message.orEmpty()

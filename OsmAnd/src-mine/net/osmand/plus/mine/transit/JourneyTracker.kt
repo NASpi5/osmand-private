@@ -133,7 +133,13 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 
 	/** Somebody went out long before it was time to, and is where the journey begins again. */
 	private fun isBack(now: Long, here: Fix): Boolean = hasSetOff && index > 0 && now < leavesAt - AHEAD_MS && legs.take(index).all { it.isWalk } && track(0).length > AT_START_M * 4 &&
-		MapUtils.getDistance(here.place, track(0).start) < AT_START_M + min(here.accuracy, MOST_ROUGH_M)
+		fromStart(here) < AT_START_M + min(here.accuracy, MOST_ROUGH_M)
+
+	/** How far it is to where the journey begins: the door of a house, or the road that is some way off, where the way of a car begins. */
+	private fun fromStart(here: Fix): Double {
+		val road = MapUtils.getDistance(here.place, track(0).start)
+		return legs[0].from.place?.let { min(road, MapUtils.getDistance(here.place, it)) } ?: road
+	}
 
 	/** It goes along with that bus or train: at its speed, on its way, and not before it leaves. */
 	private fun isRiding(at: Int, now: Long, here: Fix): Boolean {
@@ -168,7 +174,7 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 			return if (isEarly && !hasSetOff) Progress(Doing.LEAVE, index, 0f, leg.metres, isByClock = true) else walkOn(now, leg)
 		}
 		if (isEarly) {
-			if (MapUtils.getDistance(here.place, track.start) < AT_START_M + here.accuracy) {
+			if (fromStart(here) < AT_START_M + here.accuracy) {
 				seenAt = 0
 				awaySince = 0
 				hasSetOff = false
@@ -215,8 +221,8 @@ internal class JourneyTracker(journey: Journey, private var index: Int = 0,
 	/** So near to the end of a walk one is there: the doors of a station can be some way from where the map has it. */
 	private fun reach(here: Fix): Double {
 		val next = legs.drop(index + 1).firstOrNull { !it.isStep }
-		// A car may stop on another side of the station
-		return (if (next == null) DOOR_M else if (next.isRail || legs[index].isDriven) STATION_M else STOP_M) + min(here.accuracy, MOST_ROUGH_M) / 2
+		// A car may stop on another side of the station, or in front of the house and not where its way ends
+		return (if (legs[index].isDriven || next?.isRail == true) STATION_M else if (next == null) DOOR_M else STOP_M) + min(here.accuracy, MOST_ROUGH_M) / 2
 	}
 
 	private fun ride(now: Long, leg: Leg, here: Fix?): Progress? {

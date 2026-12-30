@@ -24,7 +24,6 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.map.RisingSheet
 import net.osmand.plus.mine.map.SheetHeight
 import net.osmand.plus.mine.traffic.TrafficTimes
-import net.osmand.plus.routing.CurrentStreetName
 import net.osmand.plus.routing.NextDirectionInfo
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteDirectionInfo
@@ -183,8 +182,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		if (next != null && direction != null) {
 			state.turn = direction.turnType
 			state.distance = if (next.distanceTo > 0) format(next.distanceTo) else ""
-			state.street = CurrentStreetName(next, true).text.orEmpty()
-				.ifEmpty { direction.getDescriptionRoutePart(activity, true).orEmpty() }
+			state.street = steps.sign(direction, route, app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty())
 		} else {
 			state.turn = null
 			state.distance = ""

@@ -3,21 +3,26 @@ package net.osmand.plus.mine.ways
 import android.content.Context
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.directions.Pace
+import net.osmand.plus.mine.isTooSlow
 import net.osmand.plus.mine.traffic.avoidedBy
 import net.osmand.plus.routing.RouteCalculationParams
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.router.GeneralRouter
 import net.osmand.router.MissingMapsCalculationResult
 import net.osmand.router.MissingMapsCalculator
 import net.osmand.router.RouteCalculationProgress
 import net.osmand.router.RouteSegmentResult
+import net.osmand.router.RoutingContext
+import net.osmand.util.MapUtils
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -58,9 +63,19 @@ class OnlineWays(private val app: OsmandApplication) {
 
 	private var askedAt = 0L
 
+	/** That of the route for which the server may still be asked. */
+	@Volatile
+	private var looking: RouteCalculationProgress? = null
+
 	var isOn: Boolean
 		get() = preferences.getBoolean(ON, false)
-		set(on) = preferences.edit().putBoolean(ON, on).apply()
+		set(on) {
+			preferences.edit().putBoolean(ON, on).apply()
+			if (!on) {
+				// One from there would lead into a trip that nobody finds the next way for
+				app.routingHelper.forgetKnownRoutes()
+			}
+		}
 
 	/**
 	 * The route of a trip: what the [phone] finds, and else what the server answers. [mayAsk]: somebody is planning that trip or is on it. A place that is only looked at stays on the
@@ -71,44 +86,77 @@ class OnlineWays(private val app: OsmandApplication) {
 			// The router would look for its roads on the phone's maps
 			params.previousToRecalculate = null
 		}
-		val found = phone.get()
-		val key = params.mode.stringKey
 		val progress = params.calculationProgress
-		if (found.isCalculated || !mayAsk || !isOn || progress.isCancelled) {
-			if (found.isCalculated) {
-				failures.remove(key)
-			}
-			return found
+		val question = if (mayAsk && isOn) questionFor(params) else null
+		looking = progress.takeIf { question != null }
+		try {
+			val found = phone.get()
+			return if (found.isCalculated || !mayAsk || progress.isCancelled) found.also { if (it.isCalculated) failures.remove(params.mode.stringKey) } else beyond(found, question, params)
+		} finally {
+			looking = null
 		}
-		val question = questionFor(params) ?: return found
-		val lacking = found.missingMapsCalculationResult
-		// OsmAnd reads these while it waits, and would put its card with the missing maps on the sheet
-		progress.missingMapsCalculationResult = null
-		progress.resetFastRoutingStatus()
-		val began = SystemClock.elapsedRealtime()
-		val failure = try {
-			val route = routeOf(read(ask(question, progress), params.leftSide).first(), params)
-			answerOf(route)?.phone = lacking?.missingMapsRoutingContext
-			LOG.info("Way online: ${answerOf(route)?.ways?.size} in ${SystemClock.elapsedRealtime() - began} ms")
-			failures.remove(key)
-			return route
+	}
+
+	/** Where the phone has [found] nothing: what the server answers, the way that is there already, or why there is none. */
+	private fun beyond(found: RouteCalculationResult, question: WayQuestion?, params: RouteCalculationParams): RouteCalculationResult {
+		val key = params.mode.stringKey
+		val failure = if (question == null) null else try {
+			return ask(question, params, found.missingMapsCalculationResult?.missingMapsRoutingContext).also { failures.remove(key) }
 		} catch (e: WayException) {
 			LOG.info("Way online: ${e.failure}, ${e.message}")
 			e.failure
 		} catch (e: IOException) {
 			// Not its message: that can have an address in it
 			LOG.info("Way online: ${e.javaClass.simpleName}")
-			Failure.NO_CONNECTION
+			if (e.isTooSlow) Failure.NO_ANSWER else Failure.NO_CONNECTION
 		} catch (e: InterruptedException) {
 			return found
 		}
-		if (app.routingHelper.isFollowingMode) {
-			// Without a word of maps: OsmAnd keeps the route that is followed then, and tries again
-			return RouteCalculationResult(app.getString(failure.title))
+		if (isKept(params, failure)) {
+			// Without a word of maps: OsmAnd keeps the route that is there then, and tries again
+			return RouteCalculationResult(app.getString((failure ?: Failure.NO_WAY).title))
 		}
-		failures[key] = params.end to failure
+		if (failure != null) {
+			failures[key] = params.end to failure
+		}
 		return found
 	}
+
+	/** [phone]: what that knew when it found no way. */
+	private fun ask(question: WayQuestion, params: RouteCalculationParams, phone: RoutingContext?): RouteCalculationResult {
+		val progress = params.calculationProgress
+		// OsmAnd reads these after it as well, and would put its card with the missing maps on the sheet
+		progress.missingMapsCalculationResult = null
+		progress.resetFastRoutingStatus()
+		val began = SystemClock.elapsedRealtime()
+		val route = routeOf(read(answerTo(question, progress), params.leftSide).first(), params)
+		answerOf(route)?.phone = phone
+		LOG.info("Way online: ${answerOf(route)?.ways?.size} in ${SystemClock.elapsedRealtime() - began} ms")
+		return route
+	}
+
+	/**
+	 * Whether the way that is there is better than none: somebody is on it, or has only planned it and has moved a little since. What becomes of one that the phone has found itself
+	 * OsmAnd knows best, as long as nobody else was asked.
+	 */
+	private fun isKept(params: RouteCalculationParams, failure: Failure?): Boolean {
+		val routing = app.routingHelper
+		val route = routing.route
+		return when {
+			failure == null && !hasTold(route) -> false
+			// It is asked again as the trip goes on, until there is one
+			!route.isCalculated -> routing.isFollowingMode && failure?.isPassing == true
+			routing.isFollowingMode || routing.isPauseNavigation -> true
+			else -> params.onlyStartPointChanged && isNear(route, params.start)
+		}
+	}
+
+	private fun isNear(route: RouteCalculationResult, start: Location): Boolean = route.immutableAllLocations.asSequence().zipWithNext().any { (from, to) ->
+		MapUtils.getOrthogonalDistance(start.latitude, start.longitude, from.latitude, from.longitude, to.latitude, to.longitude) < STILL_NEAR_M
+	}
+
+	/** The phone finds no way for the route with that progress, and the server has not been heard yet: until then nobody can say that maps are missing. */
+	fun isLooking(progress: RouteCalculationProgress?): Boolean = progress != null && looking === progress
 
 	/** Why the server has no way to that place by that mode, the last time that it was asked. */
 	fun failureOf(mode: ApplicationMode, end: LatLon): Failure? = failures[mode.stringKey]?.takeIf { it.first == end }?.second
@@ -130,7 +178,8 @@ class OnlineWays(private val app: OsmandApplication) {
 		params.mode = route.appMode
 		params.start = route.immutableAllLocations.first()
 		params.end = end
-		return answer.ways.filter { it.firstOrNull() !== route.immutableAllSegments.first() }.take(most).mapNotNull { roads ->
+		val best = firstTold(route)
+		return answer.ways.filter { it.firstOrNull() !== best }.take(most).mapNotNull { roads ->
 			RouteCalculationResult(roads, params, null, null, true).takeIf { it.isCalculated }
 		}
 	}
@@ -165,7 +214,10 @@ class OnlineWays(private val app: OsmandApplication) {
 		}
 	}
 
-	private fun answerOf(route: RouteCalculationResult?): ToldRegion? = route?.immutableAllSegments?.firstOrNull()?.getObject()?.region as? ToldRegion
+	/** A way that begins some metres from where the trip does has a straight piece before it, which is OsmAnd's. */
+	private fun firstTold(route: RouteCalculationResult?): RouteSegmentResult? = route?.immutableAllSegments?.take(2)?.firstOrNull { it?.getObject()?.region is ToldRegion }
+
+	private fun answerOf(route: RouteCalculationResult?): ToldRegion? = firstTold(route)?.getObject()?.region as? ToldRegion
 
 	private fun questionFor(params: RouteCalculationParams): WayQuestion? {
 		val start = params.start ?: return null
@@ -181,15 +233,25 @@ class OnlineWays(private val app: OsmandApplication) {
 		return WayQuestion(means, listOf(LatLon(start.latitude, start.longitude)) + stops + end,
 			heading = if (means != Means.FOOT && here.hasSpeed() && here.speed > MOVING_M_S && here.hasBearing()) here.bearing else null,
 			avoided = app.settings.avoidedBy(mode),
+			avoidsStairs = isWished(AVOID_STAIRS, mode),
+			avoidsBorders = isWished(AVOID_BORDERS, mode),
 			isShortest = !params.fast,
 			pace = when {
 				means == Means.CAR -> null
 				speed.isSetForMode(mode) -> speed.getModeValue(mode).toDouble()
 				else -> Pace.onFlat(means == Means.BICYCLE)
 			},
+			size = if (means == Means.CAR) sizeOf(mode) else emptyMap(),
 			// On the way nobody chooses
 			others = if (app.routingHelper.isFollowingMode) 0 else MOST_OTHERS)
 	}
+
+	private fun isWished(name: String, mode: ApplicationMode): Boolean = app.settings.getCustomRoutingBooleanProperty(name, false).getModeValue(mode)
+
+	/** As far as it was told to OsmAnd, which has the same names and units for it. */
+	private fun sizeOf(mode: ApplicationMode): Map<String, Double> =
+		listOf(GeneralRouter.VEHICLE_HEIGHT, GeneralRouter.VEHICLE_WIDTH, GeneralRouter.VEHICLE_LENGTH, GeneralRouter.VEHICLE_WEIGHT)
+			.associateWith { app.settings.getCustomRoutingProperty(it, "0.0").getModeValue(mode)?.toDoubleOrNull() ?: 0.0 }.filterValues { it > 0 }
 
 	private fun meansOf(mode: ApplicationMode): Means? = when {
 		mode.routeService != RouteService.OSMAND || mode.isDerivedRoutingFrom(ApplicationMode.TRUCK) -> null
@@ -217,7 +279,7 @@ class OnlineWays(private val app: OsmandApplication) {
 	}.ifEmpty { throw WayException(Failure.NO_WAY, "none") }
 
 	/** Asks on a thread of its own: whoever waits for the route may want another one before the answer is there. */
-	private fun ask(question: WayQuestion, progress: RouteCalculationProgress): String {
+	private fun answerTo(question: WayQuestion, progress: RouteCalculationProgress): String {
 		if (question.isTooFar) {
 			throw WayException(Failure.TOO_FAR, "farther than it plans")
 		}
@@ -309,6 +371,10 @@ class OnlineWays(private val app: OsmandApplication) {
 		private const val MOST_OTHERS = 2
 		private const val MOVING_M_S = 2.5f
 		private const val MAP_STEP_M = 12_000f
+		private const val STILL_NEAR_M = 1000.0
+		/** As OsmAnd's router has them. */
+		private const val AVOID_STAIRS = "avoid_stairs"
+		private const val AVOID_BORDERS = "avoid_borders"
 
 		private val BUSY = setOf(429, 502, 503, 504)
 		/** Of Valhalla's own numbers. */

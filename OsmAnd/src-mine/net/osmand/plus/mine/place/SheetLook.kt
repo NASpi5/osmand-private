@@ -50,6 +50,9 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 	private val density = root.resources.displayMetrics.density
 	private val corner = CORNER_DP * density
 
+	/** Around the sheet and around the bar, and one sees through it: a photo that went up behind the bar was a dark line above that. */
+	private val line = (LINE_DP * density).toInt()
+
 	/** How much of the sheet has gone up past where it ends. */
 	private var gone = 0f
 	private var lastY = Float.NaN
@@ -93,8 +96,10 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 		foot.setBackgroundColor(ContextCompat.getColor(root.context, if (night) R.color.list_background_color_dark else R.color.list_background_color_light))
 		bar.alpha = 1f
 		sheet.outlineProvider = object : ViewOutlineProvider() {
-			override fun getOutline(view: View, outline: Outline) =
-				outline.setRoundRect(0, gone.toInt(), view.width, maxOf(view.height, gone.toInt()) + corner.toInt(), corner)
+			override fun getOutline(view: View, outline: Outline) {
+				val top = gone.toInt() + line
+				outline.setRoundRect(0, top, view.width, maxOf(view.height, top) + corner.toInt(), corner)
+			}
 		}
 		// OsmAnd's fragment only hears of its end once the window has no part in it any more
 		root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -180,6 +185,7 @@ class SheetLook(private val root: View, private val sheet: View, night: Boolean,
 
 		/** That of the sheet's own ground. */
 		private const val CORNER_DP = 28f
+		private const val LINE_DP = 1f
 		private const val STRIP_DP = 8f
 		/** From the name to the row of buttons, which has some more above it, where nothing else is between them. */
 		private const val LINE_GAP_DP = 8f

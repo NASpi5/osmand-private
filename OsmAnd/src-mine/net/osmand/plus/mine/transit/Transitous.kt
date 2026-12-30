@@ -25,8 +25,17 @@ import java.util.TimeZone
  */
 class Transitous(private val app: OsmandApplication) : JourneySource {
 
+	/** At which ends somebody had to drive on the trip that was asked for last: that is not asked for all over again with every news of it. */
+	private class Known(val from: LatLon, val to: LatLon, val time: TripTime, val wish: TransitWish, val ends: Set<TripEnd>, val since: Long) {
+		fun isFor(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): Boolean = wish == this.wish && time.at == this.time.at && time.arriving == this.time.arriving &&
+			MapUtils.getDistance(from, this.from) < SAME_M && MapUtils.getDistance(to, this.to) < SAME_M
+	}
+
 	private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 	private val reader = TransitousReader()
+
+	@Volatile
+	private var known: Known? = null
 
 	override val stops: StopSource by lazy { TransitousStops(this, reader) }
 
@@ -38,60 +47,48 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 	override fun covers(place: LatLon): Boolean = true
 
 	@Throws(IOException::class)
-	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> {
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, isWanted: () -> Boolean): List<Journey> {
 		if (!isOn) {
 			return emptyList()
 		}
-		return when (wish.route) {
+		// Of a stop with a drive to it hardly any timetable says that one gets into its buses without a step
+		val isStepFree = wish.route == RouteWish.STEP_FREE
+		fun driven(ends: Set<TripEnd>) = journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = isStepFree, driven = ends)
+		if (wish.driven.isNotEmpty()) {
+			return driven(wish.driven)
+		}
+		val others = when (wish.route) {
 			// It knows no wish for less walking, but how far one walks at most to the first stop and from the last
 			RouteWish.LESS_WALKING -> journeys(from, to, time, wish, SHORT_WALK_S).ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S) }
-				.ifEmpty { driven(from, to, time, wish) }
 			// Then it takes only what the timetable says one gets into without a step, and few timetables say that of anything. Without that the
 			// walks are still without steps
 			RouteWish.STEP_FREE -> journeys(from, to, time, wish, LONGEST_WALK_S)
 				.ifEmpty { journeys(from, to, time, wish, LONGEST_WALK_S, isUnsure = true) }
-			else -> journeys(from, to, time, wish, LONGEST_WALK_S).ifEmpty { driven(from, to, time, wish) }
+			else -> journeys(from, to, time, wish, LONGEST_WALK_S)
 		}
-	}
-
-	/**
-	 * A village without a bus, or a castle on its hill: no stop is near enough to walk, and it finds nothing. Then somebody has to drive there. Which of the
-	 * two ends is so far away it does not say. It is asked for the end of the trip first, where one is a stranger: a stop that one can walk to is better than any
-	 * car. Not for a short trip, all of which one would go by that car.
-	 */
-	private fun driven(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> {
+		// Nobody takes a car to a stop for a short trip: one would go all of it by that car
 		if (wish.isOnFoot || MapUtils.getDistance(from, to) < LEAST_DRIVEN_M) {
-			return emptyList()
+			return others
 		}
-		for (ends in listOf(setOf(TO), setOf(FROM), setOf(FROM, TO))) {
-			val found = try {
-				journeys(from, to, time, wish, LONGEST_WALK_S, driven = ends)
-			} catch (e: SourceException) {
-				if (e.isPassing) {
-					throw e
-				}
-				// It calls this an experiment, and may know of it no longer
-				emptyList()
-			}
-			if (found.isNotEmpty()) {
-				return found
-			}
-		}
-		return emptyList()
+		val now = System.currentTimeMillis()
+		val before = known?.takeIf { it.isFor(from, to, time, wish) && now - it.since < KNOWN_MS }
+		val drives = Drives(before?.ends, isWanted, ::driven)
+		val found = if (others.isEmpty()) drives.all() else drives.better(others, time, now)
+		drives.ends?.let { ends -> known = Known(from, to, time, wish, ends, if (ends == before?.ends) before.since else now) }
+		return found + others
 	}
 
 	/** [driven]: at which ends somebody may drive too. */
-	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int, isUnsure: Boolean = false, driven: Set<String> = emptySet()): List<Journey> {
+	private fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, walk: Int, isUnsure: Boolean = false, driven: Set<TripEnd> = emptySet()): List<Journey> {
 		val wanted = StringBuilder("fromPlace=").append(point(from)).append("&toPlace=").append(point(to)).append("&numItineraries=").append(MOST)
-		for (end in listOf(FROM, TO)) {
-			wanted.append("&max").append(end).append("TransitTime=").append(if (end in driven) LONGEST_DRIVE_S else walk)
+		for (end in TripEnd.entries) {
+			val name = if (end == TripEnd.START) FROM else TO
+			wanted.append("&max").append(name).append("TransitTime=").append(if (end in driven) LONGEST_DRIVE_S else walk)
 			if (end in driven) {
-				wanted.append('&').append(end.lowercase(Locale.US)).append("TransitModes=WALK,CAR_DROPOFF")
+				wanted.append('&').append(name.lowercase(Locale.US)).append("TransitModes=WALK,CAR_DROPOFF")
 			}
 		}
-		if (wish.rides.isNotEmpty()) {
-			wanted.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.joinToString(","))
-		}
+		wanted.append("&transitModes=").append(wish.rides.flatMap { it.transitous }.ifEmpty { RIDES }.joinToString(","))
 		if (wish.route == RouteWish.STEP_FREE) {
 			// Where it does not look for the ways between two rides either, it has times for these that only somebody quick on foot can keep
 			wanted.append("&pedestrianProfile=WHEELCHAIR").append(if (isUnsure) "&transferTimeFactor=$SLOW" else "&useRoutedTransfers=true")
@@ -157,6 +154,11 @@ class Transitous(private val app: OsmandApplication) : JourneySource {
 		/** In the country that is some thirty kilometres. */
 		private const val LONGEST_DRIVE_S = 1800
 		private const val LEAST_DRIVEN_M = 30_000.0
+		private const val KNOWN_MS = 20 * 60_000L
+		/** An end that has moved no more than this is the same one. */
+		private const val SAME_M = 150.0
+		/** All but planes: it knows few of them, and nothing of the hour or two before one leaves that somebody has to be there. */
+		private val RIDES = listOf("TRAM", "FERRY", "BUS", "COACH", "RAIL", "ODM", "RIDE_SHARING", "FUNICULAR", "AERIAL_LIFT", "OTHER")
 		/** What it calls the two ends in its questions: the ways before all rides, and after them. */
 		private const val FROM = "Pre"
 		private const val TO = "Post"

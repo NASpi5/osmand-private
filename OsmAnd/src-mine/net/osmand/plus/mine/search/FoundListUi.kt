@@ -239,6 +239,10 @@ private fun FoundRow(found: FoundPlace, list: FoundList) {
 					Text(hoursText(isOpen, found.next.orEmpty()), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant,
 						style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				}
+				found.mention?.let {
+					Text(stringResource(R.string.mine_found_quote, it), Modifier.padding(top = 2.dp), color = colors.onSurfaceVariant,
+						style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+				}
 			}
 			if (list.photos.mayHave(found)) {
 				Photo(found, list)

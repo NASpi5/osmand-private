@@ -95,8 +95,18 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 			else -> true
 		}
 		return KindSearch(kind, (listOf(where) + wishes.map { it.words }).joinToString(" "),
-			place?.let(texts::describe)?.detail.orEmpty(), place?.location ?: if (isNearMe) lastFix.get() else null,
+			place?.let(texts::describe)?.detail ?: soldAt(kind), place?.location ?: if (isNearMe) lastFix.get() else null,
 			if (place != null && isTown(place) && isLarge) TOWN_ZOOM else KindSearch.CLOSE_ZOOM, wishes)
+	}
+
+	/** Of what one wants to have, where that is: "Butchers, steakhouses and more". Empty for a kind of places. */
+	private fun soldAt(kind: PlaceKind): String {
+		val all = kind.soldAt
+		return when (all.size) {
+			0 -> ""
+			1 -> all[0]
+			else -> app.getString(if (all.size == 2) R.string.mine_sold_at_two else R.string.mine_sold_at_more, all[0], inText(all[1]))
+		}
 	}
 
 	/** "Pubs near King's Cross", or, if they are to be inside of a town, "Pubs in Camden". */

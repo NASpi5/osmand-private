@@ -270,14 +270,15 @@ internal fun coreOf(text: String): List<String> {
 }
 
 /** "King's Cross St. Pancras" and "kings cross st pancras" give the same words. */
-internal fun wordsOf(text: String): List<String> = WORDS[text] ?: split(text).also { words ->
+internal fun wordsOf(text: String): List<String> = WORDS[text] ?: wordsAnew(text).also { words ->
 	if (WORDS.size >= MOST_KEPT) {
 		WORDS.clear()
 	}
 	WORDS[text] = words
 }
 
-private fun split(text: String): List<String> =
+/** The same, for texts that come up only once. */
+internal fun wordsAnew(text: String): List<String> =
 	Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
 		.replace(APOSTROPHES, "").split(SEPARATORS).filter { it.isNotEmpty() }
 

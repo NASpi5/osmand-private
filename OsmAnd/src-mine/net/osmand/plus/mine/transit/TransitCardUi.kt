@@ -86,8 +86,9 @@ fun TransitCardUi(planner: TransitPlanner) {
 					return@Column
 				}
 				TimeRow(planner)
-				word(state.choices.map { it.journey })?.let {
-					Text(stringResource(it), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				words(state.choices.map { it.journey }, planner.options.wish).takeIf { it.isNotEmpty() }?.let { words ->
+					Text(words.map { stringResource(it) }.joinToString(" "), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium,
+						color = colors.onSurfaceVariant)
 				}
 				val trouble = state.trouble
 				when {
@@ -107,18 +108,20 @@ fun TransitCardUi(planner: TransitPlanner) {
 }
 
 /** What there is to say of all of them: that nobody knows whether they are without steps, or that there is a part which one does not walk. */
-@StringRes
-private fun word(journeys: List<Journey>): Int? {
-	val isAtStart = journeys.any { it.isDrivenAtStart }
-	val isAtEnd = journeys.any { it.isDrivenAtEnd }
-	return when {
-		journeys.any { it.isChangeUnsure } -> R.string.mine_transit_unsure_changes
-		journeys.any { it.isUnsure } -> R.string.mine_transit_unsure
-		isAtStart && isAtEnd -> R.string.mine_transit_driven_both
-		isAtStart -> R.string.mine_transit_driven_start
-		isAtEnd -> R.string.mine_transit_driven_end
-		else -> null
-	}
+private fun words(journeys: List<Journey>, wish: TransitWish): List<Int> {
+	val ends = journeys.flatMap { it.driven }.toSet()
+	val isAll = ends.isNotEmpty() && journeys.all { it.driven.isNotEmpty() }
+	return listOfNotNull(
+		if (journeys.any { it.isChangeUnsure }) R.string.mine_transit_unsure_changes else if (journeys.any { it.isUnsure }) R.string.mine_transit_unsure else null,
+		when {
+			ends.isEmpty() -> null
+			!isAll -> R.string.mine_transit_driven_some
+			ends.size > 1 -> R.string.mine_transit_driven_both
+			TripEnd.START in ends -> R.string.mine_transit_driven_start
+			else -> R.string.mine_transit_driven_end
+		},
+		// By other means there may be one that stops nearer
+		R.string.mine_transit_driven_wished.takeIf { isAll && wish.rides.isNotEmpty() })
 }
 
 /** Who found the journeys, and who tells where their trains are. */

@@ -46,12 +46,12 @@ import java.util.Date
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-/** What goes down the side of a page beside the words: the line that one rides on in its colour, or the dots of a walk. [isPale]: that part lies behind. */
-internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false)
+/** What goes down the side of a page beside the words: the line that one rides on in its colour, the dots of a walk, or a thin line where one [isDriven]. [isPale]: that part lies behind. */
+internal class Rail(val color: Int, val isWalk: Boolean = false, val isPale: Boolean = false, val isDriven: Boolean = false)
 
 internal val Leg.rail: Rail get() = rail(false)
 
-internal fun Leg.rail(isPale: Boolean): Rail = Rail(color, isWalk, isPale)
+internal fun Leg.rail(isPale: Boolean): Rail = Rail(color, isWalk, isPale, isDriven)
 
 /** A stop that one passes: small and in grey, a light dot on the line. */
 @Composable
@@ -224,6 +224,13 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 		drawLine(if (rail.isPale) lerp(color, surface, PALE) else color, Offset(x, from), Offset(x, to), RIDE_WIDTH.toPx())
 		return
 	}
+	if (rail.isDriven) {
+		val color = Color(rail.color)
+		if (to > from) {
+			drawLine(if (rail.isPale) lerp(color, surface, PALE) else color, Offset(x, from), Offset(x, to), DRIVE_WIDTH.toPx())
+		}
+		return
+	}
 	val count = ((to - from) / 14.dp.toPx()).roundToInt()
 	for (dot in 0 until count) {
 		val y = from + (dot + 0.5f) * (to - from) / count
@@ -235,6 +242,7 @@ private fun DrawScope.line(rail: Rail, from: Float, to: Float, surface: Color, g
 internal val RAIL_X = 32.dp
 internal val WORDS_X = 64.dp
 internal val RIDE_WIDTH = 18.dp
+private val DRIVE_WIDTH = 6.dp
 /** A stop with a name of one line, from one dot to the next. */
 internal val STOP_HEIGHT = 40.dp
 private const val DARK = 0.02f

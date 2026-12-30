@@ -88,6 +88,7 @@ import net.osmand.plus.views.controls.maphudbuttons.ZoomOutButton
 import net.osmand.shared.grid.ButtonPositionSize
 import net.osmand.util.MapUtils
 import java.util.function.Consumer
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** Our controls on one [MapActivity]: search, chips, round buttons in OsmAnd's grid, navigation panels. */
@@ -100,7 +101,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val lastFix = LastFix(app)
 	private val foundList = FoundList(activity, plugin.searchPins, lastFix, plugin.wikipedia, ::openFound, ::findWayTo,
 		{ addStop(it.location, describe(it)) }, ::clearSearch)
-	private val placeKinds = PlaceKinds { app.resources.openRawResource(R.raw.mine_kinds) }
+	private val placeKinds = PlaceKinds({ app.resources.openRawResource(R.raw.mine_kinds) }, { app.resources.openRawResource(R.raw.mine_things) })
+		.also { thread(name = "Kinds of places", block = it::prepare) }
 	private val mapCover = MapCover(app)
 	private val tilePlaces = TilePlaces(app, mapCover)
 	private val mapSearch = MapSearch(activity, plugin.searchPins, foundList, placeKinds, plugin.knownMaps, tilePlaces, lastFix, state)
@@ -133,7 +135,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
 	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
-	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes), transit, plugin.askedTime)
+	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes, plugin.onlineWays), transit, plugin.askedTime)
 	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
@@ -414,6 +416,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun routesChanged() = routeList.refresh()
 
+	fun mapsChanged() = routeList.mapsCame()
+
 	/** How long it takes to the place whose sheet is open, after how far it is. */
 	fun showPlaceTime(sheet: View, menu: MapContextMenu, night: Boolean) {
 		placeTime.show(sheet, menu, night)
@@ -533,7 +537,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val journey = plugin.journeyTrip
 		if (following) {
 			// By car, by bicycle or on foot from now on
-			journey.end()
+			journey.giveWay()
 		}
 		if (state.searchTitle != null && transitSheet.isOverMap) {
 			transitSheet.leave()
@@ -609,7 +613,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		foundList.state.bar = if (alongRoute) navigation.covered else 0
 		foundList.follow(hasRoom, state.night)
 		mapSearch.follow(hasRoom)
-		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routeDialog, state.night)
+		followSheet.follow(isBare && state.searchTitle == null && !transitSheet.isOpen, !routing.isRoutePlanningMode && !routing.isFollowingMode && !routeDialog, state.night)
 
 		button.setShown(state.locationVisible || state.directionsVisible || state.routeSearchVisible)
 		layersButton.setShown(state.layersVisible || state.compassVisible)

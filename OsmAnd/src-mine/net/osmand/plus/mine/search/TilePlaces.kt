@@ -49,10 +49,10 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 	@WorkerThread
 	fun isFor(at: LatLon): Boolean = online.isOn && !cover.has(at)
 
-	/** The places of a kind around the spot. No more tiles are read once there are [enough]. Waits; an IOException if none comes. */
+	/** The places of a kind around the spot. No more tiles are read once there are [enough] that surely are one. Waits; an IOException if none comes. */
 	@WorkerThread
 	fun ofKind(kind: PlaceKind, at: LatLon, enough: Int, isCancelled: () -> Boolean): List<Amenity> =
-		find(at, enough, MOST_TILES, isCancelled) { place ->
+		find(at, { all -> (if (kind.isMixed) all.count { kind.rankOf(it) == PlaceKind.SURE } else all.size) >= enough }, MOST_TILES, isCancelled) { place ->
 			words.typeOf(place)?.takeIf { kind.mayBe(it.keyName) }?.let { words.toAmenity(place, it) }?.takeIf(kind::accepts)
 		}
 
@@ -63,12 +63,12 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 		// Its longest word, or the beginning of that: a look at each of ten thousand names has to be a short one
 		val glance = wordsOf(name).maxByOrNull { it.length }?.take(GLANCE) ?: return emptyList()
 		fun fits(other: String) = other.isNotEmpty() && holds(other, glance) && ranking.fits(other)
-		return find(at, ENOUGH_NAMED, TILES_FOR_NAMES, isCancelled) { place ->
+		return find(at, { it.size >= ENOUGH_NAMED }, TILES_FOR_NAMES, isCancelled) { place ->
 			if (fits(place.name) || fits(place.latinName) || fits(place.englishName)) words.toAmenity(place) else null
 		}
 	}
 
-	private fun find(at: LatLon, enough: Int, most: Int, isCancelled: () -> Boolean, pick: (TilePlace) -> Amenity?): List<Amenity> {
+	private fun find(at: LatLon, isEnough: (Collection<Amenity>) -> Boolean, most: Int, isCancelled: () -> Boolean, pick: (TilePlace) -> Amenity?): List<Amenity> {
 		val began = System.nanoTime()
 		val x = MapUtils.getTileNumberX(ZOOM.toFloat(), at.longitude)
 		val y = MapUtils.getTileNumberY(ZOOM.toFloat(), at.latitude)
@@ -78,7 +78,7 @@ class TilePlaces(private val app: OsmandApplication, private val cover: MapCover
 		var read = 0
 		var failure: IOException? = null
 		for (part in nearest.chunked(AT_ONCE)) {
-			if (isCancelled() || found.size >= enough) {
+			if (isCancelled() || isEnough(found.values)) {
 				break
 			}
 			val picked = arrayOfNulls<List<Amenity>>(part.size)

@@ -115,7 +115,7 @@ class Tfl(private val appKey: String?) : JourneySource {
 	override fun covers(place: LatLon): Boolean = Companion.covers(place)
 
 	@Throws(IOException::class)
-	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish): List<Journey> =
+	override fun journeys(from: LatLon, to: LatLon, time: TripTime, wish: TransitWish, isWanted: () -> Boolean): List<Journey> =
 		journeys(from, to, time, wish, when (wish.route) {
 			RouteWish.FEWER_CHANGES -> FEWEST_CHANGES
 			RouteWish.LESS_WALKING -> "leastwalking"
