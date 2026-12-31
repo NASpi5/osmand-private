@@ -329,7 +329,7 @@ public class AppInitializer implements IProgress {
 		if (settings.FOLLOW_THE_ROUTE.get()) {
 			ApplicationMode savedMode = settings.readApplicationMode();
 			if (!settings.APPLICATION_MODE.get().getStringKey().equals(savedMode.getStringKey())) {
-				settings.setApplicationMode(savedMode);
+				settings.setApplicationMode(savedMode, false); // Mapsand: that of the trip, and not what the map goes back to at its end
 			}
 		} else {
 			settings.setApplicationMode(settings.DEFAULT_APPLICATION_MODE.get());

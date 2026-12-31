@@ -3820,6 +3820,17 @@ public class OsmandSettings {
 		}
 	}
 
+	/** Mapsand: at the end of each trip. Private roads were open for that one alone (MapRouteCalculationProgressListener). */
+	public void forgetPrivateAccess() {
+		for (ApplicationMode mode : ApplicationMode.values(ctx)) {
+			if (FORCE_PRIVATE_ACCESS_ROUTING_ASKED.getModeValue(mode)) {
+				FORCE_PRIVATE_ACCESS_ROUTING_ASKED.setModeValue(mode, false);
+				getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE, false).setModeValue(mode, false);
+				getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE_FOR_TRUCK, false).setModeValue(mode, false);
+			}
+		}
+	}
+
 	public void setStopOnMissingMaps(boolean state) {
 		STOP_ON_MISSING_MAPS = state;
 	}

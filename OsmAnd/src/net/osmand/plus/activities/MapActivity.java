@@ -595,6 +595,7 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		super.onNewIntent(intent);
 		setIntent(intent);
 		isFirstIntentDone = true; // Mapsand
+		restoreNavigationHelper.putAwayOldTrip(); // Mapsand: before somebody is asked what the new way is to be for the trip that is on
 
 		fragmentsHelper.onNewIntent(intent);
 		importHelper.setUiActivity(this);

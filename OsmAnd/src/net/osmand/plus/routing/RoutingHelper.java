@@ -239,8 +239,18 @@ public class RoutingHelper {
 	public void onCarNavigationStart() {
 		if (isPausedOnAADisconnect && isPauseNavigation()) {
 			isPausedOnAADisconnect = false;
-			resumeNavigation();
+			// Mapsand: one from a while ago stays as it is. The car's screen shows its way, with a button that goes on with it (NavigationSession.showRoutePreview)
+			if (!isTripLongAgo()) {
+				resumeNavigation();
+			}
 		}
+	}
+
+	/** Mapsand: whether the trip that is on, or halted, has not got on for long, and nobody has looked at it. See OldTrip. */
+	public boolean isTripLongAgo() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return mine != null && mine.getOldTrip().isLongAgo();
 	}
 
 	public void onCarNavigationSessionChanged() {

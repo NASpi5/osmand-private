@@ -82,9 +82,9 @@ class OldTrip(private val app: OsmandApplication) {
 	private fun awayFrom(end: LatLon?, location: Location?): Int =
 		if (end == null || location == null) 0 else MapUtils.getDistance(end, location.latitude, location.longitude).toInt()
 
-	/** The map leaves the screen. Until now it was looked at, also where the phone had no place for a while. */
+	/** The map leaves the screen. Until now it was looked at, also where the phone had no place for a while, or the trip was halted. */
 	fun onLeave() {
-		if (app.routingHelper.isFollowingMode) {
+		if (app.routingHelper.run { isFollowingMode || isPauseNavigation }) {
 			writtenAt = 0L
 			getOn()
 		}

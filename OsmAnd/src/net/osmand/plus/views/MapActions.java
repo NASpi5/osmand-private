@@ -40,7 +40,6 @@ import net.osmand.plus.settings.backend.ApplicationMode;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.plus.simulation.OsmAndLocationSimulation;
 import net.osmand.plus.utils.AndroidUtils;
-import net.osmand.router.GeneralRouter;
 import net.osmand.shared.gpx.GpxFile;
 import net.osmand.shared.gpx.primitives.WptPt;
 import net.osmand.util.MapUtils;
@@ -264,15 +263,7 @@ public class MapActions {
 		if (activity != null) {
 			activity.getMapRouteInfoMenu().hide();
 		}
-		app.stopNavigation();
-		List<ApplicationMode> modes = ApplicationMode.values(app);
-		for (ApplicationMode mode : modes) {
-			if (settings.FORCE_PRIVATE_ACCESS_ROUTING_ASKED.getModeValue(mode)) {
-				settings.FORCE_PRIVATE_ACCESS_ROUTING_ASKED.setModeValue(mode, false);
-				settings.getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE, false).setModeValue(mode, false);
-				settings.getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE_FOR_TRUCK, false).setModeValue(mode, false);
-			}
-		}
+		app.stopNavigation(); // Mapsand: that closes the private roads again as well, whoever ends the trip
 	}
 
 	public void stopNavigation() {

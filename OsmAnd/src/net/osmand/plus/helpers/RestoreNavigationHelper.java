@@ -72,9 +72,9 @@ public class RestoreNavigationHelper {
 			if (trip != null) {
 				trip.setOffer(offerOf(pointToNavigate, gpxPath));
 				LOG.info("Try to restore route - it was too long ago, and is offered");
-				ApplicationMode usual = settings.DEFAULT_APPLICATION_MODE.get();
-				settings.setApplicationMode(usual);
-				routingHelper.setAppMode(usual);
+				app.setModeWithoutTrip(settings.DEFAULT_APPLICATION_MODE.get());
+				routingHelper.setAppMode(settings.getApplicationMode());
+				settings.forgetPrivateAccess();
 				notRestoreRoutingMode();
 			} else {
 				restoreRoutingModeInner(pointToNavigate, gpxPath);
@@ -82,13 +82,17 @@ public class RestoreNavigationHelper {
 		}
 	}
 
-	/** Mapsand: the map comes back, and a trip is on that has not got on for long: nobody has ended it. It is offered as after a new start. */
+	/**
+	 * Mapsand: the map comes back, or the car's screen, and a trip is on that has not got on for long: nobody has ended it. It is offered as after a new start.
+	 */
 	public void putAwayOldTrip() {
-		OldTrip trip = mapActivity != null && routingHelper.isFollowingMode() ? longAgo() : null;
+		// One that was halted when the car was left has a button on the car's screen that goes on with it. On the phone nothing tells of it
+		boolean isOn = routingHelper.isFollowingMode() || mapActivity != null && routingHelper.isPauseNavigation();
+		OldTrip trip = isOn ? longAgo() : null;
 		if (trip != null) {
 			trip.setOffer(offerOf(targetPointsHelper.getPointToNavigate(), settings.FOLLOW_THE_GPX_ROUTE.get()));
 			LOG.info("A trip has not got on for long, and is offered");
-			mapActivity.getMapActions().stopNavigationWithoutConfirm();
+			app.getOsmandMap().getMapActions().stopNavigationWithoutConfirm();
 		}
 	}
 
@@ -98,10 +102,10 @@ public class RestoreNavigationHelper {
 		return mine != null && mine.getOldTrip().isLongAgo() ? mine.getOldTrip() : null;
 	}
 
-	/** To be asked before the trip is put away. */
+	/** To be asked before the trip is put away. The settings may have the mode of the car's screen by now. */
 	@NonNull
 	private OldTrip.Offer offerOf(@Nullable TargetPoint pointToNavigate, @Nullable String gpxPath) {
-		return new OldTrip.Offer(pointToNavigate != null ? pointToNavigate.getOnlyName() : "", settings.getApplicationMode(),
+		return new OldTrip.Offer(pointToNavigate != null ? pointToNavigate.getOnlyName() : "", routingHelper.getAppMode(),
 				targetPointsHelper.getIntermediatePointsWithTarget(), gpxPath);
 	}
 

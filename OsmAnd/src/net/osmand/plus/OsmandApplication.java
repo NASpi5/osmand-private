@@ -937,15 +937,20 @@ public class OsmandApplication extends MultiDexApplication {
 		routingHelper.clearCurrentRoute(null, new ArrayList<LatLon>());
 		routingHelper.setRoutePlanningMode(false);
 		settings.LAST_ROUTING_APPLICATION_MODE = settings.APPLICATION_MODE.get();
-		ApplicationMode appMode = valueOfStringKey(settings.LAST_USED_APPLICATION_MODE.get(), ApplicationMode.DEFAULT);
-		if (getOsmandMap().getMapView().isCarView() && (appMode == null || !appMode.isAppModeDerivedFromCar())) {
-			ApplicationMode carMode = ApplicationMode.getFirstCarMode(this);
-			if (carMode != null) {
-				appMode = carMode;
-			}
-		}
-		settings.setApplicationMode(appMode);
+		setModeWithoutTrip(valueOfStringKey(settings.LAST_USED_APPLICATION_MODE.get(), ApplicationMode.DEFAULT));
+		settings.forgetPrivateAccess(); // Mapsand: was done only where a trip is ended on the map (MapActions)
 		targetPointsHelper.removeAllWayPoints(false, false);
+	}
+
+	/**
+	 * Mapsand: no trip is on any more, and the phone's map has its own mode, [usual]. The car's screen has one for cars as long as it is there. OsmAnd asked the map's view
+	 * for that, which stays the one of the car when the car is gone, and told that mode as the last used one: the phone's map had it for good then.
+	 */
+	public void setModeWithoutTrip(@NonNull ApplicationMode usual) {
+		boolean isInCar = carNavigationSession != null && carNavigationSession.hasStarted();
+		ApplicationMode carMode = isInCar && !usual.isAppModeDerivedFromCar() ? ApplicationMode.getFirstCarMode(this) : null;
+		settings.LAST_USED_APPLICATION_MODE.set(usual.getStringKey());
+		settings.setApplicationMode(carMode != null ? carMode : usual, false);
 	}
 
 	public void startApplication() {
