@@ -383,6 +383,9 @@ the shard, london | The Shard.* | place | 51.5045,-0.0865
 30 St Mary Axe, London EC3A 8BF | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
 gherkin | .*Gherkin.*|30 St.? Mary Axe.* | place | 51.5145,-0.0803
 British Museum, Great Russell St, London WC1B 3DG, United Kingdom | (The )?British Museum | place | 51.5194,-0.1270
+# A message that somebody shares, with an address in it
+Hi all, it was good to see so many of you again. For Saturday we thought of a look at the river first, and then of something to eat at the Shard, which is at 32 London Bridge Street, London SE1 9SG. Be there by seven, and bring a coat, since it is cold up there. If it rains we go to the pub on the corner instead, and meet the others later on. | 32 London Bridge Street.*|The Shard.* | place | 51.5045,-0.0865
+The next talk is on the second of May in the large hall, 30 St Mary Axe, London EC3A 8BF, doors open at six, no tickets are needed, but please come in time as it was full by then the last two times | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
 48 doughty street | 48 Doughty Street.*|.*Dickens.* | place | 51.5237,-0.1164
 1 canada square | (1|One) Canada Square.* | place | 51.5050,-0.0195
 sw1a 1aa | SW1A 1AA | place | 51.5010,-0.1416
@@ -1945,6 +1948,10 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! www.example.org
 ! write to jane@example.org
 ! See you at the museum on Saturday then, we thought of the late opening, and of having something to eat before that somewhere around there, if everybody can be there by six or so. Is that all right?
+! Hello everybody, thanks for coming to the market in the square last week, it was good to see so many of you there with your children and your dogs. For the next one we want to have more music, and somebody who brings a tent in case it rains again. Who can help on the day before with the tables, and who has a van? Please write to us until Friday, so that we can tell the people at the town hall how many we are, and what we need from them. We look forward to it very much.
+! a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+! street road park station market square museum church bridge garden house hotel school college hospital theatre court place lane hill green gate row walk
+! Look at this one, it is the best market in all of the town, and there is so much to eat there that you will not want to go home again before the evening: https://www.example.org/the-market, and on Sundays there is music in the square
 ! from from
 ! from a to
 ! to heathrow
