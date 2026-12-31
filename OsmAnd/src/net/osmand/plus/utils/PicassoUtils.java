@@ -57,7 +57,8 @@ public class PicassoUtils {
 		diskCache = new Cache(cacheDir, calculateDiskCacheSize(cacheDir));
 		memoryCache = new LruCache(app);
 
-		okHttpClient = new OkHttpClient.Builder().cache(diskCache).build();
+		// Mapsand: by the app's own way online. As the default Android's can stand there for a moment, and the client would keep it
+		okHttpClient = new OkHttpClient.Builder().cache(diskCache).proxySelector(app.getOnlineDoor().getSelector()).build();
 		Picasso picasso = new Picasso.Builder(app)
 				.downloader(new OkHttp3Downloader(okHttpClient))
 				.memoryCache(memoryCache)
