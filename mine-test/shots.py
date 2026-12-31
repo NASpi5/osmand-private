@@ -208,7 +208,8 @@ if ONLY:
     report.append(("every step", False, "only " + ", ".join(s.name for s in todo)))
 missing = [name for s in todo for name in s.shots if name not in taken]
 report.append(("all screenshots taken", not missing, " ".join(missing) or f"{len(taken)}"))
-crashes = [line for line in sh("logcat -b crash -d").splitlines() if f"Process: {PKG}" in line]
+# The second one is how a crash in a library is told
+crashes = [line for line in sh("logcat -b crash -d").splitlines() if f"Process: {PKG}" in line or f">>> {PKG} <<<" in line]
 report.append(("no crash of the app", not crashes, " ".join(crashes)))
 
 lines = [f'{"PASS" if ok else "FAIL"}  {name}' + (f"  ({detail})" if detail else "") for name, ok, detail in report]
