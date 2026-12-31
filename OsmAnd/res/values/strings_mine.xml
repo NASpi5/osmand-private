@@ -228,6 +228,48 @@
 	<string name="mine_way_all_steps" translatable="false">Show all %1$d steps</string>
 	<string name="mine_way_all_details" translatable="false">Route details</string>
 	<string name="mine_way_options" translatable="false">Route options</string>
+	<string name="mine_options_by_car" translatable="false">For all trips by car</string>
+	<string name="mine_options_by_bicycle" translatable="false">For all trips by bicycle</string>
+	<string name="mine_options_on_foot" translatable="false">For all trips on foot</string>
+	<string name="mine_options_by_profile" translatable="false">For all trips with the profile %1$s</string>
+	<string name="mine_options_tolls" translatable="false">Avoid tolls</string>
+	<string name="mine_options_motorways" translatable="false">Avoid motorways</string>
+	<string name="mine_options_trunk_roads" translatable="false">Avoid trunk roads</string>
+	<string name="mine_options_ferries" translatable="false">Avoid ferries</string>
+	<string name="mine_options_car_trains" translatable="false">Avoid car trains</string>
+	<string name="mine_options_car_trains_about" translatable="false">Such as the one through the Channel Tunnel</string>
+	<string name="mine_options_stairs" translatable="false">Avoid stairs</string>
+	<string name="mine_options_unpaved" translatable="false">Avoid unpaved roads</string>
+	<string name="mine_options_unpaved_paths" translatable="false">Avoid unpaved paths</string>
+	<string name="mine_options_footpaths" translatable="false">Avoid footpaths</string>
+	<string name="mine_options_cobbles" translatable="false">Avoid cobbles</string>
+	<string name="mine_options_tunnels" translatable="false">Avoid tunnels</string>
+	<string name="mine_options_fords" translatable="false">Avoid fords</string>
+	<string name="mine_options_ice_roads" translatable="false">Avoid fords and ice roads</string>
+	<string name="mine_options_rough_roads" translatable="false">Avoid roads for four-wheel drive only</string>
+	<string name="mine_options_borders" translatable="false">Avoid border crossings</string>
+	<string name="mine_options_zones" translatable="false">Avoid low emission zones</string>
+	<string name="mine_options_zones_about" translatable="false">All of London is one: no way leads in or out of it then</string>
+	<string name="mine_options_shortest" translatable="false">Shortest way</string>
+	<string name="mine_options_shortest_about" translatable="false">Fewer miles and less fuel, also where it takes longer</string>
+	<string name="mine_options_prefer_unpaved" translatable="false">Prefer unpaved roads</string>
+	<string name="mine_options_hiking" translatable="false">Prefer hiking routes</string>
+	<string name="mine_options_tactile" translatable="false">Prefer tactile paving</string>
+	<string name="mine_options_tactile_about" translatable="false">Ground marks that can be felt with a cane</string>
+	<string name="mine_options_private" translatable="false">Allow private roads</string>
+	<string name="mine_options_private_about" translatable="false">For places that only some people may go to</string>
+	<string name="mine_options_style" translatable="false">Riding style</string>
+	<string name="mine_options_hills" translatable="false">Hills</string>
+	<string name="mine_options_hills_least" translatable="false">As few as can be</string>
+	<string name="mine_options_hills_fewer" translatable="false">Fewer</string>
+	<string name="mine_options_hills_more" translatable="false">More</string>
+	<string name="mine_options_hills_any" translatable="false">No matter</string>
+	<string name="mine_options_more" translatable="false">More options</string>
+	<string name="mine_options_more_about" translatable="false">Voice, single roads to avoid, following a track, a trial run</string>
+	<string name="mine_options_drop" translatable="false">Remove</string>
+	<string name="mine_options_why" translatable="false">There may be one with less to avoid:</string>
+	<string name="mine_options_unheeded" translatable="false">This way was found online, by a service that does not know these wishes: %1$s</string>
+	<string name="mine_options_unheeded_here" translatable="false">Not kept to</string>
 	<string name="mine_step_head" translatable="false">Head %1$s</string>
 	<string-array name="mine_headings" translatable="false">
 		<item>north</item>
@@ -611,6 +653,7 @@
 	<string name="mine_when_day_before" translatable="false">The day before</string>
 	<string name="mine_when_day_after" translatable="false">The day after</string>
 	<string name="mine_transit_refresh" translatable="false">Refresh</string>
+	<string name="mine_transit_without_stops" translatable="false">Public transport leaves your stops out: these journeys go straight to the destination.</string>
 	<string name="mine_transit_none" translatable="false">No journey found</string>
 	<string name="mine_transit_none_tfl" translatable="false">TfL knows of none for this time. Try another time, or another way to travel.</string>
 	<string name="mine_transit_none_transitous" translatable="false">Transitous knows of none for this time. Try another time, or another way to travel.</string>

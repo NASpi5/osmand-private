@@ -57,10 +57,11 @@ class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val d
 
 /**
  * Why there is no way to list, and what can be done about it: one thing first, and perhaps something [instead]. [note]: what one has to know of that before. It stands
- * under the buttons in small print: they are to be in view as the sheet comes up, however much there is to say.
+ * under the buttons in small print: they are to be in view as the sheet comes up, however much there is to say. [isWayMissing]: it was looked for, and there might be one
+ * if less was to be avoided.
  */
 class RouteTrouble(val title: String, val about: String, val action: String, @DrawableRes val icon: Int = R.drawable.mine_ic_directions, val instead: Instead? = null,
-	val note: String = "", val act: () -> Unit) {
+	val note: String = "", val isWayMissing: Boolean = false, val act: () -> Unit) {
 
 	class Instead(val action: String, @DrawableRes val icon: Int, val act: () -> Unit)
 
@@ -104,7 +105,7 @@ class RouteListState {
  * [chooseStart]: where the trip begins is asked for. [askTrafficKey]: and the key that TomTom tells of the traffic for.
  */
 class RouteList(private val activity: MapActivity, private val routes: OtherRoutes, private val online: OnlineWays, private val tomtom: TomTom, private val planned: PlannedTimes,
-	val asked: AskedTime, private val mapFit: MapFit, private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
+	val asked: AskedTime, val options: WayOptions, private val mapFit: MapFit, private val chooseStart: () -> Unit, private val askTrafficKey: () -> Unit) {
 
 	val state = RouteListState()
 
@@ -335,7 +336,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val ask = if (isOffered) RouteTrouble.Instead(app.getString(R.string.mine_ways_find), R.drawable.mine_ic_globe, ::askOnline) else null
 		// The first one that can help goes first. A server that has said no says so again
 		val all = if (failure != null && !failure.isPassing) listOf(download ?: again) else listOfNotNull(ask, if (failure != null || download == null) again else null, download)
-		return RouteTrouble(title, about, all[0].action, all[0].icon, all.getOrNull(1), if (isOffered) app.getString(R.string.mine_ways_offer) else "", all[0].act)
+		return RouteTrouble(title, about, all[0].action, all[0].icon, all.getOrNull(1), if (isOffered) app.getString(R.string.mine_ways_offer) else "", isWayMissing = shut == null, act = all[0].act)
 	}
 
 	private fun namesOf(missing: MissingMapsCalculationResult?): List<String> =
