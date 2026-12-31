@@ -3219,9 +3219,7 @@ def _():
 
     # Its time has come: the clock goes to a quarter of an hour before the end. A phone that is awake hands an alarm over within a minute or so.
     # The car's sheet is closed before that, or a tap that leads nowhere would not be seen, and OsmAnd's own search is open, which is a window over the map
-    at_map()
-    tap_for(SEARCH_BAR, SEARCH_PAGE)
-    theirs = tap_for("More search options", "Categories", 30, text_only=True)
+    theirs = their_search()
     sh("input keyevent HOME")
     time.sleep(3)
     with later(hours=1.75):
@@ -3836,6 +3834,19 @@ def _():
     tap("Close", 3)
     at_map()
 
+THEIR_SEARCH = "Type to search all"
+
+def their_search():
+    """OsmAnd's own page for a search, which is a window over the map. Its row is the last one of our page, under all that was looked for before."""
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    for _ in range(5):
+        if find("More search options", text_only=True):
+            break
+        finger.move((540, 1900, 540, 900), ms=400, hold=150)
+        time.sleep(1)
+    return tap_for("More search options", THEIR_SEARCH, 30, text_only=True)
+
 def way_open(head, *ends):
     """The directions, by that way of travelling, once they have a route. The bar at the top has both ends, and no other words."""
     def there():
@@ -3988,6 +3999,7 @@ def _():
     page = tap_for(SEARCH_BAR, SEARCH_PAGE)
     sh("input keyevent HOME")
     time.sleep(3)
+    since = now()
     sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a android.intent.action.VIEW -d 'osmand.shortcuts://shortcut?id=navigate_to_home'")
     on = wait_for("Stop navigation", 60)
     time.sleep(4)
@@ -3995,6 +4007,8 @@ def _():
     found = dump("where-shortcut")
     check("the launcher's shortcut for home begins the trip, with no page over it", page and on and not any(n.get("class") == "android.widget.EditText" for n in found),
           [n.get("text") for n in found if n.get("text")][:8])
+    # The map was somewhere else when the app was left
+    check("and the map goes with it", on and not shown(found, "Follow again") and until(lambda: engine_said("the location is an arrow", since), 10))
     if on:
         end_trip()
     at_map()
@@ -4208,7 +4222,7 @@ def later(hours):
         (OUT / f"logcat-before-{len(list(OUT.glob('logcat-before-*'))) + 1}.txt").write_bytes(adb("logcat", "-d"))
         sh("logcat -b main -c")
 
-@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-later beam-kept beam-after", extra=True)
+@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-halted beam-place beam-later beam-kept beam-after", extra=True)
 def _():
     """The phone's place is a blue disc with a beam for the way the phone points, also while somebody walks or sits in a bus, as in Google Maps. It is an arrow on
     a trip only. OsmAnd has the arrow as soon as anything moves the phone. A trip that nobody has ended goes on by itself for a while only, whether the app was
@@ -4319,7 +4333,9 @@ def _():
     time.sleep(2)
     sh("input keyevent HOME")
     time.sleep(2)
+    follows = "Map screen: goes to the location, for a trip that is on since the map was away"
     with later(hours=1):
+        since = now()
         sh("am broadcast -a OSMAND_RESUME_NAVIGATION_SERVICE_ACTION")
         time.sleep(3)
         sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
@@ -4327,8 +4343,36 @@ def _():
         time.sleep(4)
         shot("beam-resumed")
         found = nodes()
+        goes = logged(follows, since)
     check("a trip that somebody halted and went on with elsewhere is still on when the map comes back", on and shown(found, "Stop navigation") and not shown(found, offer, text_only=True),
           (bool(on), [n.get("text") for n in found if n.get("text")][:6]))
+    check("and the map goes to where the phone is on it", goes)
+    # Halted once more, and the app ends a moment later
+    sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
+    time.sleep(2)
+    stop()
+    launched, started, since = time.time(), now(), now()
+    launch(3)
+    offered = until(lambda: shown(nodes(), offer, text_only=True), 60)
+    halted = not find("Stop navigation") and engine_said(disc, since)
+    shot("beam-halted")
+    goes_on = tap_for("Go on", "Stop navigation", 40)
+    check("one that was halted is only offered as well once the app was closed", offered and halted and goes_on, (bool(offered), bool(halted), bool(goes_on)))
+    # Gone on with once more while the map is away, and this time another app brings it back, with a place
+    sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
+    time.sleep(2)
+    sh("input keyevent HOME")
+    time.sleep(2)
+    since = now()
+    sh("am broadcast -a OSMAND_RESUME_NAVIGATION_SERVICE_ACTION")
+    time.sleep(3)
+    follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
+    named = wait_for("British Museum.*", 60, text_only=True)
+    time.sleep(5)
+    shot("beam-place")
+    pin = screen().middle_of(PIN_RED, MAP)
+    check("the place that another app shows stays in view then", named and pin and not logged(follows, since), (bool(named), pin, bool(logged(follows, since))))
+    back()
     # Now the app lives on with it, as it does with every trip, and is on the screen again hours later
     sh("input keyevent HOME")
     time.sleep(3)
@@ -5392,7 +5436,7 @@ def _():
     # The app's own list of shortcuts at its icon
     at_map()
     sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a android.intent.action.VIEW -d 'osmand.shortcuts://shortcut?id=search'")
-    page = wait_for("More search options", 40)
+    page = wait_for(SEARCH_PAGE, 40)
     shot("links-search")
     dump("links-search")
     check("the launcher's shortcut to the search opens our page", page and find(SEARCH_PAGE) and field_text() == "", field_text())
@@ -5409,17 +5453,12 @@ def _():
     check("a way comes in place of the pin for a spot on the map, with no page over it", pinned and led and shown(found, WAYS) and not any(n.get("class") == "android.widget.EditText" for n in found),
           (bool(pinned), bool(led), [n.get("text") for n in found if n.get("text")][:8]))
     # OsmAnd's own search, and OsmAnd's own kinds of links
-    def their_search():
-        """OsmAnd's page for a search, which is a window of its own."""
-        at_map()
-        tap_for(SEARCH_BAR, SEARCH_PAGE)
-        return tap_for("More search options", "Categories", 30, text_only=True)
     theirs = their_search()
     follow("https://osmand.net/map?pin=51.5194,-0.1270")
     there = until(lambda: [g for g in [brought()] if g and g[0] == "place"], 40)
     shot("links-osmand")
     found = dump("links-osmand")
-    check("the place of one of OsmAnd's own links is not behind its search", theirs and there and not shown(found, "Categories"), (bool(theirs), there, [n.get("text") for n in found if n.get("text")][:8]))
+    check("the place of one of OsmAnd's own links is not behind its search", theirs and there and not shown(found, THEIR_SEARCH), (bool(theirs), there, [n.get("text") for n in found if n.get("text")][:8]))
     at_map()
     page = tap_for(SEARCH_BAR, SEARCH_PAGE)
     follow("https://osmand.net/map/navigate/?end=51.5194,-0.1270&profile=pedestrian")

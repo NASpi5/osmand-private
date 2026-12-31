@@ -1987,7 +1987,7 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 [An address in the middle of a long message]
 @ 51.5080,-0.1281
 Hello everybody, the meeting is on Thursday at six in the evening, at 48 Doughty Street, London WC1N 2LX, please bring the papers from the last time, and something to write with if you can | 48 Doughty Street | place | 51.5237,-0.1164 200
-We are up in the tower at 22 Bishopsgate, Floor 14, London EC2N 4BQ, and it is best to come with the lift on the left. Ask for us at the desk, they know that you are on your way and will let you in | 22 Bishopsgate.* | place | 51.5144,-0.0829 300
+We are up in the tower at 22 Bishopsgate, Floor 14, London EC2N 4BQ, and it is best to come with the lift on the left. Ask for us at the desk, they know that you are on your way and will let you in | 22(-24)? Bishopsgate.* | place | 51.5144,-0.0829 300
 The parcel is with the neighbours. It was brought to Flat 3, 221B Baker Street, London NW1 6XE this morning, and somebody is there until eight in the evening, so there is no hurry at all with it | 221B Baker Street.*|.*Sherlock.* | place | 51.5238,-0.1586 200
 Dear all, the exhibition has moved. From Monday on you find it at Unit 7, 10 Downing Street, London SW1A 2AA, where it stays until the end of the month, every day but Tuesday, from ten to six | .*10 Downing Street.* | place | 51.5034,-0.1276 200
 

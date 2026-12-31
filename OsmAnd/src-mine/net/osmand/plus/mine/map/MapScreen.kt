@@ -452,6 +452,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				}
 			}
 		}
+		if (plugin.oldTrip.isNewToMap) {
+			plugin.oldTrip.isNewToMap = false
+			// By the launcher's shortcut for home, or with the button of its notification: as if it had begun here (MapActions.startNavigation), once OsmAnd lets the map move again
+			hudContainer.post {
+				if (app.routingHelper.isFollowingMode) {
+					LOG.info("Map screen: goes to the location, for a trip that is on since the map was away")
+					app.mapViewTrackingUtilities.backToLocationImpl(TRIP_ZOOM, true)
+				}
+			}
+		}
 		doorNotice.onResume()
 		ownWay.renew()
 		quickStart.onResume()
@@ -720,6 +730,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	private fun showCar() {
 		val car = ParkingSpot(app).point ?: return
+		// It is what the map is to show, also on a trip that began while the map was away
+		plugin.oldTrip.isNewToMap = false
 		closeOsmAndPages()
 		closePages()
 		val menu = activity.contextMenu
@@ -1782,6 +1794,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val RIDE_MILLIS = 200L
 		/** The map goes at least so near to a place that is opened from a list. */
 		const val PLACE_ZOOM = 17
+		const val TRIP_ZOOM = 17
 		const val SPOT_ZOOM = 16
 		/** A place that is so near to a point of the route is that point, and one of its name if it is so near. */
 		const val SAME_PLACE_METRES = 15.0
