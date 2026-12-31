@@ -72,9 +72,10 @@ internal class SavedSearch(val lists: List<SavedList>, private val rows: SavedRo
 				}?.let { entry to it }
 			}.ifEmpty { asked.filter { isMeant(typed, it.name) }.map { it to 0 } }
 		}
-		// One that is in several lists has a note in each, and may go by one of these only
+		// One that is in several lists has a note in each, and may go by one of these only. Two of the same list are two places: "Night 1" and "Night 2" of a camp
+		val lists = HashMap<Any, String>()
 		return found.map { (entry, rank) -> entry.found to rank }.sortedWith(compareBy({ it.second }, { it.first.place.metres })).map { it.first }
-			.distinctBy { savedAs(it.place.point) }
+			.filter { row -> row.place.point.let { lists.getOrPut(savedAs(it)) { it.category } == it.category } }
 	}
 
 	/** Each word that was typed is one of the name's with a slip in it. */

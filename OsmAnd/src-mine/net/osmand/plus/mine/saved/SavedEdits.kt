@@ -151,7 +151,7 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 	fun undo() {
 		val gone = removed ?: return
 		removed = null
-		gone.points.forEach(saved::restore)
+		gone.points.forEach { saved.restore(it) }
 		tell("a place is back")
 	}
 

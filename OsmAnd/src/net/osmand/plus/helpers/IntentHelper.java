@@ -723,17 +723,20 @@ public class IntentHelper {
 				if (!name.endsWith(IndexConstants.GPX_FILE_EXT)) {
 					name += IndexConstants.GPX_FILE_EXT;
 				}
-				String fileName = name;
-				AndroidNetworkUtils.downloadFileAsync(url, app.getAppPath(IndexConstants.GPX_IMPORT_DIR + fileName),
-						error -> {
-							if (error == null) {
-								String downloaded = app.getString(R.string.shared_string_download_successful);
-								app.showShortToastMessage(R.string.ltr_or_rtl_combine_via_colon, downloaded, fileName);
-							} else {
-								app.showShortToastMessage(R.string.error_occurred_loading_gpx);
-							}
-							return true;
-						});
+				// Mapsand: not before somebody has said so, and not over a track of that name
+				new net.osmand.plus.mine.map.LinkedTrack(mapActivity).ask(url, name, file -> {
+					AndroidNetworkUtils.downloadFileAsync(url, file,
+							error -> {
+								if (error == null) {
+									String downloaded = app.getString(R.string.shared_string_download_successful);
+									app.showShortToastMessage(R.string.ltr_or_rtl_combine_via_colon, downloaded, file.getName());
+								} else {
+									app.showShortToastMessage(R.string.error_occurred_loading_gpx);
+								}
+								return true;
+							});
+					return kotlin.Unit.INSTANCE;
+				});
 
 				clearIntent(intent);
 				return true;
@@ -938,6 +941,14 @@ public class IntentHelper {
 		if (data != null) {
 			String schemeSpecificPart = data.getSchemeSpecificPart();
 
+			// Mapsand: to an address as well, and by the way to travel that is asked for
+			net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			net.osmand.plus.mine.place.WayLink way = mine == null ? null : net.osmand.plus.mine.place.WayLink.of(data.toString());
+			if (way != null) {
+				mine.setLinkedWay(way);
+				clearIntent(intent);
+				return;
+			}
 			Matcher matcher = Pattern.compile("(?:q|ll)=([\\-0-9.]+),([\\-0-9.]+)(?:.*)").matcher(schemeSpecificPart);
 			if (matcher.matches()) {
 				try {
@@ -950,14 +961,7 @@ public class IntentHelper {
 					app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
 				}
 			} else {
-				// Mapsand: "google.navigation:q=1+Strand" has an address in place of a spot. It is looked for
-				String words = new net.osmand.plus.mine.place.SharedPlace(app).wordsIn(data.toString());
-				if (!Algorithms.isBlank(words) && PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
-					app.getSettings().setSearchRequestToShow(words);
-					mapActivity.readLocationToShow();
-				} else {
-					app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
-				}
+				app.showToastMessage(R.string.navigation_intent_invalid, schemeSpecificPart);
 			}
 			clearIntent(intent);
 		}

@@ -185,6 +185,10 @@ jobs:
           cat out/letters.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.map.SheetLabKt > out/sheets.txt 2>&1 || { echo "::error::a sheet does not go where it is to"; tail -60 out/sheets.txt; exit 1; }
           tail -1 out/sheets.txt
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.location.CompassLabKt > out/compass.txt 2>&1 || { echo "::error::the compass does not point as wanted"; grep -E "WRONG|Exception|wrong$" out/compass.txt; exit 1; }
+          tail -1 out/compass.txt
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.LinksLabKt > out/links.txt 2>&1 || { echo "::error::a link is not read as wanted"; grep -E "WRONG|Exception|wrong$" out/links.txt; exit 1; }
+          tail -1 out/links.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.ways.OnlineWaysLabKt android/mine-test > out/online.txt 2>&1 || { echo "::error::a way that a server tells is not read as wanted"; grep -B2 -A2 -E "WRONG|Exception" out/online.txt | head -80; exit 1; }
           tail -1 out/online.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.HoursLabKt > out/hours.txt 2>&1 || { echo "::error::the hours on holidays are not as wanted"; tail -60 out/hours.txt; exit 1; }

@@ -14,6 +14,8 @@ import net.osmand.plus.shared.SharedUtil;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.measurementtool.GpxApproximationParams;
+import net.osmand.plus.mine.map.MapScreenPlugin;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.routing.GPXRouteParams.GPXRouteParamsBuilder;
 import net.osmand.plus.routing.RoutingHelper;
 import net.osmand.plus.settings.backend.ApplicationMode;
@@ -25,6 +27,7 @@ import org.apache.commons.logging.Log;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 
 public class RestoreNavigationHelper {
 
@@ -62,7 +65,33 @@ public class RestoreNavigationHelper {
 		if (pointToNavigate == null && gpxPath == null) {
 			notRestoreRoutingMode();
 		} else {
-			restoreRoutingModeInner(pointToNavigate, gpxPath);
+			// Mapsand: only one that was on a moment ago goes on by itself
+			MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+			if (mine != null && mine.isTripLongAgo()) {
+				offerTrip(mine, pointToNavigate, gpxPath);
+			} else {
+				restoreRoutingModeInner(pointToNavigate, gpxPath);
+			}
+		}
+	}
+
+	/** Mapsand: puts away a trip that was never ended, and offers to go on with it. */
+	private void offerTrip(@NonNull MapScreenPlugin mine, @Nullable TargetPoint pointToNavigate, @Nullable String gpxPath) {
+		LOG.info("Try to restore route - it was too long ago, and is offered");
+		ApplicationMode mode = settings.getApplicationMode();
+		List<TargetPoint> points = targetPointsHelper.getIntermediatePointsWithTarget();
+		ApplicationMode usual = settings.DEFAULT_APPLICATION_MODE.get();
+		settings.setApplicationMode(usual);
+		routingHelper.setAppMode(usual);
+		notRestoreRoutingMode();
+		if (mapActivity != null) {
+			mine.offerTrip(mapActivity, pointToNavigate != null ? pointToNavigate.getOnlyName() : "", () -> {
+				LOG.info("Try to restore route - somebody goes on with it");
+				settings.setApplicationMode(mode);
+				routingHelper.setAppMode(mode);
+				targetPointsHelper.reorderAllTargetPoints(points, false);
+				restoreRoutingModeInner(pointToNavigate, gpxPath);
+			});
 		}
 	}
 

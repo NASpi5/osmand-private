@@ -48,6 +48,9 @@ class QuickStart(private val activity: MapActivity) {
 		}
 	}
 
+	/** The trip that somebody waits for. */
+	class Kept internal constructor(internal val destination: LatLon, internal val mode: ApplicationMode?, internal val askedAt: Long)
+
 	private val isOnScreen: Boolean get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
 	/** Whether a trip there can begin at once: the phone knows where it is, and nobody would first have to look how to come so far. */
@@ -77,6 +80,19 @@ class QuickStart(private val activity: MapActivity) {
 		isWaiting = true
 		handler.postDelayed(late, LATE_MILLIS)
 		handler.postDelayed(tooLate, TOO_LATE_MILLIS)
+	}
+
+	/** For the screen that comes once the phone is turned. Null if nobody waits. */
+	fun keep(): Kept? = destination?.takeIf { isWaiting }?.let { Kept(it, mode, askedAt) }
+
+	fun restore(kept: Kept) {
+		destination = kept.destination
+		mode = kept.mode
+		askedAt = kept.askedAt
+		isWaiting = true
+		val gone = SystemClock.elapsedRealtime() - askedAt
+		handler.postDelayed(late, (LATE_MILLIS - gone).coerceAtLeast(0))
+		handler.postDelayed(tooLate, (TOO_LATE_MILLIS - gone).coerceAtLeast(0))
 	}
 
 	/** Called when a route has come. */

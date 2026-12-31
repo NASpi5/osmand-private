@@ -154,6 +154,9 @@
 	<string name="mine_trip_leave_out" translatable="false">Leave out %1$s</string>
 	<string name="mine_trip_leave_out_next" translatable="false">Leave out the next stop</string>
 	<string name="mine_trip_end" translatable="false">End the trip</string>
+	<string name="mine_trip_old" translatable="false">Your last trip was not ended</string>
+	<string name="mine_trip_old_to" translatable="false">Your trip to %1$s was not ended</string>
+	<string name="mine_trip_go_on" translatable="false">Go on</string>
 	<string name="mine_trip_options" translatable="false">Route options</string>
 	<string name="mine_trip_voice" translatable="false">Voice</string>
 	<string name="mine_voice_all" translatable="false">Say every turn</string>
@@ -741,6 +744,9 @@
 	<string name="mine_door_vpn_settings" translatable="false">VPN settings</string>
 	<string name="mine_link_unread" translatable="false">Without a connection this link does not say where it leads</string>
 	<string name="mine_link_no_place" translatable="false">This link does not say where a place is</string>
+	<string name="mine_track_linked" translatable="false">Load this track?</string>
+	<string name="mine_track_linked_about" translatable="false">A link asks the app to load %1$s from %2$s and to keep it with your tracks.</string>
+	<string name="mine_track_load" translatable="false">Load</string>
 	<string name="mine_link_switched_off" translatable="false">Following Google\'s short links is switched off under Privacy</string>
 	<string name="mine_engine_not_fetched" translatable="false">Loading the map is switched off under Privacy. This part of it is not on the phone.</string>
 	<string name="mine_privacy" translatable="false">Privacy</string>

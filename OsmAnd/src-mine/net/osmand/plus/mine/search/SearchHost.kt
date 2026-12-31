@@ -19,6 +19,9 @@ internal interface SearchHost {
 	val world: WorldPlaces
 	val photon: Photon
 
+	/** Whether anybody online may be told of the text in the field: see [isToBeTold]. */
+	val mayTell: Boolean get() = true
+
 	/** False for only what the services said before. */
 	val asksWorld: Boolean get() = true
 

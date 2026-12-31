@@ -80,6 +80,8 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	override fun titleOf(result: SearchResult): String = texts.describe(result).title
 
+	override fun savedKeyOf(result: SearchResult): Any? = (result.`object` as? FavouritePoint)?.let { savedAs(it) }
+
 	override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult =
 		result(search(kind, question.isNearMe, question.wishes, near, !question.isBeside))
 

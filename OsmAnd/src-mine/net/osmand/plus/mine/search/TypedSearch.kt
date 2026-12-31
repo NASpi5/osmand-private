@@ -41,6 +41,9 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	private val services = host.services
+
+	/** What somebody pasted, or another app has handed over, may be none of a service's business. */
+	private val mayTell = host.mayTell
 	private val typed = text.trim()
 	private var question = if (host.isChoosing) host.questions.read(typed) else host.ways.read(typed)
 	private var around = host.around(question.isNearMe)
@@ -109,13 +112,15 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		began = from
 		isStarted = true
 		host.isSearching = true
-		host.online = services.offers(asked)
+		host.online = if (mayTell) services.offers(asked) else Online.OFF
 		when {
 			isForPlaces -> findPlaces()
 			question.isRoute || host.ways.isNoName(question) -> findStart()
 			else -> findWhole()
 		}
 	}
+
+	private fun asks(service: SearchService): Boolean = mayTell && services.asks(service)
 
 	/** It is no way whose beginning is still to be found: where that begins has a place, or nobody knows of any. */
 	private val isForPlaces: Boolean get() = question.from.isEmpty() || host.isChoosing
@@ -137,10 +142,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val news = withMore(Found(last, false, text, false, 0), finds.known(text))
 		foreseen = news
 		if (isSpotFirst) finds.spots = news else finds.found = news
-		if (services.asks(SearchService.ARTICLES) && host.world.takes(text)) {
+		if (asks(SearchService.ARTICLES) && host.world.takes(text)) {
 			keep(host.world.remembered(text, host.language()).places, if (isSpotFirst) Service.WORLD_SPOTS else Service.WORLD)
 		}
-		if (services.asks(SearchService.FAR)) {
+		if (asks(SearchService.FAR)) {
 			finds.far = remembered(Service.FAR)
 			finds.farSpots = remembered(Service.FAR_SPOTS)
 		}
@@ -268,7 +273,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 
 	private fun findPlaces() {
 		if (question.isAddress) {
-			if (services.asks(SearchService.POSTCODES)) {
+			if (asks(SearchService.POSTCODES)) {
 				ask(if (submitted) 0 else POSTCODE_PAUSE_MILLIS, Service.POSTCODES) { services.postcode(question.where) }
 			} else {
 				findLine(0)
@@ -278,7 +283,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 		val now = atKnown ?: question
 		now.kind?.takeIf { now.where.isEmpty() || nearestTo != null }?.let { findNearest(it, nearestTo) }
 		if (isSpotFirst) findSpots() else findNames()
-		if (!services.isOn) {
+		if (!mayTell || !services.isOn) {
 			return
 		}
 		if (services.isPostcode(asked)) {
@@ -300,7 +305,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	/** What was said to the first letters is there with what the phone finds, and a question goes out for what that leaves open. */
 	private fun askForWorld(name: String, service: Service) {
 		// A text with a number in it may be somebody's address, and then Wikipedia is not told of the town either
-		if (!services.asks(SearchService.ARTICLES) || !host.world.takes(name) || asked.any(Char::isDigit)) {
+		if (!asks(SearchService.ARTICLES) || !host.world.takes(name) || asked.any(Char::isDigit)) {
 			return
 		}
 		val known = host.world.remembered(name, host.language())
@@ -327,7 +332,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	}
 
 	fun askForNames() {
-		if (services.asks(SearchService.NAMES) && host.online != Online.ASKING) {
+		if (asks(SearchService.NAMES) && host.online != Online.ASKING) {
 			host.online = Online.ASKING
 			host.isSearching = true
 			val middle = host.middle
@@ -340,7 +345,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	 * and then for the place that a kind is to be near to. False if there is nothing left to ask it.
 	 */
 	private fun askFar(): Boolean {
-		if (isCutOff || !host.asksFar || host.online == Online.ASKING || host.online == Online.ANSWERED || !submitted && question.from.isNotEmpty() && !question.isRoute) {
+		if (isCutOff || !mayTell || !host.asksFar || host.online == Online.ASKING || host.online == Online.ANSWERED || !submitted && question.from.isNotEmpty() && !question.isRoute) {
 			return false
 		}
 		val list = list()

@@ -26,6 +26,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override val photon: Photon get() = page.photon
 	override val above: List<RowAbove> get() = state.quick.map { RowAbove(it.text.title, it.result, it.number) }
 	override val isChoosing: Boolean get() = page.isChoosing
+	override val mayTell: Boolean get() = isToBeTold(state.text.text)
 	override var online: Online
 		get() = state.online
 		set(online) {

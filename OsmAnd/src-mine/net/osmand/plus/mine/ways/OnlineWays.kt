@@ -117,7 +117,7 @@ class OnlineWays(private val app: OsmandApplication) {
 		val routing = app.routingHelper
 		if (!routing.isFollowingMode) {
 			backOnline.follow(false)
-		} else if (!routing.isRouteCalculated || routing.isDeviatedFromRoute) {
+		} else if (!routing.isRouteCalculated || routing.isDeviatedFromRoute || routing.isRouteOld) {
 			routing.recalculateRouteDueToSettingsChange(false)
 		}
 	}

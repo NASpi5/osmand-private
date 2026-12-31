@@ -8,23 +8,24 @@ import net.osmand.plus.settings.backend.ApplicationMode
 
 /**
  * Directions as somebody asked for them. [from]: null for where the phone is. How to go is said in words, [travel], or by a profile that
- * was [chosen]; both null for as it was the last time.
+ * was [chosen]; both null for as it was the last time. [stops]: where the way goes by, in their order.
  */
 class AskedWay(val to: LatLon, val name: PointDescription, val from: LatLon? = null, val fromName: PointDescription? = null,
-	private val travel: Travel? = null, private val chosen: ApplicationMode? = null) {
+	private val travel: Travel? = null, private val chosen: ApplicationMode? = null, val stops: List<AskedStop> = emptyList()) {
 
-	/** The profile for it: with words, the first of those in use that goes that way. */
-	fun mode(app: OsmandApplication): ApplicationMode? {
-		if (chosen != null) {
-			return chosen
-		}
-		val base = when (travel) {
-			Travel.WALK -> ApplicationMode.PEDESTRIAN
-			Travel.CYCLE -> ApplicationMode.BICYCLE
-			Travel.DRIVE -> ApplicationMode.CAR
-			Travel.TRANSIT -> ApplicationMode.PUBLIC_TRANSPORT
-			null -> return null
-		}
-		return ApplicationMode.getModesForRouting(app).firstOrNull { it.isDerivedRoutingFrom(base) }
+	/** The profile for it. */
+	fun mode(app: OsmandApplication): ApplicationMode? = chosen ?: travel?.mode(app)
+}
+
+class AskedStop(val at: LatLon, val name: PointDescription)
+
+/** The first of the profiles in use that goes that way. */
+fun Travel.mode(app: OsmandApplication): ApplicationMode? {
+	val base = when (this) {
+		Travel.WALK -> ApplicationMode.PEDESTRIAN
+		Travel.CYCLE -> ApplicationMode.BICYCLE
+		Travel.DRIVE -> ApplicationMode.CAR
+		Travel.TRANSIT -> ApplicationMode.PUBLIC_TRANSPORT
 	}
+	return ApplicationMode.getModesForRouting(app).firstOrNull { it.isDerivedRoutingFrom(base) }
 }

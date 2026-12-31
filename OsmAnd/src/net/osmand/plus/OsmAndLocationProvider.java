@@ -765,7 +765,9 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		if (routingHelper.isFollowingMode()) {
 			if (location == null || isPointAccurateForRouting(location)) {
 				// Update routing position and get location for sticking mode
-				updatedLocation = routingHelper.setCurrentLocation(location, app.getSettings().SNAP_TO_ROAD.get());
+				net.osmand.Location located = routingHelper.setCurrentLocation(location, app.getSettings().SNAP_TO_ROAD.get());
+				// Mapsand: the one that ends a trip has no place on its route any more. The phone is where it is all the same: the dot turned grey at each arrival, until the next fix
+				updatedLocation = located != null ? located : location;
 			}
 		} else if (routingHelper.isRoutePlanningMode() && app.getSettings().getPointToStart() == null) {
 			routingHelper.setCurrentLocation(location, false);
