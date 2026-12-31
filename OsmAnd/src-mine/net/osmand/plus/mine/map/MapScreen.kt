@@ -9,6 +9,7 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
+import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.ActivityCompat
 import net.osmand.PlatformUtil
@@ -614,34 +615,85 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.notice = Notice(R.string.mine_trip_old, R.string.mine_trip_go_on, said, goOn::run)
 	}
 
-	/** The sheet of the parked car, over whatever is open. Right after the start OsmAnd has yet to read where it stands. */
-	private fun openCar() {
+	/** Right after the start OsmAnd has yet to read the saved places, the parked car among them. */
+	private fun withSaved(then: () -> Unit) {
 		val saved = app.favoritesHelper
-		if (!saved.isFavoritesLoaded) {
-			saved.addListener(object : FavoritesListener {
-				override fun onFavoritesLoaded() {
-					saved.removeListener(this)
-					app.runInUIThread { if (!activity.isDestroyed) openCar() }
-				}
-			})
+		if (saved.isFavoritesLoaded) {
+			then()
 			return
 		}
+		saved.addListener(object : FavoritesListener {
+			override fun onFavoritesLoaded() {
+				saved.removeListener(this)
+				app.runInUIThread { if (!activity.isDestroyed) then() }
+			}
+		})
+	}
+
+	/** The sheet of the parked car, over whatever is open. */
+	private fun openCar() = withSaved(::showCar)
+
+	private fun showCar() {
 		val car = ParkingSpot(app).point ?: return
 		closePages()
-		app.settings.setMapLocationToShow(car.latitude, car.longitude, maxOf(activity.mapView.zoom, PLACE_ZOOM), car.getPointDescription(app), false, car)
+		val menu = activity.contextMenu
+		val zoom = maxOf(activity.mapView.zoom, PLACE_ZOOM)
+		if (menu.isVisible && !app.routingHelper.isRoutePlanningMode) {
+			// Its sheet takes the place of the one that is there. By the way below OsmAnd writes into that one, also if it was told to go and is gone a moment later
+			menu.setMapCenter(LatLon(car.latitude, car.longitude))
+			menu.setCenterMarker(true)
+			menu.setMapZoom(zoom)
+			menu.show(LatLon(car.latitude, car.longitude), car.getPointDescription(app), car)
+			return
+		}
+		app.settings.setMapLocationToShow(car.latitude, car.longitude, zoom, car.getPointDescription(app), false, car)
 		activity.readLocationToShow()
 	}
 
-	/** The car stands where the phone is by now: the open sheet can be there for a while. */
+	/** The car stands where the phone is by now: the open sheet can be there for a while. One that was kept somewhere else can be there again for a moment. */
 	fun parkHere(menu: MapContextMenu) {
 		val here = app.locationProvider.lastKnownLocation?.let { LatLon(it.latitude, it.longitude) } ?: menu.latLon ?: return
-		ParkingSpot(app).keep(here)
-		menu.close()
-		openCar()
+		withSaved {
+			val spot = ParkingSpot(app)
+			val before = spot.kept
+			spot.keep(here)
+			showCar()
+			if (before != null) {
+				state.notice = Notice(R.string.mine_parking_moved, R.string.mine_undo) {
+					if (isCarOpen) activity.contextMenu.close()
+					spot.keep(before)
+					activity.refreshMap()
+				}
+			}
+		}
 	}
 
-	/** It has been fetched. For a while it can be there again, with all that was noted down. */
+	private val isCarOpen: Boolean
+		get() = activity.contextMenu.let { it.isVisible && (it.`object` as? FavouritePoint)?.specialPointType == SpecialPointType.PARKING }
+
+	/** Its street is known by now, which its sheet tells. */
+	fun carChanged(car: FavouritePoint) {
+		val menu = activity.contextMenu
+		val at = menu.latLon
+		if (isCarOpen && at != null) {
+			menu.update(at, menu.pointDescription, car)
+		}
+	}
+
+	/** It has been fetched. For a while it can be there again, with all that was noted down. On the way to it, and beside directions, there is no room for that: there it is asked first. */
 	fun forgetCar() {
+		if (!isNavigating && !app.routingHelper.isRoutePlanningMode) {
+			letCarGo()
+			return
+		}
+		AlertDialog.Builder(activity)
+			.setTitle(R.string.mine_parking_clear_sure)
+			.setPositiveButton(R.string.mine_parking_clear) { _, _ -> letCarGo() }
+			.setNegativeButton(R.string.shared_string_cancel, null)
+			.show()
+	}
+
+	private fun letCarGo() {
 		val spot = ParkingSpot(app)
 		val kept = spot.forget() ?: return
 		activity.contextMenu.close()

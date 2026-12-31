@@ -1012,7 +1012,8 @@ public class PointLocationLayer extends OsmandMapLayer
 	}
 
 	private LatLon getMyLocation() {
-		Location location = locationProvider.getLastKnownLocation();
+		// Mapsand: was getLastKnownLocation(). The grey dot is where the phone was last, as in an underground car park, and is to be tapped as well
+		Location location = locationProvider.getLastStaleKnownLocation();
 		if (location != null) {
 			return new LatLon(location.getLatitude(), location.getLongitude());
 		} else {

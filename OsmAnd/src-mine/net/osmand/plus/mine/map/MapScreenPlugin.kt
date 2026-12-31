@@ -28,6 +28,7 @@ import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.parking.ParkingAlarms
+import net.osmand.plus.mine.parking.ParkingWatch
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.place.Wikipedia
@@ -120,6 +121,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val tripVoice = TripVoice(app, registerBooleanPreference("mine_voice_only_warnings", false).makeProfile())
 	val tripLog = TripLog(app)
 
+	private val parkedCar = ParkingWatch(app) { screen?.carChanged(it) }
+
 	/** Whether a trip that was on when the app was closed is to go on by itself. */
 	private val oldTrip = OldTrip(app)
 
@@ -178,6 +181,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		tellNothingOfPhone()
 		// The phone has forgotten them if it was started anew
 		ParkingAlarms(app).renew()
+		app.favoritesHelper.addListener(parkedCar)
 	}
 
 	/**
@@ -343,8 +347,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.forgetCar()
 	}
 
-	/** Nobody has said yet where home is. */
-	val canBeHome: Boolean get() = isActive && app.favoritesHelper.getSpecialPoint(SpecialPointType.HOME) == null
+	/** Nobody has said yet where home is, and it is sure where the phone is: a grey dot can be the place of yesterday. */
+	val canBeHome: Boolean
+		get() = isActive && app.locationProvider.lastKnownLocation != null
+			&& app.favoritesHelper.let { it.isFavoritesLoaded && it.getSpecialPoint(SpecialPointType.HOME) == null }
 
 	fun setHome(menu: MapContextMenu) {
 		screen?.setHome(menu)

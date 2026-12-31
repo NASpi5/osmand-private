@@ -404,7 +404,7 @@
 	<string name="mine_parking_hours" translatable="false">Hours</string>
 	<string name="mine_parking_minutes" translatable="false">Minutes</string>
 	<string name="mine_parking_choose" translatable="false">Choose how long</string>
-	<string name="mine_parking_told" translatable="false">You are told some minutes before the time is over. A phone that sleeps can be a little late with that.</string>
+	<string name="mine_parking_told" translatable="false">You are told some minutes before the time is over. A phone that has lain still for long can be late with that.</string>
 	<string name="mine_parking_no_limit" translatable="false">No limit</string>
 	<string name="mine_parking_note" translatable="false">Level, bay, or what is near</string>
 	<string name="mine_parking_note_title" translatable="false">Parking note</string>
@@ -412,6 +412,8 @@
 	<string name="mine_parking_more" translatable="false">Time limit or note</string>
 	<string name="mine_parking_clear" translatable="false">Clear</string>
 	<string name="mine_parking_gone" translatable="false">Parking spot cleared</string>
+	<string name="mine_parking_clear_sure" translatable="false">Clear the parking spot?</string>
+	<string name="mine_parking_moved" translatable="false">Parking spot moved here</string>
 	<string name="mine_home_here" translatable="false">Set as home</string>
 	<string name="mine_home_kept" translatable="false">Kept as home</string>
 	<string name="mine_history" translatable="false">Recent places and searches</string>

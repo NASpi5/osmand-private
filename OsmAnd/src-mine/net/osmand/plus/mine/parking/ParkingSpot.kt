@@ -31,6 +31,9 @@ class ParkingSpot(private val app: OsmandApplication) {
 
 	val note: String get() = point?.description?.trim().orEmpty()
 
+	/** All of that. Null if nothing was left anywhere. */
+	val kept: Kept? get() = point?.let { Kept(LatLon(it.latitude, it.longitude), since, until, note, it.address) }
+
 	/** It stands [at] this place from now on. What was noted at the one before does not hold here. */
 	fun keep(at: LatLon) = keep(Kept(at, System.currentTimeMillis(), 0, "", null))
 
@@ -40,7 +43,10 @@ class ParkingSpot(private val app: OsmandApplication) {
 		parking.setParkingType(spot.until > 0)
 		parking.setParkingTime(if (spot.until > 0) spot.until else NONE)
 		parking.setParkingPickupDate(spot.since)
-		point?.description = null
+		point?.let {
+			it.description = null
+			it.address = spot.address
+		}
 		app.favoritesHelper.setParkingPoint(spot.at, spot.address, parking.parkingTime, false)
 		write(spot.note)
 		alarms.set(spot.until, spot.address.orEmpty())
@@ -69,11 +75,23 @@ class ParkingSpot(private val app: OsmandApplication) {
 
 	/** The car is no longer there. Gives what was known of it. */
 	fun forget(): Kept? {
-		val kept = point?.let { Kept(LatLon(it.latitude, it.longitude), since, until, note, it.address) }
+		val kept = kept
 		parking?.clearParkingPosition()
 		alarms.set(0, "")
 		LOG.info("Parking: the spot is gone")
 		return kept
+	}
+
+	/** Somebody may have moved or deleted it among the saved places, and its street is found after a while: the alarms go by what there is. */
+	fun follow() {
+		val point = point
+		val until = if (point == null) 0 else until
+		val address = point?.address.orEmpty()
+		if (until != alarms.until) {
+			alarms.set(until, address)
+		} else if (until > 0) {
+			alarms.address = address
+		}
 	}
 
 	private companion object {
