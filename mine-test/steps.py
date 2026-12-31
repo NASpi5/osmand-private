@@ -2867,6 +2867,12 @@ def _():
     check("the place of the car is kept at a tap, and how long it may stay can be said", kept and logged("Trip: the place of the car is kept", since)
           and wait_for("Time limit or note", 5, text_only=True), kept)
     since = now()
+    # "Time limit or note" has come before it
+    pills = shown(nodes(), "Done", text_only=True)
+    if pills:
+        y = middle(pills[0])[1]
+        finger.move((950, y, 250, y), ms=400, hold=150)
+        time.sleep(1)
     tap("Car parks nearby", 1, text_only=True)
     listed = wait_for(PLACES, 60)
     pinned = pins_drawn(since)
@@ -2912,15 +2918,18 @@ def _():
     """A tap on the dot of the location says where one is, and keeps the car there. Its sheet takes a time limit and a note, the phone tells when that time is nearly over, and "Clear" can be taken
     back. Android hands over the word that the time has come when it likes: here the test does."""
     at_map()
+    # Away from the car that an earlier step has left right at the dot, and which would be under the finger
+    adb("emu", "geo", "fix", "-0.1265", "51.5055")
     locate(True)
+    time.sleep(5)
     def alarms():
         """How many of Android's are set to wake it for that."""
         return len(re.findall(r"(?m)^\s+tag=\S*ParkingReceiver", sh("dumpsys alarm")))
     def at_dot():
-        tap("My location", 4)
-        spot = dot()
-        if spot:
-            sh("input tap {} {}".format(*map(int, spot[:2])))
+        close_up()
+        # A sign over the dot can hide it. It is in the middle then
+        spot = dot() or (540, 1184)
+        sh("input tap {} {}".format(*map(int, spot[:2])))
         return wait_for("Your location", 12, text_only=True)
     here = at_dot() or at_dot()
     time.sleep(3)
@@ -2996,6 +3005,7 @@ def _():
     time.sleep(1)
     left = alarms()
     check("and nobody is told of a car that is gone", left == 0, left)
+    adb("emu", "geo", "fix", "-0.1276", "51.5072")
     at_map()
 
 def notices(channel):
