@@ -22,6 +22,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.dashboard.DashboardType
 import net.osmand.plus.dialogs.DirectionsDialogs
+import net.osmand.plus.dialogs.selectlocation.SelectLocationController
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.other.DestinationReachedFragment
@@ -69,6 +70,7 @@ import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.saved.SaveSheet
 import net.osmand.plus.mine.saved.SavedPage
 import net.osmand.plus.mine.saved.SavedPlaces
+import net.osmand.plus.mine.search.NoSpot
 import net.osmand.plus.mine.settings.SettingsPage
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.transit.FollowSheet
@@ -1178,9 +1180,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Whether a place that is to be shown waits for the directions to make room for it. An open list goes: that is not one of its places. */
 	fun makeRoomForPlace(): Boolean {
 		if (tidyMap.isPlaceComing) {
+			if (plugin.isPlaceHandedOver) {
+				closeOsmAndPages()
+			}
 			closePages()
 			closeList()
 		}
+		plugin.isPlaceHandedOver = false
 		return tidyMap.makeRoom().also { isWaiting ->
 			if (isWaiting) {
 				leaveWholeRoute()
@@ -1240,7 +1246,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// Nobody waits long for a trip: it may have nowhere to go by now
 		val isTripComing = app.settings.FOLLOW_THE_ROUTE.get() && !app.routingHelper.run { isFollowingMode || isPauseNavigation } && tripLooks < MOST_TRIP_LOOKS
 		if (areMapsComing || isTripComing) {
-			if (!areMapsComing) {
+			if (!app.isApplicationInitializing) {
+				// Before that nobody has looked for the trip
 				tripLooks++
 			}
 			hudContainer.postDelayed(takeLinkedWay, LINK_STEP_MILLIS)
@@ -1250,13 +1257,24 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		openWay(way)
 	}
 
-	/** OsmAnd's settings, and what it shows beside its map, lie over all of ours. */
+	/** OsmAnd's settings, its own search, the pin for a spot on the map, and what it shows beside its map, lie over all of ours. */
 	private fun closeOsmAndPages() {
 		activity.fragmentsHelper.dismissSettingsScreens()
+		activity.fragmentsHelper.closeQuickSearch()
 		if (activity.dashboard.isVisible) {
 			activity.dashboard.hideDashboard()
 		}
+		val manager = activity.supportFragmentManager
+		if (activity.fragmentsHelper.selectMapLocationFragment != null && !manager.isStateSaved) {
+			SelectLocationController.getExistedInstance<Any>(app)?.setLocationSelectionHandler(NoSpot)
+			// A saved place is moved under that pin as well, and the map takes no tap until that is over
+			activity.mapLayers.contextMenuLayer.quitMovingMarker()
+			manager.popBackStack()
+		}
 	}
+
+	/** An end of a way was chosen on the map, or not. */
+	internal fun spotChosen(kept: SearchPage.Kept, spot: LatLon?) = searchPage.spotChosen(kept, spot)
 
 	/**
 	 * The way that a link asks for: its directions, whatever was open. One end of it, or both, may be there in words only, as the address of a shop is: that is looked for on our

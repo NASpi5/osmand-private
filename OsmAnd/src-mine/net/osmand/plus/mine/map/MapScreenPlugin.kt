@@ -308,6 +308,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 			}
 		}
 
+	/** A place that a link or another app has handed over is about to be shown: what OsmAnd has open over the map makes way for it. */
+	var isPlaceHandedOver = false
+
 	/** Directions from where the phone is, while somebody is asked whether the app may know that. */
 	var waitingWay: AskedWay? = null
 
@@ -319,6 +322,11 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
 		screen.searchFor(words, at)
 		return true
+	}
+
+	/** Back from OsmAnd's screen for a spot under a pin. That outlives a turn of the phone, and the search page that asked for it does not. */
+	internal fun spotChosen(activity: MapActivity, kept: SearchPage.Kept, spot: LatLon?) {
+		screen?.takeIf { it.activity === activity }?.spotChosen(kept, spot)
 	}
 
 	/** It is there also for whoever asks OsmAnd for a search. */

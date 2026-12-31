@@ -30,6 +30,14 @@ public class MapPermissionsResultCallback implements OnRequestPermissionsResultC
 	@Override
 	public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
 			@NonNull int[] grantResults) {
+		if (grantResults.length == 0 && requestCode == net.osmand.plus.OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION) {
+			// Mapsand: nobody has answered. The way that waits for it is not to open with a later answer
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (mine != null) {
+				mine.setWaitingWay(null);
+			}
+		}
 		if (grantResults.length > 0) {
 			OsmandApplication app = activity.getApp();
 

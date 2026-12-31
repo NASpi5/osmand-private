@@ -209,6 +209,11 @@ public class GeoIntentActivity extends OsmandListActivity {
 			try {
 				GeoParsedPoint point = Algorithms.isEmpty(points) ? null : points.get(0);
 				MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+				if (way == null && mine != null) {
+					// Mapsand: one of an earlier link may still wait for the map
+					mine.setLinkedWay(null);
+					mine.setPlaceHandedOver(true);
+				}
 				if (way != null && mine != null) {
 					mine.setLinkedWay(way);
 				} else if (point != null && point.isGeoPoint()) {
