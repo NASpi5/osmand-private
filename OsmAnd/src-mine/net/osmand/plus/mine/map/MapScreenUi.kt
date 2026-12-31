@@ -197,7 +197,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				BarButton(R.drawable.mine_ic_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
 				if (screen.voice.isThere) {
-					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.voice.listen() }
+					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.listen() }
 				}
 				AccountButton { screen.openMenu() }
 			}

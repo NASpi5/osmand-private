@@ -426,7 +426,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			plugin.keptList = listSheet.keep()
 			plugin.keptOpener = listOpener
 			plugin.keptStart = quickStart.keep()
-			plugin.keptRemoved = offered?.takeIf { (notice, _) -> notice === state.notice }?.second
+			// What was removed on the page of the saved places is the later one
+			plugin.keptRemoved = savedPage.edits.removed?.takeIf { savedPage.state.open } ?: offered?.takeIf { (notice, _) -> notice === state.notice }?.second
 		} else {
 			timeWindow.close()
 		}
@@ -1458,7 +1459,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openLayers() = layersSheet.open(state.night)
 
 	/** All kinds of places: behind the last of the chips. */
-	fun openKinds() = kindsSheet.open(state.night)
+	fun openKinds() {
+		if (quickStart.isWaiting) callOffStart()
+		kindsSheet.open(state.night)
+	}
+
+	/** The microphone of the search bar. */
+	fun listen() {
+		if (quickStart.isWaiting) callOffStart()
+		voice.listen()
+	}
 
 	private fun openConfigureMap() {
 		// It would lie over that
@@ -1468,7 +1478,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			AndroidUtils.getCenterViewCoordinates(layersButton))
 	}
 
-	fun showCategory(category: MapCategory) = mapSearch.showCategory(category)
+	fun showCategory(category: MapCategory) {
+		if (quickStart.isWaiting) callOffStart()
+		mapSearch.showCategory(category)
+	}
 
 	/** Like Google Maps: no compass while north is up, unless the profile says otherwise. */
 	private fun hideIdleCompass() {

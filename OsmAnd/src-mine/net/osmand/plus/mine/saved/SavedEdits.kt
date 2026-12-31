@@ -90,7 +90,7 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 					}
 				}
 				if (gone.from?.id == list.id) {
-					removed = RemovedPlace(gone.points, changed)
+					removed = RemovedPlace(gone.points, changed, gone.at)
 				}
 			}
 			tell("a list is changed", changed)
@@ -102,7 +102,7 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		saved.delete(list)
 		removed?.takeIf { gone -> gone.points.any { it.category == list.id } }?.let { gone ->
 			// Out of the others it can come back
-			removed = gone.points.filter { it.category != list.id }.ifEmpty { null }?.let { RemovedPlace(it, gone.from) }
+			removed = gone.points.filter { it.category != list.id }.ifEmpty { null }?.let { RemovedPlace(it, gone.from, gone.at) }
 		}
 		tell("a list is deleted")
 	}
@@ -151,7 +151,7 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 	fun undo() {
 		val gone = removed ?: return
 		removed = null
-		gone.points.forEach { saved.restore(it) }
+		gone.points.forEach { saved.restore(it, gone.at) }
 		tell("a place is back")
 	}
 
