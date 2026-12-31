@@ -3894,7 +3894,10 @@ def _():
         end_trip()
     at = dot()
     shot("beam-after")
-    check("and a disc again once the trip is over", at and find(SEARCH_BAR), at)
+    found = nodes()
+    check("and a disc again once the trip is over", at and shown(found, SEARCH_BAR), at)
+    # OsmAnd's own signs for a car were left on the map after a trip that somebody had gone on with
+    check("nothing of the trip is left on the map", not shown(found, "mph|km/h", text_only=True))
     at_map()
 
 @step("typos", 110, "typos")

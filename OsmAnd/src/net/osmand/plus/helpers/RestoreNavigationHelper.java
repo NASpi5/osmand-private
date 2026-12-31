@@ -106,7 +106,8 @@ public class RestoreNavigationHelper {
 	/** Mapsand: somebody goes on with a trip that was put away. */
 	public void goOn(@NonNull OldTrip.Offer trip) {
 		LOG.info("Try to restore route - somebody goes on with it");
-		settings.setApplicationMode(trip.getMode());
+		// Not as the one that is used when no trip is on: the map goes back to that at its end
+		settings.setApplicationMode(trip.getMode(), false);
 		routingHelper.setAppMode(trip.getMode());
 		// Until its track is read: a destination without a trip counts as left over, and goes
 		settings.FOLLOW_THE_ROUTE.set(true);
