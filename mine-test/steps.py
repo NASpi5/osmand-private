@@ -3769,6 +3769,80 @@ def _():
     tap("Close", 3)
     at_map()
 
+# What one rides on by bicycle, in a line and in the key of its bar; and where there is a lane or a path in the colours of the map, by day and by night
+ON_ROADS = r"(Stairs · )?(No cycle lanes|\d+% (cycle lanes|lanes and paths))( · [\d.,]+ (mi|yd|ft) main roads)?"
+OF_ROADS = r"(Cycle lanes|Paths|Smaller streets|Main roads) (\d+)%"
+MARKS = "More cycle lanes|Fewer main roads|Flatter|No stairs"
+LANES, LANES_DARK = [(0x18, 0x80, 0x38)], [(0x1f, 0x8f, 0x45)]
+
+@step("by bicycle", 600, "bike-ways bike-list bike-dark bike-trip bike-whole bike-hill bike-walk", extra=True)
+def _():
+    """What one rides on, by the phone's own maps: a line in the summary and in each row of the list, a bar with its key, and the route in green where there is a lane or a path."""
+    def on_roads():
+        found = shown(nodes(), ON_ROADS, text_only=True)
+        return [n.get("text") for n in found]
+    def percent(text):
+        told = re.search(r"(\d+)%", text)
+        return int(told[1]) if told else 0
+    # Trafalgar Square to the Tower: along the Embankment there is a track of its own nearly all the way
+    follow("https://www.google.com/maps/dir/?api=1&destination=51.5096,-0.0765&travelmode=bicycling")
+    opened = wait_for(ROUTE, 120)
+    told = until(on_roads, 60)
+    until(lambda: coloured(LANES, ABOVE_WAYS) >= 300, 40)
+    time.sleep(6)
+    shot("bike-ways")
+    green, blue = coloured(LANES, ABOVE_WAYS), coloured(ROUTE_LINE, ABOVE_WAYS)
+    dump("bike-ways")
+    check("the summary says how much of a way by bicycle is on lanes", opened and told and percent(told[0]) >= 40, told)
+    check("the route is green on the map where there is a lane or a path, and blue elsewhere", green >= 300 and blue >= 60, (green, blue))
+    pull_up((540, 1830, 540, 830), "Cycling")
+    time.sleep(2)
+    shot("bike-list")
+    found = dump("bike-list")
+    key = [(m[1], int(m[2])) for m in (re.fullmatch(OF_ROADS, n.get("text", "")) for n in found) if m]
+    check("a bar has the kinds of road with their parts", len(key) >= 2 and 90 <= sum(part for _, part in key) <= 110, key)
+    listed = ways(found)
+    check("each of the other ways has its line on the roads too", all(any(re.fullmatch(ON_ROADS, text) for text in says) for _, says in listed), [says for _, says in listed])
+    marks = [text for n in found for text in n.get("text", "").split(" · ") if re.fullmatch(MARKS, text)]
+    check("one word at most for what speaks for a way", len(marks) == len(set(marks)) or set(marks) == {"No stairs"}, marks)
+    back(1)
+    wait_for(ROUTE, 60)
+    sh("cmd uimode night yes")
+    dark = until(lambda: coloured(LANES_DARK, ABOVE_WAYS) >= 200, 60)
+    time.sleep(3)
+    shot("bike-dark")
+    sh("cmd uimode night no")
+    check("by night as well", dark)
+    until(lambda: coloured(LANES, ABOVE_WAYS) >= 300, 60)
+    going = tap_for("Start|Go", "Stop navigation", 30)
+    time.sleep(8)
+    shot("bike-trip")
+    whole = tap("Whole route", 6)
+    green = until(lambda: [n for n in [coloured(LANES, ABOVE_WAYS)] if n >= 200], 30)
+    shot("bike-whole")
+    check("and on the trip", going and whole and green, (bool(going), bool(whole), green))
+    end_trip()
+    at_map()
+    # Up a hill without a lane
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5504,-0.1406&destination=51.5713,-0.1491&travelmode=bicycling")
+    opened = wait_for(ROUTE, 120)
+    told = until(on_roads, 60)
+    time.sleep(4)
+    shot("bike-hill")
+    found = dump("bike-hill")
+    hilly = shown(found, ".*(Hilly|Some hills).*", text_only=True)
+    check("up to Highgate there are hardly any lanes, and it is hilly", opened and told and percent(told[0]) <= 30 and hilly, (told, [n.get("text") for n in hilly]))
+    high = top_of(found, "Cycling")
+    tap("Walking.*", 2)
+    walks = wait_for(ROUTE, 90)
+    time.sleep(3)
+    shot("bike-walk")
+    found = dump("bike-walk")
+    low = top_of(found, "Walking")
+    check("on foot nothing is said of lanes, and the sheet has no room left for it", walks and not on_roads() and high and low and low >= high + 30, (bool(walks), high, low))
+    tap("Close", 3)
+    at_map()
+
 @step("route points", 240, "route-point route-point-typed route-point-chosen route-turned")
 def _():
     """Where a route ends or starts is asked for on the directions sheet, and found on the search page of the map
