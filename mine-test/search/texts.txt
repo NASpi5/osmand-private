@@ -406,6 +406,14 @@ carnaby street | Carnaby Street.* | list,place | 51.5131,-0.1390
 london, uk | London | place | 51.5074,-0.1278 20000
 51.5007, -0.1246 | 51.50.* | place | 51.5007,-0.1246
 9C3XGV2G+75 | .* | place | 51.5007,-0.1246
+# As the sheet of a dropped pin has them, with the town in place of the first four letters
+GV2G+75 London | .* | place | 51.50072,-0.12462 30
+GV5C+6Q London | .* | place | 51.5080,-0.1281 30
+FXHX+5C London | .* | place | 51.47788,-0.00147 30
+gv69+8r london | .* | place | 51.5108,-0.1304 30
+GV69+8R, London | .* | place | 51.5108,-0.1304 30
+GV2G+75 | .* | place | 51.50072,-0.12462 30
+8FW4V75V+8Q | .* | place | 48.85837,2.29448 30
 
 [Numbers that the map may not have]
 37 oxford street | 37(-39)? Oxford Street | place | 51.5155,-0.1410 2000

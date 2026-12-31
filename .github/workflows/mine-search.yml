@@ -187,6 +187,8 @@ jobs:
           tail -1 out/sheets.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.location.CompassLabKt > out/compass.txt 2>&1 || { echo "::error::the compass does not point as wanted"; grep -E "WRONG|Exception|wrong$" out/compass.txt; exit 1; }
           tail -1 out/compass.txt
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.measure.MeasureLabKt > out/measure.txt 2>&1 || { echo "::error::the line that somebody measures is not where it is to be"; grep -E "WRONG|Exception|wrong$" out/measure.txt; exit 1; }
+          tail -1 out/measure.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.LinksLabKt > out/links.txt 2>&1 || { echo "::error::a link is not read as wanted"; grep -E "WRONG|Exception|wrong$" out/links.txt; exit 1; }
           tail -1 out/links.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.ways.OnlineWaysLabKt android/mine-test > out/online.txt 2>&1 || { echo "::error::a way that a server tells is not read as wanted"; grep -B2 -A2 -E "WRONG|Exception" out/online.txt | head -80; exit 1; }

@@ -3,7 +3,7 @@ package net.osmand.plus.mine.map
 import kotlin.math.abs
 import kotlin.system.exitProcess
 
-/** Where a sheet goes that a finger lets go, and how it gets there. In pixels of a phone with 2.6 of them to a dp. */
+/** Where a sheet goes that a finger lets go, and how it gets there, and how near the map comes to the location. In pixels of a phone with 2.6 of them to a dp. */
 private class SheetLab {
 
 	private var right = 0
@@ -31,7 +31,30 @@ private class SheetLab {
 		check("$what, from the speed of the finger", abs(way.speedAt(0f) - speed) < 1, way.speedAt(0f).toInt())
 	}
 
+	/** [radius]: of the circle in which the phone is, in metres. */
+	private fun nears(what: String, wanted: Double, now: Double, radius: Float) {
+		val zoom = zoomAtLocation(now, zoomOfCircle(radius, 51.5, WIDTH, DENSITY))
+		check(what, abs(zoom - wanted) < 0.1, String.format("%.2f", zoom))
+	}
+
+	private fun turns(what: String, wanted: Double, isTurning: Boolean, radius: Float) {
+		val zoom = zoomWithPhone(isTurning, zoomOfCircle(radius, 51.5, WIDTH, DENSITY))
+		check(what, abs(zoom - wanted) < 0.1, String.format("%.2f", zoom))
+	}
+
 	fun run() {
+		nears("the map comes near from afar", 15.0, 6.0, 20f)
+		nears("not as near where the phone is anywhere in the town", 13.55, 6.0, 1500f)
+		nears("not back from where it was for that", 12.8, 12.8, 20_000f)
+		nears("as it is from half near", 13.4, 13.4, 20f)
+		nears("as it is from near by", 18.0, 18.0, 20f)
+		nears("back until the circle fits", 17.46, 20.0, 100f)
+		nears("and no farther than a country", 7.0, 15.0, 900_000f)
+		nears("as it is where nobody knows how wide the circle is", 19.0, 19.0, 0f)
+		turns("near where the map turns with the phone", 17.0, true, 20f)
+		turns("a little farther off where it is flat again", 16.0, false, 20f)
+		turns("the circle fits there too", 15.14, true, 500f)
+
 		goes("a short slow way up goes back", HALF, HALF, HALF - 150, 0)
 		goes("a fifth of it goes on", FULL, HALF, HALF - 220, 0)
 		goes("the same on the way down", LOW, HALF, HALF + 180, 0)
@@ -71,6 +94,8 @@ private class SheetLab {
 		const val LOW = 1900
 		const val ROOM = 2337
 		const val LEAST = 1050f
+		const val WIDTH = 1080
+		const val DENSITY = 2.625
 	}
 }
 
