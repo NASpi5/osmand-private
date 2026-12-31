@@ -77,6 +77,9 @@ internal class EngineRoute(
 	private var turns = ""
 	private var turnsSaid = false
 
+	/** What they were made of. */
+	private var turnsTold: Any? = null
+
 	// What the arrows were last worked out for, and when: [turnsDue]
 	private var turnsRoute: RouteCalculationResult? = null
 	private var turnsPoint = -1
@@ -201,20 +204,28 @@ internal class EngineRoute(
 
 	/**
 	 * The arrows at the turns of the route that OsmAnd would paint now, each a line along the route through a
-	 * turn; null for none. The engine draws them in white on the route's line, with a head where each ends.
+	 * turn; null for none, but for the one turn that somebody looks at before setting off ([EngineOverlays.step]).
+	 * The engine draws them in white on the route's line, with a head where each ends. A route on foot is a row of
+	 * dots: there they have an edge in its colour.
 	 */
 	fun showTurns(arrows: List<List<RouteActionPoint>>?) {
+		val wanted = arrows ?: EngineOverlays.step
+		if (wanted === turnsTold) {
+			return
+		}
+		val edge = if (isWalked) colour else Color.WHITE
+		val head = if (isWalked) EngineImages.TURN_HEAD + "/" + EngineOverlays.hex(colour) else EngineImages.TURN_HEAD
 		val made = EngineOverlays.Lines()
 		val heads = StringBuilder()
 		var count = 0
-		if (arrows != null) {
-			for (arrow in arrows) {
+		if (wanted != null) {
+			for (arrow in wanted) {
 				val last = arrow.size - 1
 				if (last < 1) {
 					continue
 				}
 				count++
-				made.begin(TURN, Color.WHITE, Color.WHITE)
+				made.begin(TURN, Color.WHITE, edge)
 				for (point in arrow) {
 					made.point(point.location.latitude, point.location.longitude)
 				}
@@ -226,6 +237,7 @@ internal class EngineRoute(
 					before--
 				}
 				heads.append(",{\"type\":\"Feature\",\"properties\":{\"kind\":\"").append(TURN_HEAD)
+					.append("\",\"image\":\"").append(head)
 					.append("\",\"turn\":").append(Math.round(arrow[before].location.bearingTo(end)))
 					.append("},\"geometry\":{\"type\":\"Point\",\"coordinates\":[")
 					.append(end.longitude).append(',').append(end.latitude).append("]}}")
@@ -234,11 +246,13 @@ internal class EngineRoute(
 		val lines = made.toString()
 		val now = if (lines.isEmpty()) "" else lines + heads
 		if (now == turns) {
+			turnsTold = wanted
 			return
 		}
 		val source = source(TURNS_SOURCE) ?: return
 		source.setGeoJson(EngineOverlays.collection(now))
 		turns = now
+		turnsTold = wanted
 		if (!turnsSaid && count > 0) {
 			turnsSaid = true
 			LOG.info("Map engine: draws the arrows at the route's turns, $count in view")
@@ -287,6 +301,7 @@ internal class EngineRoute(
 		shown = false
 		turns = ""
 		turnsSaid = false
+		turnsTold = null
 		turnsRoute = null
 		route = null
 		traffic = null

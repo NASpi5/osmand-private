@@ -4,6 +4,7 @@ import gnu.trove.list.array.TIntArrayList
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.traffic.Flow
 import net.osmand.plus.mine.traffic.RouteTraffic
+import net.osmand.plus.views.layers.RouteActionPoint
 import net.osmand.util.MapUtils
 import org.json.JSONObject
 import java.util.Locale
@@ -317,6 +318,17 @@ object EngineOverlays {
 	fun setMeasured(points: List<LatLon>) {
 		measured = points
 		listener?.onMeasured()
+	}
+
+	/**
+	 * The way through the one turn that is looked at before anybody sets off (mine.directions.StepPage). The engine has an arrow there, as at all turns on a trip:
+	 * OsmAnd's route layer has it draw that with the next frame of the map ([EngineRoute.showTurns]). Null without one.
+	 */
+	internal var step: List<List<RouteActionPoint>>? = null
+		private set
+
+	fun setStep(points: List<RouteActionPoint>?) {
+		step = points?.let { listOf(it) }
 	}
 
 	/** The line around the place, and its inside where the corners lead back to the first. */
@@ -704,7 +716,7 @@ object EngineOverlays {
 	internal fun spot(latitude: Double, longitude: Double): String = String.format(Locale.US, "%.5f,%.5f", latitude, longitude)
 
 	/** "#rrggbb", as the style's to-color reads it. */
-	private fun hex(colour: Int): String = String.format(Locale.US, "#%06x", colour and 0xFFFFFF)
+	internal fun hex(colour: Int): String = String.format(Locale.US, "#%06x", colour and 0xFFFFFF)
 
 	/** To about a hand's width, which keeps the text short. */
 	private fun rounded(degrees: Double): Double = Math.round(degrees * 1e6) / 1e6

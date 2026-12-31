@@ -38,6 +38,8 @@ SWAP = "Swap start and destination"
 CARD_FOOT = 400
 # The map between that card and the low sheet of the directions
 ABOVE_WAYS = (0, CARD_FOOT, 1080, 1640)
+# The map while the steps of a way are gone through one by one: under the bar with their words, over the phone's own bar
+STEP_MAP = (0, 518, 1080, 2337)
 METRIC = r"(≈ ?)?[\d.,]+ ?(m|km)"
 # Where the location's dot can be seen: not under the search bar, nor beside the buttons, which are blue too
 DOT_BOX = (0, 480, 900, 2330)
@@ -258,6 +260,12 @@ def spots(seen, colours, box, near=6, step=6):
     width = (x2 - x1 + step - 1) // step
     return [(x1 + i % width * step, y1 + i // width * step) for i, p in enumerate(seen.sample(box, step))
             if any(all(abs(a - b) <= near for a, b in zip(p, c)) for c in colours)]
+
+def off_route(box):
+    """How many pixels the nearest bit of the route is from the middle of that part of the map; None where there is none within a finger's width or two."""
+    x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+    line = spots(screen(), ROUTE_LINE, (x - 200, y - 200, x + 200, y + 200))
+    return min((round(math.hypot(a - x, b - y)) for a, b in line), default=None)
 
 def top_of(found, pattern, text_only=False):
     """How far down the screen the first of them is."""
@@ -3747,7 +3755,7 @@ def _():
         wait_map(ABOVE_WAYS, 20)
     check("a tap beside the sheet leaves the whole map to the route, the next tap or Back brings the sheet back",
           all(whole), whole)
-    # The steps under them. A tap on one lowers the sheet and shows its turn on the map
+    # The steps under them. A tap on one shows its turn on the map, and Back leads to the list again
     opened = tap_for("Steps", "Head (north|south|east|west).*", 20)
     time.sleep(3)
     shot("route-steps")
@@ -3756,18 +3764,17 @@ def _():
     check("the steps of the route are listed, the way to set off first",
           opened and len(turns) >= 4 and turns[0].get("text").startswith("Head "), [n.get("text") for n in turns[:6]])
     if len(turns) >= 3:
-        before, high = screen(), top_of(found, "Driving")
+        words, high = turns[2].get("text"), bounds(turns[2])[1]
         sh("input tap {} {}".format(*middle(turns[2])))
-        lowered = until(lambda: [y for y in [top_of(nodes(), "Driving")] if y and y > high + 400], 20)
-        wait_map((0, CARD_FOOT, 1080, 1300), 40)
+        one = wait_for(r"Step 3 of \d+", 20, text_only=True)
+        wait_map(STEP_MAP, 40)
         shot("route-step")
-        dump("route-step")
-        # The sheet leaves the map above it up to the card, and the turn is in the middle of that
-        middle_ = (540, (CARD_FOOT + (lowered[0] if lowered else 1700)) // 2)
-        line = spots(screen(), ROUTE_LINE, (middle_[0] - 200, middle_[1] - 200, middle_[0] + 200, middle_[1] + 200))
-        away = min((math.hypot(x - middle_[0], y - middle_[1]) for x, y in line), default=None)
-        check("a tap on a step shows its turn on the map", lowered and away is not None and away <= 90,
-              f"the route is {away} pixels from the middle at {middle_}")
+        found = dump("route-step")
+        away = off_route(STEP_MAP)
+        check("a tap on a step shows its turn on the map", one and shown(found, re.escape(words), text_only=True) and not shown(found, WAYS) and away is not None and away <= 60, (bool(one), away))
+        back(1)
+        again_ = until(lambda: [y for y in [top_of(nodes(), re.escape(words), text_only=True)] if y and abs(y - high) <= 12], 20)
+        check("Back leads to the list, where it was", again_ and find(WAYS), (high, again_))
     if on_engine():
         # On foot the ways are rows of dots, the others too: their dots were not drawn at all, for a mistake in the style
         since = now()
@@ -3788,6 +3795,120 @@ ON_ROADS = r"(Stairs · )?(No cycle lanes|\d+% (cycle lanes|lanes and paths))( �
 OF_ROADS = r"(Cycle lanes|Paths|Smaller streets|Main roads) (\d+)%"
 MARKS = "More cycle lanes|Fewer main roads|Flatter|No stairs"
 LANES, LANES_DARK = [(0x18, 0x80, 0x38)], [(0x1f, 0x8f, 0x45)]
+
+@step("step by step", 900, "step-first step-next step-swiped step-dark step-walk step-heights step-list", extra=True)
+def _():
+    """Whoever sets off from somewhere else can go through the way beforehand: one turn after the other from close by, with an arrow through it, by two buttons or by a finger on the words. On foot and
+    by bicycle the heights are at the foot, and a finger along them takes the map along the way."""
+    def at(number):
+        return wait_for(rf"Step {number} of \d+", 20, text_only=True)
+    def number():
+        told = [re.fullmatch(r"Step (\d+) of (\d+)", n.get("text", "")) for n in nodes()]
+        return next(((int(m[1]), int(m[2])) for m in told if m), None)
+    def can(name):
+        hits = shown(nodes(), name)
+        return hits and hits[0].get("enabled") == "true"
+    # King's Cross to the British Museum
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5308,-0.1238&destination=51.5194,-0.1270&travelmode=driving")
+    opened = wait_for(ROUTE, 120)
+    until(lambda: find("Preview", text_only=True), 20)
+    since = now()
+    first = tap_for("Preview", r"Step 1 of \d+", 20, text_only=True)
+    wait_map(STEP_MAP, 40)
+    shot("step-first")
+    found = dump("step-first")
+    away = off_route(STEP_MAP)
+    alone = not any(shown(found, name) for name in (WAYS, SWAP, "Map layers"))
+    check("from elsewhere the way can be looked at step by step", opened and first and shown(found, "Head .*", text_only=True) and alone and away is not None and away <= 60, (bool(opened), bool(first), alone, away))
+    check("before the first step there is none", not can("Previous step") and can("Next step"))
+    tap("Next step", 1)
+    second = at(2)
+    wait_map(STEP_MAP, 40)
+    shot("step-next")
+    dump("step-next")
+    away = off_route(STEP_MAP)
+    check("a button leads to the next turn, in the middle of the map", second and away is not None and away <= 60, (bool(second), away))
+    if on_engine():
+        check("an arrow goes through it", until(lambda: engine_said("draws the arrows at the route's turns, 1 in view", since), 10))
+    finger.move((900, 430, 200, 430), ms=180)
+    third = at(3)
+    wait_map(STEP_MAP, 40)
+    shot("step-swiped")
+    dump("step-swiped")
+    away = off_route(STEP_MAP)
+    check("a finger on the words does so too", third and away is not None and away <= 60, (bool(third), away))
+    # A tap beside the way does nothing, a finger moves the map, and a tap on the words brings it back
+    sh("input tap 200 1000")
+    time.sleep(2)
+    still = at(3)
+    finger.move((540, 1500, 540, 900), ms=500, hold=200)
+    time.sleep(1)
+    gone = off_route(STEP_MAP)
+    sh("input tap 540 430")
+    time.sleep(3)
+    away = off_route(STEP_MAP)
+    check("a tap on the map does nothing, and one on the words brings the turn back", still and (gone is None or gone > 60) and away is not None and away <= 60, (bool(still), gone, away))
+    tap("Previous step", 1)
+    before = at(2)
+    whole = (number() or (0, 0))[1]
+    for _ in range(whole):
+        if not can("Next step"):
+            break
+        tap("Next step", 0.5)
+    last = number()
+    end = shown(nodes(), "Arrive at.*", text_only=True)
+    check("the last one is where one arrives", before and last and last[0] == last[1] and end and not can("Next step"), last)
+    back(1)
+    check("Back leads to the directions", wait_for(WAYS, 20) and find("Preview", text_only=True) and find(ROUTE))
+    tap("Close", 3)
+    # From Kentish Town up to Highgate on foot
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5504,-0.1406&destination=51.5713,-0.1491&travelmode=walking")
+    wait_for(ROUTE, 120)
+    until(lambda: shown(nodes(), ".*(Hilly|Some hills).*", text_only=True), 40)
+    tap_for("Preview", r"Step 1 of \d+", 20, text_only=True)
+    tap("Next step", 1)
+    heights = wait_for(".*(Hilly|Some hills) · .*", 20, text_only=True)
+    wait_map((0, 520, 1080, 1950), 40)
+    shot("step-walk")
+    found = dump("step-walk")
+    foot = top_of(found, ".*(Hilly|Some hills) · .*", text_only=True) or 2100
+    check("on foot the heights of the way are at the foot", heights and foot > 1900, foot)
+    chart = foot + 160
+    finger.move((120, chart, 760, chart), ms=1500, hold=300)
+    along = number()
+    middle_ = (540, (518 + foot - 40) // 2)
+    dot = screen().middle_of(HOME_SIGN, (middle_[0] - 60, middle_[1] - 60, middle_[0] + 60, middle_[1] + 60))
+    time.sleep(2)
+    shot("step-heights")
+    dump("step-heights")
+    check("a finger along them takes the map along the way", along and along[0] > 3 and dot and math.hypot(dot[0] - middle_[0], dot[1] - middle_[1]) <= 30, (along, dot, middle_))
+    sh("cmd uimode night yes")
+    time.sleep(3)
+    dark = screen().brightness((0, 180, 1080, 500)) < 90
+    shot("step-dark")
+    sh("cmd uimode night no")
+    check("by night it is dark", dark)
+    back(1)
+    wait_for(WAYS, 20)
+    # One in the list that one has to pull for
+    tap_for("Steps", "Head .*", 20)
+    finger.move((540, 1900, 540, 1100), ms=500, hold=300)
+    time.sleep(1)
+    turns = shown(dump("step-list"), STEP, text_only=True)
+    shot("step-list")
+    one = next((n for n in turns if bounds(n)[1] > 900), None)
+    if one is not None:
+        words, high = one.get("text"), bounds(one)[1]
+        sh("input tap {} {}".format(*middle(one)))
+        there = until(lambda: number() and shown(nodes(), re.escape(words), text_only=True) and not find(WAYS), 20)
+        back(1)
+        again_ = until(lambda: [y for y in [top_of(nodes(), re.escape(words), text_only=True)] if y and abs(y - high) <= 12], 20)
+        check("so does a tap on a step in the list, which is where it was after Back", there and again_, (words, bool(there), high, again_))
+    else:
+        check("so does a tap on a step in the list, which is where it was after Back", False, [n.get("text") for n in turns])
+    back(1)
+    tap("Close", 3)
+    at_map()
 
 @step("by bicycle", 600, "bike-ways bike-list bike-dark bike-trip bike-whole bike-hill bike-walk", extra=True)
 def _():
@@ -4209,8 +4330,8 @@ def _():
     first, last = (top_of(found, name, text_only=True) for name in (".*King.s Cross.*", "(The )?British Museum.*"))
     check("a start is chosen first, then a place that was looked for before, and the way leads from the one to the other",
           other and named and there and said and route and first and last and first < last < CARD_FOOT, (first, last))
-    check("there is nothing to set off on from there: the steps come first",
-          shown(found, "Steps", text_only=True) and not shown(found, "Start", text_only=True))
+    check("there is nothing to set off on from there, but the way can be looked at",
+          all(shown(found, name, text_only=True) for name in ("Preview", "Steps")) and not shown(found, "Start", text_only=True))
     tap("Close", 3)
     # A spot of the map under a pin. The other end is known, so the directions come right after OsmAnd's screen for that, and the app ended there. A phone that is
     # turned meanwhile has made another screen of the map, and the spot is for that one

@@ -90,6 +90,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** And what somebody measures, with the place that it began at. */
 	internal var keptMeasure: Pair<Measured, OpenPlace?>? = null
 
+	/** And which step of a way was looked at. */
+	internal var keptStep: Int? = null
+
 	/** And what was asked about the parked car, with what was typed there. */
 	internal var keptParking: Pair<Any, ParkingCard>? = null
 

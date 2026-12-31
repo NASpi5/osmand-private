@@ -8,11 +8,20 @@ import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.track.helpers.GpxUiHelper
 import net.osmand.plus.utils.OsmAndFormatter
+import net.osmand.util.MapUtils
 import java.util.WeakHashMap
 import kotlin.math.abs
 
 /** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. [metresUp]: for who holds it against another. */
-class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val metresUp: Double, val heights: List<Float>)
+class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val metresUp: Double, val heights: List<Float>) {
+
+	/** How high it is after a [part] of the way, from 0 to 1. */
+	fun heightAt(part: Float): Float {
+		val at = part.coerceIn(0f, 1f) * heights.lastIndex
+		val before = at.toInt()
+		return heights[before] + (heights[minOf(before + 1, heights.lastIndex)] - heights[before]) * (at - before)
+	}
+}
 
 @get:StringRes
 internal val WayMark.title: Int
@@ -59,16 +68,24 @@ class FactsOfWays(private val app: OsmandApplication, private val online: Online
 		if (!analysis.hasElevationData() || points == null || route.wholeDistance < LEAST_METRES) {
 			return null
 		}
-		val known = points.filter { !it.ele.isNaN() }
+		// How far along the way each point is whose height is known, and that height
+		val known = ArrayList<Pair<Double, Double>>()
+		var metres = 0.0
+		points.forEachIndexed { index, point ->
+			if (index > 0) {
+				metres += MapUtils.getDistance(points[index - 1].lat, points[index - 1].lon, point.lat, point.lon)
+			}
+			if (!point.ele.isNaN()) {
+				known.add(metres to point.ele)
+			}
+		}
 		if (known.size < 2) {
 			return null
 		}
-		val lowest = known.minOf { it.ele }
+		val lowest = known.minOf { it.second }
 		// A street that rises by a step is not to look like a mountain
-		val range = maxOf(known.maxOf { it.ele } - lowest, LEAST_RANGE_METRES)
-		val every = maxOf(1, known.size / CHART_POINTS)
-		val heights = known.filterIndexed { index, _ -> index % every == 0 || index == known.lastIndex }
-			.map { ((it.ele - lowest) / range).toFloat() }
+		val range = maxOf(known.maxOf { it.second } - lowest, LEAST_RANGE_METRES)
+		val heights = atEqualSteps(known, metres).map { ((it - lowest) / range).toFloat() }
 		val upPerKm = analysis.diffElevationUp / (route.wholeDistance / 1000.0)
 		val downPerKm = abs(analysis.diffElevationDown) / (route.wholeDistance / 1000.0)
 		val steepness = maxOf(upPerKm, downPerKm)
@@ -79,6 +96,20 @@ class FactsOfWays(private val app: OsmandApplication, private val online: Online
 		}
 		return RouteClimb(about, OsmAndFormatter.getFormattedAlt(analysis.diffElevationUp, app),
 			OsmAndFormatter.getFormattedAlt(analysis.diffElevationDown, app), analysis.diffElevationUp, heights)
+	}
+
+	/** So that a place on the chart is as far along it as on the way: a bend has many points, and a straight road two. */
+	private fun atEqualSteps(known: List<Pair<Double, Double>>, metres: Double): List<Double> {
+		var next = 1
+		return List(CHART_POINTS + 1) { index ->
+			val at = metres * index / CHART_POINTS
+			while (next < known.lastIndex && known[next].first < at) {
+				next++
+			}
+			val (from, low) = known[next - 1]
+			val (to, high) = known[next]
+			low + (high - low) * if (to > from) ((at - from) / (to - from)).coerceIn(0.0, 1.0) else 1.0
+		}
 	}
 
 	private companion object {

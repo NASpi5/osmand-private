@@ -112,13 +112,17 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	@Volatile
 	private var offered: Offered? = null
 
+	/** The map is to have the chosen one alone: its steps are gone through one by one ([StepPage]). */
+	@Volatile
+	var isAlone = false
+
 	/** The routes beside the chosen one, on the map. The same list until they change. */
 	val shown: List<RouteCalculationResult>
-		get() = if (isPlanning()) others else if (routing.isFollowingMode) offered?.routes ?: emptyList() else emptyList()
+		get() = if (isAlone) emptyList() else if (isPlanning()) others else if (routing.isFollowingMode) offered?.routes ?: emptyList() else emptyList()
 
 	/** The ways with a bubble on the map. The same list until they change. */
 	val marked: List<RouteWay>
-		get() = if (routing.isFollowingMode) offered?.ways ?: emptyList() else ways
+		get() = if (isAlone) emptyList() else if (routing.isFollowingMode) offered?.ways ?: emptyList() else ways
 
 	/** What the bubble of a way says: how long it takes, and in a second line what sets it apart. */
 	fun labelOf(way: RouteWay): String {

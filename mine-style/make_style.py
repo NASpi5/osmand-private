@@ -22,7 +22,8 @@ What the app (mine/engine) expects of a style:
   "town/<inside>/<edge>" (the ring where a town is, far out), "shield/<fill>/<edge>/<letters>" and
   "junction/<fill>/<edge>/<letters>" (the signs behind a road's and a junction's number), "oneway/<colour>" (the
   arrow of a one-way street, pointing right),
-  "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up),
+  "mapsand-dot", "pin/<icon>", "mapsand-turn-head" (the head of the arrow at a turn, pointing up; with "/<edge>"
+  it has an edge in that colour), which the app names itself in the "image" of each of "mapsand-turns",
   "arrow/<colour>" (the arrows along a track, pointing right), and the signs of saved places, of those along a
   track and of its ends, those of map markers, the lines of a journey and the times of the ways to go, which
   the app names itself in the "image" of each place of "mapsand-saved", "mapsand-track-points", "mapsand-tracks",
@@ -592,10 +593,13 @@ def make(night, satellite=False):
     # ends, turned the way the route goes on (EngineRoute.showTurns). From near by only: where the map shows all
     # of a way in a town one of them reaches the next, and the route is a white line with a blue edge
     turns = {"source": "mapsand-turns", "minzoom": 14}
+    # On foot the way is a row of dots, and white would be lost between them: there the arrow has an edge
+    add("mapsand-turn-edge", "line", filter=["all", ["==", ["get", "kind"], "turn"], ["!=", ["get", "edge"], ["get", "colour"]]],
+        **turns, layout=round_line, paint={"line-color": ["to-color", ["get", "edge"]], "line-width": widths(8, 3.5, 12, 5.5, 16, 7.5, 20, 12)})
     add("mapsand-turn", "line", filter=["==", ["get", "kind"], "turn"], **turns, layout=round_line,
         paint={"line-color": "#ffffff", "line-width": widths(8, 1.4, 12, 2.2, 16, 3, 20, 4.8)})
     add("mapsand-turn-head", "symbol", filter=["==", ["get", "kind"], "head"], **turns,
-        layout={"icon-image": "mapsand-turn-head", "icon-anchor": "bottom", "icon-rotate": ["get", "turn"],
+        layout={"icon-image": ["get", "image"], "icon-anchor": "bottom", "icon-rotate": ["get", "turn"],
                 "icon-rotation-alignment": "map", "icon-allow-overlap": True, "icon-ignore-placement": True,
                 "icon-size": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.47, 12, 0.73, 16, 1, 20, 1.6]})
 

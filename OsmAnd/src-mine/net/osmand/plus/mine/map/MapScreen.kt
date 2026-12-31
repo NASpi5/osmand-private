@@ -41,6 +41,7 @@ import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.directions.RouteTaps
+import net.osmand.plus.mine.directions.StepPage
 import net.osmand.plus.mine.directions.WayOptions
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
@@ -173,6 +174,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
+	private val stepPage = StepPage(activity, routeList, plugin.otherRoutes, routePoints, mapFit, state, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
 	private val ownWay = plugin.ownWay
 	private val doorNotice = DoorNotice(activity, state, { settingsPage.openPrivacy(night = state.night) }) {
@@ -264,10 +266,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		measurePage.follow(state.night)
 		rideOnSheet()
 		// On its side the phone can have its camera there, and the buttons keep clear of that
-		scale.follow(mapFoot(), (hud.right - hudContainer.width).toFloat(), if (visibility == View.VISIBLE) hudContainer.alpha else 0f)
+		scale.follow(mapFoot(), (hud.right - hudContainer.width - stepPage.aside).toFloat(), if (visibility == View.VISIBLE) hudContainer.alpha else 0f)
 		namePlace()
 		transitSheet.follow(state.night)
 		directions.follow()
+		stepPage.follow(state.night)
 		routePoints.follow()
 		routeButtons.follow()
 		tidyMap.onFrame()
@@ -290,14 +293,14 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** What a finger does on the map of the directions. */
 	val routeTaps = RouteTaps(activity, object : RouteTaps.Screen {
 		override val hasDirections: Boolean get() = wholeRoute || activity.mapRouteInfoMenu.isVisible
-		override val isCovered: Boolean get() = transitSheet.isOpen
+		override val isCovered: Boolean get() = transitSheet.isOpen || stepPage.isOpen
 		override val hasLine: Boolean get() = transitSheet.isOverMap
 		override val isPlanning: Boolean get() = tidyMap.isPlanning && activity.pointToNavigate != null
 		override fun openBeside(open: () -> Boolean): Boolean = tidyMap.openBeside(open)
 		override fun onNothing() {
 			if (hasLine) {
 				transitSheet.sheet.moveTo(SheetHeight.LOW)
-			} else if (!showRouteSheet() && !showWholeRoute()) {
+			} else if (!stepPage.isOpen && !showRouteSheet() && !showWholeRoute()) {
 				activity.mapRouteInfoMenu.hide()
 			}
 		}
@@ -398,6 +401,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.onSetOff = ::onSetOff
 		transitSheet.onSearchAgain = { searchPage.reopen(state.night) }
 		routePoints.edgeOver = transitSheet::edge
+		routeList.onStep = stepPage::open
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
 			if (isNavigating) navigation.covered else if (state.barVisible) state.barFoot else 0
@@ -444,6 +448,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			measurePage.open(way, app.daynightHelper.isNightMode(ThemeUsageContext.MAP))
 		}
 		plugin.keptMeasure = null
+		plugin.keptStep?.let(stepPage::restore)
+		plugin.keptStep = null
 	}
 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
@@ -488,6 +494,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			plugin.keptOpener = listOpener
 			plugin.keptStart = quickStart.keep()
 			plugin.keptMeasure = if (measurePage.isOpen) measurePage.state.way to measuredFrom else null
+			plugin.keptStep = stepPage.keep()
 			// What was removed on the page of the saved places is the later one
 			plugin.keptRemoved = savedPage.edits.removed?.takeIf { savedPage.state.open } ?: offered?.takeIf { (notice, _) -> notice === state.notice }?.second
 		} else {
@@ -521,6 +528,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		scale.detach()
 		ownWay.rest()
 		measurePage.detach()
+		stepPage.detach()
 		followSheet.detach()
 		navigation.detach()
 		followOnBack.remove()
@@ -1127,7 +1135,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			sheet.getLocationInWindow(spot)
 			spot[1]
 		} else {
-			higher(if (isBeside) null else higher(edgeOfOurs(spot), measurePage.edge(spot)), navigation.edge(spot))
+			higher(if (isBeside) null else higher(edgeOfOurs(spot), higher(measurePage.edge(spot), stepPage.edge(spot))), navigation.edge(spot))
 		}
 		// One that comes up over the other takes them along once it is the higher one
 		val top = higher(under, if (isBeside) null else transitSheet.edge(spot))
@@ -1351,6 +1359,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			click(R.id.map_my_location_button)
 		} else if (transitSheet.isOpen) {
 			transitSheet.lookAt(here, HERE_METRES)
+		} else if (stepPage.isOpen) {
+			stepPage.lookAt(here, HERE_METRES)
 		} else {
 			mapFit.look(here, HERE_METRES)
 		}
@@ -1455,6 +1465,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		kindsSheet.close()
 		saveSheet.close()
 		if (measurePage.isOpen) endMeasuring()
+		stepPage.close()
 		// What is asked beside the directions has a window of its own, which would be there without them
 		timeWindow.close()
 		transit.options.close()

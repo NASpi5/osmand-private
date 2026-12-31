@@ -226,6 +226,10 @@
 	<string name="mine_way_climb" translatable="false">%1$s up, %2$s down</string>
 	<string name="mine_way_steps" translatable="false">Steps</string>
 	<string name="mine_way_all_steps" translatable="false">Show all %1$d steps</string>
+	<string name="mine_way_preview" translatable="false">Preview</string>
+	<string name="mine_step_of" translatable="false">Step %1$d of %2$d</string>
+	<string name="mine_step_before" translatable="false">Previous step</string>
+	<string name="mine_step_next" translatable="false">Next step</string>
 	<string name="mine_way_all_details" translatable="false">Route details</string>
 	<string name="mine_way_options" translatable="false">Route options</string>
 	<string name="mine_options_by_car" translatable="false">For all trips by car</string>

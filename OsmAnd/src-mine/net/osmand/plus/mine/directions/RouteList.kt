@@ -536,8 +536,13 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		ChooseRouteFragment.showInstance(activity.supportFragmentManager, 0, MenuState.FULL_SCREEN)
 	}
 
-	/** Shows where a step is: the sheet goes down, and the map goes there. */
-	fun show(step: RouteStep) = mapFit.look(step.place, STEP_METRES, isLow = true)
+	/** One of the steps is to be seen on the map: [StepPage]. */
+	var onStep: (Int) -> Unit = {}
+
+	fun show(step: RouteStep) = onStep(state.steps.indexOf(step))
+
+	/** All of them one by one, from the first on. */
+	fun preview() = onStep(0)
 
 	fun detach() {
 		backOnline.follow(false)
@@ -559,8 +564,6 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		const val OVER_MILLIS = 60_000L
 		const val IDLE_MILLIS = 700L
 		const val AGAIN_MILLIS = 60_000L
-		/** So much of the map around a step is shown, to each side. */
-		const val STEP_METRES = 90.0
 		/** Percent of a way on paths that are shared with walkers, from which they are named beside its cycle lanes. */
 		const val MANY_PATHS = 10
 		const val LEAST_MAIN_ROAD_METRES = 300.0

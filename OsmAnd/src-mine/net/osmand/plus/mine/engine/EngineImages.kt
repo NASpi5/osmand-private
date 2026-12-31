@@ -39,7 +39,7 @@ internal class EngineImages(private val context: Context) {
 	fun draw(name: String): Bitmap? = try {
 		when {
 			name == DOT -> pinArt.dot
-			name == TURN_HEAD -> turnHead()
+			name.startsWith(TURN_HEAD) -> turnHead(name.substring(TURN_HEAD.length).removePrefix("/"))
 			name.startsWith(PIN) -> pinArt.pin(name.substring(PIN.length))
 			name.startsWith(TRACK) -> trackEnd(name.substring(TRACK.length))
 			name.startsWith(TOWN) -> town(name.split('/'))
@@ -316,18 +316,29 @@ internal class EngineImages(private val context: Context) {
 	}
 
 	/** The head of the arrow at a turn of the route: white, pointing up, its foot where the arrow's line ends. */
-	private fun turnHead(): Bitmap {
-		val width = (TURN_HEAD_WIDTH_DP * density).roundToInt()
-		val height = (TURN_HEAD_HEIGHT_DP * density).roundToInt()
+	private fun turnHead(edge: String): Bitmap {
+		val aside = if (edge.isEmpty()) 0f else TURN_HEAD_EDGE_DP * density
+		val width = (TURN_HEAD_WIDTH_DP * density + 2 * aside).roundToInt()
+		val height = (TURN_HEAD_HEIGHT_DP * density + aside).roundToInt()
 		val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
 		val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-		paint.color = Color.WHITE
 		val shape = Path()
-		shape.moveTo(width / 2f, 0f)
-		shape.lineTo(width.toFloat(), height.toFloat())
-		shape.lineTo(0f, height.toFloat())
+		shape.moveTo(width / 2f, aside)
+		shape.lineTo(width - aside, height.toFloat())
+		shape.lineTo(aside, height.toFloat())
 		shape.close()
-		Canvas(bitmap).drawPath(shape, paint)
+		if (aside > 0) {
+			// Not under its foot, where the line of the arrow comes in: the picture ends there
+			paint.color = Color.parseColor(edge)
+			paint.style = Paint.Style.STROKE
+			paint.strokeJoin = Paint.Join.ROUND
+			paint.strokeWidth = 2 * aside
+			canvas.drawPath(shape, paint)
+			paint.style = Paint.Style.FILL
+		}
+		paint.color = Color.WHITE
+		canvas.drawPath(shape, paint)
 		return bitmap
 	}
 
@@ -372,6 +383,7 @@ internal class EngineImages(private val context: Context) {
 		/** At the zoom where the arrow's line is 3 dp wide; the style makes it larger and smaller with the line. */
 		private const val TURN_HEAD_WIDTH_DP = 11f
 		private const val TURN_HEAD_HEIGHT_DP = 9f
+		private const val TURN_HEAD_EDGE_DP = 2.5f
 
 		private const val TRACK_END_DP = 18f
 		private const val TRACK_END_EDGE_DP = 1.5f
