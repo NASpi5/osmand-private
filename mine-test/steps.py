@@ -267,6 +267,11 @@ def off_route(box):
     line = spots(screen(), ROUTE_LINE, (x - 200, y - 200, x + 200, y + 200))
     return min((round(math.hypot(a - x, b - y)) for a, b in line), default=None)
 
+def card(found=None):
+    """The points of a trip as the card over the map has them, read from above: the start, its stops, and where it ends. A single stop has its own name there, more of them are one row."""
+    texts = shown(found or nodes(), "(?!Add stop$|Done$).+", text_only=True)
+    return [text for _, text in sorted((middle(n)[1], n.get("text")) for n in texts if 100 <= middle(n)[1] <= 1100 and bounds(n)[0] < 400)]
+
 def top_of(found, pattern, text_only=False):
     """How far down the screen the first of them is."""
     hits = shown(found, pattern, text_only)
@@ -3633,13 +3638,14 @@ def _():
     check("a stop is asked for with what one stops for on the way", page and shown(offered, "Petrol stations")
           and shown(offered, "EV charging"))
     check("its places are those along the planned route, in the order in which the trip comes by them", in_order(far), far)
-    check("the one that is tapped becomes a stop of the route", number == "1" and shown(found, "1 stop: .*|1: .*"), number)
+    points = card(found)
+    check("the one that is tapped becomes a stop of the route", number == "1" and len(points) == 3 and not re.match(r"\d+ stops?: ", points[1]), (number, points))
     # One before it goes before it: OsmAnd puts each behind the others
     _, _, far, number = add("Toilets", False)
     wait_map(ABOVE_SHEET, 40)
     shot("stop-second")
-    dump("stop-second")
-    check("a stop that the trip comes by earlier goes before the first", far and number == "1", (far, number))
+    points = card(dump("stop-second"))
+    check("a stop that the trip comes by earlier goes before the first", far and number == "1" and len(points) == 3 and points[1].startswith("2 stops: "), (far, number, points))
     check("each makes the trip as much longer as its row said", len(said) == 2 and all(None not in told and abs(told[2] - told[0] - told[1]) <= 1 for told in said), said)
     # Directions to another place are directions to that alone: OsmAnd asks whether these stops are to stay
     follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
@@ -3648,8 +3654,7 @@ def _():
     there = wait_for(ROUTE, 90)
     time.sleep(2)
     found = dump("stop-left")
-    check("new directions leave the stops of the ones before behind", there and not shown(found, r"\d+ stops?: .*|\d+: .*")
-          and not shown(found, ".*intermediate.*"), [n.get("text") for n in shown(found, ".*(stop|intermediate).*", text_only=True)])
+    check("new directions leave the stops of the ones before behind", there and len(card(found)) == 2 and not shown(found, ".*intermediate.*"), card(found))
     tap("Close", 3)
     at_map()
 
@@ -3796,7 +3801,7 @@ OF_ROADS = r"(Cycle lanes|Paths|Smaller streets|Main roads) (\d+)%"
 MARKS = "More cycle lanes|Fewer main roads|Flatter|No stairs"
 LANES, LANES_DARK = [(0x18, 0x80, 0x38)], [(0x1f, 0x8f, 0x45)]
 
-@step("step by step", 900, "step-first step-next step-swiped step-dark step-walk step-heights step-list", extra=True)
+@step("step by step", 900, "step-first step-next step-swiped step-moved step-dark step-walk step-heights step-list", extra=True)
 def _():
     """Whoever sets off from somewhere else can go through the way beforehand: one turn after the other from close by, with an arrow through it, by two buttons or by a finger on the words. On foot and
     by bicycle the heights are at the foot, and a finger along them takes the map along the way."""
@@ -3806,8 +3811,13 @@ def _():
         told = [re.fullmatch(r"Step (\d+) of (\d+)", n.get("text", "")) for n in nodes()]
         return next(((int(m[1]), int(m[2])) for m in told if m), None)
     def can(name):
-        hits = shown(nodes(), name)
-        return hits and hits[0].get("enabled") == "true"
+        """The name of a button is on a node of its own, which is never off: the button around it is."""
+        found = nodes()
+        hits = shown(found, name)
+        if not hits:
+            return False
+        x, y = middle(hits[0])
+        return not any(left <= x <= right and top <= y <= foot for left, top, right, foot in (bounds(n) for n in found if n.get("enabled") == "false"))
     # King's Cross to the British Museum
     follow("https://www.google.com/maps/dir/?api=1&origin=51.5308,-0.1238&destination=51.5194,-0.1270&travelmode=driving")
     opened = wait_for(ROUTE, 120)
@@ -3818,8 +3828,9 @@ def _():
     shot("step-first")
     found = dump("step-first")
     away = off_route(STEP_MAP)
-    alone = not any(shown(found, name) for name in (WAYS, SWAP, "Map layers"))
-    check("from elsewhere the way can be looked at step by step", opened and first and shown(found, "Head .*", text_only=True) and alone and away is not None and away <= 60, (bool(opened), bool(first), alone, away))
+    alone = not any(shown(found, name) for name in (WAYS, SWAP, "Map layers", "Back to menu"))
+    # The ring of the start is in the middle there, and the line begins under it
+    check("from elsewhere the way can be looked at step by step", opened and first and shown(found, "Head .*", text_only=True) and alone and away is not None and away <= 250, (bool(opened), bool(first), alone, away))
     check("before the first step there is none", not can("Previous step") and can("Next step"))
     tap("Next step", 1)
     second = at(2)
@@ -3842,10 +3853,13 @@ def _():
     time.sleep(2)
     still = at(3)
     finger.move((540, 1500, 540, 900), ms=500, hold=200)
-    time.sleep(1)
+    # The emulator draws the first picture of a map that a finger has moved some seconds late
+    until(lambda: off_route(STEP_MAP) in (None, *range(61, 400)), 12)
+    time.sleep(2)
     gone = off_route(STEP_MAP)
+    shot("step-moved")
     sh("input tap 540 430")
-    time.sleep(3)
+    time.sleep(4)
     away = off_route(STEP_MAP)
     check("a tap on the map does nothing, and one on the words brings the turn back", still and (gone is None or gone > 60) and away is not None and away <= 60, (bool(still), gone, away))
     tap("Previous step", 1)
@@ -3908,6 +3922,181 @@ def _():
         check("so does a tap on a step in the list, which is where it was after Back", False, [n.get("text") for n in turns])
     back(1)
     tap("Close", 3)
+    at_map()
+
+@step("trip points", 1100, "points-way points-menu points-list points-held points-moved points-changed points-dark points-added points-share points-phone points-folded points-offer points-icon points-set-off",
+      extra=True)
+def _():
+    """The card of a trip's points, as in Google Maps: a menu for what else there is to do with the trip, and the points in a list in which a finger puts them in order. A trip is handed on in words with
+    a link, and goes on the home screen, from where it begins with one tap."""
+    global started, launched
+    def points(*wanted, seconds=30):
+        """Waits until the card has these."""
+        return until(lambda: (lambda now_: len(now_) == len(wanted) and all(re.fullmatch(name, text, re.I) for name, text in zip(wanted, now_)) and now_)(card()), seconds)
+    def choices():
+        found = nodes()
+        return [name for name in ("Route options", "Edit stops", "Time to leave or arrive", "Add to home screen", "Share directions") if shown(found, name, text_only=True)]
+    phone, museum, tower, cross = "Your location", "British Museum", "Tower of London", "Kings Cross"
+    # One of our own links: it has the names of all points
+    follow("osmand.navigation:q=51.5309%2C-0.1233+%28Kings+Cross%29&profile=car&waypoints=51.5194%2C-0.1270+%28British+Museum%29%7C51.5081%2C-0.0759+%28Tower+of+London%29")
+    opened = points(phone, f"2 stops: {museum}, {tower}", cross, seconds=120)
+    routed = wait_for(ROUTE, 90, text_only=True)
+    wait_map(ABOVE_WAYS, 40)
+    shot("points-way")
+    found = dump("points-way")
+    check("a trip with two stops has both ends and the stops on its card, and nothing to turn it round", opened and routed and not shown(found, SWAP), card(found))
+    tap("Trip menu", 1)
+    offered = choices()
+    shot("points-menu")
+    dump("points-menu")
+    check("the menu beside them has what there is to do with it", len(offered) >= 4 and offered[:3] == ["Route options", "Edit stops", "Time to leave or arrive"] and offered[-1] == "Share directions", offered)
+    since = now()
+    tap("Edit stops", 1, text_only=True)
+    listed = points(phone, museum, tower, cross)
+    time.sleep(2)
+    shot("points-list")
+    found = dump("points-list")
+    whole = all(shown(found, f"{what} {name}") for what in ("Move", "Remove") for name in (phone, museum, tower, cross)) and shown(found, "Add stop", text_only=True) and shown(found, "Done", text_only=True)
+    check("its points come in a list, each with something to take it by and a cross", listed and whole and logged(r"the points of the trip can be put in order, 4 of them", since), card(found))
+
+    # The Tower before the museum, with a look at it while the finger has it
+    since = now()
+    grip = find(f"Move {tower}")
+    if grip:
+        x, y = grip
+        moving = threading.Thread(target=lambda: finger.move((x, y, x, y - 140), ms=700, hold=5000), daemon=True)
+        moving.start()
+        time.sleep(3)
+        shot("points-held")
+        moving.join()
+    moved = points(phone, tower, museum, cross)
+    time.sleep(1)
+    again_ = wait_for(ROUTE, 90, text_only=True)
+    wait_map((0, 950, 1080, 1640), 40)
+    shot("points-moved")
+    dump("points-moved")
+    check("a finger takes one before another, and the way goes by them so", grip and moved and again_ and logged("point 3 of the trip becomes number 2", since), (moved or card(), bool(again_)))
+    since = now()
+    tap(f"Remove {museum}", 1)
+    check("a cross takes one out", points(phone, tower, cross) and logged("point 3 of the trip is taken out", since), card())
+    # Another place for the stop that is left
+    since = now()
+    asked_ = tap_for(tower, "Choose a stop", 20, text_only=True)
+    type_text("covent garden")
+    first = row(".*Covent Garden.*", 40)
+    if first:
+        tap_row(re.escape(first[0]))
+    changed = points(phone, ".*Covent Garden.*", cross)
+    shot("points-changed")
+    dump("points-changed")
+    check("a tap on a stop asks for another place in its stead", asked_ and first and changed and logged("a place is chosen as point 2 of the trip$", since), changed or card())
+    sh("cmd uimode night yes")
+    time.sleep(3)
+    shot("points-dark")
+    dark = screen().brightness((60, 170, 1020, 500)) < 110
+    sh("cmd uimode night no")
+    check("by night it is dark", dark)
+    # One more, from under the pin on the map
+    since = now()
+    tap_for("Add stop", "Choose on map", 20, text_only=True)
+    pinned = tap_for("Choose on map", "Select", 30, text_only=True)
+    time.sleep(2)
+    tap("Select", 1, text_only=True)
+    added = points(phone, ".*Covent Garden.*", cross, "(?!Looking up).+", seconds=60)
+    again_ = wait_for(ROUTE, 90, text_only=True)
+    shot("points-added")
+    dump("points-added")
+    check("a further one is where the trip ends from then on", pinned and added and again_ and logged("a place is chosen as point 4 of the trip, behind the others", since), added or card())
+
+    # In words, with a link. Where the phone is stays with the phone
+    def shared():
+        return until(lambda: [n.get("text") for n in nodes() if "openstreetmap.org/directions" in n.get("text", "")], 25)
+    tap("Trip menu", 1) or tap("Done", 1, text_only=True) and tap("Trip menu", 1)
+    tap("Share directions", 2, text_only=True)
+    told = shared()
+    shot("points-share")
+    dump("points-share")
+    text = told[0] if told else ""
+    check("it can be handed on in words with each of its steps and one link, which does not tell where the phone is",
+          text.startswith("Directions to ") and "Covent Garden" in text and re.search(r"(?m)^1\. ", text) and text.count("http") == 1 and "route=;" in text and "51.5072" not in text,
+          (text[:160], text[-200:]))
+    back(2)
+    wait_for(WAYS, 20)
+
+    # The phone's place as a stop: then there is nothing to set off on from here
+    since = now()
+    tap_for("Trip menu", "Edit stops")
+    tap("Edit stops", 1, text_only=True)
+    grip = until(lambda: find(f"Move {phone}"), 20)
+    if grip:
+        x, y = grip
+        finger.move((x, y, x, y + 140), ms=700, hold=300)
+    down = points(".*Covent Garden.*", phone, cross, ".+")
+    elsewhere = until(lambda: find("Preview", text_only=True), 60)
+    shot("points-phone")
+    found = dump("points-phone")
+    check("where the phone is can be a stop too, and the trip begins somewhere else", grip and down and elsewhere and not shown(found, "Start", text_only=True), (down or card(), bool(elsewhere)))
+    tap("Done", 1, text_only=True)
+    folded = points(".*Covent Garden.*", f"2 stops: {phone}, {cross}", ".+")
+    shot("points-folded")
+    dump("points-folded")
+    tap_row(f"2 stops: {phone}, {cross}")
+    unfolded = wait_for("Done", 20, text_only=True)
+    back(1)
+    left = until(lambda: (lambda found: found and not shown(found, "Done", text_only=True) and shown(found, WAYS))(nodes()), 20)
+    check("Done leads back to the card, a tap on its stops to the list, and Back out of that", folded and unfolded and left, (folded or card(), bool(unfolded), bool(left)))
+    tap("Public transport.*", 3)
+    tap("Trip menu", 1)
+    none = choices()
+    back(1)
+    check("by public transport there are no stops to put in order", none and "Edit stops" not in none, none)
+    tap_for("Driving.*", ROUTE, 60)
+    tap("Close", 3)
+    at_map()
+
+    # On the home screen. The app is not there when somebody taps on it, and the trip begins all the same
+    since = now()
+    follow("osmand.navigation:q=51.5309%2C-0.1233+%28Kings+Cross%29&profile=car")
+    points(phone, cross, seconds=90)
+    wait_for(ROUTE, 90, text_only=True)
+    tap("Trip menu", 1)
+    tap("Add to home screen", 2, text_only=True)
+    # The home screen's own window. Its headline can have the words of its button, which is further down
+    asked_ = until(lambda: (lambda found: shown(found, "Cancel", text_only=True) and shown(found, "(Add|Place)( to home screen| automatically)?", text_only=True))(nodes()), 20)
+    shot("points-offer")
+    dump("points-offer")
+    offered = logged(r"the trip is offered to the home screen, by car, to begin at once", since)
+    if asked_:
+        sh("input tap {} {}".format(*max((middle(n) for n in asked_), key=lambda at: at[1])))
+    time.sleep(4)
+    at_map()
+    stop()
+    sh("input keyevent HOME")
+    time.sleep(3)
+    def icon():
+        """The home screen may have put it on its next page."""
+        for _ in range(3):
+            at = until(lambda: find(cross, text_only=True), 6)
+            if at:
+                return at
+            sh("input swipe 950 1000 150 1000 200")
+            time.sleep(2)
+        return None
+    at = icon()
+    shot("points-icon")
+    dump("points-icon")
+    check("the home screen takes the trip as an icon", asked_ and offered and at, (bool(asked_), offered and offered[-1][0], at))
+    started, launched, since = now(), time.time(), now()
+    if at:
+        sh("input tap {} {}".format(*at))
+    on = at and wait_for("Stop navigation", 90)
+    took = time.time() - launched
+    time.sleep(4)
+    shot("points-set-off")
+    dump("points-set-off")
+    check("a tap on it starts the app and the trip", on and logged("a link asks for a way", since), f"{took:.0f} s")
+    if on:
+        end_trip()
     at_map()
 
 @step("by bicycle", 600, "bike-ways bike-list bike-dark bike-trip bike-whole bike-hill bike-walk", extra=True)
@@ -6490,8 +6679,7 @@ def _():
     wait_map(ABOVE_WAYS, 40)
     shot("way-stop")
     found = dump("way-stop")
-    check("Add stop makes it a stop of the route, and the directions are there with it", added and there and shown(found, "1 stop: .*|1: .*"),
-          (added and added[-1][0], [n.get("text") for n in shown(found, "1 stop: .*|1: .*")]))
+    check("Add stop makes it a stop of the route, and the directions are there with it", added and there and len(card(found)) == 3, (added and added[-1][0], card(found)))
     since = now()
     tap("Close", 3)
     at_map()

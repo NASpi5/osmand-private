@@ -1919,6 +1919,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 
 	public void centerMarkerLocation() {
 		centered = true;
+		map.takeSizeOfView(); // Mapsand: it may be the first time that the map is on the screen
 		showOnMap(menu.getLatLon(), true, false, getZoom());
 	}
 

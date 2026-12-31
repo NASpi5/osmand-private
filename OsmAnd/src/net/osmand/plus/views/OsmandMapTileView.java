@@ -2462,6 +2462,18 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 		animatedDraggingThread = thread;
 	}
 
+	// Mapsand: OsmAnd guesses the map's size when it starts and learns it with a later frame. The sheet of a place
+	// that a link started the app with is laid out before that, and left the pin of its place behind itself
+	public void takeSizeOfView() {
+		View view = this.view;
+		if (view != null && view.getWidth() > 0 && view.getHeight() > 0
+				&& (view.getWidth() != currentViewport.getPixWidth() || view.getHeight() != currentViewport.getPixHeight())) {
+			LOG.info("Map: laid out as " + view.getWidth() + "x" + view.getHeight() + ", taken for "
+					+ currentViewport.getPixWidth() + "x" + currentViewport.getPixHeight() + " till then");
+			refreshMapInternal(new DrawSettings(app.getDaynightHelper().isNightMode(ThemeUsageContext.MAP), false));
+		}
+	}
+
 	// Mapsand: the new map engine moved the map (a finger did), OsmAnd's picture of where the map is follows.
 	// Nothing is drawn and nobody is told: the engine does that when it has finished
 	public void setPlaceFromEngine(double latitude, double longitude) {

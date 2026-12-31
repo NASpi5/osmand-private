@@ -917,7 +917,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton, is CompassButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
-		is ZoomInButton, is ZoomOutButton -> state.barVisible || measurePage.isOpen || isMeasuring || isNavigating || wholeRoute || arrival.hasScreen
+		is ZoomInButton, is ZoomOutButton -> state.barVisible || measurePage.isOpen || isMeasuring || stepPage.isOpen || isNavigating || wholeRoute || arrival.hasScreen
 		else -> false
 	}
 

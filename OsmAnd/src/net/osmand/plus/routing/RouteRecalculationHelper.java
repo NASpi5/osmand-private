@@ -2,6 +2,7 @@ package net.osmand.plus.routing;
 
 import static net.osmand.plus.notifications.OsmandNotification.NotificationType.NAVIGATION;
 
+import android.os.SystemClock;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
@@ -51,6 +52,9 @@ class RouteRecalculationHelper {
 	private static final int LEAST_REST_MILLIS = 10_000;
 	private static final int MOST_REST_MILLIS = 60_000;
 	private static final int FOLLOWED_MILLIS = 30_000;
+	// Mapsand: see awaitStart
+	private static final int START_LOOK_MILLIS = 50;
+	private static final int MOST_START_MILLIS = 10_000;
 
 	private final OsmandApplication app;
 	private final RoutingHelper routingHelper;
@@ -313,6 +317,7 @@ class RouteRecalculationHelper {
 	 */
 	@NonNull
 	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params, boolean mayAsk) {
+		awaitStart(params.calculationProgress);
 		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
 		if (known != null) {
 			synchronized (routingHelper) {
@@ -327,6 +332,33 @@ class RouteRecalculationHelper {
 			knownRoutes.keep(params, result);
 		}
 		return result;
+	}
+
+	/**
+	 * Mapsand: whoever asks for a way while the app still starts waits for what finds one: the maps, the borders of the countries and the rules of the roads.
+	 * OsmAnd found no way then, and nobody asked again for a trip that is only planned.
+	 */
+	private void awaitStart(@NonNull RouteCalculationProgress progress) {
+		long begun = SystemClock.elapsedRealtime();
+		boolean hasWaited = false;
+		while (!isStarted() && !progress.isCancelled
+				&& (app.isApplicationInitializing() || SystemClock.elapsedRealtime() - begun < MOST_START_MILLIS)) {
+			hasWaited = true;
+			SystemClock.sleep(START_LOOK_MILLIS);
+		}
+		if (hasWaited) {
+			LOG.info("Directions: a way has waited " + (SystemClock.elapsedRealtime() - begun) + " ms for the app's start");
+		}
+	}
+
+	/** Mapsand: the borders are read after the maps, the rules on a thread of their own. */
+	private boolean isStarted() {
+		try {
+			return PlatformUtil.getOsmandRegions() != null && app.getAppInitializer().isRoutingConfigInitialized();
+		} catch (IOException e) {
+			LOG.warn("getOsmandRegions", e);
+			return true;
+		}
 	}
 
 	/** Mapsand: something has changed that they all go by. */
@@ -365,15 +397,7 @@ class RouteRecalculationHelper {
 		if (memoryLimitExceeded && onlyStartPointChanged) {
 			return; // the same route would be stopped again: wait for the target points or the settings to change
 		}
-		try {
-			if (PlatformUtil.getOsmandRegions() == null || !app.getAppInitializer().isRoutingConfigInitialized()) {
-				app.showToastMessage(R.string.waiting_for_route_calculation);
-				LOG.warn("recalculateRouteInBackground is waiting for initialization");
-				return; // will be retried automatically
-			}
-		} catch (IOException e) {
-			LOG.warn("getOsmandRegions", e);
-		}
+		// Mapsand: OsmAnd gave up here while the app still starts, see awaitStart
 		// do not evaluate very often
 		if ((!isRouteBeingCalculated() && System.currentTimeMillis() - lastTimeEvaluatedRoute > evalWaitInterval)
 				|| paramsChanged || !onlyStartPointChanged) {
