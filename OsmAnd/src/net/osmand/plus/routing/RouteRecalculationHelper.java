@@ -75,7 +75,7 @@ class RouteRecalculationHelper {
 	private Set<RouteCalculationProgressListener> calculationProgressListeners = new HashSet<>();
 
 	// Mapsand: what stops the routes beside the trip's own, see calculateAside, and what each of them is after
-	private final Map<RouteCalculationProgress, RouteCalculationParams> asides = new LinkedHashMap<>();
+	private final Map<RouteCalculationProgress, net.osmand.plus.mine.directions.KnownRoutes.Trip> asides = new LinkedHashMap<>();
 	// Mapsand: a route that was worked out a moment ago is not worked out again
 	private final net.osmand.plus.mine.directions.KnownRoutes knownRoutes;
 
@@ -276,7 +276,7 @@ class RouteRecalculationHelper {
 		RouteCalculationProgress progress = new RouteCalculationProgress();
 		params.calculationProgress = progress;
 		synchronized (routingHelper) {
-			asides.put(progress, params);
+			asides.put(progress, knownRoutes.tripOf(params));
 		}
 		executor.submit(() -> {
 			RouteCalculationResult result = null;
@@ -303,8 +303,9 @@ class RouteRecalculationHelper {
 	/** Mapsand: all but one that finds the very route which the trip is after: it is nearer to its end than a new one. */
 	private void stopAsides(@Nullable RouteCalculationParams wanted) {
 		synchronized (routingHelper) {
-			for (Entry<RouteCalculationProgress, RouteCalculationParams> aside : asides.entrySet()) {
-				if (wanted == null || !knownRoutes.isSame(aside.getValue(), wanted)) {
+			net.osmand.plus.mine.directions.KnownRoutes.Trip trip = wanted == null ? null : knownRoutes.tripOf(wanted);
+			for (Entry<RouteCalculationProgress, net.osmand.plus.mine.directions.KnownRoutes.Trip> aside : asides.entrySet()) {
+				if (!knownRoutes.isSame(aside.getValue(), trip)) {
 					aside.getKey().isCancelled = true;
 				}
 			}
@@ -318,7 +319,8 @@ class RouteRecalculationHelper {
 	@NonNull
 	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params, boolean mayAsk) {
 		awaitStart(params.calculationProgress);
-		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
+		net.osmand.plus.mine.directions.KnownRoutes.Trip trip = knownRoutes.tripOf(params);
+		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(trip);
 		if (known != null) {
 			synchronized (routingHelper) {
 				known.startOver();
@@ -329,7 +331,7 @@ class RouteRecalculationHelper {
 		RouteCalculationResult result = online == null ? routingHelper.getProvider().calculateRouteImpl(params)
 				: online.find(params, mayAsk, () -> routingHelper.getProvider().calculateRouteImpl(params));
 		if (!params.calculationProgress.isCancelled) {
-			knownRoutes.keep(params, result);
+			knownRoutes.keep(trip, result);
 		}
 		return result;
 	}

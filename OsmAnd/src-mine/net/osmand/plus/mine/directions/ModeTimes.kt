@@ -91,9 +91,15 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 			&& (routing.lastRouteCalcErrorShort != null || route.hasMissingMaps())
 		if (hasNone) {
 			// That was looked for as well as it could be
-			coming.remove(routing.appMode.stringKey)
+			val key = routing.appMode.stringKey
+			coming.remove(key)
+			if (routes.remove(key) != null) {
+				// There was one before something was to be avoided
+				seconds.remove(key)
+				planned.look(this, routes.values.toList())
+			}
 			if (isSurelyNone(routing.appMode, route, to)) {
-				none[routing.appMode.stringKey] = true
+				none[key] = true
 			}
 		}
 		if (!underWay && (hasNone || route.isCalculated || routing.isPublicTransportMode)) {

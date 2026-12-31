@@ -303,6 +303,7 @@ private class RoadsLab(private val maps: File) {
 						Ride.entries.joinToString { "%s %.0f %%".format(it, roads.share(it) * 100) }, roads.pushed, roads.unpaved, roads.stairs, lanes.size, lanes.sum()))
 					println("  " + tagsOf(way))
 					if (profile == "bicycle") {
+						check("${trip.name}: what is told in hundreds is a hundred together", Ride.entries.sumOf { roads.percent(it) } == 100, Ride.entries.map { roads.percent(it) })
 						// A crossing between two of them counts as one of them here, and one of a few metres does not count
 						check("${trip.name}: as far on lanes and paths by the map as in all", abs(lanes.sum() - roads.onLanesOrPaths) < metresOf(way) * 0.08 + 50, "%.0f m, %.0f m in all".format(lanes.sum(), roads.onLanesOrPaths))
 						rides[trip]?.let { check("${trip.name}: so much on lanes and paths", style.isNotEmpty() || roads.shareOnLanesOrPaths in it, "%.0f %%".format(roads.shareOnLanesOrPaths * 100)) }
@@ -310,11 +311,35 @@ private class RoadsLab(private val maps: File) {
 				}
 			}
 		}
+		doors()
 		marks()
 	}
 
-	/** How long each of the pieces is that the map would have in green. */
-	private fun lanesOf(way: List<RouteSegmentResult>): List<Double> {
+	/** Neither the straight piece from a door to the nearest road is a street or a lane nor the one from the last road to where one wants to go. And parts in hundreds, made up. */
+	private fun doors() {
+		val all = way("bicycle", LatLon(51.50115, -0.12330), LatLon(51.50960, -0.07650))
+		// Up to a stretch that is a lane or a path itself
+		val last = all.indices.drop(1).last { lanesOf(all.take(it + 1)).sum() > lanesOf(all.take(it)).sum() + 50 }
+		val way = all.take(last + 1)
+		val from = way.first().startPoint
+		val to = way.last().endPoint
+		val door = LatLon(from.latitude - 0.002, from.longitude)
+		val end = LatLon(to.latitude + 0.002, to.longitude)
+		val roads = WayRoads.of(way)
+		val there = WayRoads.of(listOf(straight(door, from)) + way + straight(to, end))
+		check("the way from a door and to one is no street", Ride.entries.all { abs(there.metres(it) - roads.metres(it)) < 0.1 }, Ride.entries.map { "%.0f m, %.0f m without".format(there.metres(it), roads.metres(it)) })
+		check("and no lane", abs(lanesOf(way, door, end).sum() - lanesOf(way).sum()) < 1, "%.0f m, %.0f m without".format(lanesOf(way, door, end).sum(), lanesOf(way).sum()))
+		for (parts in listOf(listOf(1, 1, 1, 0), listOf(100, 2, 2, 2), listOf(5, 0, 0, 0), listOf(333, 333, 167, 167), listOf(12, 12, 12, 964), listOf(125, 125, 375, 375))) {
+			val told = WayRoads(DoubleArray(parts.size) { parts[it].toDouble() }).let { made -> Ride.entries.map(made::percent) }
+			check("$parts are a hundred together", told.sum() == 100 && told.zip(parts).all { (part, metres) -> abs(part - metres * 100.0 / parts.sum()) < 5 }, told)
+		}
+		check("nothing is ridden: no part of it", Ride.entries.all { WayRoads(DoubleArray(Ride.entries.size)).percent(it) == 0 }, "")
+	}
+
+	private fun straight(from: LatLon, to: LatLon): RouteSegmentResult = RoutePlannerFrontEnd.generateStraightLineSegment(1f, listOf(from, to))
+
+	/** How long each of the pieces is that the map would have in green. [door], [end]: beside the roads. */
+	private fun lanesOf(way: List<RouteSegmentResult>, door: LatLon? = null, end: LatLon? = null): List<Double> {
 		// Point by point, as OsmAnd makes a route of it
 		val points = ArrayList<LatLon>()
 		val roads = ArrayList<RouteSegmentResult?>()
@@ -330,6 +355,15 @@ private class RoadsLab(private val maps: File) {
 				points += stretch.getPoint(i)
 				roads += stretch
 			}
+		}
+		if (door != null) {
+			roads.add(0, straight(door, points.first()))
+			points.add(0, door)
+		}
+		if (end != null) {
+			// The last road has its own last point, and what leads on from there has nothing but its end
+			roads += straight(points.last(), end)
+			points += end
 		}
 		val measured = MeasuredWay(points)
 		return WayRoads.lanesAlong(roads) { measured.metres[it] }.map { measured.metres[it.last] - measured.metres[it.first] }

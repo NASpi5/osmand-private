@@ -651,6 +651,21 @@ internal class EngineMoves(
 	}
 
 	/**
+	 * The screen goes while the map is on its way to a place: it is there at once. OsmAnd writes such a way down as a place to show once the screen is back, and for one of those
+	 * all that is open makes room, the directions too.
+	 */
+	fun arrive() {
+		synchronized(lock) {
+			val move = move
+			if (wake == null || move == null || move.following || move is Chase) {
+				return
+			}
+			move.began = System.nanoTime() - ((move.millis + 1) * 1e6).toLong()
+		}
+		step(System.nanoTime())
+	}
+
+	/**
 	 * What moves the map stops where it is. With [zoomToEnd] a zoom that OsmAnd began alone and that is on its
 	 * way is put at its end, as OsmAnd's thread leaves a zoom it is told to stop: what OsmAnd reckons from there
 	 * (a second press of a zoom button, a level on) starts at a whole level and not in the middle of one, and a

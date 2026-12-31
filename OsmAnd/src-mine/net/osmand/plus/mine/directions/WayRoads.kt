@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.directions
 
 import net.osmand.binary.RouteDataObject
+import net.osmand.router.RouteResultPreparation
 import net.osmand.router.RouteSegmentResult
 
 /** What a stretch of road is to somebody on a bicycle. */
@@ -34,6 +35,24 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 	val onLanesOrPaths: Double get() = metres(Ride.LANE) + metres(Ride.PATH)
 	val shareOnLanesOrPaths: Double get() = share(Ride.LANE) + share(Ride.PATH)
 
+	private val percents = inSteps()
+
+	/** The same part to be read: in steps of five of a hundred. All of them are a hundred together, which they are not if each is rounded for itself. */
+	fun percent(ride: Ride): Int = percents[ride.ordinal]
+	val percentOnLanesOrPaths: Int get() = percent(Ride.LANE) + percent(Ride.PATH)
+
+	/** Those that have lost the most by being rounded down get what is missing. */
+	private fun inSteps(): IntArray {
+		val whole = rides.sum()
+		if (whole <= 0) {
+			return IntArray(rides.size)
+		}
+		val exact = rides.map { it / whole * STEPS }
+		val steps = IntArray(rides.size) { exact[it].toInt() }
+		exact.indices.sortedByDescending { exact[it] - steps[it] }.take(STEPS - steps.sum()).forEach { steps[it]++ }
+		return IntArray(rides.size) { steps[it] * 100 / STEPS }
+	}
+
 	private class Sums {
 		private val rides = DoubleArray(Ride.entries.size)
 		private var pushed = 0.0
@@ -47,7 +66,7 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 			val before = isOnStairs
 			isOnStairs = road.highway == "steps"
 			when {
-				road.isFerry -> return
+				road.isFerry || road.isNone -> return
 				isOnStairs -> if (!before) stairs++
 				road.isPushed -> pushed += metres
 				else -> rides[road.ride.ordinal] += metres
@@ -92,6 +111,9 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 			}
 		}
 
+		/** From a door to the nearest road, or from the last one to where one wants to go, OsmAnd has a straight line for one. */
+		val isNone get() = highway == RouteResultPreparation.UNMATCHED_HIGHWAY_TYPE
+
 		/** On the pavement, and where one is told to get off. */
 		val isPushed get() = bicycle == "dismount" || bicycle == "no" || highway in FOR_WALKERS && bicycle.isEmpty() && !isForBicycles
 
@@ -105,7 +127,7 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 		val isUnpaved get() = if (surface.isEmpty()) highway == "track" && trackType != "grade1" else surface in SOFT
 
 		/** One rides there, and not among cars. */
-		val isFree get() = !isFerry && !isPushed && highway != "steps" && (ride == Ride.LANE || ride == Ride.PATH)
+		val isFree get() = !isFerry && !isNone && !isPushed && highway != "steps" && (ride == Ride.LANE || ride == Ride.PATH)
 	}
 
 	companion object {
@@ -121,7 +143,9 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 			val lanes = ArrayList<IntRange>()
 			var last: RouteSegmentResult? = null
 			var isFree = false
-			for (i in 0 until roads.lastIndex) {
+			// The last road ends at its last point: from there it is not that one that leads on to where one wants to go
+			val isBeside = roads.lastOrNull()?.let { Road(it.getObject(), it.isForwardDirection).isNone } == true
+			for (i in 0 until roads.lastIndex - if (isBeside) 1 else 0) {
 				val road = roads[i]
 				if (road !== last) {
 					last = road
@@ -140,6 +164,7 @@ class WayRoads internal constructor(private val rides: DoubleArray, val pushed: 
 			return lanes.filter { metres(it.last) - metres(it.first) >= LEAST_LANE_METRES }
 		}
 
+		private const val STEPS = 20
 		private const val CROSSING_METRES = 25.0
 		private const val LEAST_LANE_METRES = 40.0
 

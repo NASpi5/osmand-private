@@ -62,7 +62,8 @@ class FactsOfWays(private val app: OsmandApplication, private val online: Online
 
 	/** As OsmAnd counts what goes up and down; null where its maps know no heights. */
 	private fun climbOf(route: RouteCalculationResult): RouteClimb? {
-		val track = GpxUiHelper.makeGpxFromRoute(route, app)
+		// All of it: OsmAnd's own track of a route has what is still ahead on a trip only
+		val track = GpxUiHelper.makeGpxFromLocations(route.immutableAllLocations, app)
 		val analysis = track.getAnalysis(0)
 		val points = track.tracks.firstOrNull()?.segments?.firstOrNull()?.points
 		if (!analysis.hasElevationData() || points == null || route.wholeDistance < LEAST_METRES) {

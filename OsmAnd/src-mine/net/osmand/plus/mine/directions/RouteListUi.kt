@@ -275,16 +275,16 @@ internal fun ClimbChart(climb: RouteClimb, modifier: Modifier = Modifier, at: ()
 private fun Roads(roads: WayRoads, hurdles: String?) {
 	val colors = MaterialTheme.colorScheme
 	val isDark = colors.surface.luminance() < 0.5f
-	val parts = RIDES.map { it to roads.share(it.ride).toFloat() }.filter { percent(it.second.toDouble()) > 0 }
+	val parts = RIDES.filter { roads.percent(it.ride) > 0 }
 	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 8.dp)) {
 		Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-			parts.forEach { (look, share) -> Box(Modifier.weight(share).fillMaxHeight().background(colorResource(look.colour(isDark)))) }
+			parts.forEach { look -> Box(Modifier.weight(roads.share(look.ride).toFloat()).fillMaxHeight().background(colorResource(look.colour(isDark)))) }
 		}
 		FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-			parts.forEach { (look, share) ->
+			parts.forEach { look ->
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Box(Modifier.size(10.dp).background(colorResource(look.colour(isDark)), CircleShape))
-					Text(stringResource(R.string.mine_way_road_part, stringResource(look.title), percent(share.toDouble())), Modifier.padding(start = 6.dp), maxLines = 1,
+					Text(stringResource(R.string.mine_way_road_part, stringResource(look.title), roads.percent(look.ride)), Modifier.padding(start = 6.dp), maxLines = 1,
 						style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 				}
 			}

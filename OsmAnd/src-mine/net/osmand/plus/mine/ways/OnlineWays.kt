@@ -197,11 +197,28 @@ class OnlineWays(private val app: OsmandApplication) {
 	fun canFind(mode: ApplicationMode): Boolean = meansOf(mode) != null
 
 	/** Whether it is told of a wish that the phone's own router has that name for (see [WayQuestion]). It knows nothing of the others, and its way may go against them. */
-	fun isToldOf(wish: String, mode: ApplicationMode): Boolean = wish in TOLD || wish in when (meansOf(mode)) {
-		Means.CAR -> TOLD_BY_CAR
-		Means.BICYCLE -> TOLD_BY_BICYCLE
-		Means.FOOT -> TOLD_ON_FOOT
-		null -> emptySet()
+	fun isToldOf(wish: String, mode: ApplicationMode): Boolean {
+		val means = meansOf(mode)
+		if (wish == GeneralRouter.USE_SHORTEST_WAY && means != Means.CAR) {
+			// The others are not told that together with anything else, or they would forget all but that
+			return app.settings.avoidedBy(mode).isEmpty() && !isWished(AVOID_STAIRS, mode) && !isWished(AVOID_BORDERS, mode)
+		}
+		return wish in TOLD || wish in when (means) {
+			Means.CAR -> TOLD_BY_CAR
+			Means.BICYCLE -> TOLD_BY_BICYCLE
+			Means.FOOT -> TOLD_ON_FOOT
+			null -> emptySet()
+		}
+	}
+
+	/** What a way from there has on it of all that can be avoided, by the same names. Such a wish is a matter of more or less to the server: where there is no other way it takes a ferry all the same. */
+	fun passedOn(route: RouteCalculationResult): Set<String> {
+		if (!hasTold(route)) {
+			return emptySet()
+		}
+		val roads = route.originalRoute.orEmpty().map { it.getObject() }
+		return setOfNotNull(GeneralRouter.AVOID_FERRIES.takeIf { roads.any { it.route == "ferry" } }, GeneralRouter.AVOID_TOLL.takeIf { roads.any { it.getValue("toll") == "yes" } },
+			GeneralRouter.AVOID_MOTORWAY.takeIf { roads.any { it.highway == "motorway" } })
 	}
 
 	/** As the crow flies, which is less than it is by road. */

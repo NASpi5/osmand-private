@@ -12,6 +12,7 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.ways.OnlineWays
+import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RouteService
 import net.osmand.plus.routing.RoutingHelperUtils
 import net.osmand.plus.settings.backend.ApplicationMode
@@ -34,7 +35,7 @@ class WayQuestions(val title: String, val answers: List<WayOption>)
  * is chosen. OsmAnd has it on a sheet among voices, tracks and the look of the line. It stays as it is chosen for all later trips, and the way is worked out anew once the page is closed.
  *
  * What the ways keep away from also stands on the directions themselves ([avoided]), or nobody would know why a way is so odd. A way that was found [online] may go there all the same: the service
- * there knows some of these wishes only.
+ * there knows some of these wishes only, and goes against others where there is no other way.
  */
 class WayOptions(private val activity: MapActivity, private val online: OnlineWays) {
 
@@ -62,6 +63,10 @@ class WayOptions(private val activity: MapActivity, private val online: OnlineWa
 
 	/** What was set when the page was opened. */
 	private var before = emptyMap<String, Boolean>()
+
+	/** The way that was there the last time, and what it has on it of all that can be avoided. */
+	private var way: RouteCalculationResult? = null
+	private var passed = emptySet<String>()
 
 	// The page draws in a window of its own, so this view only hosts it
 	private val view = ComposeView(activity).apply {
@@ -125,8 +130,16 @@ class WayOptions(private val activity: MapActivity, private val online: OnlineWa
 	/** The directions are brought up to date. */
 	fun follow(mode: ApplicationMode) {
 		val wished = if (canChoose(mode)) parametersOf(mode).let { there -> optionsOf(AVOIDED, mode, there) + othersOf(mode, there) + optionsOf(ODD, mode, there) }.filter { it.isOn } else emptyList()
-		val isTold = online.hasTold(app.routingHelper.route)
-		val next = wished.map { if (isTold && it.ids.none { id -> online.isToldOf(id, mode) }) WayOption(it.ids, it.title, it.about, it.isOn, isHeeded = false) else it }
+		val route = app.routingHelper.route
+		if (route !== way) {
+			way = route
+			passed = online.passedOn(route)
+		}
+		val isTold = online.hasTold(route)
+		val next = wished.map {
+			val isHeeded = !isTold || it.ids.any { id -> online.isToldOf(id, mode) } && it.ids.none { id -> id in passed }
+			if (isHeeded) it else WayOption(it.ids, it.title, it.about, it.isOn, isHeeded = false)
+		}
 		if (next.map { it.title to it.isHeeded } != avoided.map { it.title to it.isHeeded }) {
 			avoided = next
 		}

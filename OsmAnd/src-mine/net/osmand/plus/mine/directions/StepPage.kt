@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
@@ -192,14 +193,22 @@ internal class StepPage(private val activity: MapActivity, private val list: Rou
 
 	private fun screens(): Int = activity.supportFragmentManager.backStackEntryCount
 
-	/** Something else has the screen by now, or there are no directions any more. */
+	/** Something else has the screen by now, or there are no directions any more: a trip can be ended by its notification. */
 	private fun isLeft(): Boolean = !activity.mapRouteInfoMenu.isVisible || activity.contextMenu.isVisible || activity.dashboard.isVisible || screens() > screens
-			|| list.state.trouble != null || app.routingHelper.isPublicTransportMode
+			|| list.state.trouble != null || app.routingHelper.isPublicTransportMode || app.routingHelper.finalLocation == null
 
 	/** Called before each frame of the window. */
 	fun follow(isNight: Boolean) {
+		if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+			// The window has a last frame while another app comes, and OsmAnd takes its sheet for closed by then
+			return
+		}
 		waiting?.let {
-			if (SystemClock.uptimeMillis() > waitingUntil) {
+			if (list.state.finding) {
+				// Somebody waits for the way itself, which may take long
+				restore(it)
+			}
+			if (SystemClock.uptimeMillis() > waitingUntil || app.routingHelper.finalLocation == null) {
 				waiting = null
 			} else if (list.state.steps.isNotEmpty() && activity.mapRouteInfoMenu.isVisible) {
 				open(it)
@@ -215,11 +224,13 @@ internal class StepPage(private val activity: MapActivity, private val list: Rou
 		state.isNight = isNight
 		val steps = list.state.steps
 		if (steps !== state.steps && steps.isNotEmpty()) {
-			// It is another way by now, by the traffic or from where the phone has got to
+			// It is another way by now, by the traffic or from where the phone has got to. The turn that one looks at may well be on it, as another step
+			val place = state.steps[state.index].place
+			val index = steps.indices.minBy { MapUtils.getDistance(steps[it].place, place) }
 			state.steps = steps
-			state.index = minOf(state.index, steps.lastIndex)
-			mark(steps[state.index])
-			isLookDue = isLookDue || !isMoved
+			state.index = index
+			mark(steps[index])
+			isLookDue = isLookDue || !isMoved && MapUtils.getDistance(steps[index].place, place) > ELSEWHERE_METRES
 		}
 		state.climb = list.state.climb?.takeIf { it.about != R.string.mine_way_flat }
 		if (state.head >= 0 && state.foot >= 0 && (isLookDue || !isMoved && looked != state.head to state.foot)) {
@@ -248,8 +259,11 @@ internal class StepPage(private val activity: MapActivity, private val list: Rou
 		}
 	}
 
-	/** The map goes to the step. */
+	/** The map goes to the step. A tap can still come while the page goes. */
 	fun look() {
+		if (!isOpen) {
+			return
+		}
 		val step = state.steps[state.index]
 		LOG.info("Directions: step ${state.index + 1} of ${state.steps.size}")
 		mark(step)
@@ -271,9 +285,9 @@ internal class StepPage(private val activity: MapActivity, private val list: Rou
 		activity.refreshMap()
 	}
 
-	/** A finger on the heights, at a [part] of the way from 0 to 1. The map is there at once, as near as it is, and the step is the one that one is on there. */
+	/** A finger on the heights, at a [part] of the way from 0 to 1. The map is there at once, as near as it is, and the step is the one that one is on there. They are there until the page has gone. */
 	fun goAlong(part: Float) {
-		val view = view ?: return
+		val view = view.takeIf { isOpen } ?: return
 		val steps = state.steps
 		val there = part.coerceIn(0f, 1f)
 		val left = (1f - there) * steps.first().left

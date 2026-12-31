@@ -272,7 +272,7 @@
 	<string name="mine_options_more_about" translatable="false">Voice, single roads to avoid, following a track, a trial run</string>
 	<string name="mine_options_drop" translatable="false">Remove</string>
 	<string name="mine_options_why" translatable="false">There may be one with less to avoid:</string>
-	<string name="mine_options_unheeded" translatable="false">This way was found online, by a service that does not know these wishes: %1$s</string>
+	<string name="mine_options_unheeded" translatable="false">This way was found online, where these wishes are not known or could not be met: %1$s</string>
 	<string name="mine_options_unheeded_here" translatable="false">Not kept to</string>
 	<string name="mine_step_head" translatable="false">Head %1$s</string>
 	<string-array name="mine_headings" translatable="false">

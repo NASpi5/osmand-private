@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.LocationButton
 import net.osmand.plus.mine.map.MapLocation
@@ -147,11 +148,15 @@ private fun Strip(page: StepPage) {
 			if (state.isSwiped) {
 				page.swipedTo(index)
 				state.isSwiped = isMoving
+			} else if (!isMoving && (index != state.index || pages.currentPageOffsetFraction != 0f)) {
+				// A finger was on the words while a button was tapped, and they have come to rest where that has left them. On its own: the next slide may end it
+				launch { pages.scrollToPage(state.index) }
 			}
 		}
 	}
 	LaunchedEffect(state.index) {
-		if (!state.isSwiped && pages.currentPage != state.index) {
+		// Two taps in one go lead back to the page that is still half there
+		if (!state.isSwiped && (pages.currentPage != state.index || pages.currentPageOffsetFraction != 0f)) {
 			if (state.along == null) pages.animateScrollToPage(state.index) else pages.scrollToPage(state.index)
 		}
 	}

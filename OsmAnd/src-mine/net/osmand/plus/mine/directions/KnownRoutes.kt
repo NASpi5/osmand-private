@@ -23,8 +23,8 @@ import kotlin.math.abs
 class KnownRoutes(private val app: OsmandApplication) {
 
 	/** All that a route goes by. [profile], [maps]: made of what is set for the mode, and of the names and days of the phone's maps. */
-	private class Trip(val mode: String, val start: Location, val end: LatLon, val stops: List<LatLon>, val fast: Boolean,
-		val leftSide: Boolean, val profile: Int, val avoided: Long, val maps: Int)
+	class Trip internal constructor(internal val mode: String, internal val start: Location, internal val end: LatLon, internal val stops: List<LatLon>, internal val fast: Boolean,
+		internal val leftSide: Boolean, internal val profile: Int, internal val avoided: Long, internal val maps: Int)
 
 	private class Known(val trip: Trip, val route: RouteCalculationResult, val at: Long)
 
@@ -32,11 +32,10 @@ class KnownRoutes(private val app: OsmandApplication) {
 
 	/** The route of such a trip; null if none is known. */
 	@Synchronized
-	fun find(params: RouteCalculationParams): RouteCalculationResult? {
-		if (all.isEmpty()) {
+	fun find(trip: Trip?): RouteCalculationResult? {
+		if (trip == null || all.isEmpty()) {
 			return null
 		}
-		val trip = read(params) ?: return null
 		val now = SystemClock.elapsedRealtime()
 		all.removeAll { now - it.at > KEPT_MILLIS }
 		val route = all.lastOrNull { isSame(it.trip, trip) }?.route ?: return null
@@ -44,13 +43,12 @@ class KnownRoutes(private val app: OsmandApplication) {
 		return route
 	}
 
-	/** Keeps a route that has just been worked out, if it is one to be asked for again. */
+	/** Keeps a route that has just been worked out, if it is one to be asked for again. [trip]: as it was before that began. */
 	@Synchronized
-	fun keep(params: RouteCalculationParams, route: RouteCalculationResult) {
-		if (!route.isCalculated || route.isInitialCalculation || route.hasMissingMaps() || app.routingHelper.isFollowingMode) {
+	fun keep(trip: Trip?, route: RouteCalculationResult) {
+		if (trip == null || !route.isCalculated || route.isInitialCalculation || route.hasMissingMaps() || app.routingHelper.isFollowingMode) {
 			return
 		}
-		val trip = read(params) ?: return
 		all.removeAll { isSame(it.trip, trip) }
 		if (all.size == MOST) {
 			all.removeAt(0)
@@ -63,13 +61,7 @@ class KnownRoutes(private val app: OsmandApplication) {
 	fun forget() = all.clear()
 
 	/** Whether both are after the same route: one of them is enough then. */
-	fun isSame(a: RouteCalculationParams, b: RouteCalculationParams): Boolean {
-		val one = read(a) ?: return false
-		val other = read(b) ?: return false
-		return isSame(one, other)
-	}
-
-	private fun isSame(a: Trip, b: Trip): Boolean = a.mode == b.mode && a.end == b.end && a.stops == b.stops && a.fast == b.fast
+	fun isSame(a: Trip?, b: Trip?): Boolean = a != null && b != null && a.mode == b.mode && a.end == b.end && a.stops == b.stops && a.fast == b.fast
 		&& a.leftSide == b.leftSide && a.profile == b.profile && a.avoided == b.avoided && a.maps == b.maps && isSameStart(a.start, b.start)
 
 	/** Who drives sets off the way the car goes: after a turn that is another route, from the same spot as well. */
@@ -82,8 +74,11 @@ class KnownRoutes(private val app: OsmandApplication) {
 				&& abs(MapUtils.degreesDiff(a.bearing.toDouble(), b.bearing.toDouble())) < SAME_WAY_DEGREES
 	}
 
-	/** Null for what is no trip of its own from a place to a place: along a track, a walk between two trains. */
-	private fun read(params: RouteCalculationParams): Trip? {
+	/**
+	 * What the route goes by that is looked for now. To be asked for before that begins: somebody can choose other options while a long one is being worked out, and the route is
+	 * none by those. Null for what is no trip of its own from a place to a place: along a track, a walk between two trains.
+	 */
+	fun tripOf(params: RouteCalculationParams): Trip? {
 		val start = params.start ?: return null
 		val end = params.end ?: return null
 		val mode = params.mode ?: return null

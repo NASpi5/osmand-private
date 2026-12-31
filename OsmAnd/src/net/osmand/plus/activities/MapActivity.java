@@ -1311,9 +1311,13 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		app.getDaynightHelper().stopSensorIfNeeded();
 		settings.APPLICATION_MODE.removeListener(applicationModeListener);
 
+		AnimateDraggingMapThread animatedThread = mapView.getAnimatedDraggingThread();
+		if (animatedThread instanceof net.osmand.plus.mine.engine.EngineMoves) {
+			// Mapsand: what is on its way is there now, and is no place to show later
+			((net.osmand.plus.mine.engine.EngineMoves) animatedThread).arrive();
+		}
 		LatLon mapLocation = new LatLon(mapView.getLatitude(), mapView.getLongitude());
 		settings.setLastKnownMapLocation(mapLocation);
-		AnimateDraggingMapThread animatedThread = mapView.getAnimatedDraggingThread();
 		if (animatedThread.isAnimating() && animatedThread.getTargetIntZoom() != 0 && !getMapViewTrackingUtilities().isMapLinkedToLocation()) {
 			settings.setMapLocationToShow(animatedThread.getTargetLatitude(), animatedThread.getTargetLongitude(),
 					animatedThread.getTargetIntZoom());

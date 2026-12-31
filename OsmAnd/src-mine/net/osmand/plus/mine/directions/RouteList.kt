@@ -449,8 +449,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** "Stairs · 45% cycle lanes · 0.6 mi main roads": the stairs first, since the line may be cut where it ends. */
 	private fun byBicycle(roads: WayRoads): String {
-		val lanes = percent(roads.share(Ride.LANE))
-		val both = percent(roads.shareOnLanesOrPaths)
+		val lanes = roads.percent(Ride.LANE)
+		val both = roads.percentOnLanesOrPaths
 		return listOfNotNull(if (roads.stairs > 0) app.getString(R.string.mine_way_stairs) else null, when {
 			both == 0 -> app.getString(R.string.mine_way_no_lanes)
 			lanes == 0 || both - lanes >= MANY_PATHS -> app.getString(R.string.mine_way_lanes_paths, both)
@@ -608,9 +608,6 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		const val LEAST_PUSHED_METRES = 100.0
 	}
 }
-
-/** Of a part from 0 to 1, in steps of five: how long a lane is, is not known better than that. */
-internal fun percent(part: Double): Int = (part * 20).roundToInt() * 5
 
 /** The card OsmAnd's directions sheet adds: our list, drawn by Compose. */
 class RouteListCard(mapActivity: MapActivity, private val list: RouteList) : MapBaseCard(mapActivity) {

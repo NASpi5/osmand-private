@@ -3801,7 +3801,7 @@ OF_ROADS = r"(Cycle lanes|Paths|Smaller streets|Main roads) (\d+)%"
 MARKS = "More cycle lanes|Fewer main roads|Flatter|No stairs"
 LANES, LANES_DARK = [(0x18, 0x80, 0x38)], [(0x1f, 0x8f, 0x45)]
 
-@step("step by step", 900, "step-first step-next step-swiped step-moved step-dark step-walk step-heights step-list", extra=True)
+@step("step by step", 960, "step-first step-next step-swiped step-moved step-turned step-dark step-walk step-heights step-list", extra=True)
 def _():
     """Whoever sets off from somewhere else can go through the way beforehand: one turn after the other from close by, with an arrow through it, by two buttons or by a finger on the words. On foot and
     by bicycle the heights are at the foot, and a finger along them takes the map along the way."""
@@ -3862,6 +3862,24 @@ def _():
     time.sleep(4)
     away = off_route(STEP_MAP)
     check("a tap on the map does nothing, and one on the words brings the turn back", still and (gone is None or gone > 60) and away is not None and away <= 60, (bool(still), gone, away))
+    # Another app comes for a moment. And the phone is turned while the map is on its way to the next one
+    sh("input keyevent 3")
+    time.sleep(4)
+    launch(3)
+    stayed = at(3)
+    sh("settings put system accelerometer_rotation 0")
+    tap("Next step", 0)
+    sh("settings put system user_rotation 1")
+    time.sleep(6)
+    wide = at(4)
+    shot("step-turned")
+    dump("step-turned")
+    sh("settings put system user_rotation 0")
+    time.sleep(6)
+    upright = at(4)
+    check("the page is still there after a look at another app, and on a phone that was turned", stayed and wide and upright, (bool(stayed), bool(wide), bool(upright)))
+    tap("Previous step", 1)
+    at(3)
     tap("Previous step", 1)
     before = at(2)
     whole = (number() or (0, 0))[1]
@@ -4302,7 +4320,7 @@ def _():
         time.sleep(1)
         shot("options-online")
         found = dump("options-online")
-        says = shown(found, "This way was found online, by a service that does not know these wishes: Avoid tunnels", text_only=True)
+        says = shown(found, "This way was found online, where these wishes are not known or could not be met: Avoid tunnels", text_only=True)
         costs = server.ways[-1][1]["costing_options"]["auto"] if server.ways else {}
         check("a way found online says which wishes nobody there knows of, and the service is told the others", came and on and both and says and costs.get("use_highways") == 0,
               (bool(came), on, bool(both), bool(says), costs))
