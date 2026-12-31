@@ -425,8 +425,9 @@ def close_up():
     return wait_map()
 
 def scale_is_there():
-    """The new engine's, by both systems: in feet or miles, and in metres or kilometres."""
-    return shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")
+    """The new engine's, by both systems: in feet or miles, and in metres or kilometres. It fades to next to nothing and can be read all the time, so whether it is to be seen is told by its line, by day: that
+    goes on in the dark for as far as no letter does."""
+    return bool(shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")) and screen().bars(((0x1F, 0x1F, 0x1F),), (640, 2200, 890, 2290), near=40, least=100) > 0
 
 def scale():
     """The distance on the map's scale, in metres: of the new engine's the one that it tells in those. OsmAnd's bar is on the sheet of a place as well, and stands higher there."""
@@ -1003,7 +1004,7 @@ def _():
         wait_for("Dropped pin", 30, text_only=True)
         asked = until(lambda: logged("Place: (an|no) address of a pin from online", since), 20)
         time.sleep(2)
-        return asked and asked[-1][1], nodes()
+        return asked[-1][1] if asked else None, nodes()
     said, found = far()
     shot("pin-far")
     dump("pin-far")
@@ -1410,12 +1411,15 @@ def _():
     # A start before this one has read them, or an earlier one has, and this one has them from its file
     until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) (with map|from the last time)", started), 90)
     time.sleep(5)
+    # How many of them have found room is told only to who asks for it
+    sh("setprop log.tag.net.osmand VERBOSE")
     fresh()
     said = until(lambda: engine_said(r"(\d+) of the best-known places come first on the map(, up to zoom \d+)?", started), 40)
     check("the best-known places are on the map from the start, and once each", said and int(said[0][1]) >= 400 and not said[0][2],
           said and said[0][0])
     wait_map()
     shown_ = until(lambda: engine_said(r"(\d+) of the best-known places are on the screen", started), 20)
+    sh("setprop log.tag.net.osmand ''")
     check("some of them are on the screen", shown_ and int(shown_[-1][1]) >= 3, shown_ and shown_[-1][0])
     kept = until(lambda: logged(r"Known places: (\d+) from the last time, in (\d+) ms", started), 20)
     check("the search has them from the start as well", kept and int(kept[0][1]) >= 4000, kept and kept[0][0])

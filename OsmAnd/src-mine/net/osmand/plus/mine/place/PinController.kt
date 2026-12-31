@@ -7,7 +7,9 @@ import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.controllers.PointDescriptionMenuController
 
 /** The head of the sheet of a spot that is no place of its own: a pin that somebody has dropped, or what a link has pointed at. */
-class PinController(activity: MapActivity, description: PointDescription) : PointDescriptionMenuController(activity, description) {
+class PinController(activity: MapActivity, description: PointDescription) : PointDescriptionMenuController(activity, description), RisingHead {
+
+	override val cameHalfUp: Boolean = initialMenuState == MenuState.HALF_SCREEN
 
 	init {
 		// "Avoid road" is under "More" as well
