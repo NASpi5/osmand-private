@@ -127,7 +127,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 				) {
 					StartingPill()
 				}
-				// It stays until somebody goes on with it or does not want to: where that trip led to is known nowhere else
+				// It stays until somebody goes on with it or does not want to, or sets off on another one
 				AnimatedContent(
 					targetState = screen.oldTrip.takeIf { state.isBare },
 					modifier = Modifier.align(Alignment.CenterHorizontally),

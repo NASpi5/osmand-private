@@ -30,9 +30,13 @@ class SpotOnMap(private val isStart: Boolean, private val onChosen: (MapActivity
 		spot = location
 	}
 
-	/** OsmAnd tells it while its screen is being taken away, and the sheet of the directions cannot come before that is done: the app ended there. */
+	/**
+	 * OsmAnd tells it while its screen is being taken away, and the sheet of the directions cannot come before that is done: the app ended there. Without a choice the page
+	 * that asked is there again at once. Later on it would lie over what has the map by then, such as the way that a link asks for.
+	 */
 	override fun onScreenClosed(mapActivity: MapActivity, selected: Boolean) {
-		mapActivity.getApp().runInUIThread { onChosen(mapActivity, spot) }
+		val chosen = spot
+		if (chosen == null) onChosen(mapActivity, null) else mapActivity.getApp().runInUIThread { onChosen(mapActivity, chosen) }
 	}
 }
 

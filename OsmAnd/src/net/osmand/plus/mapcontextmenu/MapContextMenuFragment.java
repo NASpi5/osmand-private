@@ -1562,6 +1562,7 @@ public class MapContextMenuFragment extends BaseFullScreenFragment implements Do
 		if (hand != null) {
 			hand.end();
 		}
+		placeActions.onDestroyView(getActivity()); // Mapsand
 		destroyed = true;
 		if (glide != null) {
 			glide.stop();

@@ -1069,7 +1069,7 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/**
 	 * "48 Doughty Street, London": the house comes first, and no other one that has each of the words is anywhere else. 10 Downing Street is a place of that name,
-	 * and there are too many called Tesco.
+	 * and there are too many called Tesco. A pub called "The Green" is meant no more than the streets of that name.
 	 */
 	private fun houseOf(places: List<SearchResult>): SearchResult? {
 		val name = NameRanking(question.what.ifEmpty { question.name })
@@ -1079,7 +1079,8 @@ internal class SearchList(private val question: Question, private val around: La
 			else -> false
 		}
 		return places.firstOrNull { it.objectType != ObjectType.SUGGESTION }?.takeIf { first ->
-			isMeant(first) && places.none { it.objectType == first.objectType && isMeant(it) && !isNear(it.location, first.location, SAME_PLACE_METRES) } }
+			isMeant(first) && places.none { (it.objectType == first.objectType || first.objectType == ObjectType.POI) && isMeant(it)
+				&& !isNear(it.location, first.location, SAME_PLACE_METRES) } }
 	}
 
 	private fun choiceOf(online: Online): Choice {

@@ -292,9 +292,28 @@ public class IntentHelper {
 		}
 	}
 
+	/** Mapsand: a link asks for a place. What is open over the map makes way for that, and the way that an earlier link asked for is not wanted any more. */
+	private void handOverPlace() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.setLinkedWay(null);
+			mine.setPlaceHandedOver(true);
+		}
+	}
+
+	/** Mapsand: the same for all else that comes over the map: a way, a track. OsmAnd knows only its own pages. */
+	private void clearPages() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.setLinkedWay(null);
+			mine.clearPages(mapActivity);
+		}
+	}
+
 	private void buildRoute(@Nullable LatLon start, @NonNull LatLon end,
 	                        @Nullable ApplicationMode appMode, @Nullable List<LatLon> points,
 							@Nullable String routingSettingsQueryParams) {
+		clearPages(); // Mapsand
 		if (appMode != null) {
 			app.getRoutingHelper().setAppMode(appMode);
 		}
@@ -402,6 +421,7 @@ public class IntentHelper {
 					double lat = latLon.getLatitude();
 					double lon = latLon.getLongitude();
 					int zoom = settings.getLastKnownMapZoom();
+					handOverPlace(); // Mapsand
 					settings.setMapLocationToShow(lat, lon, zoom, new PointDescription(lat, lon));
 				}
 
@@ -432,6 +452,7 @@ public class IntentHelper {
 						init.removeListener(this);
 						if (!showAmenity(pinLat, pinLon, name, type, wikiDataId, osmId)) {
 							int zoom = settings.getLastKnownMapZoom();
+							handOverPlace(); // Mapsand
 							settings.setMapLocationToShow(pinLat, pinLon, zoom, new PointDescription(pinLat, pinLon));
 						}
 						if (AndroidUtils.isActivityNotDestroyed(mapActivity) && settings.MAP_ACTIVITY_ENABLED) {
@@ -461,6 +482,7 @@ public class IntentHelper {
 		int zoom = settings.getLastKnownMapZoom();
 
 		if (latLon != null && !Algorithms.isEmpty(name)) {
+			handOverPlace(); // Mapsand
 			FavouritePoint point = favouritesHelper.getVisibleFavByLatLon(latLon);
 			PointDescription pointDescription;
 			if (point != null && name.equals(point.getName())) {
@@ -520,6 +542,7 @@ public class IntentHelper {
 
 		PointDescription pointDescription = new PointDescription(POINT_TYPE_POI, poiSimpleFormat);
 		pointDescription.setIconName(getAmenityIconName(app, amenity.getSyntheticAmenity()));
+		handOverPlace(); // Mapsand
 		settings.setMapLocationToShow(pinLat, pinLon, zoom, pointDescription, true, amenity);
 		return true;
 	}
@@ -601,6 +624,7 @@ public class IntentHelper {
 						int zoom = Integer.parseInt(params[0]);
 						double lat = Double.parseDouble(params[1]);
 						double lon = Double.parseDouble(params[2]);
+						handOverPlace(); // Mapsand
 						settings.setMapLocationToShow(lat, lon, zoom);
 					} catch (NumberFormatException e) {
 						LOG.error("Invalid map URL params", e);
@@ -644,6 +668,7 @@ public class IntentHelper {
 						if (zoom != null) {
 							z = (int) Double.parseDouble(zoom);
 						}
+						handOverPlace(); // Mapsand
 						settings.setMapLocationToShow(lt, ln, z, new PointDescription(lt, ln));
 					} catch (NumberFormatException e) {
 						LOG.error("error", e);
@@ -764,17 +789,20 @@ public class IntentHelper {
 					mapActivity.getFragmentsHelper().closeAllFragments();
 					String scheme = data.getScheme();
 					if ("file".equals(scheme)) {
+						clearPages(); // Mapsand
 						String path = data.getPath();
 						if (path != null) {
 							mapActivity.getImportHelper().handleFileImport(data, new File(path).getName(), intent.getExtras(), true);
 						}
 						clearIntent(intent);
 					} else if ("content".equals(scheme)) {
+						clearPages(); // Mapsand
 						mapActivity.getImportHelper().handleContentImport(data, intent.getExtras(), true);
 						clearIntent(intent);
 					} else if ("google.navigation".equals(scheme) || "osmand.navigation".equals(scheme)) {
 						parseNavigationIntent(intent);
 					} else if ("osmand.api".equals(scheme)) {
+						clearPages(); // Mapsand
 						ExternalApiHelper apiHelper = new ExternalApiHelper(mapActivity);
 						Intent result = apiHelper.processApiRequest(intent);
 						mapActivity.setResult(apiHelper.getResultCode(), result);
@@ -792,6 +820,7 @@ public class IntentHelper {
 				List<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
 				if (!Algorithms.isEmpty(uris) && "application/gpx+xml".equals(intent.getType())) {
 					mapActivity.getFragmentsHelper().closeAllFragments();
+					clearPages(); // Mapsand
 					boolean singleTrack = uris.size() <= 1;
 					mapActivity.getImportHelper().handleGpxFilesImport(uris, getGpxDestinationDir(app, true), OPEN_GPX_CONTEXT_MENU, !singleTrack, singleTrack);
 					clearIntent(intent);
@@ -800,6 +829,7 @@ public class IntentHelper {
 				Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
 				if (uri != null) {
 					mapActivity.getFragmentsHelper().closeAllFragments();
+					clearPages(); // Mapsand
 					mapActivity.getImportHelper().handleContentImport(uri, intent.getExtras(), true);
 					clearIntent(intent);
 				}

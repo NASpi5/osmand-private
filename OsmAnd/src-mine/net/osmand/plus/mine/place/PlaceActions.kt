@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.place
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -77,6 +78,13 @@ class PlaceActions {
 		wasOnScreen = true
 	}
 
+	/** The sheet goes, and is there again at once where the phone is only turned. */
+	fun onDestroyView(activity: Activity?) {
+		if (activity?.isChangingConfigurations == true) {
+			PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.keptParking = parking
+		}
+	}
+
 	/** Called each time the sheet refreshes its buttons. */
 	fun show(sheet: View, menu: MapContextMenu, nightMode: Boolean) {
 		val container = sheet.findViewById<LinearLayout>(R.id.context_menu_buttons)
@@ -146,9 +154,12 @@ class PlaceActions {
 	private fun showParking(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
 		val activity = menu.mapActivity ?: return
 		val spot = ParkingSpot(activity.app)
-		// The sheet builds itself anew now and then: a question that is open stays
+		// The sheet builds itself anew now and then, and is another one once the phone was turned: a question that is open stays
 		val which = menu.latLon to spot.since
-		val card = parking?.takeIf { it.first == which }?.second ?: ParkingCard(spot, menu).also { parking = which to it }
+		val plugin = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+		val card = (parking ?: plugin?.keptParking)?.takeIf { it.first == which }?.second ?: ParkingCard(spot, menu)
+		parking = which to card
+		plugin?.keptParking = null
 		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { ParkingCardUi(card) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 	}
 

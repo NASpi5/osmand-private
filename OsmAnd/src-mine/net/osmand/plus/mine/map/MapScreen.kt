@@ -416,7 +416,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
 	fun onResume() {
 		if (ParkingNotice.takeTap(activity.intent)) {
-			openCar()
+			plugin.isCarAsked = true
+		}
+		if (plugin.isCarAsked) {
+			withSaved {
+				// It may have waited for a while: the map can be away again by now, and another one can wait beside this
+				if (plugin.isCarAsked && app.settings.MAP_ACTIVITY_ENABLED) {
+					plugin.isCarAsked = false
+					showCar()
+				}
+			}
 		}
 		doorNotice.onResume()
 		quickStart.onResume()
@@ -650,6 +659,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	private fun showCar() {
 		val car = ParkingSpot(app).point ?: return
+		closeOsmAndPages()
 		closePages()
 		val menu = activity.contextMenu
 		val zoom = maxOf(activity.mapView.zoom, PLACE_ZOOM)
@@ -658,7 +668,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			menu.setMapCenter(LatLon(car.latitude, car.longitude))
 			menu.setCenterMarker(true)
 			menu.setMapZoom(zoom)
-			menu.show(LatLon(car.latitude, car.longitude), car.getPointDescription(app), car)
+			// Or it is the car's already, and the map comes back to it
+			menu.showOrUpdate(LatLon(car.latitude, car.longitude), car.getPointDescription(app), car)
 			return
 		}
 		app.settings.setMapLocationToShow(car.latitude, car.longitude, zoom, car.getPointDescription(app), false, car)
@@ -1338,6 +1349,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		areasSheet.close()
 		kindsSheet.close()
 		saveSheet.close()
+		// What is asked beside the directions has a window of its own, which would be there without them
+		timeWindow.close()
+		transit.options.close()
+	}
+
+	/** Something comes that is to have the map, and is no place: the way that a link asks for, a trip by a shortcut of the launcher, a track out of a file. */
+	fun clearPages() {
+		if (quickStart.isWaiting) callOffStart()
+		closeOsmAndPages()
+		closePages()
+		closeList()
+		clearSearch()
 	}
 
 	/**
@@ -1392,11 +1415,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val from = link.from
 		val to = link.to
 		LOG.info("Map screen: a link asks for a way" + (if (from == null) "" else ", from another place") + link.by?.let { ", $it" }.orEmpty())
-		if (quickStart.isWaiting) callOffStart()
-		closeOsmAndPages()
-		closePages()
-		closeList()
-		clearSearch()
+		clearPages()
 		val isOnTrip = app.routingHelper.run { isFollowingMode || isPauseNavigation }
 		val stops = link.stops.mapNotNull { stop -> stop.at?.let { AskedStop(it, describe(stop)) } }
 		when {

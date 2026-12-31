@@ -29,6 +29,7 @@ import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.parking.ParkingAlarms
+import net.osmand.plus.mine.parking.ParkingCard
 import net.osmand.plus.mine.parking.ParkingWatch
 import net.osmand.plus.mine.notice.TripNotice
 import net.osmand.plus.mine.place.WayLink
@@ -80,6 +81,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** And the trip that was about to begin. */
 	internal var keptStart: QuickStart.Kept? = null
+
+	/** And what was asked about the parked car, with what was typed there. */
+	internal var keptParking: Pair<Any, ParkingCard>? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
@@ -318,6 +322,14 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** A place that a link or another app has handed over is about to be shown: what OsmAnd has open over the map makes way for it. */
 	var isPlaceHandedOver = false
+
+	/** Something else is about to have the map: see [MapScreen.clearPages]. */
+	fun clearPages(activity: MapActivity) {
+		screen?.takeIf { it.activity === activity }?.clearPages()
+	}
+
+	/** The notice of the parked car was tapped, until its sheet is there. The saved places may have to be read before that, and the phone can be turned meanwhile. */
+	var isCarAsked = false
 
 	/** Directions from where the phone is, while somebody is asked whether the app may know that. */
 	var waitingWay: AskedWay? = null
