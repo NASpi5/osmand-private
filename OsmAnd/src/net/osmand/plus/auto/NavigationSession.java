@@ -247,6 +247,12 @@ public class NavigationSession extends Session implements NavigationListener, Os
 		setCarContext(getCarContext());
 		requestLocationUpdates();
 		addLocationSourceListener();
+
+		// Mapsand: as when the phone's map comes back, or yesterday's trip would lead the car. Once for each time that somebody gets in, and not whenever the map comes back
+		// from behind another app on the car's screen: the car may have stood for long, and the trip is on
+		if (!app.isAppInForegroundOnRootDevice()) {
+			new RestoreNavigationHelper(app, null).putAwayOldTrip();
+		}
 	}
 
 	@Override
@@ -254,11 +260,6 @@ public class NavigationSession extends Session implements NavigationListener, Os
 		logDiag("onStart session=" + System.identityHashCode(this));
 		OsmandApplication app = getApp();
 		routingHelper.addListener(this);
-
-		// Mapsand: as when the phone's map comes back, or yesterday's trip would lead the car
-		if (!app.isAppInForegroundOnRootDevice()) {
-			new RestoreNavigationHelper(app, null).putAwayOldTrip();
-		}
 
 		ApplicationMode appMode = settings.getApplicationMode();
 		if (!appMode.isAppModeDerivedFromCar()) {

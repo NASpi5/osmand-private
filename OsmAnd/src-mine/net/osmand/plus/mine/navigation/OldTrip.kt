@@ -53,6 +53,12 @@ class OldTrip(private val app: OsmandApplication) {
 	/** The most that was left of the way since it last got on. 0: not known. */
 	private var left = 0
 
+	/** The trip was halted when the app was last there. OsmAnd forgets that when the app ends, and went on with it by itself at the next start. */
+	val wasHalted: Boolean get() = store.getBoolean(HALTED, false)
+
+	/** It has begun, or gone on, while the map was away. OsmAnd cannot move the map there until it is back. */
+	var isNewToMap = false
+
 	/** The trip that is on is one of those. A clock that was set by some seconds does no harm. */
 	val isLongAgo: Boolean
 		get() = abs(System.currentTimeMillis() - gotOnAt) > if (app.routingHelper.isPublicTransportMode) RIDE_MILLIS else GOES_ON_MILLIS
@@ -62,6 +68,10 @@ class OldTrip(private val app: OsmandApplication) {
 		val routing = app.routingHelper
 		if (!routing.isFollowingMode) {
 			left = 0
+			if (routing.isPauseNavigation && app.settings.MAP_ACTIVITY_ENABLED) {
+				// Halted, but looked at
+				getOn()
+			}
 			return
 		}
 		val now = if (routing.isPublicTransportMode) awayFrom(routing.finalLocation, location) else routing.leftDistance
@@ -90,7 +100,17 @@ class OldTrip(private val app: OsmandApplication) {
 		}
 	}
 
-	/** It has begun, or somebody goes on with it. */
+	/** It begins, or goes on after it was halted. */
+	fun begin() {
+		store.edit().remove(HALTED).apply()
+		isNewToMap = !app.settings.MAP_ACTIVITY_ENABLED
+		getOn()
+	}
+
+	/** From now on it goes on only if somebody asks for that. */
+	fun halt() = store.edit().putBoolean(HALTED, true).apply()
+
+	/** It has got on, or somebody goes on with it. */
 	fun getOn() {
 		gotOnAt = System.currentTimeMillis()
 		val now = SystemClock.elapsedRealtime()
@@ -132,6 +152,7 @@ class OldTrip(private val app: OsmandApplication) {
 	private companion object {
 		val LOG = PlatformUtil.getLog(OldTrip::class.java)
 		const val GOT_ON_AT = "got_on_at"
+		const val HALTED = "halted"
 		const val OFFER = "offer"
 		const val OFFERED_AT = "offered_at"
 		const val WRITE_MILLIS = 15_000L

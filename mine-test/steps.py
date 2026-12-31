@@ -3778,6 +3778,7 @@ def _():
     page = tap_for(SEARCH_BAR, SEARCH_PAGE)
     sh("input keyevent HOME")
     time.sleep(3)
+    since = now()
     sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a android.intent.action.VIEW -d 'osmand.shortcuts://shortcut?id=navigate_to_home'")
     on = wait_for("Stop navigation", 60)
     time.sleep(4)
@@ -3785,6 +3786,8 @@ def _():
     found = dump("where-shortcut")
     check("the launcher's shortcut for home begins the trip, with no page over it", page and on and not any(n.get("class") == "android.widget.EditText" for n in found),
           [n.get("text") for n in found if n.get("text")][:8])
+    # The map was somewhere else when the app was left
+    check("and the map goes with it", on and not shown(found, "Follow again") and until(lambda: engine_said("the location is an arrow", since), 10))
     if on:
         end_trip()
     at_map()
@@ -3998,7 +4001,7 @@ def later(hours):
         (OUT / f"logcat-before-{len(list(OUT.glob('logcat-before-*'))) + 1}.txt").write_bytes(adb("logcat", "-d"))
         sh("logcat -b main -c")
 
-@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-later beam-kept beam-after", extra=True)
+@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-halted beam-later beam-kept beam-after", extra=True)
 def _():
     """The phone's place is a blue disc with a beam for the way the phone points, also while somebody walks or sits in a bus, as in Google Maps. It is an arrow on
     a trip only. OsmAnd has the arrow as soon as anything moves the phone. A trip that nobody has ended goes on by itself for a while only, whether the app was
@@ -4119,6 +4122,17 @@ def _():
         found = nodes()
     check("a trip that somebody halted and went on with elsewhere is still on when the map comes back", on and shown(found, "Stop navigation") and not shown(found, offer, text_only=True),
           (bool(on), [n.get("text") for n in found if n.get("text")][:6]))
+    # Halted once more, and the app ends a moment later
+    sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
+    time.sleep(2)
+    stop()
+    launched, started, since = time.time(), now(), now()
+    launch(3)
+    offered = until(lambda: shown(nodes(), offer, text_only=True), 60)
+    halted = not find("Stop navigation") and engine_said(disc, since)
+    shot("beam-halted")
+    goes_on = tap_for("Go on", "Stop navigation", 40)
+    check("one that was halted is only offered as well once the app was closed", offered and halted and goes_on, (bool(offered), bool(halted), bool(goes_on)))
     # Now the app lives on with it, as it does with every trip, and is on the screen again hours later
     sh("input keyevent HOME")
     time.sleep(3)
