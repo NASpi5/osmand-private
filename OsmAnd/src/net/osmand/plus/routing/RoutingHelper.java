@@ -145,6 +145,7 @@ public class RoutingHelper {
 			if (isFollowingMode || !route.isCalculated() || isRouteBeingCalculated() || chosen.getAppMode() != mode) {
 				return false;
 			}
+			chosen.startOver();
 			route = chosen;
 		}
 		app.getWaypointHelper().setNewRoute(chosen);

@@ -315,6 +315,9 @@ class RouteRecalculationHelper {
 	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params, boolean mayAsk) {
 		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
 		if (known != null) {
+			synchronized (routingHelper) {
+				known.startOver();
+			}
 			return known;
 		}
 		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
