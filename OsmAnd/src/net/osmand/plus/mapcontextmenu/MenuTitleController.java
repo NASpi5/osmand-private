@@ -227,14 +227,12 @@ public abstract class MenuTitleController {
 						}
 					}
 					addressLookupRequest = null;
-					if (Algorithms.isEmpty(address)) {
-						streetStr = PointDescription.getAddressNotFoundStr(mapActivity);
-					} else {
-						streetStr = address;
-					}
+					// Mapsand: no address is no street either. "Dropped pin" stood under other names, and was passed on as an address
+					boolean isNone = Algorithms.isEmpty(address);
+					streetStr = isNone ? "" : address;
 
 					if (displayStreetNameInTitle()) {
-						setNameStr(streetStr);
+						setNameStr(isNone ? PointDescription.getAddressNotFoundStr(mapActivity) : address);
 						getPointDescription().setName(nameStr);
 					}
 					onSearchAddressDone();

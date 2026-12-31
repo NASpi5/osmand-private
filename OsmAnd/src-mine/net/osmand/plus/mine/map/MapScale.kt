@@ -56,8 +56,18 @@ internal class MapScale(private val activity: MapActivity, private val wish: Sca
 		fade(this.isPossible)
 	}
 
-	/** Before each frame of the window. [edge]: where the map ends for the eye, in pixels from the top. [alpha]: of all that lies over the map. */
-	fun follow(edge: Int, alpha: Float) {
+	/**
+	 * Before each frame of the window. [edge]: where the map ends for the eye, in pixels from the top. [x]: how far the buttons beside it stand from where they
+	 * are as a rule. [alpha]: of all that lies over the map.
+	 */
+	fun follow(edge: Int, x: Float, alpha: Float) {
+		if (isShown) {
+			// [update] is passed over for a tenth of a second at a time while fingers move the map
+			view.show(1 / activity.mapView.currentRotatedTileBox.pixDensity)
+		}
+		if (view.translationX != x) {
+			view.translationX = x
+		}
 		val top = (edge - foot - view.height / 2).toFloat()
 		if (view.translationY != top) {
 			view.translationY = top

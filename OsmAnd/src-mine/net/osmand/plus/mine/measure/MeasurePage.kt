@@ -66,10 +66,9 @@ internal class MeasurePage(private val activity: MapActivity, val onBack: () -> 
 		}
 		view.removeCallbacks(away)
 		view.visibility = View.VISIBLE
-		state.isNight = isNight
 		state.isOpen = true
 		take(way)
-		follow()
+		follow(isNight)
 	}
 
 	fun close() {
@@ -87,11 +86,12 @@ internal class MeasurePage(private val activity: MapActivity, val onBack: () -> 
 		close()
 	}
 
-	/** Before each frame of the window: how far it is to where the map is by now. */
-	fun follow() {
+	/** Before each frame of the window: how far it is to where the map is by now. The phone can turn dark meanwhile. */
+	fun follow(isNight: Boolean) {
 		if (!isOpen) {
 			return
 		}
+		state.isNight = isNight
 		val map = activity.mapView
 		val box = map.currentRotatedTileBox
 		state.middle = IntOffset(box.centerPixelX, box.centerPixelY)

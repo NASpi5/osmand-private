@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.openlocationcode.OpenLocationCode
 import net.osmand.data.City
+import net.osmand.data.City.CityType
 import net.osmand.data.LatLon
 import net.osmand.plus.GeocodingLookupService.AddressLookupRequest
 import net.osmand.plus.OsmandApplication
@@ -36,7 +37,8 @@ internal class SpotCard(private val app: OsmandApplication, val at: LatLon, val 
 
 	private fun goBy(town: City) {
 		val middle = town.location ?: return
-		if (abs(at.latitude - middle.latitude) < NEAR && abs(at.longitude - middle.longitude) < NEAR) {
+		// Of a suburb or a hamlet nobody finds the middle by its name
+		if (town.type in TOWNS && abs(at.latitude - middle.latitude) < NEAR && abs(at.longitude - middle.longitude) < NEAR) {
 			val name = town.getName(app.settings.MAP_PREFERRED_LOCALE.get(), app.settings.MAP_TRANSLITERATE_NAMES.get())
 			code = OpenLocationCode.encode(at.latitude, at.longitude).drop(REGION_LETTERS) + " " + name
 		}
@@ -46,5 +48,6 @@ internal class SpotCard(private val app: OsmandApplication, val at: LatLon, val 
 		/** Those stand for a field of one degree. Without them the code is right within half of that from the town: a little less, since others may have its middle elsewhere. */
 		const val REGION_LETTERS = 4
 		const val NEAR = 0.3
+		val TOWNS = setOf(CityType.CITY, CityType.TOWN, CityType.VILLAGE)
 	}
 }

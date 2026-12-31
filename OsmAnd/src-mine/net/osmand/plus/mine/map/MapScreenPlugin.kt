@@ -39,7 +39,9 @@ import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.search.KnownMaps
+import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.OnlineSources
+import net.osmand.plus.mine.search.OwnWay
 import net.osmand.plus.mine.search.PinAddress
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
@@ -108,6 +110,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** How long the ways by car take with the traffic as it is. */
 	val trafficTimes = TrafficTimes(app, tomtom)
+
+	/** The way home, or to work, for the first chip over the map. */
+	val ownWay by lazy { OwnWay(app, trafficTimes, LastFix(app)) }
 
 	/** The next turn in the status bar and on the lock screen. */
 	val tripNotice by lazy { TripNotice(app, trafficTimes) }

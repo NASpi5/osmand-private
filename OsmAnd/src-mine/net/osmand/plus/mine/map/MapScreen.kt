@@ -65,7 +65,6 @@ import net.osmand.plus.mine.search.KindSearch
 import net.osmand.plus.mine.search.KindsSheet
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
-import net.osmand.plus.mine.search.OwnWay
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.Shortcut
@@ -173,7 +172,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routePoints = RoutePoints(activity)
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
-	private val ownWay = OwnWay(app, plugin.trafficTimes, lastFix)
+	private val ownWay = plugin.ownWay
 	private val doorNotice = DoorNotice(app, DoorHelp(activity), state) { searchPage.state.open || settingsPage.state.open || savedPage.state.open }
 
 	/** One sheet of OsmAnd's becomes the next. */
@@ -228,6 +227,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Those widgets are out of the screen: on a trip, and as long as the page at its end is there. */
 	private var areWidgetsAway = false
 
+	/** As of the last round: what follows the end of it is up to the next. */
+	private var isMeasuring = false
+
 	/** The microphone of the search bar. */
 	val voice: VoiceSearch get() = searchPage.voice
 
@@ -255,9 +257,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		listSheet.fade(hudContainer.alpha, visibility != View.VISIBLE)
 		followOnBack.isEnabled = followSheet.isRaised
 		tripOnBack.isEnabled = navigation.hasBack || arrival.isShown
-		measurePage.follow()
+		measurePage.follow(state.night)
 		rideOnSheet()
-		scale.follow(mapFoot(), if (visibility == View.VISIBLE) hudContainer.alpha else 0f)
+		// On its side the phone can have its camera there, and the buttons keep clear of that
+		scale.follow(mapFoot(), (hud.right - hudContainer.width).toFloat(), if (visibility == View.VISIBLE) hudContainer.alpha else 0f)
 		namePlace()
 		transitSheet.follow(state.night)
 		directions.follow()
@@ -509,6 +512,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		hudContainer.viewTreeObserver.removeOnPreDrawListener(followHud)
 		hudContainer.removeCallbacks(compassOver)
 		scale.detach()
+		ownWay.rest()
 		measurePage.detach()
 		followSheet.detach()
 		navigation.detach()
@@ -886,7 +890,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun replaces(button: MapButton): Boolean = when (button) {
 		is MyLocationButton, is NavigationMenuButton, is Map3DButton, is CompassButton -> true
 		is QuickSearchButton, is DrawerMenuButton, is ConfigureMapButton,
-		is ZoomInButton, is ZoomOutButton -> state.barVisible || isNavigating || wholeRoute || arrival.hasScreen
+		is ZoomInButton, is ZoomOutButton -> state.barVisible || measurePage.isOpen || isMeasuring || isNavigating || wholeRoute || arrival.hasScreen
 		else -> false
 	}
 
@@ -919,11 +923,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (state.searchTitle != null && transitSheet.isOverMap) {
 			transitSheet.leave()
 		}
-		if (measurePage.isOpen && (!active || following || routeDialog || routing.isRoutePlanningMode || arrival.isShown || activity.contextMenu.isVisible || transitSheet.isOpen)) {
+		// The place's sheet that it began on is on its way down for a moment longer
+		val isPlaceThere = activity.contextMenu.let { it.isActive && it.isVisible }
+		if (measurePage.isOpen && (!active || following || routeDialog || routing.isRoutePlanningMode || arrival.isShown || isPlaceThere || transitSheet.isOpen)) {
 			// Something else has the map from now on
 			endMeasuring()
 		}
-		val isMeasuring = measurePage.isOpen
+		isMeasuring = measurePage.isOpen
 		if (listSheet.isOpen && (!active || transitSheet.isOverMap || following)) {
 			closeList()
 		}
@@ -956,7 +962,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		showCompass(active && !routeDialog && !arrival.isShown && !visibility.shouldHideCompass())
 		// Not over what was looked for, which has filters of its own in the list
 		state.chipsVisible = isBare && state.searchTitle == null && !journey.isOn && !listSheet.isOpen
-		if (state.chipsVisible) {
+		// The page of the search asks for the ways to these places itself
+		if (state.chipsVisible && !searchPage.state.open) {
 			ownWay.follow()
 			state.ownPlace = ownWay.goal
 		} else {
@@ -1683,9 +1690,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** The chip of home or work: the way there, by what it has told the time of. */
 	fun goTo(place: Shortcut) {
-		val point = place.point ?: return
-		LOG.info("Map screen: the way to a place of one's own is asked for")
-		findWay(AskedWay(LatLon(point.latitude, point.longitude), PointDescription(PointDescription.POINT_TYPE_POI, place.title)))
+		withSaved {
+			val point = place.point ?: app.favoritesHelper.getSpecialPoint(place.type)
+			if (point != null) {
+				LOG.info("Map screen: the way to a place of one's own is asked for")
+				findWay(AskedWay(LatLon(point.latitude, point.longitude), PointDescription(PointDescription.POINT_TYPE_POI, place.title)))
+			}
+		}
 	}
 
 	/** Directions to a place whose sheet is not open. */

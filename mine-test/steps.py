@@ -897,6 +897,15 @@ def _():
     title = shown(found, r".*\w.*, .*London.*", text_only=True)
     check("a dropped pin has its address, its Plus Code with the town and its coordinates", title and code and code.endswith(" London") and is_one, (code, at, bool(title)))
     check("and what one can do from there is in view under them", all(0 < (top_of(found, p, text_only=True) or 0) < SCREEN_FOOT - 100 for p in ("Measure distance", "Save parking")))
+    stands = top_of(found, "Dropped pin", text_only=True)
+    def comes_back():
+        """As high as it came at first, and not all the way up over the map."""
+        top = top_of(nodes(), "Dropped pin", text_only=True)
+        return top is not None and stands is not None and abs(top - stands) < 80
+    led = tap_for("Directions", ROUTE, 90, text_only=True)
+    time.sleep(1)
+    back()
+    check("Back from the directions leads to it as it was", led and until(comes_back, 20), (bool(led), top_of(nodes(), "Dropped pin", text_only=True), stands))
     asked = tap_for("What is a Plus Code\\?", "A short code for a spot.*", 10)
     shot("pin-what")
     tap("OK", 2, text_only=True)
@@ -971,10 +980,11 @@ def _():
     tap("Clear", 2)
     empty = wait_for("Move the map until the ring is where it begins", 10, text_only=True) and find("Start here", text_only=True)
     back()
-    left = wait_for("Dropped pin", 20, text_only=True)
+    left = wait_for("Dropped pin", 20, text_only=True) and until(comes_back, 10)
     shot("pin-measure-back")
-    dump("pin-measure-back")
-    check("all of it goes at once as well, and Back leads to the pin again", empty and left and not find("Start here", text_only=True))
+    found = dump("pin-measure-back")
+    check("all of it goes at once as well, and Back leads to the pin again as it was", empty and left and not shown(found, "Start here", text_only=True),
+          (bool(empty), top_of(found, "Dropped pin", text_only=True), stands))
 
     parked = tap_for("Save parking", "Parked car", 30, text_only=True)
     time.sleep(2)

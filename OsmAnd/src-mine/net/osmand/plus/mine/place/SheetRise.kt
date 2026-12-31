@@ -47,7 +47,7 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 		val isHalf = place != null && !activity.app.routingHelper.isFollowingMode && hasMore(place)
 		if (menu.menuController === before) {
 			// The sheet of the place before has become that of this one
-			if (isHalf) menu.openMenuHalfScreen() else menu.openMenuHeaderOnly()
+			if (isHalf || cameHalfUp()) menu.openMenuHalfScreen() else menu.openMenuHeaderOnly()
 		} else if (isHalf && menu.currentMenuState == MenuState.HEADER_ONLY) {
 			// It is not on the screen yet, and comes in the state that it has by then. One of the same place may be half up already
 			menu.slideUp()

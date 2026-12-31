@@ -29,7 +29,8 @@ public class LocationParser {
 
 		private void parse() {
 			if (!Algorithms.isEmpty(text)) {
-				String[] split = text.split(" ");
+				// Mapsand: a comma can stand behind the code, "GV69+8R, London". Not in "+52, 13", which are coordinates
+				String[] split = text.indexOf('+') > 0 ? text.split("[ ,]+", 2) : text.split(" ");
 				if (split.length > 0) {
 					code = split[0];
 					try {
@@ -39,7 +40,9 @@ public class LocationParser {
 							CodeArea codeArea = olc.decode();
 							latLon = new LatLon(codeArea.getCenterLatitude(), codeArea.getCenterLongitude());
 						} else {
-							if (split.length > 1) {
+							if (split.length == 2 && text.indexOf('+') > 0) { // Mapsand
+								placeName = split[1];
+							} else if (split.length > 1) {
 								placeName = text.substring(code.length() + 1);
 							}
 						}
