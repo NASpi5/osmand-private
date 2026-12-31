@@ -128,6 +128,8 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	// Mapsand: which of GPS and network location to go by, and where the phone was found last
 	private final net.osmand.plus.mine.location.FixChoice fixChoice;
 	private final net.osmand.plus.mine.search.LastFix lastFix;
+	// Mapsand: the compass, for whatever way the phone is held
+	private final net.osmand.plus.mine.location.PhoneCompass phoneCompass;
 
 	private boolean sensorRegistered;
 	private final float[] mGravs = new float[3];
@@ -197,6 +199,11 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		locationServiceHelper = app.createLocationServiceHelper();
 		fixChoice = new net.osmand.plus.mine.location.FixChoice(app);
 		lastFix = new net.osmand.plus.mine.search.LastFix(app);
+		phoneCompass = new net.osmand.plus.mine.location.PhoneCompass(() -> currentScreenOrientation,
+				() -> app.getSettings().USE_KALMAN_FILTER_FOR_COMPASS.get(), way -> {
+			onPhoneTurned(way);
+			return kotlin.Unit.INSTANCE;
+		});
 		cachedLocation = lastFix.getKept();
 		addLocationSourceListener();
 		addLocationListener(navigationInfo);
@@ -386,6 +393,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		if (sensorRegistered && !register) {
 			Log.d(PlatformUtil.TAG, "Disable sensor");
 			((SensorManager) app.getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
+			phoneCompass.stop((SensorManager) app.getSystemService(Context.SENSOR_SERVICE));
 			((DisplayManager) app.getSystemService(Context.DISPLAY_SERVICE)).unregisterDisplayListener(displayListener);
 			sensorRegistered = false;
 			heading = null;
@@ -401,7 +409,8 @@ public class OsmAndLocationProvider implements SensorEventListener {
 				if (s == null || !sensorMgr.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)) {
 					Log.e(PlatformUtil.TAG, "Sensor magnetic field could not be enabled");
 				}
-			} else {
+			} else if (!phoneCompass.start(sensorMgr)) {
+				// Mapsand: OsmAnd's own way only on a phone without a rotation vector
 				Sensor s = sensorMgr.getDefaultSensor(Sensor.TYPE_ORIENTATION);
 				if (s == null || !sensorMgr.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)) {
 					Log.e(PlatformUtil.TAG, "Sensor orientation could not be enabled.");
@@ -454,7 +463,15 @@ public class OsmAndLocationProvider implements SensorEventListener {
 
 	/** Mapsand: how sure the compass is, by its own word: SensorManager.SENSOR_STATUS_ACCURACY_HIGH and so on. The beam at the location shows it. */
 	public int getCompassAccuracy() {
-		return compassAccuracy;
+		return phoneCompass.isOn() ? phoneCompass.getAccuracy() : compassAccuracy;
+	}
+
+	/** Mapsand: which way the phone points, in degrees from the magnetic north. On the main thread. */
+	private void onPhoneTurned(float way) {
+		if (sensorRegistered) {
+			heading = MapUtils.unifyRotationTo360(calcGeoMagneticCorrection(way));
+			updateCompassVal();
+		}
 	}
 
 	@Override
