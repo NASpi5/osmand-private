@@ -100,6 +100,8 @@ public class MapAppInitializeListener implements AppInitializeListener {
 		if (!app.getRoutingHelper().isFollowingMode()) {
 			activity.getRestoreNavigationHelper().checkRestoreRoutingMode();
 		}
+		// Mapsand: the ends of a way that came just as the maps were read, see TargetPointsHelper.areMapsRead
+		app.getTargetPointsHelper().lookupAddressAll();
 		activity.getMapView().refreshMap(false);
 		activity.getDashboard().updateLocation(true, true, false);
 		activity.findViewById(R.id.init_progress).setVisibility(View.GONE);

@@ -485,7 +485,9 @@ internal class EngineHost private constructor(
 		if (fully && knownUntold && map?.style != null) {
 			knownUntold = false
 			handler.removeCallbacks(tellKnown)
-			handler.postDelayed(tellKnown, KNOWN_TOLD_MILLIS)
+			if (LOG.isTraceEnabled) {
+				handler.postDelayed(tellKnown, KNOWN_TOLD_MILLIS)
+			}
 		}
 		traffic.onFrame(fully)
 		if (fully) {
@@ -635,7 +637,10 @@ internal class EngineHost private constructor(
 	private var holesSince = 0L
 	private val lookForHoles = Runnable { tellHoles() }
 
-	/** How many of the best-known places have found room on the screen: told once the map has been drawn in full with them. */
+	/**
+	 * How many of the best-known places have found room on the screen: told once the map has been drawn in full with them, and only to who has asked for it with "setprop log.tag.net.osmand
+	 * VERBOSE". The screen stands until the engine answers, which has the most to do just then.
+	 */
 	private var knownUntold = false
 	private val tellKnown = Runnable {
 		val map = map

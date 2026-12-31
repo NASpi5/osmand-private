@@ -7,12 +7,15 @@ import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.timeAndDay
+import net.osmand.plus.mine.place.RisingHead
 import net.osmand.plus.plugins.parking.ParkingPositionMenuController
 import java.util.Date
 
 /** The head of the sheet of the parked car: since when it stands there, where, and until when it may. What takes it away is among the buttons of the sheet. */
-class ParkedCarController(activity: MapActivity, description: PointDescription, private val car: FavouritePoint) : ParkingPositionMenuController(activity, description, car) {
+class ParkedCarController(activity: MapActivity, description: PointDescription, private val car: FavouritePoint) : ParkingPositionMenuController(activity, description, car),
+	RisingHead {
 
+	override val cameHalfUp: Boolean = initialMenuState == MenuState.HALF_SCREEN
 	private val spot = ParkingSpot(activity.app)
 
 	init {

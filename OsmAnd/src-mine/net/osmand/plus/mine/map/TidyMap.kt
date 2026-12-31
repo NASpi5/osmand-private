@@ -17,10 +17,12 @@ import net.osmand.plus.settings.backend.OsmandSettings
  * that pin is there again at each start of the app until the directions are opened once more and cancelled. The pin of
  * a place stays where a menu or a tool has taken the place's sheet away.
  *
+ * [lowerDirections]: takes the directions' sheet down that was pulled up, or tells that it is no higher than it came. Back does that first.
+ *
  * Here a route goes with its sheet, and the sheet of the place it led to is there again. A pin goes with its sheet. A place
  * that is opened from the map of the directions takes the place of their sheet, and gives it back when it is closed.
  */
-class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRise) {
+class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRise, private val lowerDirections: () -> Boolean) {
 
 	private val app = activity.getApp()
 	private val routing = app.routingHelper
@@ -52,7 +54,9 @@ class TidyMap(private val activity: MapActivity, private val sheetRise: SheetRis
 	}
 
 	private val leaveOnBack = object : OnBackPressedCallback(false) {
-		override fun handleOnBackPressed() = leaveDirections()
+		override fun handleOnBackPressed() {
+			if (!lowerDirections()) leaveDirections()
+		}
 	}
 
 	/** Directions are open, and no trip is under way. */
