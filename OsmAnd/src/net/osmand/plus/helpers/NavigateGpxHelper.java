@@ -193,7 +193,7 @@ public class NavigateGpxHelper {
 		RoutingHelper routingHelper = app.getRoutingHelper();
 		MapViewTrackingUtilities mapViewTrackingUtilities = mapActivity.getMapViewTrackingUtilities();
 		if (gpx == null) {
-			settings.setApplicationMode(mode);
+			settings.setApplicationMode(mode, false); // Mapsand: not as the one of the map without a trip, which it goes back to in the end
 			TargetPointsHelper targets = mapActivity.getApp().getTargetPointsHelper();
 			targets.removeAllWayPoints(false, true);
 			targets.navigateToPoint(to, true, -1, toDesc);

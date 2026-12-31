@@ -380,7 +380,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** Each new place of the phone, with the app on the screen or not. */
 	override fun updateLocation(location: Location?) {
 		tripLog.onFix(location)
-		oldTrip.onFix()
+		oldTrip.onFix(location)
 	}
 
 	/** OsmAnd is about to say when to turn: not if the voice is to do no more than warn. */

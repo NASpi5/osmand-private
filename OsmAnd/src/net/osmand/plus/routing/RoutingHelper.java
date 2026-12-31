@@ -250,8 +250,8 @@ public class RoutingHelper {
 				} else {
 					Location currentLocation = app.getLocationProvider().getLastKnownLocation();
 					if (currentLocation != null && currentLocation.getSpeed() < PAUSE_NAVIGATION_ON_AA_DISCONNECT_SPEED_THRESHOLD) {
-						isPausedOnAADisconnect = true;
 						pauseNavigation();
+						isPausedOnAADisconnect = true; // Mapsand: was before it, and a pause forgets that
 					}
 				}
 			}
@@ -289,6 +289,12 @@ public class RoutingHelper {
 		if (follow && !isFollowingMode) {
 			etaSpeedStartTime = System.currentTimeMillis();
 			routeRecalculationHelper.beginTrip(); // Mapsand: the route changes as the trip goes
+			// Mapsand: it has only begun, or goes on after a pause, also where the map is not on the screen. See OldTrip
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (mine != null) {
+				mine.getOldTrip().getOn();
+			}
 		}
 		isFollowingMode = follow;
 		isPauseNavigation = false;

@@ -120,7 +120,7 @@ private fun TimeLeft(state: NavigationState) {
 	val colors = MaterialTheme.colorScheme
 	Column(horizontalAlignment = Alignment.CenterHorizontally) {
 		Text(state.timeLeft, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = colorResource(timeColor(state.load, state.night)))
-		Text("${state.distanceLeft} · ${state.arrival}", fontSize = 17.sp, lineHeight = 22.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1,
+		Text(state.about, fontSize = 17.sp, lineHeight = 22.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1,
 			overflow = TextOverflow.Ellipsis)
 	}
 }
@@ -156,7 +156,9 @@ private fun Tools(panels: NavigationPanels) {
 	val state = panels.state
 	Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 		Pill(R.drawable.mine_ic_search, stringResource(R.string.mine_way_search), onClick = panels.onSearch)
-		Pill(R.drawable.mine_ic_share, stringResource(R.string.mine_trip_share), onClick = panels::share)
+		if (state.arrival.isNotEmpty()) {
+			Pill(R.drawable.mine_ic_share, stringResource(R.string.mine_trip_share), onClick = panels::share)
+		}
 		if (state.stop != null) {
 			Pill(R.drawable.mine_ic_close, stringResource(R.string.mine_trip_leave_out_next), onClick = panels::leaveOutStop)
 		}

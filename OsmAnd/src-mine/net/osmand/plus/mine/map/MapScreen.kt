@@ -714,7 +714,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// By car, by bicycle or on foot from now on
 			journey.giveWay()
 		}
-		if (oldTrip != null && (following || routing.isRoutePlanningMode)) {
+		if (oldTrip != null && (following || routing.isRoutePlanningMode || plugin.oldTrip.isOfferOver)) {
 			// Somebody goes somewhere else by now
 			dropOldTrip()
 		}

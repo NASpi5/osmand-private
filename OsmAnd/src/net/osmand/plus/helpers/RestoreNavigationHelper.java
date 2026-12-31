@@ -51,7 +51,9 @@ public class RestoreNavigationHelper {
 	public void checkRestoreRoutingMode() {
 		// This situation could be when navigation suddenly crashed and after restarting
 		// it tries to continue the last route
-		if (settings.FOLLOW_THE_ROUTE.get() && !routingHelper.isRouteCalculated() && !routingHelper.isRouteBeingCalculated()) {
+		// Mapsand: by one of the phone's own public transport lines there is never a route, and a trip that is on kept its line only until the phone was turned
+		boolean isOnByLine = routingHelper.isFollowingMode() && routingHelper.isPublicTransportMode();
+		if (settings.FOLLOW_THE_ROUTE.get() && !routingHelper.isRouteCalculated() && !routingHelper.isRouteBeingCalculated() && !isOnByLine) {
 			LOG.info("Try to restore route - proceed");
 			restoreRoutingMode();
 		} else {
