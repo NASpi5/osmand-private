@@ -461,8 +461,6 @@ internal class SearchList(private val question: Question, private val around: La
 		val famous = (fitting + called).distinct().filter { place -> (fameOf(place) >= SIGHT_FAME || isAirport(place)) && isNear(place.location, around, HERE_METRES)
 			&& !isOfChain(place) && !isNamedAfter(place) && !(isThere && isOnlyArticle(place))
 			&& (isNamed(place) || ranking.leads(place) && !isArt(place) && !isAside(place)) && told.none { it.result === place || isSame(it.result, place) } }
-		// With "the crown" typed, and pubs called The Crown around here, nobody means the Crown Jewels
-		val isExact = isThe(question.name) && named.any(::isThe)
 		val all = (told + famous.sortedByDescending(::fameOf).map { Sight(it, isNamed(it)) }).filter { it.isNamed || !isExact }
 		// Charing Cross is a station before it is the point that distances are measured from, which the phone knows nothing of
 		fun isPlace(sight: Sight) = isTown(sight.result) || sight.result.`object` is Amenity
@@ -471,6 +469,9 @@ internal class SearchList(private val question: Question, private val around: La
 			&& isStationOf(it.result, sight.result) }
 		all.sortedWith(compareBy({ !it.isNamed }, { isPast(it.result) }, { isAround(it) }, { !isPlace(it) }, { !isAlmostTown(typed, it.result) }))
 	}
+
+	/** With "the crown" typed, and pubs called The Crown around here, nobody means the Crown Jewels. */
+	private val isExact: Boolean by lazy { isThe(question.name) && named.any(::isThe) }
 
 	/** The Scala Theatre, which is gone, was once called the Prince of Wales Theatre, and by now there is another one by that name. */
 	private fun isReplaced(place: SearchResult): Boolean = isPast(place) && !typed.isNamed(nameOf(place))
@@ -955,7 +956,8 @@ internal class SearchList(private val question: Question, private val around: La
 		fun isAtHand(place: SearchResult) = isNotable(place) && !isAfterRoad(place) || distanceTo(place) <= AT_HAND_METRES
 		val (close, farther) = here.partition(::isAtHand)
 		val meant = listOfNotNull(best) + namesakes + early + listOfNotNull(nearest?.takeIf(::isAtHand), noBranch, brandRow) + branches + close +
-			known.filterNot(::isAfterRoad) + farther + (if (here.any(::isNotable)) emptyList() else elsewhere) + listOfNotNull(there.takeIf { called.isEmpty() }) + begun +
+			known.filterNot { isAfterRoad(it) || isExact && it !in named && !isThe(it) } + farther + (if (here.any(::isNotable)) emptyList() else elsewhere) +
+			listOfNotNull(there.takeIf { called.isEmpty() }) + begun +
 			sights.sortedByDescending { weightOf(it) }.map { it.result } + called + listOfNotNull(there, if (chain != null) null else townBegun)
 		val maybe = if (isChoosing) null else mistypedKind()?.let { words.rowOf(it, question) }
 		val far = finds.world.firstOrNull { it !== lead && !isOnPhone(it) && typed.begins(nameOf(it)) && lengthOf(it) >= FAMOUS_LENGTH }
@@ -1069,7 +1071,8 @@ internal class SearchList(private val question: Question, private val around: La
 
 	/**
 	 * "48 Doughty Street, London": the house comes first, and no other one that has each of the words is anywhere else. 10 Downing Street is a place of that name,
-	 * and there are too many called Tesco. A pub called "The Green" is meant no more than the streets of that name.
+	 * and there are too many called Tesco. A pub called "The Green" is meant no more than the streets of that name, but the street of a house that is a place is
+	 * no other one: 221B Baker Street is a museum, and Baker Street a long one.
 	 */
 	private fun houseOf(places: List<SearchResult>): SearchResult? {
 		val name = NameRanking(question.what.ifEmpty { question.name })
@@ -1079,8 +1082,9 @@ internal class SearchList(private val question: Question, private val around: La
 			else -> false
 		}
 		return places.firstOrNull { it.objectType != ObjectType.SUGGESTION }?.takeIf { first ->
-			isMeant(first) && places.none { (it.objectType == first.objectType || first.objectType == ObjectType.POI) && isMeant(it)
-				&& !isNear(it.location, first.location, SAME_PLACE_METRES) } }
+			fun isOfItsKind(place: SearchResult) = place.objectType == first.objectType
+				|| first.objectType == ObjectType.POI && (place.objectType != ObjectType.STREET || name.isNamed(place))
+			isMeant(first) && places.none { isOfItsKind(it) && isMeant(it) && !isNear(it.location, first.location, SAME_PLACE_METRES) } }
 	}
 
 	private fun choiceOf(online: Online): Choice {
