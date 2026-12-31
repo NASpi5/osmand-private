@@ -11,6 +11,7 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.directions.Pace
+import net.osmand.plus.mine.isShutOut
 import net.osmand.plus.mine.isTooSlow
 import net.osmand.plus.mine.patience
 import net.osmand.plus.mine.traffic.avoidedBy
@@ -136,7 +137,7 @@ class OnlineWays(private val app: OsmandApplication) {
 		} catch (e: IOException) {
 			// Not its message: that can have an address in it
 			LOG.info("Way online: ${e.javaClass.simpleName}")
-			if (e.isTooSlow) Failure.NO_ANSWER else Failure.NO_CONNECTION
+			if (e.isTooSlow || e.isShutOut(app)) Failure.NO_ANSWER else Failure.NO_CONNECTION
 		} catch (e: InterruptedException) {
 			return found
 		}

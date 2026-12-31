@@ -804,7 +804,7 @@
 	<string name="mine_asked_openfreemap" translatable="false">OpenFreeMap</string>
 	<string name="mine_asked_openfreemap_for" translatable="false">The map, and shops and cafés where you have no offline map</string>
 	<string name="mine_asked_openfreemap_who" translatable="false">A free map service by Hyperknot Software in Hungary. Its servers are in Germany and Finland, behind Cloudflare.</string>
-	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for.</string>
+	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for. Nor the name of this app, unless it turns away who tells none.</string>
 	<string name="mine_asked_openfreemap_keeps" translatable="false">No IP addresses in its logs, which are deleted after 7 days, or 30 after an attack.</string>
 	<string name="mine_asked_openfreemap_without" translatable="false">The map has only what the phone has kept and your saved areas. An area that you save is still loaded.</string>
 	<string name="mine_asked_openfreemap_map" translatable="false">The map</string>
@@ -818,7 +818,7 @@
 	<string name="mine_asked_photon" translatable="false">Photon, by komoot</string>
 	<string name="mine_asked_photon_for" translatable="false">Addresses and places anywhere in the world</string>
 	<string name="mine_asked_photon_who" translatable="false">komoot in Germany runs this search for everyone, on the data of OpenStreetMap.</string>
-	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, and your language.</string>
+	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, your language and the name of this app.</string>
 	<string name="mine_asked_photon_keeps" translatable="false">komoot deletes IP addresses after 90 days. What Photon keeps it does not say.</string>
 	<string name="mine_asked_photon_without" translatable="false">Addresses and small places outside your offline maps are not found while you type.</string>
 	<string name="mine_asked_osm" translatable="false">OpenStreetMap</string>

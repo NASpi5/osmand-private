@@ -11,6 +11,7 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.isShutOut
 import net.osmand.plus.mine.patience
 import org.json.JSONException
 import org.json.JSONObject
@@ -156,7 +157,7 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 				is KeyRefusedException -> State.KEY_REFUSED
 				is AddressRefusedException -> State.TURNED_AWAY
 				is SourceException -> State.NO_ANSWER
-				else -> State.NO_CONNECTION
+				else -> if (e.isShutOut(app)) State.NO_ANSWER else State.NO_CONNECTION
 			})
 			throw e
 		}

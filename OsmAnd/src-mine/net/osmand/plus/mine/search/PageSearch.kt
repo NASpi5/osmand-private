@@ -4,6 +4,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.engine.EngineReport
+import net.osmand.plus.mine.isSurelyOnline
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
@@ -32,6 +33,7 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 			waitFor(online)
 		}
 	override var isSearching: Boolean by state::searching
+	override val isOnline: Boolean get() = isSurelyOnline(app)
 
 	/** The text that the list is for. */
 	private var shown = ""

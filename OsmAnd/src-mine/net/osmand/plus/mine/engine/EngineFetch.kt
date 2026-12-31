@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.NO_NAME
+import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.privacy.DoorClient
 import net.osmand.plus.mine.privacy.DoorShutException
 import okhttp3.Call
@@ -92,6 +93,8 @@ internal object EngineFetch {
 	/** Who has the map: the style names it. */
 	private const val TILES_HOST = "tiles.openfreemap.org"
 
+	private const val HTTP_FORBIDDEN = 403
+
 	private val installed = AtomicBoolean()
 	private val asking = AtomicInteger()
 	private val maps = AtomicInteger()
@@ -102,6 +105,13 @@ internal object EngineFetch {
 	private val failureToldAt = AtomicLong()
 	private val successToldAt = AtomicLong()
 	private val earlyToldAt = AtomicLong()
+
+	/**
+	 * The map's server has turned a request away that did not tell which app asks, and has been told since. As long as it asks for no name it gets none. komoot's search began to turn such
+	 * requests away at the end of 2026, and an app without its map would be worse than one that tells its name.
+	 */
+	@Volatile
+	private var isNamed = false
 
 	/**
 	 * Requests have failed several times over and are still tried: the phone says it has a connection, and
@@ -208,7 +218,7 @@ internal object EngineFetch {
 					throw DoorShutException(door.whyShut())
 				}
 				try {
-					val response = chain.proceed(chain.request())
+					val response = proceed(chain)
 					if (response.code >= 500 && go <= SERVER_GOES && !EngineAreas.isSaving) {
 						// The server is unwell, or something between it and the phone: a few goes more, then
 						// MapLibre gets the answer as it is
@@ -253,6 +263,28 @@ internal object EngineFetch {
 						tell(earlyToldAt, "the connection works again, a request that waited is made at once")
 					}
 					go++
+				}
+			}
+		}
+
+		private fun proceed(chain: Interceptor.Chain): Response {
+			val request = chain.request()
+			if (request.url.host != TILES_HOST) {
+				return chain.proceed(request)
+			}
+			val named = request.newBuilder().header("User-Agent", PLAIN_CLIENT_NAME).build()
+			if (isNamed) {
+				return chain.proceed(named)
+			}
+			val response = chain.proceed(request)
+			if (response.code != HTTP_FORBIDDEN) {
+				return response
+			}
+			response.close()
+			return chain.proceed(named).also {
+				if (it.isSuccessful) {
+					isNamed = true
+					LOG.info("Map engine: the map's server wants to know who asks, and is told")
 				}
 			}
 		}

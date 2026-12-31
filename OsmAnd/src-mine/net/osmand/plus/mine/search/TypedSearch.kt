@@ -721,7 +721,8 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			} catch (e: UnknownHostException) {
 				outcome = Online.NO_CONNECTION
 			} catch (e: ConnectException) {
-				outcome = Online.NO_CONNECTION
+				isRefused = host.isOnline
+				outcome = if (isRefused) Online.NO_ANSWER else Online.NO_CONNECTION
 			} catch (e: IOException) {
 				// Not the message, which can hold the address, and with it the text
 				LOG.info("Search page: ${service.told}, ${(e as? RefusedException)?.message ?: e.javaClass.simpleName}")

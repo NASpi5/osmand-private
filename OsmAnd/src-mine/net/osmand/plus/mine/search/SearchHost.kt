@@ -37,6 +37,9 @@ internal interface SearchHost {
 	/** Something may still come. */
 	var isSearching: Boolean
 
+	/** Whether the phone is online for sure: a server that cannot be reached then does not take the call. */
+	val isOnline: Boolean get() = false
+
 	/** Somebody who may know more of the text could not be reached, or does not answer now. Null once another one did. */
 	fun onTrouble(trouble: Online?) = Unit
 
