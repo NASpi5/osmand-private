@@ -9516,8 +9516,7 @@ def _():
         follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
         wait_for("British Museum", 60)
         whole_sheet()
-        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
-        time.sleep(4)
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90) and until(first_photo, 60)
         shot("real-tor-photos")
         check("a place has its photos and its words", photos)
         since = now()
@@ -9581,6 +9580,10 @@ def _():
         out.end()
         subprocess.run(["sudo", "systemctl", "stop", "tor@default"], capture_output=True)
         fresh()
+
+def first_photo():
+    """Whether the first photo of the British Museum is there, with its sheet all the way up, and no longer the grey that keeps its place."""
+    return screen().is_drawn((80, 700, 640, 1110), flat=True)
 
 def own_tor():
     """The process of the Tor that is in the app, by its number. There is none unless the app goes online by it."""
@@ -9654,8 +9657,7 @@ def _():
         follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
         wait_for("British Museum", 60)
         whole_sheet()
-        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
-        time.sleep(4)
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90) and until(first_photo, 60)
         shot("tor-photos")
         check("a place has its photos and its words", photos)
         typed("getreidegasse 9 salzburg")
