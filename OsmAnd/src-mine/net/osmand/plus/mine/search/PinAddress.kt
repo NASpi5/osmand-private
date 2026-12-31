@@ -34,7 +34,7 @@ class PinAddress(private val app: OsmandApplication, private val sources: Online
 		} catch (e: IOException) {
 			null
 		}
-		LOG.info("Place: ${if (address == null) "no " else ""}address of a pin from online")
+		LOG.info("Place: ${if (address == null) "no" else "an"} address of a pin from online")
 		return address
 	}
 

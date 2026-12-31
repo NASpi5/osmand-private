@@ -183,7 +183,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	val sheetSwap = SheetSwap(activity, ::edgeOfOurs)
 
 	private val phoneTurn = PhoneTurn(activity)
-	private val tidyMap = TidyMap(activity, sheetRise)
+	private val tidyMap = TidyMap(activity, sheetRise, directions::lower)
 	private val placeTime = PlaceTime(activity, plugin.trafficTimes)
 	private val onTraffic = TrafficTimes.Listener { route ->
 		directions.tabs.trafficChanged(route)

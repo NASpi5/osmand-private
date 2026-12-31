@@ -425,8 +425,9 @@ def close_up():
     return wait_map()
 
 def scale_is_there():
-    """The new engine's, by both systems: in feet or miles, and in metres or kilometres."""
-    return shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")
+    """The new engine's, by both systems: in feet or miles, and in metres or kilometres. It fades to next to nothing and can be read all the time, so whether it is to be seen is told by its line, by day: that
+    goes on in the dark for as far as no letter does."""
+    return bool(shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")) and screen().bars(((0x1F, 0x1F, 0x1F),), (640, 2200, 890, 2290), near=40, least=100) > 0
 
 def scale():
     """The distance on the map's scale, in metres: of the new engine's the one that it tells in those. OsmAnd's bar is on the sheet of a place as well, and stands higher there."""
@@ -1003,7 +1004,7 @@ def _():
         wait_for("Dropped pin", 30, text_only=True)
         asked = until(lambda: logged("Place: (an|no) address of a pin from online", since), 20)
         time.sleep(2)
-        return asked and asked[-1][1], nodes()
+        return asked[-1][1] if asked else None, nodes()
     said, found = far()
     shot("pin-far")
     dump("pin-far")
@@ -1410,12 +1411,15 @@ def _():
     # A start before this one has read them, or an earlier one has, and this one has them from its file
     until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) (with map|from the last time)", started), 90)
     time.sleep(5)
+    # How many of them have found room is told only to who asks for it
+    sh("setprop log.tag.net.osmand VERBOSE")
     fresh()
     said = until(lambda: engine_said(r"(\d+) of the best-known places come first on the map(, up to zoom \d+)?", started), 40)
     check("the best-known places are on the map from the start, and once each", said and int(said[0][1]) >= 400 and not said[0][2],
           said and said[0][0])
     wait_map()
     shown_ = until(lambda: engine_said(r"(\d+) of the best-known places are on the screen", started), 20)
+    sh("setprop log.tag.net.osmand ''")
     check("some of them are on the screen", shown_ and int(shown_[-1][1]) >= 3, shown_ and shown_[-1][0])
     kept = until(lambda: logged(r"Known places: (\d+) from the last time, in (\d+) ms", started), 20)
     check("the search has them from the start as well", kept and int(kept[0][1]) >= 4000, kept and kept[0][0])
@@ -3816,7 +3820,7 @@ def _():
     marks = [text for n in found for text in n.get("text", "").split(" · ") if re.fullmatch(MARKS, text)]
     check("one word at most for what speaks for a way", len(marks) == len(set(marks)) or set(marks) == {"No stairs"}, marks)
     back(1)
-    wait_for(ROUTE, 60)
+    check("Back takes the sheet down again before it leaves the directions", until(lambda: (top_of(nodes(), "Cycling") or 0) > 1650, 20) and find(ROUTE), top_of(nodes(), "Cycling"))
     sh("cmd uimode night yes")
     dark = until(lambda: coloured(LANES_DARK, ABOVE_WAYS) >= 200, 60)
     time.sleep(3)
@@ -5589,7 +5593,7 @@ def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
 
-@step("links", 1160, "links-start links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
+@step("links", 1260, "links-start links-start-way links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
 def _():
     """What other apps hand over: words to look for, with a spot or without, a way with its ends, a text that was shared, and the launcher's own way to the search. All of it comes up on our
     own pages, and over whatever was open. A link that names no place left an empty screen before."""
@@ -5610,6 +5614,14 @@ def _():
     seen, on_it = screen(), dot()
     houses = sum(seen.count(colour, ABOVE_SHEET, near=3) for colour in (HOUSE, BUSY_HOUSE))
     check("one that starts the app brings the map to its place, and as near as it says", there and near(on_it, (540, 775), 60) and (houses > 10000 or not on_engine()), (on_it, houses))
+    # The sheet was made anew five times a second for as long as nobody had looked up what is at its ends, and could not be read by then
+    at_map()
+    stop()
+    started, launched = now(), time.time()
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5194,-0.1270&destination=51.5096,-0.0765&travelmode=bicycling")
+    led = way_open("Cycle", "(?!Looking up).+", "(?!Looking up).+")
+    shot("links-start-way")
+    check("one for a way that starts the app has the names of both ends, and its sheet is at rest", led, [n.get("text") for n in nodes() if n.get("text")][:8])
     # An address as a calendar or a contact has it, with a page of ours open over the map
     opened = open_privacy()
     since = now()
