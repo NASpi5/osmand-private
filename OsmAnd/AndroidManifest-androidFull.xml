@@ -4,10 +4,8 @@
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Mapsand: whether the phone has an app for the search by voice (mine/search/VoiceSearch.kt), and Orbot, which brings
-         Tor along (mine/privacy/DoorHelp.kt) -->
+    <!-- Mapsand: whether the phone has an app for the search by voice (mine/search/VoiceSearch.kt) -->
     <queries>
-        <package android:name="org.torproject.android" />
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
@@ -37,6 +35,9 @@
 
         <!-- Mapsand: a parking time that is nearly over is told, also with the app closed (mine/parking/) -->
         <receiver android:name="net.osmand.plus.mine.parking.ParkingReceiver" android:exported="false" />
+
+        <!-- Mapsand: Tor, while the app is to go online by it. In a process of its own, see mine/tor/TorProcess.kt -->
+        <service android:name="net.osmand.plus.mine.tor.TorProcess" android:process=":tor" android:exported="false" />
     </application>
 
 </manifest>

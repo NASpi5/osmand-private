@@ -80,6 +80,7 @@ import net.osmand.plus.mapmarkers.MapMarkersHelper;
 import net.osmand.plus.measurementtool.MeasurementEditingContext;
 import net.osmand.plus.mine.engine.MapEngine;
 import net.osmand.plus.mine.privacy.OnlineDoor;
+import net.osmand.plus.mine.tor.TorProcess;
 import net.osmand.plus.myplaces.favorites.FavouritesHelper;
 import net.osmand.plus.myplaces.favorites.dialogs.FavoriteSortModesHelper;
 import net.osmand.plus.notifications.NotificationHelper;
@@ -255,7 +256,8 @@ public class OsmandApplication extends MultiDexApplication {
 	public void onCreate() {
 		// An isolated process (e.g. a WebView renderer) may not call getRunningAppProcesses() and must not init the app
 		boolean isolatedProcess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated();
-		if (isolatedProcess || RestartActivity.isRestartProcess(this)) {
+		// Mapsand: nor may the process in which only Tor runs
+		if (isolatedProcess || TorProcess.isThisOne() || RestartActivity.isRestartProcess(this)) {
 			return;
 		}
 		long timeToStart = System.currentTimeMillis();
@@ -596,7 +598,10 @@ public class OsmandApplication extends MultiDexApplication {
 	@Override
 	public void onLowMemory() {
 		super.onLowMemory();
-		resourceManager.onLowMemory();
+		// Mapsand: there is none in the process in which only Tor runs
+		if (resourceManager != null) {
+			resourceManager.onLowMemory();
+		}
 	}
 
 	@Override
