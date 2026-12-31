@@ -196,6 +196,14 @@ class OnlineWays(private val app: OsmandApplication) {
 	/** Whether the phone could ask for one by that mode. */
 	fun canFind(mode: ApplicationMode): Boolean = meansOf(mode) != null
 
+	/** Whether it is told of a wish that the phone's own router has that name for (see [WayQuestion]). It knows nothing of the others, and its way may go against them. */
+	fun isToldOf(wish: String, mode: ApplicationMode): Boolean = wish in TOLD || wish in when (meansOf(mode)) {
+		Means.CAR -> TOLD_BY_CAR
+		Means.BICYCLE -> TOLD_BY_BICYCLE
+		Means.FOOT -> TOLD_ON_FOOT
+		null -> emptySet()
+	}
+
 	/** As the crow flies, which is less than it is by road. */
 	fun mostMetres(mode: ApplicationMode): Float = meansOf(mode)?.mostMetres?.toFloat() ?: 0f
 
@@ -420,6 +428,11 @@ class OnlineWays(private val app: OsmandApplication) {
 		/** As OsmAnd's router has them. */
 		private const val AVOID_STAIRS = "avoid_stairs"
 		private const val AVOID_BORDERS = "avoid_borders"
+
+		private val TOLD = setOf(GeneralRouter.AVOID_FERRIES, GeneralRouter.AVOID_UNPAVED, GeneralRouter.USE_SHORTEST_WAY)
+		private val TOLD_BY_CAR = setOf(GeneralRouter.AVOID_TOLL, GeneralRouter.AVOID_MOTORWAY, AVOID_BORDERS)
+		private val TOLD_BY_BICYCLE = setOf(AVOID_STAIRS, AVOID_BORDERS)
+		private val TOLD_ON_FOOT = setOf(AVOID_STAIRS)
 
 		private val BUSY = setOf(429, 502, 503, 504)
 		/** Of Valhalla's own numbers. */

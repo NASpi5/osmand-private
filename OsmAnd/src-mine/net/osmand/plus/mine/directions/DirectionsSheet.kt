@@ -50,7 +50,7 @@ class DirectionsSheetState {
  * of settings and its two buttons, which do their work from where they are not seen.
  */
 class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val list: RouteList, private val mapFit: MapFit,
-	val transit: TransitPlanner, private val timeWindow: TimeWindow, private val onLeave: () -> Unit) {
+	val transit: TransitPlanner, private val timeWindow: TimeWindow, val options: WayOptions, private val onLeave: () -> Unit) {
 
 	private enum class Content { WAYS, JOURNEYS, OTHER }
 
@@ -77,6 +77,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		tabs.update(onChoose)
 		val routing = app.routingHelper
 		val mode = routing.appMode
+		options.follow(mode)
 		state.night = night
 		state.title = titleOf(mode)
 		state.isByCar = mode.isDerivedRoutingFrom(ApplicationMode.CAR)
@@ -98,8 +99,11 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		}
 	}
 
-	/** By bicycle there is a line more, on the roads of the way. Written in lines that grow with the size of the phone's letters. */
-	private fun summaryHeight(): Int = dp((SUMMARY_DP + if (list.hasRoads) SUMMARY_LINE_DP else 0) * maxOf(1f, activity.resources.configuration.fontScale))
+	/**
+	 * By bicycle there is a line more, on the roads of the way, and one of chips where some roads are to be avoided. Written in lines that grow with the size of the phone's letters.
+	 */
+	private fun summaryHeight(): Int =
+		dp((SUMMARY_DP + (if (list.hasRoads) SUMMARY_LINE_DP else 0) + if (options.avoided.isEmpty()) 0 else CHIPS_DP) * maxOf(1f, activity.resources.configuration.fontScale))
 
 	private fun titleOf(mode: ApplicationMode): String {
 		val title = TITLES[mode]
@@ -250,12 +254,15 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 	/** The cross. On a trip only the look at it is over. */
 	fun close() = if (state.isOnTrip) menu.hide() else onLeave()
 
-	/** OsmAnd's own for the ways that its router works out. */
+	/** Those of the way of travelling. OsmAnd's own for a trip along a track, and by a service that has none of ours. */
 	fun openOptions() {
-		if (!state.isTransit || !tabs.openTransitOptions(state.night)) {
-			press(R.id.app_modes_options)
+		val isOurs = if (state.isTransit) tabs.openTransitOptions(state.night) else options.open(app.routingHelper.appMode, state.night, ::openMoreOptions)
+		if (!isOurs) {
+			openMoreOptions()
 		}
 	}
+
+	private fun openMoreOptions() = press(R.id.app_modes_options)
 
 	/** Asks when to go. There is no last connection for who needs none. */
 	fun askTime() = timeWindow.open(hasLast = false, state.night)
@@ -274,7 +281,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 
 	private fun dp(value: Number): Int = AndroidUtils.dpToPx(activity as Context, value.toFloat())
 
-	private companion object {
+	internal companion object {
 		/** The headline, the tabs and the line under them; only the tabs where the sheet stands beside the map. */
 		const val HEAD_DP = 98
 		const val HEAD_ASIDE_DP = 49
@@ -284,6 +291,8 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		const val HEAD_TOP_DP = 2
 		const val SUMMARY_DP = 63
 		const val SUMMARY_LINE_DP = 20
+		/** Over it: what the ways are to keep away from. */
+		const val CHIPS_DP = 44
 		const val FOOT_DP = 50
 		/** So little pulled up, the sheet still counts as low. */
 		const val LOW_DP = 4

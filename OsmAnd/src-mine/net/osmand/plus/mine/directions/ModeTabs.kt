@@ -24,6 +24,8 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 		val minutes: Int?
 		/** It is being asked for. */
 		val isComing: Boolean
+		/** There is no journey, or none that keeps to what is wished for. */
+		val hasNone: Boolean
 		/** Not just any journey: some options are chosen. */
 		val isWished: Boolean
 		/** Shows those options. False if there are none of its own for this trip. */
@@ -72,6 +74,9 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 		val seconds = if (isTransit(mode)) transit.minutes?.let { it * 60 } else times.secondsBy(mode)
 		return seconds?.let { tabTime(app, it) }
 	}
+
+	/** There is no way to go by it. */
+	fun hasNone(mode: ApplicationMode): Boolean = if (isTransit(mode)) transit.hasNone else times.hasNone(mode)
 
 	/** Its time is not known yet, and on its way: the tab keeps room for it. */
 	fun isTimeComing(mode: ApplicationMode): Boolean = if (isTransit(mode)) transit.isComing else times.isComing(mode)

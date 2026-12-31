@@ -169,6 +169,8 @@ class TransitState(private val asked: AskedTime) {
 	var isOffered by mutableStateOf(false)
 	/** Transitous plans the trip, not TfL. */
 	var isTransitous by mutableStateOf(false)
+	/** The trip has stops on the way, which no journey is planned by. */
+	var hasStops by mutableStateOf(false)
 	/** No service has a journey to show, so what the phone finds itself comes under the card. Null: that is not looked for. */
 	var ownLines by mutableStateOf<OwnLines?>(null)
 	var loading by mutableStateOf(false)
@@ -351,6 +353,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		val wasFromHere = state.isFromHere
 		state.isFromHere = start == null
 		state.to = end.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
+		state.hasStops = targets.intermediatePoints.isNotEmpty()
 		val from = start?.latLon ?: lastFix.get()
 		val source = if (from == null) null else sources.between(from, end.latLon)
 		state.isOffered = from != null && source == null
@@ -437,6 +440,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	override val minutes: Int? get() = state.choices.filter { !it.journey.isBroken }.ifEmpty { state.choices }.minOfOrNull { it.journey.minutes }
 
 	override val isComing: Boolean get() = state.loading
+
+	override val hasNone: Boolean get() = isNone && state.trouble != null && state.ownLines != OwnLines.FOUND
 
 	override val isWished: Boolean get() = !options.wish.isNone
 
@@ -716,6 +721,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/** Not the journeys of the trip before. */
 	private fun forget() {
 		request++
+		isNone = false
 		state.loading = false
 		backOnline.follow(false)
 		takeBack()
