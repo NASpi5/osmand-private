@@ -238,9 +238,15 @@ jobs:
           LIBS="$(unzip -Z1 "$APK" 'lib/*')"
           echo "$LIBS"
           # Legacy core (ndk-build, exits 0 silently without the NDK), the OpenGL core (prebuilt AAR), and the
-          # new map engine (MapLibre, OsmAnd/mine.gradle).
-          for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so lib/arm64-v8a/libmaplibre.so; do
+          # new map engine (MapLibre) and Tor, both by OsmAnd/mine.gradle.
+          for so in lib/arm64-v8a/libosmand.so lib/arm64-v8a/libOsmAndCoreWithJNI.so lib/arm64-v8a/libmaplibre.so lib/arm64-v8a/libtor.so; do
             grep -qx "$so" <<<"$LIBS" || { echo "::error::$so missing from APK"; exit 1; }
+          done
+          # Those that the app calls by the names of org.torproject.jni.TorService
+          unzip -p "$APK" lib/arm64-v8a/libtor.so > "$RUNNER_TEMP/apk-tor.so"
+          TOR_NAMES="$(readelf --dyn-syms --wide "$RUNNER_TEMP/apk-tor.so" | grep -oE 'Java_org_torproject_jni_TorService_\w+' | sort)"
+          for name in createTorConfiguration mainConfigurationSetCommandLine runMain; do
+            grep -qx "Java_org_torproject_jni_TorService_$name" <<<"$TOR_NAMES" || { echo "::error::Tor's library has no $name"; exit 1; }
           done
           if [ -n "$ENGINE_TAG" ]; then
             unzip -p "$APK" lib/arm64-v8a/libOsmAndCoreWithJNI.so > "$RUNNER_TEMP/apk-engine.so"
