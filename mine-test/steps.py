@@ -2783,8 +2783,13 @@ def _():
     check("a tap on one of them shows it", there and third is not None and abs(third - turns[2][2]) <= 150, (third, says, turns[2:3]))
     back(2)
     check("and Back goes back to the trip", until(lambda: card(NEXT_TURN), 20) and find("Stop navigation") and not find(FOLLOW))
-    # A tap on public transport would leave this trip without a way
-    opened = pull() and tap("Route options", 1, text_only=True) and until(lambda: shown(nodes(), "(Walking|Cycling).*"), 20)
+    # A tap on public transport would leave this trip without a way. The last of the pills is beyond the edge of the screen
+    opened = pull()
+    pills = find("Share trip", text_only=True)
+    if pills:
+        finger.move((950, pills[1], 150, pills[1]), ms=400, hold=150)
+        time.sleep(1)
+    opened = opened and tap("Route options", 1, text_only=True) and until(lambda: shown(nodes(), "(Walking|Cycling).*"), 20)
     time.sleep(2)
     shot("trip-options")
     found = dump("trip-options")
@@ -3606,9 +3611,11 @@ def _():
                 time.sleep(6)
             asked = wait_for("Select", 30, text_only=True)
         led = asked and tap("Select", 1, text_only=True) and way_open("Walk|Drive|Cycle", "Your location", ".+")
+        # On foot it is a row of dots
+        drawn = until(lambda: [n for n in [coloured(ROUTE_LINE, ABOVE_WAYS)] if n >= 100], 60, every=3) if on_engine() else [None]
         shot(name)
         found = dump(name)
-        check(what, led, (bool(asked), [n.get("text") for n in found if n.get("text")][:8]))
+        check(what, led and drawn, (bool(asked), drawn, [n.get("text") for n in found if n.get("text")][:8]))
         tap("Close", 3)
     at_map()
 
