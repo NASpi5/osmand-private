@@ -195,6 +195,10 @@ jobs:
           tail -1 out/online.txt
           java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.place.HoursLabKt > out/hours.txt 2>&1 || { echo "::error::the hours on holidays are not as wanted"; tail -60 out/hours.txt; exit 1; }
           tail -1 out/hours.txt
+          # A real Tor, with the settings of the app's own one. It asks three servers under which address they see it
+          sudo apt-get install -y -q tor > /dev/null && tor --version | head -1
+          java -Xmx512m -cp "roads.jar:jars/*" net.osmand.plus.mine.tor.TorLabKt "$(command -v tor)" > out/tor.txt 2>&1 || { echo "::error::Tor is not as wanted"; grep -E "WRONG|Exception|wrong$" out/tor.txt; }
+          tail -1 out/tor.txt
           java -Xmx3g -cp "roads.jar:jars/*" net.osmand.plus.mine.directions.RoadsLabKt maps > out/roads.txt 2> out/roads-log.txt || { echo "::error::the roads along a way are not found as wanted"; tail -80 out/roads.txt; tail -40 out/roads-log.txt; exit 1; }
           tail -1 out/roads.txt
       # Asks TfL, as the app does and as nobody in particular: some hundred questions, at the pace that it allows

@@ -56,7 +56,6 @@ import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
 import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.place.placeKind
-import net.osmand.plus.mine.privacy.DoorHelp
 import net.osmand.plus.mine.privacy.DoorNotice
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.KindIcons
@@ -173,7 +172,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
 	private val ownWay = plugin.ownWay
-	private val doorNotice = DoorNotice(app, DoorHelp(activity), state) { searchPage.state.open || settingsPage.state.open || savedPage.state.open }
+	private val doorNotice = DoorNotice(activity, state, { settingsPage.openPrivacy(night = state.night) }) {
+		searchPage.state.open || settingsPage.state.open || settingsPage.privacy.state.open || savedPage.state.open
+	}
 
 	/** One sheet of OsmAnd's becomes the next. */
 	val sheetSwap = SheetSwap(activity, ::edgeOfOurs)

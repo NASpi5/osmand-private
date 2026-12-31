@@ -5,7 +5,7 @@
 // APK ships without it. Make the jni/native lib merge tasks wait for the core build.
 tasks.configureEach { task ->
 	if (task.name ==~ /merge\w+(JniLibFolders|NativeLibs)/) {
-		task.dependsOn 'buildOsmAndCore', 'cleanupDuplicatesInCore'
+		task.dependsOn 'buildOsmAndCore', 'cleanupDuplicatesInCore', 'torLibrary'
 	}
 }
 
@@ -30,6 +30,7 @@ android {
 			// Our map engine (mine-core.yml), put here by the release workflow. The app's own
 			// libOsmAndCoreWithJNI.so wins over the one in the OsmAndCore AAR.
 			jniLibs.srcDir "libs-mine"
+			jniLibs.srcDir layout.buildDirectory.dir("mine-tor").get().asFile
 		}
 	}
 }
@@ -39,6 +40,34 @@ android {
 // the emulator of the Screenshots workflow have.
 dependencies {
 	androidFullImplementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+}
+
+// Tor, for the app that is to go online by it (src-mine/.../mine/tor): the Guardian Project's build, of which the
+// app takes the library alone. What else is in its AAR wants a newer SDK than OsmAnd has, runs Tor twice in one
+// process, and brings 5 MB of lists that say in which country an address is. With another version of it: does the
+// library still have the functions of org.torproject.jni.TorService? And its licences: res-mine/raw/mine_tor_licences.txt.
+configurations {
+	torAar
+}
+dependencies {
+	torAar('info.guardianproject:tor-android:0.4.9.18.1@aar') {
+		transitive = false
+	}
+}
+def torSum = '85083f2e4dcffdda46849b10cda81cbfaf7e484fb0fad3c23b91ee5f7c9ab061'
+tasks.register('torLibrary', Sync) {
+	from({ zipTree(configurations.torAar.singleFile) }) {
+		include 'jni/arm64-v8a/libtor.so'
+		eachFile { it.path = it.path.substring('jni/'.length()) }
+		includeEmptyDirs = false
+	}
+	into layout.buildDirectory.dir('mine-tor')
+	doFirst {
+		def sum = java.security.MessageDigest.getInstance('SHA-256').digest(configurations.torAar.singleFile.bytes).encodeHex().toString()
+		if (sum != torSum) {
+			throw new GradleException("mine.gradle: Tor's AAR is not the one it was: $sum")
+		}
+	}
 }
 
 // The classes of OsmAnd's map layers keep their names in the release build: the new engine's log tells by
