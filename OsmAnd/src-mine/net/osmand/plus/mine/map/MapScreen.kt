@@ -57,12 +57,15 @@ import net.osmand.plus.mine.privacy.DoorHelp
 import net.osmand.plus.mine.privacy.DoorNotice
 import net.osmand.plus.mine.search.FoundList
 import net.osmand.plus.mine.search.KindIcons
+import net.osmand.plus.mine.search.Drive
 import net.osmand.plus.mine.search.KindSearch
 import net.osmand.plus.mine.search.KindsSheet
 import net.osmand.plus.mine.search.LastFix
 import net.osmand.plus.mine.search.MapSearch
+import net.osmand.plus.mine.search.OwnWay
 import net.osmand.plus.mine.search.PlaceKinds
 import net.osmand.plus.mine.search.SearchPage
+import net.osmand.plus.mine.search.Shortcut
 import net.osmand.plus.mine.search.ShortcutDrives
 import net.osmand.plus.mine.search.TilePlaces
 import net.osmand.plus.mine.search.VoiceSearch
@@ -163,6 +166,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val routePoints = RoutePoints(activity)
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
+	private val ownWay = OwnWay(app, plugin.trafficTimes, lastFix)
 	private val doorNotice = DoorNotice(app, DoorHelp(activity), state) { searchPage.state.open || settingsPage.state.open || savedPage.state.open }
 
 	/** One sheet of OsmAnd's becomes the next. */
@@ -175,15 +179,12 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		directions.tabs.trafficChanged(route)
 		placeTime.trafficChanged(route)
 		searchPage.drives.trafficChanged(route)
+		ownWay.trafficChanged(route)
 	}
 	private var hudTopPadding = 0
 	private var hudBottomPadding = 0
 
-	// The scale on the new engine's map, see placeScale
-	private var scaleZoom = Double.NaN
-	private var scaleUntil = 0L
-	private var scaleShown = true
-	private val scaleOver = Runnable { placeScale() }
+	private val scale = MapScale(activity, plugin.scaleWish)
 
 	private var layersKnownUntil = 0L
 	private var isCompassLeaving = false
@@ -197,6 +198,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private var rideShift = 0f
 	private var rideGlides = false
 	private var sheetHeight = 0
+
+	/** Where the sheet begins that has the foot of the map, in pixels from the top. */
+	private var sheetEdge = Int.MAX_VALUE
+	private var buttonsFoot: Int? = null
 
 	/** What the open sheet is of. */
 	private var openPlace: Any? = null
@@ -331,6 +336,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	fun attach() {
 		val parent = hudContainer.parent as ViewGroup
+		scale.attach(parent, parent.indexOfChild(hudContainer))
 		val index = parent.indexOfChild(hudContainer) + 1
 		followSheet.attach(parent, index)
 		foundList.attach(parent, index + 1)
@@ -428,6 +434,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			}
 		}
 		doorNotice.onResume()
+		ownWay.renew()
 		quickStart.onResume()
 		placeTime.update()
 		searchPage.onResume()
@@ -874,12 +881,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		showCompass(active && !routeDialog && !arrival.isShown && !visibility.shouldHideCompass())
 		// Not over what was looked for, which has filters of its own in the list
 		state.chipsVisible = isBare && state.searchTitle == null && !journey.isOn && !listSheet.isOpen
-		// The location button stays over a place's sheet until that covers the map, on the sheet's top edge (rideOnSheet),
-		// as in Google Maps. OsmAnd takes its own away with any sheet
+		if (state.chipsVisible) {
+			ownWay.follow()
+			state.ownPlace = ownWay.goal
+		} else {
+			ownWay.rest()
+		}
+		// The location button stays over the low sheet of a place, on its top edge (rideOnSheet), and over a line up to half, as in
+		// Google Maps. OsmAnd takes its own away with any sheet
 		// On a trip the map is there as a rule, and brought back by a button of its own
 		state.locationVisible = active && !routeDialog && !arrival.isShown && (!following || alongRoute)
-				&& visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf())
-		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown && !transitSheet.isOverMap
+				&& visibility.shouldShowBackToLocationButton(isSheetLow() || isSheetHalf() && transitSheet.isOverMap)
+		state.directionsVisible = active && bottomShown && !following && !routeDialog && !journey.isOn && !arrival.isShown && !transitSheet.isOverMap && !isMeasuring
 				// The way back to the directions, which OsmAnd has put away for a road that is to be avoided
 				&& (!listSheet.isOpen || routing.isRoutePlanningMode)
 		val isHere = app.mapViewTrackingUtilities.isMapLinkedToLocation
@@ -934,14 +947,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		layersButton.setShown(state.layersVisible || state.compassVisible)
 		updateHudPadding()
 
-		val zoom = activity.mapView.currentRotatedTileBox.fullZoom
-		if (!scaleZoom.isNaN() && abs(zoom - scaleZoom) > SCALE_ZOOM_STEP) {
-			scaleUntil = SystemClock.uptimeMillis() + SCALE_MILLIS
-			hudContainer.removeCallbacks(scaleOver)
-			hudContainer.postDelayed(scaleOver, SCALE_MILLIS + 50)
-		}
-		scaleZoom = zoom
-		placeScale()
+		putAwayOsmAndsScale()
+		// Not on the road, as in Google Maps, and not over the page at the end of a trip. Whoever measures has it all the time
+		scale.update(active && !following && !arrival.isShown, state.night, isMeasuring)
 	}
 
 	/** Whether the map shows more than it does by itself. Not looked at with every picture of the map. */
@@ -969,33 +977,23 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
-	/**
-	 * OsmAnd's scale, at the bottom of the map. On the new engine's map the line of credits lies there, and
-	 * the scale is as in Google Maps: above that line, and to be seen while the map is zoomed and a moment
-	 * after. It fades to next to nothing and stays where it is: what reads the screen (a screen reader, the
-	 * tests) passes over a view that has no alpha at all.
-	 */
-	private fun placeScale() {
+	/** The new engine's map has one of its own ([MapScale]). OsmAnd's goes out of the screen, as it shows and hides it itself. */
+	private fun putAwayOsmAndsScale() {
 		val scale = activity.findViewById<View>(R.id.map_ruler_layout) ?: return
-		val engine = MapEngine.current
-		val shift = when {
-			areWidgetsAway -> WIDGETS_AWAY_PX
-			engine != null -> -engine.creditsHeight.toFloat()
-			else -> 0f
-		}
+		val shift = if (areWidgetsAway || plugin.isActive && MapEngine.current != null) WIDGETS_AWAY_PX else 0f
 		if (scale.translationY != shift) {
 			scale.translationY = shift
 		}
-		val shown = engine == null || SystemClock.uptimeMillis() < scaleUntil
-		if (shown != scaleShown) {
-			scaleShown = shown
-			scale.animate().cancel()
-			if (shown) {
-				scale.alpha = 1f
-			} else {
-				scale.animate().alpha(SCALE_FAINT).setDuration(SCALE_FADE_MILLIS).start()
-			}
+	}
+
+	/** Where the map ends for the eye, in pixels from the top: at a sheet, or over the phone's own bar, which OsmAnd keeps the buttons clear of. */
+	private fun mapFoot(): Int {
+		if (roundButtons.isShown && roundButtons.height > 0) {
+			hud.getLocationInWindow(spot)
+			buttonsFoot = spot[1] + roundButtons.bottom + AndroidUtils.dpToPx(activity, 8f)
 		}
+		val sheet = if (routeButtons.state.location) routePoints.sheetTop else null
+		return sheet ?: minOf(sheetEdge, buttonsFoot ?: (hudContainer.parent as View).height)
 	}
 
 	/** A place's sheet while it is on an upright screen, where it comes up from the bottom. */
@@ -1195,7 +1193,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 				// The location would come to lie behind it
 				if (transitSheet.isOpen) transitSheet.sheet.moveTo(SheetHeight.LOW) else activity.contextMenu.openMenuHeaderOnly()
 			}
-			tracking.backToLocationImpl()
+			glideToLocation()
 			// The sheet keeps the map where its place shows, and would take it back there when its own layout
 			// changes. Not from here on: OsmAnd's word for a map that is set elsewhere on purpose
 			activity.contextMenu.updateMapCenter(null)
@@ -1208,10 +1206,26 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 					// Until a fix comes such a map stays where it was when the app was left, and OsmAnd takes it to be there
 					tracking.isMapLinkedToLocation = false
 				}
-				click(R.id.map_my_location_button)
+				glideToLocation()
 			}
 		}
 		tellOfLocation()
+	}
+
+	/** OsmAnd's own way there where it asks for something first, or has a word for who does not see the map; on a trip the map is nearer by. */
+	private fun glideToLocation() {
+		val provider = app.locationProvider
+		val location = provider.lastKnownLocation ?: provider.lastStaleKnownLocation
+		if (location != null && plugin.isActive && !app.routingHelper.isFollowingMode && !app.accessibilityEnabled()
+			&& OsmAndLocationProvider.isLocationPermissionAvailable(activity)) {
+			if (!app.mapViewTrackingUtilities.isMapLinkedToLocation) {
+				phoneTurn.goTo(location)
+			}
+		} else if (activity.contextMenu.isVisible) {
+			app.mapViewTrackingUtilities.backToLocationImpl()
+		} else {
+			click(R.id.map_my_location_button)
+		}
 	}
 
 	/** The map goes there with the first fix. OsmAnd does the same with a word on its satellite data. */
@@ -1586,6 +1600,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		LOG.info("Map screen: a stop is added to the ${if (isPlanning) "route" else "trip"}, number ${index + 1}")
 	}
 
+	/** How long it takes to home or to work. Null while nobody knows. */
+	fun timeTo(place: Shortcut): Drive? = ownWay.timeTo(place)
+
+	/** The chip of home or work: the way there, by what it has told the time of. */
+	fun goTo(place: Shortcut) {
+		val point = place.point ?: return
+		LOG.info("Map screen: the way to a place of one's own is asked for")
+		findWay(AskedWay(LatLon(point.latitude, point.longitude), PointDescription(PointDescription.POINT_TYPE_POI, place.title)))
+	}
+
 	/** Directions to a place whose sheet is not open. */
 	private fun findWay(way: AskedWay) {
 		if (way.from == null && !OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
@@ -1682,11 +1706,6 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		const val WIDGETS_AWAY_PX = -20000f
 		const val COMPASS_MILLIS = 1600L
 		const val LAYERS_MILLIS = 500L
-		/** The scale shows on the new engine's map once it is zoomed by this much, and for so long after. */
-		const val SCALE_ZOOM_STEP = 0.01
-		const val SCALE_MILLIS = 1500L
-		const val SCALE_FADE_MILLIS = 300L
-		const val SCALE_FAINT = 0.01f
 		// The round buttons on a sheet: so far from one frame to the next is a sheet that came or went, not a
 		// finger's work, and so long they take to go along
 		const val RIDE_JUMP_DP = 64f

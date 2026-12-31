@@ -43,6 +43,10 @@
 	<string name="mine_settings_units_km" translatable="false">Kilometres</string>
 	<string name="mine_settings_units_yards" translatable="false">Miles, yards</string>
 	<string name="mine_settings_units_feet" translatable="false">Miles, feet</string>
+	<string name="mine_settings_scale" translatable="false">Scale on the map</string>
+	<string name="mine_settings_scale_zooming" translatable="false">While zooming</string>
+	<string name="mine_settings_scale_always" translatable="false">Always</string>
+	<string name="mine_scale_said" translatable="false">Scale: %1$s, %2$s</string>
 	<string name="mine_settings_voice" translatable="false">Voice guidance</string>
 	<string name="mine_settings_voice_detail" translatable="false">Speaks the turns of a trip</string>
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
@@ -897,7 +901,7 @@
 	<string name="mine_asked_tomtom" translatable="false">TomTom</string>
 	<string name="mine_asked_tomtom_for" translatable="false">Live traffic</string>
 	<string name="mine_asked_tomtom_who" translatable="false">A map company in the Netherlands.</string>
-	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre: for directions, for a place whose sheet you open, and to home and work when you open the search. With it the time that you plan for. Again every two minutes while the directions are open, and on the way. Which parts of the map you look at while traffic is on it. The name of this app, and your key: by that it knows your account there.</string>
+	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre: for directions, for a place whose sheet you open, and to home and work, for their time on the map and in the search. With it the time that you plan for. Again every two minutes while the directions are open, and on the way. Which parts of the map you look at while traffic is on it. The name of this app, and your key: by that it knows your account there.</string>
 	<string name="mine_asked_tomtom_keeps" translatable="false">It does not say for this service.</string>
 	<string name="mine_asked_tomtom_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it, or turn “Driving times with traffic” off in the settings and leave the traffic off the map. Driving times then do not know the traffic.</string>
 	<string name="mine_asked_osmand" translatable="false">OsmAnd</string>

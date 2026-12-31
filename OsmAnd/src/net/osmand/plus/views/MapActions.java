@@ -234,6 +234,11 @@ public class MapActions {
 			planRouteContext.setNavigationFromMarkers(false);
 			return planRouteContext.getSnappedMode();
 		}
+		return getUsualRouteMode(alongTrack);
+	}
+
+	/** Mapsand: the way of travelling that directions would have now, for who only wants to know it (mine.search.OwnWay): that of the markers is given once. */
+	public ApplicationMode getUsualRouteMode(boolean alongTrack) {
 		ApplicationMode mode = settings.DEFAULT_APPLICATION_MODE.get();
 		ApplicationMode selected = settings.APPLICATION_MODE.get();
 		if (selected != ApplicationMode.DEFAULT) {

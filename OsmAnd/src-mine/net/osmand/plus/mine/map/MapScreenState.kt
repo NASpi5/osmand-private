@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import net.osmand.plus.mine.search.Shortcut
 
 /** What is known of where the phone is, and how the map goes with that. */
 enum class MapLocation {
@@ -32,6 +33,9 @@ class MapScreenState {
 	var compassVisible by mutableStateOf(false)
 	var turn by mutableFloatStateOf(0f)
 	var chipsVisible by mutableStateOf(false)
+
+	/** Home or work, the first of the chips. */
+	var ownPlace by mutableStateOf<Shortcut?>(null)
 
 	/** How far down the screen the search bar and the chips reach, in pixels. Nothing is drawn by it. */
 	var barFoot = 0

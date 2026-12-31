@@ -128,6 +128,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	private val parkedCar = ParkingWatch(app) { screen?.carChanged(it) }
 
+	/** When the scale is on the map. */
+	val scaleWish = ScaleWish(app)
+
 	/** Whether a trip that is on when the map comes back goes on by itself, and one that does not. */
 	val oldTrip = OldTrip(app)
 

@@ -40,6 +40,8 @@ class SettingsState {
 	/** OsmAnd's number for it: as the phone is, light or dark. */
 	var theme by mutableIntStateOf(OsmandSettings.SYSTEM_DEFAULT_THEME)
 	var units by mutableStateOf(MetricsConstants.KILOMETERS_AND_METERS)
+	/** The scale is on the map all the time, not only while that is zoomed. */
+	var scale by mutableStateOf(false)
 	/** What routes by car keep away from, by the names of OsmAnd's routing parameters. */
 	var avoided by mutableStateOf(emptySet<String>())
 	var voice by mutableStateOf(true)
@@ -112,6 +114,7 @@ class SettingsPage(private val activity: MapActivity, tiles: TilePlaces) {
 		val settings = app.settings
 		state.theme = settings.OSMAND_THEME.get()
 		state.units = settings.METRIC_SYSTEM.get()
+		state.scale = plugin?.scaleWish?.isAlways == true
 		state.avoided = AVOIDABLE.filter { avoiding(it).getModeValue(ApplicationMode.CAR) }.toSet()
 		state.voice = !settings.VOICE_MUTE.get()
 		state.engine = MapEngine.isOn(activity)
@@ -227,6 +230,12 @@ class SettingsPage(private val activity: MapActivity, tiles: TilePlaces) {
 		onlineSearch.isOn = on
 		state.online = on
 		LOG.info("Settings: online search ${if (on) "on" else "off"}")
+	}
+
+	fun setScale(isAlways: Boolean) {
+		plugin?.scaleWish?.isAlways = isAlways
+		state.scale = isAlways
+		activity.refreshMap()
 	}
 
 	/** Photos and a few words on a place, from Wikipedia: see [net.osmand.plus.mine.place.Wikipedia]. */
