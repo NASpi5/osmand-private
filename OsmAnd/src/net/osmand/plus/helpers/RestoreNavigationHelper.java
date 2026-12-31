@@ -15,6 +15,7 @@ import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.measurementtool.GpxApproximationParams;
 import net.osmand.plus.mine.map.MapScreenPlugin;
+import net.osmand.plus.mine.navigation.OldTrip;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.routing.GPXRouteParams.GPXRouteParamsBuilder;
 import net.osmand.plus.routing.RoutingHelper;
@@ -27,7 +28,6 @@ import org.apache.commons.logging.Log;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.List;
 
 public class RestoreNavigationHelper {
 
@@ -66,33 +66,52 @@ public class RestoreNavigationHelper {
 			notRestoreRoutingMode();
 		} else {
 			// Mapsand: only one that was on a moment ago goes on by itself
-			MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
-			if (mine != null && mine.isTripLongAgo()) {
-				offerTrip(mine, pointToNavigate, gpxPath);
+			OldTrip trip = longAgo();
+			if (trip != null) {
+				trip.setOffer(offerOf(pointToNavigate, gpxPath));
+				LOG.info("Try to restore route - it was too long ago, and is offered");
+				ApplicationMode usual = settings.DEFAULT_APPLICATION_MODE.get();
+				settings.setApplicationMode(usual);
+				routingHelper.setAppMode(usual);
+				notRestoreRoutingMode();
 			} else {
 				restoreRoutingModeInner(pointToNavigate, gpxPath);
 			}
 		}
 	}
 
-	/** Mapsand: puts away a trip that was never ended, and offers to go on with it. */
-	private void offerTrip(@NonNull MapScreenPlugin mine, @Nullable TargetPoint pointToNavigate, @Nullable String gpxPath) {
-		LOG.info("Try to restore route - it was too long ago, and is offered");
-		ApplicationMode mode = settings.getApplicationMode();
-		List<TargetPoint> points = targetPointsHelper.getIntermediatePointsWithTarget();
-		ApplicationMode usual = settings.DEFAULT_APPLICATION_MODE.get();
-		settings.setApplicationMode(usual);
-		routingHelper.setAppMode(usual);
-		notRestoreRoutingMode();
-		if (mapActivity != null) {
-			mine.offerTrip(mapActivity, pointToNavigate != null ? pointToNavigate.getOnlyName() : "", () -> {
-				LOG.info("Try to restore route - somebody goes on with it");
-				settings.setApplicationMode(mode);
-				routingHelper.setAppMode(mode);
-				targetPointsHelper.reorderAllTargetPoints(points, false);
-				restoreRoutingModeInner(pointToNavigate, gpxPath);
-			});
+	/** Mapsand: the map comes back, and a trip is on that has not got on for long: nobody has ended it. It is offered as after a new start. */
+	public void putAwayOldTrip() {
+		OldTrip trip = mapActivity != null && routingHelper.isFollowingMode() ? longAgo() : null;
+		if (trip != null) {
+			trip.setOffer(offerOf(targetPointsHelper.getPointToNavigate(), settings.FOLLOW_THE_GPX_ROUTE.get()));
+			LOG.info("A trip has not got on for long, and is offered");
+			mapActivity.getMapActions().stopNavigationWithoutConfirm();
 		}
+	}
+
+	@Nullable
+	private OldTrip longAgo() {
+		MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+		return mine != null && mine.getOldTrip().isLongAgo() ? mine.getOldTrip() : null;
+	}
+
+	/** To be asked before the trip is put away. */
+	@NonNull
+	private OldTrip.Offer offerOf(@Nullable TargetPoint pointToNavigate, @Nullable String gpxPath) {
+		return new OldTrip.Offer(pointToNavigate != null ? pointToNavigate.getOnlyName() : "", settings.getApplicationMode(),
+				targetPointsHelper.getIntermediatePointsWithTarget(), gpxPath);
+	}
+
+	/** Mapsand: somebody goes on with a trip that was put away. */
+	public void goOn(@NonNull OldTrip.Offer trip) {
+		LOG.info("Try to restore route - somebody goes on with it");
+		settings.setApplicationMode(trip.getMode());
+		routingHelper.setAppMode(trip.getMode());
+		// Until its track is read: a destination without a trip counts as left over, and goes
+		settings.FOLLOW_THE_ROUTE.set(true);
+		targetPointsHelper.reorderAllTargetPoints(trip.getPoints(), false);
+		restoreRoutingModeInner(targetPointsHelper.getPointToNavigate(), trip.getTrack());
 	}
 
 	@SuppressLint("StaticFieldLeak")

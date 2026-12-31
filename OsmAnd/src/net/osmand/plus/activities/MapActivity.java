@@ -740,6 +740,7 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		updateBackPressedCallbackState();
 
 		importHelper.setUiActivity(this);
+		restoreNavigationHelper.putAwayOldTrip(); // Mapsand
 		app.getLocationProvider().ensureLatestLocation();
 
 		long time = System.currentTimeMillis();

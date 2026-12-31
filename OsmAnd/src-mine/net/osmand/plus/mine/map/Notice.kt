@@ -5,9 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -45,18 +49,29 @@ fun NoticeStrip(notice: Notice, night: Boolean, onGone: () -> Unit) {
 		delay(notice.left(timeToAct(context, if (hasAction) LONG_MILLIS else SHORT_MILLIS, hasAction)))
 		onGone()
 	}
+	Strip(notice.said ?: stringResource(notice.text), night, notice.action) { notice.onAction(); onGone() }
+}
+
+/** One that stays until somebody has an answer to it: [action], or the cross ([onClose]). Without that it says something, and has a button if [action] is not 0. */
+@Composable
+internal fun Strip(text: String, night: Boolean, @StringRes action: Int, onClose: (() -> Unit)? = null, onAction: () -> Unit) {
+	val hasAction = action != 0
 	val colors = MaterialTheme.colorScheme
 	Surface(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).widthIn(max = 480.dp).semantics { liveRegion = LiveRegionMode.Polite },
 		shape = RoundedCornerShape(20.dp), color = colors.inverseSurface, shadowElevation = 4.dp) {
-		Row(Modifier.heightIn(min = 40.dp).padding(start = 18.dp, end = if (hasAction) 6.dp else 18.dp, top = 4.dp, bottom = 4.dp),
+		Row(Modifier.heightIn(min = 40.dp).padding(start = 18.dp, end = if (onClose != null) 0.dp else if (hasAction) 6.dp else 18.dp, top = 4.dp, bottom = 4.dp),
 			verticalAlignment = Alignment.CenterVertically) {
-			Text(notice.said ?: stringResource(notice.text), Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = colors.inverseOnSurface,
-				style = MaterialTheme.typography.bodyMedium)
+			Text(text, Modifier.weight(1f, fill = false).padding(vertical = 6.dp), color = colors.inverseOnSurface, style = MaterialTheme.typography.bodyMedium)
 			if (hasAction) {
 				// The strip is dark by day and light at night, the other way round than all else
 				val accent = colorResource(if (night) R.color.mine_accent_light else R.color.mine_accent_dark)
-				TextButton(onClick = { notice.onAction(); onGone() }, colors = ButtonDefaults.textButtonColors(contentColor = accent)) {
-					Text(stringResource(notice.action), maxLines = 1, softWrap = false)
+				TextButton(onClick = onAction, colors = ButtonDefaults.textButtonColors(contentColor = accent)) {
+					Text(stringResource(action), maxLines = 1, softWrap = false)
+				}
+			}
+			if (onClose != null) {
+				IconButton(onClick = onClose) {
+					Icon(painterResource(R.drawable.mine_ic_close), stringResource(R.string.mine_close), Modifier.size(20.dp), tint = colors.inverseOnSurface)
 				}
 			}
 		}

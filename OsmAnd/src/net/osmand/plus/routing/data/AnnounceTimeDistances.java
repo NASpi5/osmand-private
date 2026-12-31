@@ -21,6 +21,8 @@ public class AnnounceTimeDistances {
 	// A smaller value will increase the timing precision, but at the risk of missing prompts which do not meet the precision limit.
 	// We can research if a flexible value like min(12, x * gps-hdop) has advantages over a constant (x could be 2 or so).
 	private static final int POSITIONING_TOLERANCE = 12;
+	// Mapsand: a bicycle is locked some way off, and between houses a phone on foot is not nearer by GPS than that: the trip never ended
+	private static final int ARRIVAL_LEAST = 25;
 
 	public static final int STATE_TURN_NOW = 0;
 	public static final int STATE_TURN_IN = 1;
@@ -116,8 +118,8 @@ public class AnnounceTimeDistances {
 		TURN_NOW_DISTANCE = (int) (Math.max(POSITIONING_TOLERANCE, 
 				DEFAULT_SPEED * (float) Math.min(Math.sqrt(DEFAULT_SPEED * 3.6), 8)) * arrivalDistanceFactor);
 
-		// 5 s: car 63 m, bicycle 14 m, pedestrian 6 m -> 12 m (floored by POSITIONING_TOLERANCE)
-		ARRIVAL_DISTANCE = (int) (Math.max(POSITIONING_TOLERANCE, DEFAULT_SPEED * 5.) * arrivalDistanceFactor);
+		// 5 s: car 63 m, bicycle 14 m -> 25 m, pedestrian 6 m -> 25 m (floored by ARRIVAL_LEAST)
+		ARRIVAL_DISTANCE = (int) (Math.max(ARRIVAL_LEAST, DEFAULT_SPEED * 5.) * arrivalDistanceFactor); // Mapsand
 
 		// 20 s: car 250 m, bicycle 56 m, pedestrian 22 m
 		OFF_ROUTE_DISTANCE = DEFAULT_SPEED * 20 * (2.0f - arrivalDistanceFactor); // 20 seconds

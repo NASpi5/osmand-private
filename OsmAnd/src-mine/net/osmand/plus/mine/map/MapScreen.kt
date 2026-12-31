@@ -42,6 +42,7 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
 import net.osmand.plus.mine.navigation.Arrival
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.navigation.OldTrip
 import net.osmand.plus.mine.place.LinkedEnd
 import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
@@ -197,8 +198,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private var nameByPin: String? = null
 	private var isPlaceOpen = false
 
-	/** Directions from where the phone is, while the user is asked whether the app may know that. */
-	private var waitingWay: AskedWay? = null
+	private val takeLinkedWay = Runnable { openLinkedWay() }
+
+	/** How often a link has waited for a trip to come back. */
+	private var tripLooks = 0
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
@@ -601,10 +604,19 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }.also { offered = it to removed }
 	}
 
-	/** A trip that was on a while ago, and that nobody has ended, can go on with a tap. */
-	fun offerTrip(to: String, goOn: Runnable) {
-		val said = if (to.isEmpty()) null else activity.getString(R.string.mine_trip_old_to, to)
-		state.notice = Notice(R.string.mine_trip_old, R.string.mine_trip_go_on, said, goOn::run)
+	/** A trip that was on a while ago, and that nobody has ended. */
+	val oldTrip: OldTrip.Offer? get() = plugin.oldTrip.offer
+
+	/** It goes on. */
+	fun goOn(trip: OldTrip.Offer) {
+		plugin.oldTrip.getOn()
+		plugin.oldTrip.offer = null
+		activity.restoreNavigationHelper.goOn(trip)
+	}
+
+	/** Nobody wants to go there any more. */
+	fun dropOldTrip() {
+		plugin.oldTrip.offer = null
 	}
 
 	/** A place of the open list: the map goes there, and comes back with the list. */
@@ -700,6 +712,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (following) {
 			// By car, by bicycle or on foot from now on
 			journey.giveWay()
+		}
+		if (oldTrip != null && (following || routing.isRoutePlanningMode)) {
+			// Somebody goes somewhere else by now
+			dropOldTrip()
 		}
 		if (state.searchTitle != null && transitSheet.isOverMap) {
 			transitSheet.leave()
@@ -1084,11 +1100,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	/** What was said last of the location. */
+	private var ofLocation: Notice? = null
+
 	/** Why the location is not to be seen, or is an old one, and what to do about it. */
 	private fun tellOfLocation() {
 		val notice = locationNotice.find()
 		if (state.barVisible) {
-			state.notice = notice
+			// With nothing to say it takes away its own word only, and not the "Undo" of something else
+			if (notice != null || state.notice === ofLocation) {
+				state.notice = notice
+			}
+			ofLocation = notice
 		} else if (notice != null) {
 			app.showShortToastMessage(notice.text)
 		}
