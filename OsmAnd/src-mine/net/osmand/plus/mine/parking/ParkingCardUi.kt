@@ -17,9 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,9 +27,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -39,6 +35,10 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.directions.timeAndDay
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.map.Wheel
+import net.osmand.plus.mine.parking.ParkingCard.Companion.DAY
+import net.osmand.plus.mine.parking.ParkingCard.Companion.DAYS
+import net.osmand.plus.mine.parking.ParkingCard.Companion.HOUR
+import net.osmand.plus.mine.parking.ParkingCard.Companion.STEP
 import net.osmand.plus.mine.place.DetailRow
 import java.util.Date
 
@@ -47,14 +47,14 @@ import java.util.Date
 internal fun ParkingCardUi(card: ParkingCard) {
 	val colors = MaterialTheme.colorScheme
 	Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-		DetailRow(R.drawable.mine_ic_clock, { card.asked = ParkingCard.Asked.TIME }) {
+		DetailRow(R.drawable.mine_ic_clock, { card.ask(ParkingCard.Asked.TIME) }) {
 			if (card.until == 0L) {
 				Text(stringResource(R.string.mine_parking_limit))
 			} else {
 				Left(card.until)
 			}
 		}
-		DetailRow(R.drawable.mine_ic_note, { card.asked = ParkingCard.Asked.NOTE }) {
+		DetailRow(R.drawable.mine_ic_note, { card.ask(ParkingCard.Asked.NOTE) }) {
 			if (card.note.isEmpty()) {
 				Text(stringResource(R.string.mine_parking_note), color = colors.onSurfaceVariant)
 			} else {
@@ -98,13 +98,13 @@ private fun Left(until: Long) {
 @Composable
 private fun TimeDialog(card: ParkingCard) {
 	val context = LocalContext.current
-	val begins = remember { (((card.until - System.currentTimeMillis()) / DateUtils.MINUTE_IN_MILLIS).toInt() / STEP * STEP).takeIf { it > 0 } ?: USUAL_MINUTES }
-	var minutes by remember { mutableIntStateOf(begins.coerceAtMost(DAYS * DAY - STEP)) }
-	fun set(days: Int = minutes / DAY, hours: Int = minutes % DAY / HOUR, rest: Int = minutes % HOUR) {
-		minutes = days * DAY + hours * HOUR + rest
+	val minutes = card.minutes
+	// By what the card has at that moment: two wheels can come to rest one right after the other
+	fun set(days: Int = card.minutes / DAY, hours: Int = card.minutes % DAY / HOUR, rest: Int = card.minutes % HOUR) {
+		card.minutes = days * DAY + hours * HOUR + rest
 	}
 	AlertDialog(
-		onDismissRequest = { card.asked = null },
+		onDismissRequest = card::leave,
 		title = { Text(stringResource(R.string.mine_parking_limit_title)) },
 		text = {
 			Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -126,7 +126,7 @@ private fun TimeDialog(card: ParkingCard) {
 			if (card.until > 0) {
 				TextButton(onClick = { card.limit(null) }) { Text(stringResource(R.string.mine_parking_no_limit)) }
 			} else {
-				TextButton(onClick = { card.asked = null }) { Text(stringResource(R.string.shared_string_cancel)) }
+				TextButton(onClick = card::leave) { Text(stringResource(R.string.shared_string_cancel)) }
 			}
 		},
 		containerColor = MaterialTheme.colorScheme.surface
@@ -144,27 +144,19 @@ private fun Dial(name: Int, labels: List<String>, chosen: Int, isRound: Boolean 
 
 @Composable
 private fun NoteDialog(card: ParkingCard) {
-	var note by remember { mutableStateOf(TextFieldValue(card.note, TextRange(card.note.length))) }
 	val field = remember { FocusRequester() }
 	AlertDialog(
-		onDismissRequest = { card.asked = null },
+		onDismissRequest = card::leave,
 		title = { Text(stringResource(R.string.mine_parking_note_title)) },
 		text = {
-			OutlinedTextField(value = note, onValueChange = { if (it.text.length <= MOST_LETTERS) note = it }, modifier = Modifier.fillMaxWidth().focusRequester(field),
+			OutlinedTextField(value = card.typed, onValueChange = { if (it.text.length <= MOST_LETTERS) card.typed = it }, modifier = Modifier.fillMaxWidth().focusRequester(field),
 				label = { Text(stringResource(R.string.mine_parking_note)) }, maxLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
 			LaunchedEffect(Unit) { field.requestFocus() }
 		},
-		confirmButton = { TextButton(onClick = { card.write(note.text) }) { Text(stringResource(R.string.shared_string_save)) } },
-		dismissButton = { TextButton(onClick = { card.asked = null }) { Text(stringResource(R.string.shared_string_cancel)) } },
+		confirmButton = { TextButton(onClick = { card.write(card.typed.text) }) { Text(stringResource(R.string.shared_string_save)) } },
+		dismissButton = { TextButton(onClick = card::leave) { Text(stringResource(R.string.shared_string_cancel)) } },
 		containerColor = MaterialTheme.colorScheme.surface
 	)
 }
 
-private const val HOUR = 60
-private const val DAY = 24 * HOUR
-/** Longer than that nobody parks by the clock. */
-private const val DAYS = 8
-private const val STEP = 5
-/** What the wheels show at first. */
-private const val USUAL_MINUTES = 2 * HOUR
 private const val MOST_LETTERS = 400

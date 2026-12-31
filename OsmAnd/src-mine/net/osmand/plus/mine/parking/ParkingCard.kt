@@ -2,9 +2,12 @@ package net.osmand.plus.mine.parking
 
 import android.text.format.DateUtils.MINUTE_IN_MILLIS
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.utils.AndroidUtils
 
@@ -21,6 +24,23 @@ internal class ParkingCard(private val spot: ParkingSpot, private val menu: MapC
 	enum class Asked { TIME, NOTE }
 
 	var asked by mutableStateOf<Asked?>(null)
+		private set
+
+	/** What somebody has typed or turned there so far. It is kept here, since the sheet can be built anew meanwhile, as when a map has been downloaded. */
+	var typed by mutableStateOf(TextFieldValue())
+	var minutes by mutableIntStateOf(USUAL_MINUTES)
+
+	/** Begins with what there is. */
+	fun ask(what: Asked) {
+		val left = ((until - System.currentTimeMillis()) / MINUTE_IN_MILLIS).toInt() / STEP * STEP
+		minutes = if (left > 0) left.coerceAtMost(DAYS * DAY - STEP) else USUAL_MINUTES
+		typed = TextFieldValue(note, TextRange(note.length))
+		asked = what
+	}
+
+	fun leave() {
+		asked = null
+	}
 
 	/** It may stand there for so long from now on; null for as long as one likes. */
 	fun limit(minutes: Int?) {
@@ -44,5 +64,12 @@ internal class ParkingCard(private val spot: ParkingSpot, private val menu: MapC
 	companion object {
 		/** With no more than that left one has to go. */
 		const val FEW_MINUTES = 15
+		const val HOUR = 60
+		const val DAY = 24 * HOUR
+		/** Longer than that nobody parks by the clock. */
+		const val DAYS = 8
+		const val STEP = 5
+		/** What the wheels show at first. */
+		private const val USUAL_MINUTES = 2 * HOUR
 	}
 }

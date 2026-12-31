@@ -2983,18 +2983,23 @@ def _():
     dump("parking-noted")
     check("a note is written down", asked and noted)
 
-    # Its time has come: the clock goes to a quarter of an hour before the end. A phone that is awake hands an alarm over within a minute or so
+    # Its time has come: the clock goes to a quarter of an hour before the end. A phone that is awake hands an alarm over within a minute or so.
+    # The car's sheet is closed before that, or a tap that leads nowhere would not be seen
+    at_map()
     sh("input keyevent HOME")
     time.sleep(3)
     with later(hours=1.75):
         there = until(lambda: notices("mapsand_parking"), 150, every=5) or []
         title = said_by(there[0], "title") if there else None
         sh("cmd statusbar expand-notifications")
-        seen = wait_for("Parking until .*", 15)
-        time.sleep(1)
+        time.sleep(5)
         shot("parking-notice")
-        dump("parking-notice")
-        opened = seen and tap_for("Parking until .*", "(?i)level 3 bay 12", 40)
+        # The notice counts down by the second, and uiautomator has no list of a screen that never rests: the blue disc of its sign tells where it is
+        seen = screen().middle_of((26, 111, 227), (40, 500, 220, 2200))
+        if seen:
+            sh(f"input tap {seen[0] + 300} {seen[1] + 60}")
+        opened = seen and wait_for("(?i)level 3 bay 12", 40)
+        sh("cmd statusbar collapse")
         time.sleep(2)
         shot("parking-tapped")
         dump("parking-tapped")

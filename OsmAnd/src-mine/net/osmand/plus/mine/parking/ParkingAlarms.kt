@@ -9,11 +9,13 @@ import android.text.format.DateUtils.MINUTE_IN_MILLIS
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Two notices for a parking time that ends: one about twenty minutes before that, and one right before it. An app gets the very minute from Android only with a permission
  * for exact alarms, which this one does not ask for. So each notice has ten minutes in which it may come, and those are over before the end. A phone that has lain
- * still for long does not wake for such an alarm. A second one beside it does, but takes its time, see [soonest]. The one that is there first tells it.
+ * still for long does not wake for such an alarm. A second one beside it does, but takes its time, see [soonest]. The one that is there first tells it. A stay of some
+ * minutes has the last notice alone, in its second half.
  *
  * They go when the phone is started anew, and are set again as soon as the app is opened ([renew]).
  */
@@ -40,21 +42,26 @@ internal class ParkingAlarms(private val app: OsmandApplication) {
 
 	/** For a stay that ends [until] then; 0 for none, or one without an end. */
 	fun set(until: Long, address: String) {
-		val isShort = until - System.currentTimeMillis() < SHORT_STAY
+		val stay = until - System.currentTimeMillis()
 		// The first one would come right after one has parked
-		preferences.edit().clear().putLong(UNTIL, until).putString(ADDRESS, address).putBoolean(Notice.SOON.name, isShort).apply()
+		preferences.edit().clear().putLong(UNTIL, until).putLong(STAY, stay).putString(ADDRESS, address).putBoolean(Notice.SOON.name, stay < SHORT_STAY).apply()
 		ParkingNotice(app).end()
 		putAll()
 	}
 
 	/** Tells what is to be told by now, and sets those that are left: one of them has woken the app, or somebody has opened it, and the phone may have been started anew since. */
 	fun renew() {
-		val left = until - System.currentTimeMillis()
-		if (until > 0 && left > -LATE) {
+		val now = System.currentTimeMillis()
+		if (until > 0 && now < until + LATE) {
 			// Two at once say no more than the last one
-			Notice.entries.lastOrNull { left <= it.early }?.let(::tell)
+			Notice.entries.lastOrNull { now >= begins(it) }?.let(::tell)
 			putAll()
 		}
+	}
+
+	private fun begins(notice: Notice): Long {
+		val stay = preferences.getLong(STAY, Long.MAX_VALUE)
+		return until - if (stay <= Notice.OVER.early) stay / 2 else notice.early
 	}
 
 	private fun putAll() {
@@ -67,9 +74,9 @@ internal class ParkingAlarms(private val app: OsmandApplication) {
 			if (until <= now || isTold(notice)) {
 				continue
 			}
-			val from = max(now, until - notice.early)
+			val from = max(now, begins(notice))
 			manager.setWindow(AlarmManager.RTC_WAKEUP, from, WINDOW, intent(notice, false))
-			manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, soonest(now, from + WINDOW), intent(notice, true))
+			manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, soonest(now, min(from + WINDOW, until)), intent(notice, true))
 		}
 	}
 
@@ -99,6 +106,8 @@ internal class ParkingAlarms(private val app: OsmandApplication) {
 		val LOG = PlatformUtil.getLog(ParkingAlarms::class.java)
 		const val PREFERENCES = "mapsand_parking"
 		const val UNTIL = "until"
+		/** How long it was to be when it was set. */
+		const val STAY = "stay"
 		const val ADDRESS = "address"
 		/** Android gives no less. */
 		const val WINDOW = 10 * MINUTE_IN_MILLIS

@@ -689,7 +689,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val menu = activity.contextMenu
 		val at = menu.latLon
 		if (isCarOpen && at != null) {
-			menu.update(at, menu.pointDescription, car)
+			// Its head alone. menu.update() builds what is under it anew as well, and what somebody types or turns there at that moment would be gone
+			menu.init(at, menu.pointDescription, car, true, false)
+			menu.updateMenuUI()
 		}
 	}
 

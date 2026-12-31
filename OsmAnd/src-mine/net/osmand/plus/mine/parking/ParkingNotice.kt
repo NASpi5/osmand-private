@@ -46,18 +46,21 @@ internal class ParkingNotice(private val app: OsmandApplication) {
 		app.getSystemService(NotificationManager::class.java)?.cancel(ID)
 	}
 
-	private fun opens(): PendingIntent = PendingIntent.getActivity(app, ID, Intent(app, MapActivity::class.java).putExtra(OPENS, true),
+	private fun opens(): PendingIntent = PendingIntent.getActivity(app, ID, Intent(OPENS, null, app, MapActivity::class.java),
 		PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
 	companion object {
 		private const val ID = 122
-		private const val OPENS = "mapsand_parking"
+		/** An action and not an extra: where the map is there already, OsmAnd empties the extras of what it is opened with before the map comes up (IntentHelper.parseContentIntent). */
+		private const val OPENS = "net.osmand.plus.mine.PARKED_CAR"
 
 		/** Whether a tap on it has brought the app up. True once for each: the app keeps the [intent], and comes up again with it later on. */
 		fun takeTap(intent: Intent?): Boolean {
-			val isTapped = intent != null && intent.hasExtra(OPENS) && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
-			intent?.removeExtra(OPENS)
-			return isTapped
+			if (intent?.action != OPENS) {
+				return false
+			}
+			intent.action = null
+			return intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 		}
 	}
 }
