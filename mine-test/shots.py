@@ -4,7 +4,7 @@ Usage: shots.py APK MAPS_DIR OUT_DIR
 Each step of steps.py takes its screenshots and notes with check() whether the app did what the step is about. A
 step that failed is done once more if there is time: the emulator draws in software, at about a frame a second, and
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
-import collections, os, pathlib, sys, threading, time, traceback
+import base64, collections, os, pathlib, sys, threading, time, traceback
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_
 from screen import *
 from tor import SocksServer
 from traffic import TrafficServer, lengths, together
+from vpn import TestVpn
 
 START = time.time()
 # The job may take 70 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
