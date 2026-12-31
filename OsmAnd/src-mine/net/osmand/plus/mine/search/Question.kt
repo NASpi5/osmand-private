@@ -136,15 +136,18 @@ class Questions(private val kinds: PlaceKinds) {
 	/** Words that ask for the way, before a place or behind it. */
 	private class WayWords(val words: List<String>, val travel: Travel?)
 
+	/** More than OsmAnd's search can take at once: only a part of it is looked for. */
+	fun isLetter(text: String): Boolean = text.length > MOST_LETTERS || lengthOf(text) > MOST_WORDS
+
 	fun read(text: String): Question {
-		var words = text.trim().split(' ').filter { it.isNotEmpty() }
-		if ("://" in text && words.size <= MOST_WORDS) {
+		if ("://" in text && lengthOf(text) <= MOST_WORDS) {
 			// A link has commas and numbers in it, and none of them says where
 			return Question(text.trim())
 		}
-		if (text.length > MOST_LETTERS || words.size > MOST_WORDS) {
+		if (isLetter(text)) {
 			return readLetter(text.trim())
 		}
+		var words = text.trim().split(' ').filter { it.isNotEmpty() }
 		val all = words.size
 		// "go home" is the way there
 		if (words.size > 1 && words.last().lowercase() in OWN
@@ -391,12 +394,20 @@ class Questions(private val kinds: PlaceKinds) {
 	 * address may be in it: the number of a house, and what follows that up to the last postcode. Else it is its first words.
 	 */
 	private fun readLetter(text: String): Question {
-		val code = POSTCODE.findAll(text).lastOrNull() ?: return Question(text.split(' ').filter { it.isNotEmpty() }.take(LETTER_WORDS).joinToString(" "))
+		val code = POSTCODE.findAll(text).lastOrNull() ?: return Question(beginningOf(text))
 		val words = text.substring(0, code.range.first).split(' ').filter { it.isNotEmpty() }.takeLast(LETTER_WORDS)
-		val number = words.dropLast(1).indexOfLast { it[0].isDigit() }
-		val part = (words.drop(maxOf(0, number)) + code.value).joinToString(" ")
+		// That of a house has its street behind it, unlike that of a floor or a flat: "22 Bishopsgate, Floor 14", "10 High Street, 2nd Floor"
+		val number = words.dropLast(1).indices.lastOrNull { i -> words[i][0].isDigit() && !words[i].endsWith(',')
+			&& !FLAT.matches("${words[i]} ${words[i + 1].trimEnd(',')}") && (i == 0 || !FLAT.matches("${words[i - 1]} ${words[i]}")) }
+		val part = (words.drop(number ?: 0) + code.value).joinToString(" ")
 		return address(part) ?: Question(part)
 	}
+
+	/** In words as OsmAnd's search takes them: a web address of one word for us has a dozen there. */
+	private fun lengthOf(text: String): Int = WORD.findAll(text).count()
+
+	private fun beginningOf(text: String): String =
+		WORD.findAll(text).elementAtOrNull(LETTER_WORDS)?.let { text.substring(0, it.range.first).trim() } ?: text
 
 	/** Null for a text without a postcode, or with nothing else. */
 	private fun address(text: String): Question? {
@@ -581,6 +592,7 @@ class Questions(private val kinds: PlaceKinds) {
 		const val MOST_LETTERS = 300
 		const val MOST_WORDS = 24
 		const val LETTER_WORDS = 12
+		val WORD = Regex("[\\p{L}\\p{N}'.]+")
 
 		fun phrases(vararg all: String): List<List<String>> = all.map { it.split(' ') }.sortedByDescending { it.size }
 

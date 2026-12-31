@@ -52,7 +52,10 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		for (line in texts) {
 			when {
 				line.isBlank() || line[0] == '#' -> Unit
-				line[0] == '[' -> section = line.trim('[', ']')
+				line[0] == '[' -> {
+					section = line.trim('[', ']')
+					host.isChoosing = section == ENDS
+				}
 				line[0] == '@' -> host.here = place(line.drop(1).trim()).first
 				line[0] == '*' -> if (part == 1) eachKind()
 				line[0] == '?' -> if (part == 1) tellOf(line.drop(1).trim())
@@ -314,6 +317,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 			choice is Choice.Open && choice.result.objectType == ObjectType.POI_TYPE -> Taken("list", host.words.titleOf(choice.result))
 			choice is Choice.Open -> host.words.titleOf(choice.result).let { title ->
 				host.wayOf(text, title)?.let { Taken("way", it, choice.result) } ?: Taken("place", title, choice.result) }
+			// One place is wanted, and nobody but the one who asks can tell which
+			choice is Choice.ShowAll && host.isChoosing -> Taken("stays", choice.title, places = choice.results)
 			choice is Choice.ShowAll && choice.isToTell -> Taken("list", choice.title, places = choice.results)
 			choice is Choice.ShowAll -> {
 				val places = choice.results.filter { it.`object` is Amenity }
@@ -364,6 +369,8 @@ private class Lab(private val host: LabHost, private val answers: OnlineAnswers,
 		const val FIRST = 3
 		/** And so many without it. */
 		const val IN_VIEW = 7
+		/** The texts of this section are for the start or the destination of a way. */
+		const val ENDS = "An end of a way"
 	}
 }
 

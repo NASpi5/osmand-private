@@ -73,6 +73,9 @@ internal class NameRanking(query: String) {
 	/** The same for a name alone. */
 	fun leads(name: String): Boolean = typed.isNotEmpty() && coreOf(name).let { it.size > typed.size && isWhole(it.take(typed.size)) }
 
+	/** The other way round, what was typed has more to it than the [name]: "30 St Mary Axe" with "30 st mary axe, london". One word is the beginning of too many texts for that. */
+	fun isLedBy(name: String): Boolean = coreOf(name).let { it.size in 2 until typed.size && it.indices.all { i -> isWord(typed[i], it[i]) } }
+
 	/** True for a result with nothing more to its name than what was typed is on its way to: Hackney with "hackn", and not Hackney Wick. */
 	fun almostNames(result: SearchResult): Boolean =
 		coreOf(nameOf(result)).let { typed.isNotEmpty() && it.size == typed.size && group(it) == STARTS }

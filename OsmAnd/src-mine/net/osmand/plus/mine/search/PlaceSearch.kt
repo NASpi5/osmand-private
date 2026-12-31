@@ -209,7 +209,7 @@ internal class PlaceSearch(private val kinds: PlaceKinds, private val nearly: (S
 					ObjectType.BOUNDARY -> isTown(place)
 					else -> false
 				}
-				if (!isPlace || !ranking.fits(place.name.orEmpty())) {
+				if (!isPlace || !ranking.fits(place.name.orEmpty()) && !(result.objectType == ObjectType.HOUSE && ranking.isLedBy(place.name.orEmpty()))) {
 					return result
 				}
 				return result.apply {
