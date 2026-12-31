@@ -72,9 +72,20 @@ fun RouteListUi(list: RouteList) {
 		val colors = MaterialTheme.colorScheme
 		Surface(color = colors.surface, contentColor = colors.onSurface) {
 			Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-				state.trouble?.let { Trouble(it, isBusy = state.isLate) }
+				state.trouble?.let {
+					Trouble(it, isBusy = state.isLate)
+					if (it.isWayMissing && list.options.avoided.isNotEmpty()) {
+						Text(stringResource(R.string.mine_options_why), Modifier.padding(horizontal = SIDE), style = MaterialTheme.typography.bodyMedium)
+						AvoidedChips(list.options, Modifier.padding(bottom = 8.dp))
+					}
+				}
 				if (state.lines.isNotEmpty()) {
 					Column(Modifier.alpha(if (state.isLate) FAINT else 1f)) {
+						val unheeded = list.options.avoided.filter { !it.isHeeded }
+						if (unheeded.isNotEmpty()) {
+							Text(stringResource(R.string.mine_options_unheeded, unheeded.joinToString(", ") { it.title }), Modifier.padding(horizontal = SIDE, vertical = 8.dp),
+								style = MaterialTheme.typography.bodyMedium)
+						}
 						state.lines.filter { !it.isRoute }.forEach { line -> WayRow(line) { list.take(line) } }
 						if (state.hasHours) {
 							Hours(list)

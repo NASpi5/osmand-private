@@ -120,12 +120,14 @@ def follow(link):
     view(link)
 
 def over(latitude, longitude, zoom):
-    """The bare map with that spot in its middle, as near to it as a link says. The sheet that the link opens is closed again."""
+    """The bare map with that spot in its middle, as near to it as a link says. The sheet that the link opens is closed again: it comes half up, and the map moves up with it. So another kind of link,
+    which only moves the map, takes it back."""
     follow(f"geo:{latitude},{longitude}?z={zoom}")
     wait_for(SHEET, 30, text_only=True)
     back()
     until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
-    time.sleep(1)
+    view(f"https://osmand.net/map#{zoom}/{latitude}/{longitude}")
+    time.sleep(2)
     return wait_map()
 
 def names_load():
@@ -423,8 +425,9 @@ def close_up():
     return wait_map()
 
 def scale_is_there():
-    """The new engine's, by both systems: in feet or miles, and in metres or kilometres."""
-    return shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")
+    """The new engine's, by both systems: in feet or miles, and in metres or kilometres. It fades to next to nothing and can be read all the time, so whether it is to be seen is told by its line, by day: that
+    goes on in the dark for as far as no letter does."""
+    return bool(shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")) and screen().bars(((0x1F, 0x1F, 0x1F),), (640, 2200, 890, 2290), near=40, least=100) > 0
 
 def scale():
     """The distance on the map's scale, in metres: of the new engine's the one that it tells in those. OsmAnd's bar is on the sheet of a place as well, and stands higher there."""
@@ -650,7 +653,8 @@ def _():
     shot("geo")
     dump("geo")
     check("the map of the link", drawn)
-    check("the location's dot near the middle", near(dot(), (540, 1180), 60))
+    # Of what the sheet of a spot leaves of it. A link that starts the app brings the map there too
+    check("the location's dot in the middle of the map above the sheet", near(dot(), (540, 775), 60), dot())
 
 @step("map", 225, "map map-bare map-night")
 def _():
@@ -1000,7 +1004,7 @@ def _():
         wait_for("Dropped pin", 30, text_only=True)
         asked = until(lambda: logged("Place: (an|no) address of a pin from online", since), 20)
         time.sleep(2)
-        return asked and asked[-1][1], nodes()
+        return asked[-1][1] if asked else None, nodes()
     said, found = far()
     shot("pin-far")
     dump("pin-far")
@@ -1407,12 +1411,15 @@ def _():
     # A start before this one has read them, or an earlier one has, and this one has them from its file
     until(lambda: logged(r"Known places: ([4-9]\d{3}|\d{5}) (with map|from the last time)", started), 90)
     time.sleep(5)
+    # How many of them have found room is told only to who asks for it
+    sh("setprop log.tag.net.osmand VERBOSE")
     fresh()
     said = until(lambda: engine_said(r"(\d+) of the best-known places come first on the map(, up to zoom \d+)?", started), 40)
     check("the best-known places are on the map from the start, and once each", said and int(said[0][1]) >= 400 and not said[0][2],
           said and said[0][0])
     wait_map()
     shown_ = until(lambda: engine_said(r"(\d+) of the best-known places are on the screen", started), 20)
+    sh("setprop log.tag.net.osmand ''")
     check("some of them are on the screen", shown_ and int(shown_[-1][1]) >= 3, shown_ and shown_[-1][0])
     kept = until(lambda: logged(r"Known places: (\d+) from the last time, in (\d+) ms", started), 20)
     check("the search has them from the start as well", kept and int(kept[0][1]) >= 4000, kept and kept[0][0])
@@ -2533,8 +2540,7 @@ def _():
     check("all shops of a chain there are shown on the map", got and got[0] == "list" and int(re.sub(r"\D", "", got[1])) >= 3, got)
     # A sign of the map
     at_map()
-    follow("geo:48.85826,2.2945?z=17")
-    wait_map()
+    over(48.85826, 2.2945, 17)
     since = now()
     for x, y in ((540, 1200), (540, 1160), (540, 1240)):
         sh(f"input tap {x} {y}")
@@ -3814,7 +3820,7 @@ def _():
     marks = [text for n in found for text in n.get("text", "").split(" · ") if re.fullmatch(MARKS, text)]
     check("one word at most for what speaks for a way", len(marks) == len(set(marks)) or set(marks) == {"No stairs"}, marks)
     back(1)
-    wait_for(ROUTE, 60)
+    check("Back takes the sheet down again before it leaves the directions", until(lambda: (top_of(nodes(), "Cycling") or 0) > 1650, 20) and find(ROUTE), top_of(nodes(), "Cycling"))
     sh("cmd uimode night yes")
     dark = until(lambda: coloured(LANES_DARK, ABOVE_WAYS) >= 200, 60)
     time.sleep(3)
@@ -3850,6 +3856,158 @@ def _():
     check("on foot nothing is said of lanes, and the sheet has no room left for it", walks and not on_roads() and high and low and low >= high + 30, (bool(walks), high, low))
     tap("Close", 3)
     at_map()
+
+@step("route options", 1000, "options-way options-page options-avoided options-none options-bike options-bike-ways options-dark options-online", extra=True)
+def _():
+    """What the ways are to keep away from, and how one rides, is chosen on a page of our own, which has only what is of use for that way of travelling. It counts once the page is closed. The directions say so as
+    long as it is on, and a tap there takes it off again. Where no way is left the sheet says what may be the reason, and a way that was found online says which of the wishes nobody there knows of."""
+    tolls, motorways, zones, tunnels = "Avoid tolls", "Avoid motorways", "Avoid low emission zones", "Avoid tunnels"
+    fast = r".*\bM4\b.*"
+    def is_set(mode, wish):
+        """What OsmAnd's own preferences for that way of travelling say."""
+        return "true" in sh(f"grep {wish} /data/data/{PKG}/shared_prefs/net.osmand.settings.{mode}.xml")
+    def page(whose):
+        return tap_for(WAYS, whose, 20)
+    def turned(name, on=True):
+        """The switch of that name, which may be further down on the page, as asked for."""
+        to_row(name, 5)
+        if switch(nodes(), name) != on:
+            tap(name, 1, text_only=True)
+        return until(lambda: switch(nodes(), name) == on, 8)
+    def minutes(found):
+        told = re.fullmatch(r"(?:(\d+) hr)? ?(\d+)?(?: min)?", tab_times(found).get("Driving") or "-")
+        return int(told[1] or 0) * 60 + int(told[2] or 0) if told else 0
+    # Chiswick House to Heathrow, by the motorway at the end of the street
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.4837,-0.2586&destination=51.4718,-0.4887&travelmode=driving")
+    opened = wait_for(ROUTE, 120)
+    # A first try may have been stopped in between
+    for name in (motorways, zones):
+        if find(name, text_only=True):
+            tap(name, 1, text_only=True)
+            wait_gone(name, 30)
+            wait_for(ROUTE, 60)
+    wait_map(ABOVE_WAYS, 40)
+    shot("options-way")
+    found = dump("options-way")
+    before, high = minutes(found), top_of(found, "Driving")
+    by_motorway = shown(found, fast, text_only=True)
+    there = page("For all trips by car")
+    found = nodes()
+    own = all(shown(found, name, text_only=True) for name in (tolls, motorways, "Avoid ferries", "Allow private roads"))
+    others = [name for name in ("Riding style", "Avoid stairs", "Hills") if shown(found, name, text_only=True)]
+    was = switch(found, motorways)
+    on = turned(motorways)
+    shot("options-page")
+    dump("options-page")
+    waits = is_set("car", "avoid_motorway")
+    tap("Close", 1)
+    changed = until(lambda: shown(nodes(), motorways, text_only=True) and shown(nodes(), ROUTE) and not shown(nodes(), fast, text_only=True), 90)
+    wait_map(ABOVE_WAYS, 40)
+    shot("options-avoided")
+    found = dump("options-avoided")
+    after, now_high = minutes(found), top_of(found, "Driving")
+    check("a page has what a car can keep away from, and nothing that is of use to others", opened and there and own and not others and was is False and on and waits, (bool(there), own, others, was, on, waits))
+    check("once it is closed the way goes round what is to be avoided, and takes longer", by_motorway and changed and after > before > 0, (bool(by_motorway), bool(changed), before, after))
+    check("the sheet says what is avoided, in a line of its own", shown(found, motorways, text_only=True) and high and now_high and now_high <= high - 80, (high, now_high))
+    tap(motorways, 1, text_only=True)
+    back_again = until(lambda: shown(nodes(), fast, text_only=True) and not shown(nodes(), motorways, text_only=True), 90)
+    check("a tap on it there takes it off, and the way is the fast one again", back_again and not is_set("car", "avoid_motorway"))
+
+    # All of London is such a zone. Nobody online can be asked meanwhile, who would know of no such wish
+    page("For all trips by car")
+    on = turned(zones)
+    with offline():
+        tap("Close", 1)
+        why = wait_for("There may be one with less to avoid:", 150, text_only=True)
+        time.sleep(1)
+        shot("options-none")
+        found = dump("options-none")
+        named = shown(found, zones, text_only=True)
+        tap(zones, 1, text_only=True)
+        helped = until(lambda: shown(nodes(), fast, text_only=True), 90)
+    check("where no way is left the sheet says what may be the reason, and a tap there brings the way back", on and why and named and helped, (on, why, bool(named), bool(helped)))
+
+    # By bicycle
+    tap("Cycling.*", 2)
+    rides = wait_for(ROUTE, 120)
+    there = page("For all trips by bicycle")
+    found = nodes()
+    own = [name for name in ("Riding style", "Hills", "Avoid stairs") if shown(found, name, text_only=True)]
+    usual = chip_on(found, "Fewer")
+    tap("As few as can be", 2, text_only=True)
+    found = nodes()
+    flat = chip_on(found, "As few as can be") and not chip_on(found, "Fewer")
+    turned("Avoid stairs")
+    shot("options-bike")
+    dump("options-bike")
+    tap("Close", 1)
+    told = wait_for("Avoid stairs", 60, text_only=True) and wait_for(ROUTE, 60)
+    time.sleep(3)
+    shot("options-bike-ways")
+    dump("options-bike-ways")
+    kept = is_set("bicycle", "relief_smoothness_factor_more_plains"), is_set("bicycle", "avoid_stairs"), is_set("car", "avoid_stairs")
+    check("by bicycle it has the riding style, the hills and the stairs", rides and there and len(own) == 3 and usual and flat and told, (own, usual, flat, bool(told)))
+    check("which count for that way of travelling only", kept == (True, True, False), kept)
+    page("For all trips by bicycle")
+    tap("Fewer", 1, text_only=True)
+    turned("Avoid stairs", False)
+    tap("Close", 1)
+    wait_for(ROUTE, 60)
+
+    # On foot, by night
+    tap("Walking.*", 2)
+    walks = wait_for(ROUTE, 120)
+    sh("cmd uimode night yes")
+    time.sleep(3)
+    there = page("For all trips on foot")
+    shot("options-dark")
+    found = dump("options-dark")
+    dark = screen().brightness((0, 300, 1080, 2300)) < 90
+    check("on foot it has the stairs and no tolls, and the page is dark by night", walks and there and shown(found, "Avoid stairs", text_only=True) and not shown(found, tolls, text_only=True) and dark,
+          (bool(there), dark))
+    # The row at its end is OsmAnd's own
+    to_row("More options", 5)
+    theirs = tap_for("More options", "Voice guidance|Follow track|Simulate navigation", 20, text_only=True)
+    check("its last row leads to all that OsmAnd has to choose", theirs)
+    back(2)
+    sh("cmd uimode night no")
+    at_map()
+
+    # Across the country, beyond the phone's maps
+    server, files = FarServer(), []
+    try:
+        stop()
+        files.append(preset("mapsand_ways", {"address": server.way_address}))
+        fresh()
+        follow("geo:{0},{1}?q={0},{1}({2})".format(*FORT, "Housesteads Roman Fort"))
+        wait_for("Housesteads Roman Fort", 60)
+        tap_for(SHEET, "Driving.*", 30, text_only=True)
+        tap("Driving.*", 2)
+        came = wait_for(ROUTE, 60)
+        page("For all trips by car")
+        on = turned(motorways) and turned(tunnels)
+        tap("Close", 1)
+        both = until(lambda: all(shown(nodes(), name, text_only=True) for name in (motorways, tunnels)) and shown(nodes(), "Not kept to"), 90)
+        pull_up((540, 1900, 540, 900), WAYS)
+        time.sleep(1)
+        shot("options-online")
+        found = dump("options-online")
+        says = shown(found, "This way was found online, by a service that does not know these wishes: Avoid tunnels", text_only=True)
+        costs = server.ways[-1][1]["costing_options"]["auto"] if server.ways else {}
+        check("a way found online says which wishes nobody there knows of, and the service is told the others", came and on and both and says and costs.get("use_highways") == 0,
+              (bool(came), on, bool(both), bool(says), costs))
+        back(1)
+        for name in (motorways, tunnels):
+            if tap(name, 1, text_only=True):
+                wait_gone(name, 30)
+        check("a tap on each takes it off again", not is_set("car", "avoid_motorway") and not is_set("car", "avoid_tunnels"))
+        tap("Close", 3)
+    finally:
+        stop()
+        for file in files:
+            sh(f"rm -f {file}")
+        fresh()
+        at_map()
 
 @step("route points", 240, "route-point route-point-typed route-point-chosen route-turned")
 def _():
@@ -5435,13 +5593,35 @@ def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
 
-@step("links", 1080, "links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
+@step("links", 1260, "links-start links-start-way links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
 def _():
     """What other apps hand over: words to look for, with a spot or without, a way with its ends, a text that was shared, and the launcher's own way to the search. All of it comes up on our
     own pages, and over whatever was open. A link that names no place left an empty screen before."""
+    global started, launched
     handed, asked = HANDED, ASKED_WAY
     if find("Stop navigation"):
         end_trip()
+    # One that starts the app, whose map was miles away and miles up
+    over(51.4700, -0.4543, 11)
+    stop()
+    started, launched = now(), time.time()
+    follow("geo:51.5072,-0.1276?z=18")
+    there = wait_for(SHEET, 90, text_only=True)
+    wait_map(ABOVE_SHEET, 60)
+    time.sleep(2)
+    shot("links-start")
+    dump("links-start")
+    seen, on_it = screen(), dot()
+    houses = sum(seen.count(colour, ABOVE_SHEET, near=3) for colour in (HOUSE, BUSY_HOUSE))
+    check("one that starts the app brings the map to its place, and as near as it says", there and near(on_it, (540, 775), 60) and (houses > 10000 or not on_engine()), (on_it, houses))
+    # The sheet was made anew five times a second for as long as nobody had looked up what is at its ends, and could not be read by then
+    at_map()
+    stop()
+    started, launched = now(), time.time()
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5194,-0.1270&destination=51.5096,-0.0765&travelmode=bicycling")
+    led = way_open("Cycle", "(?!Looking up).+", "(?!Looking up).+")
+    shot("links-start-way")
+    check("one for a way that starts the app has the names of both ends, and its sheet is at rest", led, [n.get("text") for n in nodes() if n.get("text")][:8])
     # An address as a calendar or a contact has it, with a page of ours open over the map
     opened = open_privacy()
     since = now()
@@ -9348,8 +9528,7 @@ def _():
         follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
         wait_for("British Museum", 60)
         whole_sheet()
-        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
-        time.sleep(4)
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90) and until(first_photo, 60)
         shot("real-tor-photos")
         check("a place has its photos and its words", photos)
         since = now()
@@ -9413,6 +9592,10 @@ def _():
         out.end()
         subprocess.run(["sudo", "systemctl", "stop", "tor@default"], capture_output=True)
         fresh()
+
+def first_photo():
+    """Whether the first photo of the British Museum is there, with its sheet all the way up, and no longer the grey that keeps its place."""
+    return screen().is_drawn((80, 700, 640, 1110), flat=True)
 
 def own_tor():
     """The process of the Tor that is in the app, by its number. There is none unless the app goes online by it."""
@@ -9486,8 +9669,7 @@ def _():
         follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
         wait_for("British Museum", 60)
         whole_sheet()
-        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
-        time.sleep(4)
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90) and until(first_photo, 60)
         shot("tor-photos")
         check("a place has its photos and its words", photos)
         typed("getreidegasse 9 salzburg")
@@ -9566,9 +9748,7 @@ def _():
     at_map()
     wait_map()
     # Croydon's name stands on the town's place (OpenStreetMap node 51.3728, -0.1009): the middle of this map
-    follow("geo:51.3728,-0.1009?z=11")
-    time.sleep(5)
-    wait_map()
+    over(51.3728, -0.1009, 11)
     opened = False
     for dy in (0, -30, 30, -60):
         finger.move((540, 1180 + dy, 540, 1180 + dy), ms=40)
@@ -9615,9 +9795,8 @@ def _():
     at_map()
     wait_map()
     # Ireland's name stands on the country's place (OpenStreetMap node 53.1754, -8.1459), far from any city's
-    follow("geo:53.1754,-8.1459?z=6")
-    time.sleep(8)
-    wait_map()
+    over(53.1754, -8.1459, 6)
+    time.sleep(4)
     opened = False
     for dx, dy in ((0, 0), (0, -30), (0, 30), (-40, 0), (40, 0), (0, -60)):
         finger.move((540 + dx, 1180 + dy, 540 + dx, 1180 + dy), ms=40)
@@ -9752,7 +9931,7 @@ def _():
     # A link's pin stands in this part of the screen while its sheet is open. The junction's goes with its
     # sheet, so the next pin that shows is the mountain's: the engine draws it with its first picture of the
     # map there, which may come some seconds after the sheet in an emulator
-    pin_at = (340, 900, 740, 1250)
+    pin_at = (340, 560, 740, 1250)
     def pinned():
         return screen().middle_of(PIN_RED, pin_at)
     back()

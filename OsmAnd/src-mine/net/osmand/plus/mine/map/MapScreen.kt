@@ -41,6 +41,7 @@ import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.directions.RoutePoints
 import net.osmand.plus.mine.directions.RouteTaps
+import net.osmand.plus.mine.directions.WayOptions
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
@@ -163,9 +164,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		{ if (isNavigating) navigation.covered else 0 }) { plugin.journeyTrip.isOn }
 	private val followSheet = FollowSheet(activity, plugin.journeyTrip, plugin.transitSources, plugin.transitLayer, lastFix,
 		{ if (state.barVisible) state.barFoot else 0 }) { openTransit(it, state.night) }
-	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, mapFit, { choosePoint(PointType.START) }, ::askTrafficKey)
+	private val wayOptions = WayOptions(activity, plugin.onlineWays)
+	private val routeList = RouteList(activity, plugin.otherRoutes, plugin.onlineWays, plugin.tomtom, plugin.plannedTimes, plugin.askedTime, wayOptions, mapFit,
+		{ choosePoint(PointType.START) }, ::askTrafficKey)
 	private val modeTabs = ModeTabs(app, ModeTimes(app, plugin.trafficTimes, plugin.plannedTimes, plugin.onlineWays), transit, plugin.askedTime)
-	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, ::leaveDirections)
+	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, wayOptions, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
 	private val routePoints = RoutePoints(activity)
@@ -372,6 +375,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		saveSheet.attach(parent)
 		settingsPage.attach(parent)
 		transit.options.attach(parent)
+		wayOptions.attach(parent)
 		timeWindow.attach(parent)
 		transitSheet.attach()
 		hudContainer.viewTreeObserver.addOnPreDrawListener(followHud)
@@ -489,6 +493,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		} else {
 			timeWindow.close()
 		}
+		// What was tapped counts, also when the phone is turned before the page is closed
+		wayOptions.close(isLeft = true)
 		// The questions for a key go with the screen
 		plugin.tomtom.endTrial()
 		plugin.transitSources.rail.endTrial()
@@ -1452,6 +1458,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		// What is asked beside the directions has a window of its own, which would be there without them
 		timeWindow.close()
 		transit.options.close()
+		wayOptions.close()
 	}
 
 	/** Something comes that is to have the map, and is no place: the way that a link asks for, a trip by a shortcut of the launcher, a track out of a file. */
