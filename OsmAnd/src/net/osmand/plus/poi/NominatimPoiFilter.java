@@ -10,7 +10,9 @@ import net.osmand.osm.edit.Entity.EntityType;
 import net.osmand.osm.io.NetworkUtils;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
-import net.osmand.plus.Version;
+import net.osmand.plus.mine.ClientNameKt;
+import net.osmand.plus.mine.search.OnlineSearch;
+import net.osmand.plus.mine.search.SearchService;
 import net.osmand.plus.poi.PoiFilterUtils.AmenityNameFilter;
 import net.osmand.util.Algorithms;
 import net.osmand.util.MapUtils;
@@ -34,7 +36,6 @@ public class NominatimPoiFilter extends PoiUIFilter {
 	private static final Log log = PlatformUtil.getLog(NominatimPoiFilter.class);
 
 	private static final String FILTER_ID = "name_finder";
-	private static final String NOMINATIM_API = "https://nominatim.openstreetmap.org/search";
 	private static final int MIN_SEARCH_DISTANCE_ON_MAP = 20000;
 	private static final int LIMIT = 300;
 
@@ -74,7 +75,9 @@ public class NominatimPoiFilter extends PoiUIFilter {
 	                                                double rightLongitude, int zoom,
 	                                                ResultMatcher<Amenity> matcher) {
 		currentSearchResult = new ArrayList<>();
-		if (Algorithms.isEmpty(getFilterByName())) {
+		// Mapsand: by the same switch, server and name as our own search, and without the text in the log
+		OnlineSearch online = new OnlineSearch(app);
+		if (Algorithms.isEmpty(getFilterByName()) || !online.asks(SearchService.NAMES)) {
 			return currentSearchResult;
 		}
 
@@ -90,7 +93,8 @@ public class NominatimPoiFilter extends PoiUIFilter {
 				+ "," + ((float) rightLongitude) + "," + ((float) topLatitude);
 		try {
 			lastError = "";
-			String urlq = NOMINATIM_API + "?format=xml" +
+			String server = online.getServer();
+			String urlq = server + (server.contains("?") ? "&" : "?") + "format=xml" +
 					"&accept-language=" + Locale.getDefault().getLanguage() +
 					"&q=" + URLEncoder.encode(getFilterByName()) +
 					"&extratags=1" +
@@ -99,9 +103,8 @@ public class NominatimPoiFilter extends PoiUIFilter {
 			if (bboxSearch) {
 				urlq += "&bounded=1&" + viewbox;
 			}
-			log.info("Online search: " + urlq);
 			URLConnection connection = NetworkUtils.getHttpURLConnection(urlq); //$NON-NLS-1$
-			connection.setRequestProperty("User-Agent", Version.getFullVersion(app));
+			connection.setRequestProperty("User-Agent", ClientNameKt.PLAIN_CLIENT_NAME);
 
 			InputStream stream = connection.getInputStream();
 			XmlPullParser parser = PlatformUtil.newXMLPullParser();

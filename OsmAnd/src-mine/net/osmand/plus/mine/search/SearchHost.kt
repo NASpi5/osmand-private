@@ -19,6 +19,9 @@ internal interface SearchHost {
 	val world: WorldPlaces
 	val photon: Photon
 
+	/** Whether anybody online may be told of the text in the field: see [isToBeTold]. */
+	val mayTell: Boolean get() = true
+
 	/** False for only what the services said before. */
 	val asksWorld: Boolean get() = true
 
@@ -37,8 +40,14 @@ internal interface SearchHost {
 	/** Something may still come. */
 	var isSearching: Boolean
 
-	/** Nobody could be reached who may know more of the text. */
-	fun onNoConnection() = Unit
+	/** Whether the phone is online for sure: a server that cannot be reached then does not take the call. */
+	val isOnline: Boolean get() = false
+
+	/** Somebody who may know more of the text could not be reached, or does not answer now. Null once another one did. */
+	fun onTrouble(trouble: Online?) = Unit
+
+	/** The maps on the phone have nothing for the text, and somebody online is asked. What is still there of another text is of no use. */
+	fun onNothingHere() = Unit
 
 	/** Where to look first: around the phone, or, unless [isNearMe], around the middle of a map that shows another part of the world. */
 	fun around(isNearMe: Boolean): LatLon
@@ -55,8 +64,8 @@ internal interface SearchHost {
 	/** Runs that on the thread of the search. */
 	fun post(block: () -> Unit)
 
-	/** Runs that on another thread, one question to a service after the other. */
-	fun ask(question: () -> Unit)
+	/** Runs that on another thread after so many milliseconds, one question to a service after the other. */
+	fun ask(pause: Long, question: () -> Unit)
 
 	/** The maps have more to say to that search, and it is not the [current one][isCurrent] any more: another letter has been typed. */
 	fun isLate(search: TypedSearch)

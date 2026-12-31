@@ -1,17 +1,19 @@
 package net.osmand.plus.mine.map
 
+import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.map.IMapLocationListener
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.settings.enums.CompassMode
+import java.util.Locale
 
 /**
  * The map that turns with the phone, as in Google Maps: a tap on the location button of a map that is at the
- * location turns the map so that the way the phone points is up, and leans it back; one more tap sets it north
- * up and level again. A finger that takes the map away or turns it ends this and leaves the map as it is, and
- * so does anything else that takes the map from the location.
+ * location turns the map so that the way the phone points is up, leans it back and brings it near; one more tap
+ * sets it north up and level again, a little farther off. A finger that takes the map away or turns it ends this
+ * and leaves the map as it is, and so does anything else that takes the map from the location.
  *
  * It is OsmAnd's own way of turning the map by the compass (CompassMode.COMPASS_DIRECTION), which OsmAnd keeps
  * for each profile and through every drag: a map that turns under the finger that looks around. Here it is
@@ -69,6 +71,28 @@ internal class PhoneTurn(private val activity: MapActivity) {
 		} else {
 			begin()
 		}
+		val zoom = zoomWithPhone(isOn, circleZoom(app.locationProvider.lastKnownLocation))
+		val base = zoom.toInt()
+		tell(zoom)
+		activity.mapView.animatedDraggingThread.startZooming(base, zoom - base, null, false)
+	}
+
+	/** The first tap: the map goes to the [location]. It turns and leans as it did, and is only nearer or farther where it would be of no use there. */
+	fun goTo(location: Location) {
+		val view = activity.mapView
+		val zoom = zoomAtLocation(view.zoom + view.zoomFloatPart.toDouble(), circleZoom(location))
+		val base = zoom.toInt()
+		tell(zoom)
+		tracking.backToLocationAt(base, (zoom - base).toFloat())
+	}
+
+	private fun tell(zoom: Double) = LOG.info(String.format(Locale.US, "Map screen: at the location, zoom %.1f", zoom))
+
+	/** The zoom at which all of the circle fits on the map in which the phone is. */
+	private fun circleZoom(location: Location?): Double {
+		val box = activity.mapView.currentRotatedTileBox
+		return if (location == null || !location.hasAccuracy()) Double.POSITIVE_INFINITY
+		else zoomOfCircle(location.accuracy, location.latitude, minOf(box.pixWidth, box.pixHeight), box.mapDensity)
 	}
 
 	/** A tap on the compass: north up and level again, whoever had turned the map. On a trip its profile goes on turning it after a while. */

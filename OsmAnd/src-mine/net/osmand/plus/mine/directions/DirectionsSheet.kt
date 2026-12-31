@@ -90,8 +90,16 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 			// A route that is known already comes with no word of its own, and the map is still where the place was
 			list.wantsFit = true
 			place(sheet)
+		} else if (summary.value.layoutParams.height != summaryHeight()) {
+			summary.value.layoutParams.height = summaryHeight()
+			summary.value.requestLayout()
+			fragment()?.updateLayout()
+			list.wantsFit = true
 		}
 	}
+
+	/** By bicycle there is a line more, on the roads of the way. Written in lines that grow with the size of the phone's letters. */
+	private fun summaryHeight(): Int = dp((SUMMARY_DP + if (list.hasRoads) SUMMARY_LINE_DP else 0) * maxOf(1f, activity.resources.configuration.fontScale))
 
 	private fun titleOf(mode: ApplicationMode): String {
 		val title = TITLES[mode]
@@ -115,10 +123,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		listOf(R.id.app_modes_fold_container, R.id.app_modes_options_container, R.id.map_route_options).forEach { id ->
 			sheet.findViewById<View>(id).visibility = View.GONE
 		}
-		// Written in lines that grow with the size of the phone's letters
-		val scale = maxOf(1f, activity.resources.configuration.fontScale)
-		sheet.findViewById<LinearLayout>(R.id.route_menu_top_shadow_all).addView(taken(summary.value),
-			LinearLayout.LayoutParams(MATCH_PARENT, dp(SUMMARY_DP * scale)))
+		sheet.findViewById<LinearLayout>(R.id.route_menu_top_shadow_all).addView(taken(summary.value), LinearLayout.LayoutParams(MATCH_PARENT, summaryHeight()))
 		val buttons = sheet.findViewById<LinearLayout>(R.id.bottom_buttons_container)
 		buttons.getChildAt(0).visibility = View.GONE
 		buttons.addView(taken(foot.value), LinearLayout.LayoutParams(MATCH_PARENT, dp(FOOT_DP)))
@@ -278,6 +283,7 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		/** Under the handle. */
 		const val HEAD_TOP_DP = 2
 		const val SUMMARY_DP = 63
+		const val SUMMARY_LINE_DP = 20
 		const val FOOT_DP = 50
 		/** So little pulled up, the sheet still counts as low. */
 		const val LOW_DP = 4

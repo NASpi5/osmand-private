@@ -315,6 +315,9 @@ class RouteRecalculationHelper {
 	private RouteCalculationResult findRoute(@NonNull RouteCalculationParams params, boolean mayAsk) {
 		RouteCalculationResult known = isFollowingMode() ? null : knownRoutes.find(params);
 		if (known != null) {
+			synchronized (routingHelper) {
+				known.startOver();
+			}
 			return known;
 		}
 		net.osmand.plus.mine.ways.OnlineWays online = getOnlineWays();
@@ -617,7 +620,9 @@ class RouteRecalculationHelper {
 						routeCalcErrorShort = app.getString(R.string.empty_route_calculated);
 					}
 					app.getSettings().IGNORE_MISSING_MAPS = false; // reset on routing error
-					if (!params.onlyStartPointChanged || !routeCalcError.equals(last)) { // Mapsand: once is enough while it goes on trying
+					// Mapsand: once is enough while it goes on trying. The card of the directions has our own words for it, and is asked for again by itself
+					boolean isSaid = routingHelper.isRoutePlanningMode() ? last != null : params.onlyStartPointChanged && routeCalcError.equals(last);
+					if (!isSaid) {
 						app.showToastMessage(routeCalcError);
 					}
 				}

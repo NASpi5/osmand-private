@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.engine
 
 import gnu.trove.list.array.TIntArrayList
+import net.osmand.data.LatLon
 import net.osmand.plus.mine.traffic.Flow
 import net.osmand.plus.mine.traffic.RouteTraffic
 import net.osmand.util.MapUtils
@@ -37,6 +38,7 @@ object EngineOverlays {
 		fun onTimes()
 		fun onKnown()
 		fun onDetails()
+		fun onMeasured()
 	}
 
 	/** Whose lines: the other routes of a trip, a public transport journey, the line chosen at a stop. */
@@ -308,6 +310,15 @@ object EngineOverlays {
 		}
 	}
 
+	/** The points of a way that somebody measures: see [EngineMeasure]. */
+	internal var measured = emptyList<LatLon>()
+		private set
+
+	fun setMeasured(points: List<LatLon>) {
+		measured = points
+		listener?.onMeasured()
+	}
+
 	/** The line around the place, and its inside where the corners lead back to the first. */
 	private fun shape(x: TIntArrayList, y: TIntArrayList, count: Int): String {
 		val points = StringBuilder()
@@ -479,17 +490,13 @@ object EngineOverlays {
 	/** Saved places as GeoJSON features, each with a sign like those of the map's own places, but in the colour that it was given. */
 	class Saved {
 		private val out = StringBuilder()
-		private val taken = HashSet<String>()
 		internal val pictures = HashSet<String>()
 
 		var count = 0
 			private set
 
-		/** [picture]: the word that the pictures of the kinds of places have it under, or the name of OsmAnd's icon. A place in several lists has the sign of the first. */
+		/** [picture]: the word that the pictures of the kinds of places have it under, or the name of OsmAnd's icon. */
 		fun place(latitude: Double, longitude: Double, colour: Int, picture: String?, name: String?) {
-			if (!taken.add(spot(latitude, longitude))) {
-				return
-			}
 			if (out.isNotEmpty()) {
 				out.append(',')
 			}

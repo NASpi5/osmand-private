@@ -5,6 +5,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.data.ValueHolder
 import net.osmand.plus.OsmandApplication
+import net.osmand.plus.R
 import net.osmand.plus.mine.traffic.ToldWay
 import net.osmand.plus.mine.traffic.TrafficTimes
 import net.osmand.plus.mine.ways.OnlineWays
@@ -71,6 +72,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 
 	private val routing: RoutingHelper get() = app.routingHelper
 	private val phone = PhoneRoutes(app)
+	private val facts = FactsOfWays(app, online)
 	private val searcher = workerNamed("Other routes")
 
 	/** For what takes a moment only: it does not wait until the others are found. */
@@ -118,8 +120,42 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	val marked: List<RouteWay>
 		get() = if (routing.isFollowingMode) offered?.ways ?: emptyList() else ways
 
-	/** What the bubble of a way says. */
-	fun labelOf(way: RouteWay): String = offered?.takeIf { it.way === way }?.label ?: tripTime(app, planned.secondsOf(way.route))
+	/** What the bubble of a way says: how long it takes, and in a second line what sets it apart. */
+	fun labelOf(way: RouteWay): String {
+		offered?.takeIf { it.way === way }?.let { return it.label }
+		val word = when {
+			told.size < 2 -> null
+			way.hasTolls -> R.string.mine_way_tolls
+			way.hasFerry -> R.string.mine_way_ferry
+			else -> way.mark?.title
+		}
+		return listOfNotNull(tripTime(app, planned.secondsOf(way.route)), word?.let(app::getString)).joinToString("\n")
+	}
+
+	/** What the phone's maps know of a way that is listed. Not for the UI thread. */
+	fun factsOf(route: RouteCalculationResult): WayFacts = facts.of(route)
+
+	/** The last route of which the map had to ask that, planned or on a trip. */
+	private var lookedUp: RouteCalculationResult? = null
+
+	/**
+	 * Where a bicycle has a lane or a path on the route, from which of its points to which: for the map, which asks each time it draws. None as long as nobody knows; the map is
+	 * drawn once more then. On the UI thread.
+	 */
+	fun lanesOn(route: RouteCalculationResult): List<IntRange> {
+		if (!isByBicycle(route.appMode)) {
+			return emptyList()
+		}
+		val known = facts.known(route)
+		if (known == null && route !== lookedUp) {
+			lookedUp = route
+			worker.execute {
+				facts.of(route)
+				app.runInUIThread { app.osmandMap.refreshMap() }
+			}
+		}
+		return known?.lanes ?: emptyList()
+	}
 
 	/** Shows a way beside the one that is followed on a trip, or none any more. */
 	fun offer(way: RouteWay?, label: String) {
@@ -213,6 +249,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 	override fun routeWasCancelled() {
 		offer(null, "")
 		forget()
+		lookedUp = null
 	}
 
 	override fun routeWasFinished() = routeWasCancelled()
@@ -298,7 +335,7 @@ class OtherRoutes(private val app: OsmandApplication, private val traffic: Traff
 		worker.execute {
 			val routes = listOf(trip.route) + beside(trip.route, faster, more, chosen)
 			val apart = try {
-				RouteWay.tellApart(routes, language, latin)
+				RouteWay.tellApart(routes, language, latin, facts::of)
 			} catch (e: RuntimeException) {
 				LOG.error("The ways are not told apart", e)
 				routes.map { RouteWay.of(it) }

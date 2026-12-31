@@ -10,9 +10,10 @@ import net.osmand.util.MapUtils
  * A way to go: its route, what it takes, and what tells it from the other ways: the road it runs along the
  * longest where the others do not go ([via]), and [spots] on such stretches, the middle of the longest first.
  * There are none until they are known, and no road either where none on the way has a name or a number.
- * Somebody has to be paid on the way ([hasTolls]), or a boat is part of it ([hasFerry]).
+ * Somebody has to be paid on the way ([hasTolls]), or a boat is part of it ([hasFerry]). [facts]: null until they are looked up. [mark]: what speaks for it, by bicycle.
  */
-class RouteWay private constructor(val route: RouteCalculationResult, val via: String?, val spots: List<LatLon>, val hasTolls: Boolean = false, val hasFerry: Boolean = false) {
+class RouteWay private constructor(val route: RouteCalculationResult, val via: String?, val spots: List<LatLon>, val hasTolls: Boolean = false, val hasFerry: Boolean = false,
+	val facts: WayFacts? = null, val mark: WayMark? = null) {
 
 	val metres: Int = route.wholeDistance
 
@@ -40,20 +41,22 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 
 		/**
 		 * Tells the routes to one place apart. It looks at each stretch of road of each: not on the UI thread.
-		 * [language] and [latin]: how the names of roads are to be written, as OsmAnd's map has them.
+		 * [language] and [latin]: how the names of roads are to be written, as OsmAnd's map has them. [factsOf]: what else there is to know of each.
 		 */
-		fun tellApart(routes: List<RouteCalculationResult>, language: String, latin: Boolean): List<RouteWay> {
+		fun tellApart(routes: List<RouteCalculationResult>, language: String, latin: Boolean, factsOf: (RouteCalculationResult) -> WayFacts? = { null }): List<RouteWay> {
 			val roads = routes.map { route ->
 				route.immutableAllSegments.mapNotNullTo(HashSet()) { it?.getObject()?.getId() }
 			}
+			val facts = routes.map(factsOf)
+			val marks = if (isByBicycle(routes.first().appMode)) marksOf(facts.map { it?.roads }, facts.map { it?.climb?.metresUp }) else routes.map { null }
 			return routes.mapIndexed { index, route ->
-				describe(route, language, latin) { road ->
+				describe(route, language, latin, facts[index], marks[index]) { road ->
 					roads.withIndex().none { it.index != index && road in it.value }
 				}
 			}
 		}
 
-		private fun describe(route: RouteCalculationResult, language: String, latin: Boolean,
+		private fun describe(route: RouteCalculationResult, language: String, latin: Boolean, facts: WayFacts?, mark: WayMark?,
 			isOwn: (Long) -> Boolean): RouteWay {
 			val places = route.immutableAllLocations
 			val segments = route.immutableAllSegments
@@ -98,7 +101,8 @@ class RouteWay private constructor(val route: RouteCalculationResult, val via: S
 			val longest = stretches.maxOfOrNull { it.metres } ?: 0f
 			val spots = stretches.filter { it.metres >= longest * LONG_ENOUGH }.sortedByDescending { it.metres }.take(MOST_STRETCHES)
 				.flatMap { stretch -> SHARES.mapNotNull { placeAt(places, lengths, stretch.from, stretch.to, stretch.metres * it) } }
-			return RouteWay(route, roadOf(names, numbers), spots, hasTolls = roads.any { it.getValue("toll") == "yes" }, hasFerry = roads.any { it.route == "ferry" })
+			return RouteWay(route, roadOf(names, numbers), spots, hasTolls = roads.any { it.getValue("toll") == "yes" }, hasFerry = roads.any { it.route == "ferry" },
+				facts, mark)
 		}
 
 		/** A road by its name, as people in a town know it, unless a number goes on for a good deal longer. */

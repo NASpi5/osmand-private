@@ -4,10 +4,12 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.engine.EngineReport
+import net.osmand.plus.mine.isSurelyOnline
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchPhrase
 import net.osmand.search.core.SearchResult
 import java.util.Calendar
+import java.util.concurrent.TimeUnit
 
 /** The searches of the page: on the maps of the phone, around where that is, with their results in the page's list. */
 internal class PageSearch(private val page: SearchPage) : SearchHost {
@@ -24,14 +26,41 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override val photon: Photon get() = page.photon
 	override val above: List<RowAbove> get() = state.quick.map { RowAbove(it.text.title, it.result, it.number) }
 	override val isChoosing: Boolean get() = page.isChoosing
-	override var online: Online by state::online
+	override val mayTell: Boolean get() = isToBeTold(state.text.text)
+	override var online: Online
+		get() = state.online
+		set(online) {
+			state.online = online
+			waitFor(online)
+		}
 	override var isSearching: Boolean by state::searching
+	override val isOnline: Boolean get() = isSurelyOnline(app)
 
-	override fun onNoConnection() {
-		state.isCutOff = true
+	/** The text that the list is for. */
+	private var shown = ""
+
+	override fun onTrouble(trouble: Online?) {
+		state.trouble = trouble
+		waitFor(trouble)
 	}
 
-	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: fix.origin() }
+	/** What could not be asked for is once there is a connection. */
+	private fun waitFor(outcome: Online?) {
+		if (outcome == Online.NO_CONNECTION) {
+			page.backOnline.follow(true)
+		}
+	}
+
+	override fun onNothingHere() {
+		if (shown != state.text.text.trim()) {
+			state.results = emptyList()
+			state.onlineAt = 0
+			state.chain = null
+			state.corrected = null
+		}
+	}
+
+	override fun around(isNearMe: Boolean): LatLon = page.lastFix.let { fix -> fix.get()?.takeIf { isNearMe } ?: page.spot ?: fix.origin() }
 
 	override val middle: LatLon get() = app.osmandMap.mapView.let { LatLon(it.latitude, it.longitude) }
 
@@ -43,7 +72,9 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 		app.runInUIThread { block() }
 	}
 
-	override fun ask(question: () -> Unit) = page.asker.execute(question)
+	override fun ask(pause: Long, question: () -> Unit) {
+		page.asker.schedule(Runnable { question() }, pause, TimeUnit.MILLISECONDS)
+	}
 
 	override fun known(name: String, around: LatLon): List<KnownPlace> = page.known.places.named(name, around)
 
@@ -87,12 +118,14 @@ internal class PageSearch(private val page: SearchPage) : SearchHost {
 	override fun ownPlace(name: String): SearchResult? = page.ownPlace(name)
 
 	override fun show(list: SearchList, corrected: String?, isFirst: Boolean) {
+		shown = state.text.text.trim()
 		state.results = list.rows
+		state.isOld = false
 		state.onlineAt = list.onlineAt
 		state.chain = list.chain
 		state.chainAt = list.chainAt
 		state.corrected = corrected
-		if (isFirst) {
+		if (isFirst && !page.isTakenUp) {
 			state.listVersion++
 		}
 	}

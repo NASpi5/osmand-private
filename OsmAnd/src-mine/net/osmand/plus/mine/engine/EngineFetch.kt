@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.NO_NAME
+import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.privacy.DoorClient
 import net.osmand.plus.mine.privacy.DoorShutException
 import okhttp3.Call
@@ -20,6 +21,7 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
+import java.net.ProxySelector
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -92,6 +94,8 @@ internal object EngineFetch {
 	/** Who has the map: the style names it. */
 	private const val TILES_HOST = "tiles.openfreemap.org"
 
+	private const val HTTP_FORBIDDEN = 403
+
 	private val installed = AtomicBoolean()
 	private val asking = AtomicInteger()
 	private val maps = AtomicInteger()
@@ -102,6 +106,15 @@ internal object EngineFetch {
 	private val failureToldAt = AtomicLong()
 	private val successToldAt = AtomicLong()
 	private val earlyToldAt = AtomicLong()
+
+	/**
+	 * The map's server has turned a request away that did not tell which app asks, and has been told since. As long as it asks for no name it gets none. komoot's search began to turn such
+	 * requests away at the end of 2026, and an app without its map would be worse than one that tells its name.
+	 */
+	@Volatile
+	private var isNamed = false
+
+	private lateinit var client: DoorClient
 
 	/**
 	 * Requests have failed several times over and are still tried: the phone says it has a connection, and
@@ -139,7 +152,7 @@ internal object EngineFetch {
 	fun install(context: Context) {
 		if (installed.compareAndSet(false, true)) {
 			val app = context.applicationContext as OsmandApplication
-			val client = DoorClient(app.onlineDoor) { makeClient(app) }
+			client = DoorClient(app.onlineDoor) { makeClient(app) }
 			HttpRequestUtil.setOkHttpClient(object : Call.Factory {
 				// MapLibre would say which app this is, and which release of it
 				override fun newCall(request: Request): Call =
@@ -200,15 +213,28 @@ internal object EngineFetch {
 		}
 
 		private fun fetch(chain: Interceptor.Chain, counted: BooleanArray): Response {
+			// What MapLibre gives up is the call it has made, also where this one has taken over from it
+			val wanted = chain.request().tag(Call::class.java) ?: chain.call()
 			val began = System.nanoTime()
 			var go = 1
 			var early = 0
+			var way: ProxySelector? = null
 			while (true) {
-				if (!waitForDoor(chain, counted)) {
+				if (!waitForDoor(chain, wanted, counted)) {
 					throw DoorShutException(door.whyShut())
 				}
+				// OkHttp keeps to the connection that a call was once made by. Where the way online is another one since then, another call goes on with the request: MapLibre
+				// asks for a tile only once, and the map had holes until one had left them behind. The download of an area asks again by itself
+				val now = door.selector
+				if (way != null && way !== now) {
+					if (EngineAreas.isSaving) {
+						throw SocketException("Another way online by now")
+					}
+					return client.get().newCall(chain.request().newBuilder().tag(Call::class.java, wanted).build()).execute()
+				}
+				way = now
 				try {
-					val response = chain.proceed(chain.request())
+					val response = proceed(chain)
 					if (response.code >= 500 && go <= SERVER_GOES && !EngineAreas.isSaving) {
 						// The server is unwell, or something between it and the phone: a few goes more, then
 						// MapLibre gets the answer as it is
@@ -231,7 +257,7 @@ internal object EngineFetch {
 					works.incrementAndGet()
 					return whole
 				} catch (e: IOException) {
-					if (chain.call().isCanceled()) {
+					if (wanted.isCanceled()) {
 						throw e
 					}
 					if (EngineAreas.isSaving) {
@@ -244,7 +270,7 @@ internal object EngineFetch {
 						counted[0] = true
 						failing.incrementAndGet()
 					}
-					val waited = pause(chain, PAUSES[minOf(go - 1, PAUSES.size - 1)], early < EARLY_GOES)
+					val waited = pause(wanted, PAUSES[minOf(go - 1, PAUSES.size - 1)], early < EARLY_GOES)
 					if (waited == GIVEN_UP) {
 						throw e
 					}
@@ -257,12 +283,34 @@ internal object EngineFetch {
 			}
 		}
 
+		private fun proceed(chain: Interceptor.Chain): Response {
+			val request = chain.request()
+			if (request.url.host != TILES_HOST) {
+				return chain.proceed(request)
+			}
+			val named = request.newBuilder().header("User-Agent", PLAIN_CLIENT_NAME).build()
+			if (isNamed) {
+				return chain.proceed(named)
+			}
+			val response = chain.proceed(request)
+			if (response.code != HTTP_FORBIDDEN) {
+				return response
+			}
+			response.close()
+			return chain.proceed(named).also {
+				if (it.isSuccessful) {
+					isNamed = true
+					LOG.info("Map engine: the map's server wants to know who asks, and is told")
+				}
+			}
+		}
+
 		/**
 		 * Waits while the app is not to go online, or the map is to ask for nothing. That counts as failing: the map says that parts of it are missing.
 		 * False once MapLibre has given the request up, or no map is left that could want it. The download of an area waits by itself, and is asked for by name:
 		 * it goes on where the map itself is not to ask.
 		 */
-		private fun waitForDoor(chain: Interceptor.Chain, counted: BooleanArray): Boolean {
+		private fun waitForDoor(chain: Interceptor.Chain, wanted: Call, counted: BooleanArray): Boolean {
 			val isMap = chain.request().url.host == TILES_HOST
 			while (true) {
 				val why = door.whyShut()
@@ -274,7 +322,7 @@ internal object EngineFetch {
 					failing.incrementAndGet()
 					why?.let(door::refuse)
 				}
-				if (EngineAreas.isSaving || chain.call().isCanceled() || maps.get() <= 0) {
+				if (EngineAreas.isSaving || wanted.isCanceled() || maps.get() <= 0) {
 					return false
 				}
 				try {
@@ -302,11 +350,11 @@ internal object EngineFetch {
 		 * request up, or no map is left that could want it. [EARLY] when the wait ended before its time on
 		 * word that the connection works ([mayEndEarly]), with a map on the screen; [WAITED] otherwise.
 		 */
-		private fun pause(chain: Interceptor.Chain, millis: Long, mayEndEarly: Boolean): Int {
+		private fun pause(wanted: Call, millis: Long, mayEndEarly: Boolean): Int {
 			val until = System.nanoTime() + millis * 1_000_000
 			val worked = works.get()
 			while (System.nanoTime() < until || drawing.get() <= 0) {
-				if (chain.call().isCanceled() || maps.get() <= 0) {
+				if (wanted.isCanceled() || maps.get() <= 0) {
 					return GIVEN_UP
 				}
 				if (mayEndEarly && drawing.get() > 0 && works.get() != worked) {
@@ -319,7 +367,7 @@ internal object EngineFetch {
 					return GIVEN_UP
 				}
 			}
-			return if (chain.call().isCanceled()) GIVEN_UP else WAITED
+			return if (wanted.isCanceled()) GIVEN_UP else WAITED
 		}
 
 		private companion object {

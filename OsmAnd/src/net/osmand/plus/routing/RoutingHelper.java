@@ -145,6 +145,7 @@ public class RoutingHelper {
 			if (isFollowingMode || !route.isCalculated() || isRouteBeingCalculated() || chosen.getAppMode() != mode) {
 				return false;
 			}
+			chosen.startOver();
 			route = chosen;
 		}
 		app.getWaypointHelper().setNewRoute(chosen);
@@ -242,6 +243,19 @@ public class RoutingHelper {
 		}
 	}
 
+	/** Mapsand: whether the trip that is on, or halted, has not got on for long, and nobody has looked at it. See OldTrip. */
+	public boolean isTripLongAgo() {
+		net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+		return trip != null && trip.isLongAgo();
+	}
+
+	@Nullable
+	private net.osmand.plus.mine.navigation.OldTrip getOldTrip() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine =
+				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		return mine != null ? mine.getOldTrip() : null;
+	}
+
 	public void onCarNavigationSessionChanged() {
 		if (app.getCarNavigationSession() == null) {
 			if (isFollowingMode()) {
@@ -250,8 +264,13 @@ public class RoutingHelper {
 				} else {
 					Location currentLocation = app.getLocationProvider().getLastKnownLocation();
 					if (currentLocation != null && currentLocation.getSpeed() < PAUSE_NAVIGATION_ON_AA_DISCONNECT_SPEED_THRESHOLD) {
-						isPausedOnAADisconnect = true;
 						pauseNavigation();
+						isPausedOnAADisconnect = true; // Mapsand: was before it, and a pause forgets that
+						// Mapsand: also once the app was started anew
+						net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+						if (trip != null) {
+							trip.haltByCar();
+						}
 					}
 				}
 			}
@@ -268,6 +287,11 @@ public class RoutingHelper {
 		app.logRoutingEvent("setPauseNavigation pause " + pause);
 		this.isPauseNavigation = pause;
 		if (pause) {
+			// Mapsand: also once the app was started anew
+			net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+			if (trip != null) {
+				trip.halt();
+			}
 			if (app.getNavigationService() != null) {
 				app.getNavigationService().stopIfNeeded(app, NavigationService.USED_BY_NAVIGATION);
 			} else {
@@ -289,6 +313,11 @@ public class RoutingHelper {
 		if (follow && !isFollowingMode) {
 			etaSpeedStartTime = System.currentTimeMillis();
 			routeRecalculationHelper.beginTrip(); // Mapsand: the route changes as the trip goes
+			// Mapsand: it has only begun, or goes on after a pause, also where the map is not on the screen. See OldTrip
+			net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+			if (trip != null) {
+				trip.begin();
+			}
 		}
 		isFollowingMode = follow;
 		isPauseNavigation = false;
@@ -1072,6 +1101,11 @@ public class RoutingHelper {
 
 	public boolean isRouteBeingCalculated() {
 		return routeRecalculationHelper.isRouteBeingCalculated();
+	}
+
+	/** Mapsand: the route is that of the trip as it was before a stop was added or left out, see mine.ways.KeptRoute. */
+	public boolean isRouteOld() {
+		return keptRoute.isOld();
 	}
 
 	/** Mapsand: until the next route is there nothing leads one. False while the old one is kept, see mine.ways.KeptRoute. */

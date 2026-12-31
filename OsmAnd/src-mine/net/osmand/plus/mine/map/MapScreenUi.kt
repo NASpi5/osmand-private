@@ -55,8 +55,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.osmand.plus.R
+import net.osmand.plus.mine.directions.timeColor
+import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.privacy.noConnectionText
+import net.osmand.plus.mine.search.Drive
+import net.osmand.plus.mine.search.Shortcut
 
 @Composable
 fun MineTheme(night: Boolean, content: @Composable () -> Unit) {
@@ -107,7 +111,7 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 				Column(Modifier.fillMaxWidth().onSizeChanged { state.barFoot = top + it.height }) {
 					SearchBar(state, screen)
 					AnimatedVisibility(visible = state.chipsVisible && !screen.isListFull, enter = fadeIn(), exit = fadeOut()) {
-						Chips(screen)
+						Chips(state, screen)
 					}
 				}
 				AnimatedVisibility(
@@ -126,6 +130,18 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 					exit = fadeOut()
 				) {
 					StartingPill()
+				}
+				// It stays until somebody goes on with it or does not want to, or sets off on another one
+				AnimatedContent(
+					targetState = screen.oldTrip.takeIf { state.isBare },
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					transitionSpec = { fadeIn() togetherWith fadeOut() },
+					label = "old trip"
+				) { trip ->
+					if (trip != null) {
+						Strip(if (trip.to.isEmpty()) stringResource(R.string.mine_trip_old) else stringResource(R.string.mine_trip_old_to, trip.to), state.night,
+							R.string.mine_trip_go_on, screen::dropOldTrip) { screen.goOn(trip) }
+					}
 				}
 				AnimatedContent(
 					targetState = state.notice,
@@ -185,7 +201,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				BarButton(R.drawable.mine_ic_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
 				if (screen.voice.isThere) {
-					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.voice.listen() }
+					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.listen() }
 				}
 				AccountButton { screen.openMenu() }
 			}
@@ -276,7 +292,7 @@ private fun MissingPill() {
 }
 
 @Composable
-private fun Chips(screen: MapScreen) {
+private fun Chips(state: MapScreenState, screen: MapScreen) {
 	Row(
 		modifier = Modifier
 			.horizontalScroll(rememberScrollState())
@@ -284,6 +300,7 @@ private fun Chips(screen: MapScreen) {
 			.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 3.dp),
 		horizontalArrangement = Arrangement.spacedBy(6.dp)
 	) {
+		state.ownPlace?.let { OwnChip(it, screen.timeTo(it), state.night) { screen.goTo(it) } }
 		MapCategory.entries.forEach { category ->
 			Chip(stringResource(category.titleId), category.iconId) { screen.showCategory(category) }
 		}
@@ -291,8 +308,16 @@ private fun Chips(screen: MapScreen) {
 	}
 }
 
+/** Home or work, with how long it takes to get there, in the colour of the traffic where that is known. */
 @Composable
-private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
+private fun OwnChip(place: Shortcut, way: Drive?, night: Boolean, onClick: () -> Unit) {
+	val time = way?.let { tripTime(LocalContext.current, it.seconds) }
+	Chip(place.title, place.iconId, time, if (way?.load == null) MaterialTheme.colorScheme.onSurfaceVariant else colorResource(timeColor(way.load, night)), onClick)
+}
+
+/** [more]: a word behind the title. */
+@Composable
+private fun Chip(title: String, @DrawableRes iconId: Int, more: String? = null, moreColor: Color = Color.Unspecified, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, shape = CircleShape, color = colors.surfaceBright, shadowElevation = 2.dp) {
 		Row(
@@ -302,6 +327,9 @@ private fun Chip(title: String, @DrawableRes iconId: Int, onClick: () -> Unit) {
 			Icon(painterResource(iconId), null, Modifier.size(18.dp), tint = colors.onSurface)
 			Spacer(Modifier.width(8.dp))
 			Text(title, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+			if (more != null) {
+				Text(more, Modifier.padding(start = 6.dp), color = moreColor, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+			}
 		}
 	}
 }

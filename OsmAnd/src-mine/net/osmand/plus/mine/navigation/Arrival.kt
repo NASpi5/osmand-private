@@ -20,8 +20,7 @@ import net.osmand.plus.mine.directions.fitNorthUp
 import net.osmand.plus.mine.directions.tripTime
 import net.osmand.plus.mine.directions.withRoom
 import net.osmand.plus.mine.distanceText
-import net.osmand.plus.plugins.PluginsHelper
-import net.osmand.plus.plugins.parking.ParkingPositionPlugin
+import net.osmand.plus.mine.parking.ParkingSpot
 import net.osmand.plus.settings.backend.ApplicationMode
 import net.osmand.plus.utils.AndroidUtils
 import net.osmand.plus.utils.OsmAndFormatter
@@ -31,9 +30,9 @@ import net.osmand.util.MapUtils
  * The end of a trip, in place of OsmAnd's page: where one is, how long it took and how far it was. Whoever came by car can have the place kept where it stands, or
  * look for a car park. The trip is over once this is closed.
  *
- * [onCarParks]: they are to be looked for around a place.
+ * [onCarParks]: they are to be looked for around a place. [onCar]: where the car stands is to be shown.
  */
-class Arrival(private val activity: MapActivity, private val log: TripLog, private val onCarParks: (LatLon) -> Unit) {
+class Arrival(private val activity: MapActivity, private val log: TripLog, private val onCarParks: (LatLon) -> Unit, private val onCar: () -> Unit) {
 
 	/** What there is to say. [time], [distance] and [speed] of the trip are empty where that is not known. */
 	class Told(val name: String, val time: String, val distance: String, val speed: String, val isByCar: Boolean, val isOwn: Boolean)
@@ -155,14 +154,16 @@ class Arrival(private val activity: MapActivity, private val log: TripLog, priva
 	/** The car stands where the phone is, or where the trip went if nobody knows that. */
 	fun park() {
 		val here = app.locationProvider.lastStaleKnownLocation?.let { LatLon(it.latitude, it.longitude) } ?: end ?: return
-		val parking = PluginsHelper.getPlugin(ParkingPositionPlugin::class.java) ?: return
-		parking.setParkingPosition(here.latitude, here.longitude)
-		parking.setParkingType(false)
-		parking.setParkingPickupDate(System.currentTimeMillis())
-		app.favoritesHelper.setParkingPoint(here, null, parking.parkingTime, false)
+		ParkingSpot(app).keep(here)
 		log.isParked = true
 		activity.refreshMap()
 		LOG.info("Trip: the place of the car is kept")
+	}
+
+	/** The trip is over, and the sheet of the car asks what else there is to note down. */
+	fun openCar() {
+		endTrip()
+		onCar()
 	}
 
 	fun findCarPark() {

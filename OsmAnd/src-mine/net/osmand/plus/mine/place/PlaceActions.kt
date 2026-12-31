@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.place
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,16 +33,21 @@ import androidx.core.view.updateLayoutParams
 import net.osmand.data.Amenity
 import net.osmand.data.BaseDetailsObject
 import net.osmand.data.FavouritePoint
+import net.osmand.data.SpecialPointType
 import net.osmand.plus.R
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
+import net.osmand.plus.mine.location.OwnLocationController
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
 import net.osmand.plus.mine.map.RoundPill
 import net.osmand.plus.mine.map.SheetButton
+import net.osmand.plus.mine.parking.ParkingCard
+import net.osmand.plus.mine.parking.ParkingCardUi
+import net.osmand.plus.mine.parking.ParkingSpot
 import net.osmand.plus.mine.transit.Departures
 import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.utils.AndroidUtils
@@ -58,6 +65,12 @@ class PlaceActions {
 	private val departures = Departures()
 	private val details = PlaceDetails()
 
+	/** What there is to note down of the car, and for which one that is. */
+	private var parking: Pair<Any, ParkingCard>? = null
+
+	/** What there is to know of a pin, or of where the phone is. */
+	private var spot: SpotCard? = null
+
 	private var wasOnScreen = false
 
 	/** The sheet is on the screen, for the first time or again. */
@@ -67,6 +80,13 @@ class PlaceActions {
 			menu.updateMenuUI()
 		}
 		wasOnScreen = true
+	}
+
+	/** The sheet goes, and is there again at once where the phone is only turned. */
+	fun onDestroyView(activity: Activity?) {
+		if (activity?.isChangingConfigurations == true) {
+			PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.keptParking = parking
+		}
 	}
 
 	/** Called each time the sheet refreshes its buttons. */
@@ -120,13 +140,47 @@ class PlaceActions {
 
 	/**
 	 * Called each time the sheet builds what is under its buttons: our details of a place, or OsmAnd's rows for all
-	 * else, with live departures on top for London stations and stops.
+	 * else, with live departures on top for London stations and stops. Of the car, how long it may stand there and a note. Of a dropped pin its code and its coordinates.
 	 */
 	fun showDetails(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
+		if (isParkedCar(menu)) {
+			showParking(bottom, menu, nightMode)
+			return
+		}
 		if (!details.show(bottom, menu, nightMode)) {
+			showSpot(bottom, menu, nightMode)
 			menu.build(bottom)
 		}
 		departures.show(bottom, menu, nightMode)
+	}
+
+	private fun isParkedCar(menu: MapContextMenu): Boolean = (menu.`object` as? FavouritePoint)?.specialPointType == SpecialPointType.PARKING
+
+	private fun showParking(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
+		val activity = menu.mapActivity ?: return
+		val spot = ParkingSpot(activity.app)
+		// The sheet builds itself anew now and then, and is another one once the phone was turned: a question that is open stays
+		val which = menu.latLon to spot.since
+		val plugin = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+		val card = (parking ?: plugin?.keptParking)?.takeIf { it.first == which }?.second ?: ParkingCard(spot, menu)
+		parking = which to card
+		plugin?.keptParking = null
+		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { ParkingCardUi(card) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+	}
+
+	private fun showSpot(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
+		val activity = menu.mapActivity ?: return
+		val at = menu.latLon ?: return
+		val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java) ?: return
+		val isPin = menu.menuController is PinController
+		if (!isPin && menu.menuController !is OwnLocationController) {
+			return
+		}
+		val card = spot?.takeIf { it.at == at && it.isPin == isPin } ?: SpotCard(activity.app, at, isPin).also { spot = it }
+		val measure: (() -> Unit)? = if (screen.canMeasure) ({ screen.measureFrom(menu) }) else null
+		// The row over it has that for where the phone is
+		val park: (() -> Unit)? = if (isPin) ({ screen.parkAt(at) }) else null
+		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { SpotCardUi(card, measure, park) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 	}
 
 	/** Where the sheet goes back to before it closes. */
@@ -161,13 +215,16 @@ class PlaceActions {
 		departures.showLines(container, menu, nightMode)
 
 	private fun collectForHead(context: Context, menu: MapContextMenu, nightMode: Boolean, isPlace: Boolean): List<Action> = buildList {
-		if (isPlace) {
+		// The car is kept already, and in no list
+		if (isPlace && !isParkedCar(menu)) {
 			val isSaved = details.savedOf(menu) != null
 			add(Action(if (isSaved) R.drawable.mine_ic_bookmark_full else R.drawable.mine_ic_bookmark, context.getString(if (isSaved) R.string.mine_saved else R.string.mine_save), isSaved) {
 				if (PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.savePlace(menu, nightMode) != true) {
 					menu.buttonFavoritePressed()
 				}
 			})
+		}
+		if (isPlace) {
 			add(Action(R.drawable.mine_ic_share, context.getString(R.string.mine_share)) { menu.buttonSharePressed() })
 		}
 		if (menu.isClosable) {
@@ -181,8 +238,15 @@ class PlaceActions {
 		val amenity = place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
 			?: if (place is FavouritePoint) menu.menuController?.builder?.amenity else null
 		val main = menu.mainActionButtonController
-		if (main != null && menu.navigateButtonVisible()) {
-			val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+		val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
+		val isCar = isParkedCar(menu)
+		if (screen != null && menu.pointDescription?.isMyLocation == true) {
+			// Nobody has to be led there
+			add(Action(R.drawable.mine_ic_parking, context.getString(R.string.mine_parking_here), true) { screen.parkHere(menu) })
+			if (screen.canBeHome) {
+				add(Action(R.drawable.mine_ic_home, context.getString(R.string.mine_home_here)) { screen.setHome(menu) })
+			}
+		} else if (main != null && menu.navigateButtonVisible()) {
 			// On a trip a place is a stop on the way before it is another end of it, and where one is planned
 			val isStop = screen?.takesStop(menu) == true
 			if (screen != null && isStop) {
@@ -191,9 +255,12 @@ class PlaceActions {
 			add(Action(R.drawable.mine_ic_directions, context.getString(R.string.mine_directions), !isStop) {
 				if (screen != null) screen.openDirectionsTo(menu) { main.buttonPressed() } else main.buttonPressed()
 			})
-			if (screen != null && !isStop && screen.canStartTo(menu)) {
+			if (screen != null && !isStop && !isCar && screen.canStartTo(menu)) {
 				add(Action(R.drawable.mine_ic_start, context.getString(R.string.shared_string_control_start),
-					isBusy = { screen.isStarting }) { screen.startTo(menu) })
+					isBusy = { screen.isStartingTo(menu) }) { screen.startTo(menu) })
+			}
+			if (screen != null && isCar) {
+				add(Action(R.drawable.mine_ic_delete, context.getString(R.string.mine_parking_clear)) { screen.forgetCar() })
 			}
 		}
 		val phone = amenity?.phone?.split(';', ',')?.first()?.trim()

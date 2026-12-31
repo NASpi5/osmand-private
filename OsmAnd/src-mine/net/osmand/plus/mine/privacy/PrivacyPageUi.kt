@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,9 +58,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.tor.TorNews
+import net.osmand.plus.mine.tor.TorStage
 import java.util.Date
 
 private val WAYS_OUT = listOf(
@@ -159,26 +165,88 @@ private fun WayOut(page: PrivacyPage) {
 		Text(stringResource(WAYS_OUT.first { it.first == state.door }.third), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant,
 			style = MaterialTheme.typography.bodyMedium)
 		when (state.door) {
-			Door.OPEN -> if (state.hasVpn) {
-				Text(stringResource(R.string.mine_privacy_vpn_open), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+			Door.OPEN -> if (state.vpn != VpnCover.NONE) {
+				Text(stringResource(if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_open_part else R.string.mine_privacy_vpn_open),
+					Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
 			}
-			Door.TOR -> if (state.hasLooked) {
-				WayState(state.noWay == null, R.string.mine_privacy_tor_on, R.string.mine_privacy_tor_off,
-					if (state.hasOrbot) R.string.mine_door_open_orbot else R.string.mine_door_get_orbot, page::openOrbot)
-			}
+			Door.TOR -> TorState(page.tor, page::renewTor)
 			Door.VPN -> if (state.hasLooked) {
-				WayState(state.noWay == null, R.string.mine_privacy_vpn_on, R.string.mine_privacy_vpn_off, R.string.mine_door_vpn_settings, page::openVpnSettings)
+				WayState(state.noWay == null, R.string.mine_privacy_vpn_on, if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_part else R.string.mine_privacy_vpn_off,
+					R.string.mine_door_vpn_settings, page::openVpnSettings)
 			}
 			Door.SHUT -> Unit
 		}
-		if (state.door == Door.TOR || state.door == Door.VPN) {
-			Text(stringResource(R.string.mine_privacy_way_limits), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant,
-				style = MaterialTheme.typography.bodyMedium)
+		for (note in when (state.door) {
+			Door.TOR -> listOf(R.string.mine_privacy_tor_away, R.string.mine_privacy_way_limits)
+			Door.VPN -> listOfNotNull(R.string.mine_privacy_vpn_names.takeIf { state.vpn == VpnCover.NO_NAMES }, R.string.mine_privacy_way_limits)
+			else -> emptyList()
+		}) {
+			Text(stringResource(note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+		}
+		if (state.door == Door.TOR) {
+			TorRights(page::openTorPage)
 		}
 	}
 }
 
-/** Whether Tor or the VPN is there, and where one turns it on or off. */
+/** How far Tor is, and what one can do about it. */
+@Composable
+private fun TorState(news: TorNews, onRenew: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	val percent = news.percent
+	Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+		when (news.stage) {
+			TorStage.OFF, TorStage.CONNECTS -> if (percent == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+				else CircularProgressIndicator({ percent / 100f }, Modifier.size(20.dp), strokeWidth = 2.dp)
+			TorStage.READY -> Icon(painterResource(R.drawable.mine_ic_check), null, Modifier.size(20.dp), tint = colors.primary)
+			TorStage.STUCK, TorStage.OFFLINE, TorStage.FAILED -> Icon(painterResource(R.drawable.mine_ic_alert), null, Modifier.size(20.dp), tint = colors.error)
+		}
+		Text(when (news.stage) {
+			TorStage.OFF, TorStage.CONNECTS -> if (percent == null) stringResource(R.string.mine_privacy_tor_connects) else stringResource(R.string.mine_privacy_tor_comes, percent)
+			TorStage.READY -> stringResource(R.string.mine_privacy_tor_on)
+			TorStage.STUCK -> stringResource(R.string.mine_privacy_tor_stuck)
+			TorStage.OFFLINE -> stringResource(R.string.mine_privacy_tor_offline)
+			TorStage.FAILED -> stringResource(R.string.mine_privacy_tor_off)
+		}, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+		when (news.stage) {
+			TorStage.READY -> TextButton(onClick = onRenew) { Text(stringResource(R.string.mine_privacy_tor_renew)) }
+			TorStage.STUCK, TorStage.FAILED -> TextButton(onClick = onRenew) { Text(stringResource(R.string.mine_privacy_tor_again)) }
+			else -> Unit
+		}
+	}
+}
+
+/** Who made it, and on what terms the app has it. */
+@Composable
+private fun TorRights(onPage: () -> Unit) {
+	var isOpen by remember { mutableStateOf(false) }
+	Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+		Text(stringResource(R.string.mine_privacy_tor_rights), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+		Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+			LinkText(stringResource(R.string.mine_privacy_tor_page), onPage)
+			LinkText(stringResource(R.string.mine_privacy_tor_licences)) { isOpen = true }
+		}
+	}
+	if (isOpen) {
+		val context = LocalContext.current
+		val parts by produceState(emptyList<String>()) {
+			value = withContext(Dispatchers.IO) { context.resources.openRawResource(R.raw.mine_tor_licences).bufferedReader().use { it.readText() } }.split(Regex("\n{2,}"))
+		}
+		AlertDialog(
+			onDismissRequest = { isOpen = false },
+			title = { Text(stringResource(R.string.mine_privacy_tor_licences)) },
+			text = {
+				LazyColumn {
+					items(parts.size) { index -> Text(parts[index], Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall) }
+				}
+			},
+			confirmButton = { TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.shared_string_close)) } },
+			containerColor = MaterialTheme.colorScheme.surface
+		)
+	}
+}
+
+/** Whether the VPN is there, and where one turns it on or off. */
 @Composable
 private fun WayState(isThere: Boolean, @StringRes thereId: Int, @StringRes goneId: Int, @StringRes actionId: Int, onAct: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
@@ -213,8 +281,12 @@ private fun ServiceRow(service: AskedService, page: PrivacyPage) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
 			Column(Modifier.weight(1f)) {
 				Text(stringResource(service.purpose), style = MaterialTheme.typography.bodyLarge)
-				Text(name + " · " + if (purposes.isEmpty() && !page.hasKey(service)) stringResource(R.string.mine_privacy_no_key) else askedText(asked),
+				Text(name + " · " + if (purposes.isEmpty() && !page.hasKey(service)) stringResource(R.string.mine_privacy_no_key) else askedText(asked, state.forgottenAt),
 					color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+				if (service in state.turnedAway) {
+					Text(stringResource(if (service == AskedService.TFL) R.string.mine_privacy_tfl_away else R.string.mine_privacy_away), color = colors.error,
+						style = MaterialTheme.typography.bodyMedium)
+				}
 			}
 			Spacer(Modifier.width(16.dp))
 			if (purposes.isEmpty()) {
@@ -262,6 +334,9 @@ private fun LinkText(text: String, onClick: () -> Unit) {
 	Text(text, Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
 }
 
+/** Addresses have a plus for a space, and other signs by their numbers. */
+private fun readable(text: String): String = Uri.decode(text.replace('+', ' '))
+
 /** What went out last, as it was, but for the keys. */
 @Composable
 private fun Questions(asked: AskedServer?) {
@@ -274,7 +349,7 @@ private fun Questions(asked: AskedServer?) {
 	Text(stringResource(R.string.mine_privacy_questions), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
 	for (question in if (isAll) questions else questions.take(FEW_QUESTIONS)) {
 		var isWhole by remember(question) { mutableStateOf(false) }
-		Text(time.format(Date(question.at)) + "  " + Uri.decode(question.text), Modifier.fillMaxWidth().clickable { isWhole = !isWhole }.padding(vertical = 4.dp),
+		Text(time.format(Date(question.at)) + "  " + readable(question.text), Modifier.fillMaxWidth().clickable { isWhole = !isWhole }.padding(vertical = 4.dp),
 			color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = if (isWhole) Int.MAX_VALUE else FEW_LINES, overflow = TextOverflow.Ellipsis)
 	}
 	if (!isAll && questions.size > FEW_QUESTIONS) {
@@ -283,16 +358,21 @@ private fun Questions(asked: AskedServer?) {
 }
 
 @Composable
-private fun askedText(asked: AskedServer?): String =
-	if (asked == null) stringResource(R.string.mine_privacy_not_asked)
-	else pluralStringResource(R.plurals.mine_privacy_asked, asked.times, asked.times, DateFormat.getTimeFormat(LocalContext.current).format(Date(asked.lastAt)))
+private fun askedText(asked: AskedServer?, forgottenAt: Long): String {
+	val time = DateFormat.getTimeFormat(LocalContext.current)
+	return when {
+		asked != null -> pluralStringResource(R.plurals.mine_privacy_asked, asked.times, asked.times, time.format(Date(asked.lastAt)))
+		forgottenAt > 0 -> stringResource(R.string.mine_privacy_not_asked_since, time.format(Date(forgottenAt)))
+		else -> stringResource(R.string.mine_privacy_not_asked)
+	}
+}
 
 /** A server that is none of those services. */
 @Composable
 private fun OtherRow(server: AskedServer) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
 		Text(server.name, style = MaterialTheme.typography.bodyLarge)
-		Text(askedText(server), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+		Text(askedText(server, 0), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		Questions(server)
 	}
 }

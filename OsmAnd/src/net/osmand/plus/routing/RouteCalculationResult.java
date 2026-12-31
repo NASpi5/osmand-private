@@ -1292,6 +1292,19 @@ public class RouteCalculationResult {
 	}
 
 
+	/**
+	 * Mapsand: it is taken up again while a trip is planned (mine.directions.KnownRoutes), and the phone is where it begins. Somebody may have gone along it before that,
+	 * and a place on a route is only ever looked for ahead: it was too far from the phone then for as long as it was known, and was taken up once more with each fix.
+	 */
+	public void startOver() {
+		currentRoute = 0;
+		currentDirectionInfo = 0;
+		nextIntermediate = 0;
+		currentStraightAngleRoute = -1;
+		currentStraightAnglePoint = null;
+		cacheCurrentTextDirectionInfo = -1;
+	}
+
 	/** Mapsand: its directions take another time than before (mine.traffic.TrafficTimes), so the list that was made of them does not hold any more. */
 	public void timesChanged() {
 		cacheCurrentTextDirectionInfo = -1;

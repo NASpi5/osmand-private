@@ -133,7 +133,6 @@ public class NavigationSession extends Session implements NavigationListener, Os
 	Action settingsAction;
 
 	private OsmandMapTileView mapView;
-	private ApplicationMode originalAppMode;
 
 	private OsmAndLocationProvider locationProvider;
 	private LocationServiceHelper locationServiceHelper;
@@ -248,6 +247,12 @@ public class NavigationSession extends Session implements NavigationListener, Os
 		setCarContext(getCarContext());
 		requestLocationUpdates();
 		addLocationSourceListener();
+
+		// Mapsand: as when the phone's map comes back, or yesterday's trip would lead the car. Once for each time that somebody gets in, and not whenever the map comes back
+		// from behind another app on the car's screen: the car may have stood for long, and the trip is on
+		if (!app.isAppInForegroundOnRootDevice()) {
+			new RestoreNavigationHelper(app, null).putAwayOldTrip();
+		}
 	}
 
 	@Override
@@ -260,7 +265,6 @@ public class NavigationSession extends Session implements NavigationListener, Os
 		if (!appMode.isAppModeDerivedFromCar()) {
 			ApplicationMode carMode = ApplicationMode.getFirstCarMode(app);
 			if (carMode != null) {
-				originalAppMode = appMode;
 				settings.setApplicationMode(carMode, false);
 			}
 		}
@@ -312,10 +316,11 @@ public class NavigationSession extends Session implements NavigationListener, Os
 
 		boolean routing = settings.FOLLOW_THE_ROUTE.get() || routingHelper.isRouteCalculated()
 				|| routingHelper.isRouteBeingCalculated();
-		if (originalAppMode != null && !routing) {
-			settings.setApplicationMode(originalAppMode);
+		// Mapsand: OsmAnd noted down what was set when the car came, which is the mode of a trip if one was on
+		ApplicationMode mapMode = ApplicationMode.valueOfStringKey(settings.LAST_USED_APPLICATION_MODE.get(), ApplicationMode.DEFAULT);
+		if (!routing && settings.getApplicationMode() != mapMode) {
+			settings.setApplicationMode(mapMode);
 		}
-		originalAppMode = null;
 
 		app.getOsmandMap().getMapView().setupRenderingView();
 		app.onCarNavigationSessionStop(this);

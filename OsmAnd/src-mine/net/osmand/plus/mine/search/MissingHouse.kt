@@ -54,7 +54,8 @@ internal class MissingHouse(text: String, private val around: LatLon, typing: Bo
 		val number = said.takeWhile { it.isDigit() }.toInt()
 		val found = results.filter { it.objectType == ObjectType.HOUSE && it.location != null && isNumber(it.localeName, said) }
 			.groupBy { nameOf(it.localeRelatedObjectName) }
-		val fitting = results.filter { it.location != null && whole.fitsByName(it) }
+		// With the town behind it "30 St Mary Axe" has not all of the words any more, and it is the house all the same
+		val fitting = results.filter { it.location != null && (whole.fitsByName(it) || at == 0 && it.objectType == ObjectType.POI && whole.isLedBy(it.localeName.orEmpty())) }
 		// What goes before the houses that are on the map, and what is only for the end of the list
 		val first = ArrayList<SearchResult>()
 		val last = ArrayList<SearchResult>()

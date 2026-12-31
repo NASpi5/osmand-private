@@ -178,6 +178,11 @@ public class LauncherShortcutsHelper {
 	}
 
 	private void navigateTo(@NonNull MapActivity mapActivity, @Nullable FavouritePoint point) {
+		// Mapsand: the search page that was open when the app was left would lie over the trip
+		net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.clearPages(mapActivity);
+		}
 		if (point == null) {
 			mapActivity.getMapActions().doRoute();
 		} else {

@@ -6,6 +6,7 @@ import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.parking.ParkedCarController
 import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.mine.search.isStation
 
@@ -27,7 +28,10 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 	val isRaised: Boolean get() = raised != null && menu.latLon == raised
 
 	/** Where the open sheet goes back to before it closes. */
-	val restState: Int get() = if (isRaised) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
+	val restState: Int get() = if (isRaised || cameHalfUp()) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
+
+	/** As those of the parked car and of a dropped pin do. */
+	private fun cameHalfUp(): Boolean = menu.menuController?.takeIf { it is ParkedCarController || it is PinController }?.initialMenuState == MenuState.HALF_SCREEN
 
 	/** A place that was looked for gets its sheet by what [show] does. On a trip it leaves the map to that. */
 	fun open(show: () -> Unit) {
@@ -43,9 +47,9 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 		val isHalf = place != null && !activity.app.routingHelper.isFollowingMode && hasMore(place)
 		if (menu.menuController === before) {
 			// The sheet of the place before has become that of this one
-			if (isHalf) menu.openMenuHalfScreen() else menu.openMenuHeaderOnly()
-		} else if (isHalf) {
-			// It is not on the screen yet, and comes in the state that it has by then
+			if (isHalf || cameHalfUp()) menu.openMenuHalfScreen() else menu.openMenuHeaderOnly()
+		} else if (isHalf && menu.currentMenuState == MenuState.HEADER_ONLY) {
+			// It is not on the screen yet, and comes in the state that it has by then. One of the same place may be half up already
 			menu.slideUp()
 		}
 		raised = menu.latLon.takeIf { isHalf }

@@ -6,6 +6,7 @@ import net.osmand.Location
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
 import net.osmand.data.QuadRect
+import net.osmand.data.SpecialPointType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
@@ -13,21 +14,35 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.AskedTime
+import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.directions.PlannedTimes
+import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.TimeWindowState
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.measure.MeasureLayer
+import net.osmand.plus.mine.measure.Measured
+import net.osmand.plus.mine.navigation.OldTrip
 import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
+import net.osmand.plus.mine.parking.ParkingAlarms
+import net.osmand.plus.mine.parking.ParkingCard
+import net.osmand.plus.mine.parking.ParkingWatch
 import net.osmand.plus.mine.notice.TripNotice
+import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.saved.ListSheet
+import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.search.KnownMaps
+import net.osmand.plus.mine.search.LastFix
+import net.osmand.plus.mine.search.OnlineSources
+import net.osmand.plus.mine.search.OwnWay
+import net.osmand.plus.mine.search.PinAddress
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.traffic.TomTom
@@ -66,6 +81,18 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	internal var keptList: ListSheet.Kept? = null
 	internal var keptOpener: ListOpener? = null
 
+	/** And a place that could still come back to its lists. */
+	internal var keptRemoved: RemovedPlace? = null
+
+	/** And the trip that was about to begin. */
+	internal var keptStart: QuickStart.Kept? = null
+
+	/** And what somebody measures, with the place that it began at. */
+	internal var keptMeasure: Pair<Measured, OpenPlace?>? = null
+
+	/** And what was asked about the parked car, with what was typed there. */
+	internal var keptParking: Pair<Any, ParkingCard>? = null
+
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
 
@@ -83,6 +110,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** How long the ways by car take with the traffic as it is. */
 	val trafficTimes = TrafficTimes(app, tomtom)
+
+	/** The way home, or to work, for the first chip over the map. */
+	val ownWay by lazy { OwnWay(app, trafficTimes, LastFix(app)) }
 
 	/** The next turn in the status bar and on the lock screen. */
 	val tripNotice by lazy { TripNotice(app, trafficTimes) }
@@ -107,16 +137,29 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val tripVoice = TripVoice(app, registerBooleanPreference("mine_voice_only_warnings", false).makeProfile())
 	val tripLog = TripLog(app)
 
+	private val parkedCar = ParkingWatch(app) { screen?.carChanged(it) }
+
+	/** When the scale is on the map. */
+	val scaleWish = ScaleWish(app)
+
+	/** Whether a trip that is on when the map comes back goes on by itself, and one that does not. */
+	val oldTrip = OldTrip(app)
+
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
 
 	/** What people look for most by its name, and on the map. */
 	val knownMaps = KnownMaps(app, KnownSigns(app))
 
+	/** Whom the search asks online. */
+	val onlineSources = OnlineSources(app)
+	private val pinAddress = PinAddress(app, onlineSources)
+
 	/** The key that the traffic on the map was last asked for with, as far as that has been told. */
 	private var keyOnMap = tomtom.held
 
 	private val enginePlaces = EnginePlacesLayer(app)
+	private val measureLayer = MeasureLayer(app) { screen?.measurePage }
 
 	private val frameRequests = FrameRequests(app)
 
@@ -154,7 +197,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		// Google Maps has no countries in green for the maps that are on the phone. OsmAnd has them on, and its
 		// menu of the map's settings can turn them on again
 		override(app.settings.SHOW_BORDERS_OF_DOWNLOADED_MAPS, false)
+		// The place of the phone is the same disc whatever one travels by. OsmAnd has a larger one for a car and a ring for a bicycle
+		app.settings.LOCATION_ICON.setDefaultValues(null)
 		tellNothingOfPhone()
+		// The phone has forgotten them if it was started anew
+		ParkingAlarms(app).renew()
+		app.favoritesHelper.addListener(parkedCar)
 	}
 
 	/**
@@ -226,6 +274,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		if (isActive) tripTraffic.attach() else tripTraffic.detach()
 		if (isActive) tripLog.attach() else tripLog.detach()
 		showLayer(enginePlaces, ENGINE_PLACES_Z_ORDER)
+		showLayer(measureLayer, MEASURE_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
@@ -247,6 +296,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		trafficTimes.refresh()
 		screen?.takeIf { it.activity === activity }?.onResume()
 	}
+
+	override fun mapActivityPause(activity: MapActivity) = oldTrip.onLeave()
 
 	override fun mapActivityDestroy(activity: MapActivity) {
 		if (screen?.activity === activity) {
@@ -277,12 +328,92 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
 	}
 
+	/** The way that a link asks for, until the map is on the screen, which opens it. The map may have been there first, where the link had to start the app. */
+	var linkedWay: WayLink? = null
+		set(way) {
+			field = way
+			if (way != null && app.settings.MAP_ACTIVITY_ENABLED) {
+				screen?.openLinkedWay()
+			}
+		}
+
+	/** A place that a link or another app has handed over is about to be shown: what OsmAnd has open over the map makes way for it. */
+	var isPlaceHandedOver = false
+
+	/** Something else is about to have the map: see [MapScreen.clearPages]. */
+	fun clearPages(activity: MapActivity) {
+		screen?.takeIf { it.activity === activity }?.clearPages()
+	}
+
+	/** The notice of the parked car was tapped, until its sheet is there. The saved places may have to be read before that, and the phone can be turned meanwhile. */
+	var isCarAsked = false
+
+	/** Directions from where the phone is, while somebody is asked whether the app may know that. */
+	var waitingWay: AskedWay? = null
+
+	/** The track that a link has the app load, while somebody is asked about it. */
+	val linkedTrack = LinkedTrack(app)
+
+	/** Words that another app has handed over are looked for on our own search page: see [MapScreen.searchFor]. */
+	fun searchFor(activity: MapActivity, words: String, at: LatLon?): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.searchFor(words, at)
+		return true
+	}
+
+	/** Back from OsmAnd's screen for a spot under a pin. That outlives a turn of the phone, and the search page that asked for it does not. */
+	internal fun spotChosen(activity: MapActivity, kept: SearchPage.Kept, spot: LatLon?) {
+		screen?.takeIf { it.activity === activity }?.spotChosen(kept, spot)
+	}
+
+	/** It is there also for whoever asks OsmAnd for a search. */
+	fun openSearch(activity: MapActivity): Boolean {
+		val screen = screen?.takeIf { isActive && it.activity === activity } ?: return false
+		screen.showSearch()
+		return true
+	}
+
 	/** "Start" on the sheet of a place: the trip there begins with that one tap. */
 	fun canStartTo(menu: MapContextMenu): Boolean = isActive && screen?.canStartTo(menu) == true
-	val isStarting: Boolean get() = screen?.isStarting == true
+	fun isStartingTo(menu: MapContextMenu): Boolean = screen?.isStartingTo(menu) == true
 
 	fun startTo(menu: MapContextMenu) {
 		screen?.startTo(menu)
+	}
+
+	/** The car stands where the phone is, and its sheet has the place of the one that was open. */
+	fun parkHere(menu: MapContextMenu) {
+		screen?.parkHere(menu)
+	}
+
+	/** The car is no longer where it was. */
+	fun forgetCar() {
+		screen?.forgetCar()
+	}
+
+	/** The car stands at a pin on the map. */
+	fun parkAt(at: LatLon) {
+		screen?.park(at)
+	}
+
+	/** The address of a pin from online, where the maps on the phone have none. False if nobody is asked. */
+	fun askForAddress(at: LatLon, onFound: Consumer<String>): Boolean = isActive && pinAddress.ask(at, onFound)
+
+	/** Whether the map has the room to measure on it: a route that is planned or followed needs it. */
+	val canMeasure: Boolean get() = isActive && screen?.takesList == true
+
+	/** From the place whose sheet is open. */
+	fun measureFrom(menu: MapContextMenu) {
+		screen?.measureFrom(menu)
+	}
+
+	/** Nobody has said yet where home is, and it is sure where the phone is: a grey dot can be the place of yesterday. */
+	val canBeHome: Boolean
+		get() = isActive && app.locationProvider.lastKnownLocation != null
+			&& app.favoritesHelper.let { it.isFavoritesLoaded && it.getSpecialPoint(SpecialPointType.HOME) == null }
+
+	fun setHome(menu: MapContextMenu) {
+		screen?.setHome(menu)
 	}
 
 	/** Where the open sheet of a place goes back to before it closes: one that came half up does not go down first. */
@@ -327,7 +458,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val isNavigating: Boolean get() = screen?.isNavigating == true
 
 	/** Each new place of the phone, with the app on the screen or not. */
-	override fun updateLocation(location: Location?) = tripLog.onFix(location)
+	override fun updateLocation(location: Location?) {
+		tripLog.onFix(location)
+		oldTrip.onFix(location)
+	}
 
 	/** OsmAnd is about to say when to turn: not if the voice is to do no more than warn. */
 	val saysTurns: Boolean get() = !isActive || tripVoice.saysTurns
@@ -476,6 +610,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val OTHER_ROUTES_Z_ORDER = 8.1f
 		// Draws nothing. After every layer that knows of things on the map: it speaks when none of them does
 		const val ENGINE_PLACES_Z_ORDER = 8.05f
+		// Draws nothing. Before all others: while somebody measures, a tap opens nothing
+		const val MEASURE_Z_ORDER = 8.2f
 		// These two draw nothing
 		const val FRAME_REQUESTS_Z_ORDER = 0.05f
 		const val SYMBOL_UPDATES_Z_ORDER = 0.06f

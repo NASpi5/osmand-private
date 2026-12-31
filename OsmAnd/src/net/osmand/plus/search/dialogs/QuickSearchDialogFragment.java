@@ -2105,6 +2105,8 @@ public class QuickSearchDialogFragment extends BaseFullScreenDialogFragment impl
 				for (SearchResult sr : res.getCurrentSearchResults()) {
 					rows.add(new QuickSearchListItem(app, sr));
 				}
+				// Mapsand: not where OpenStreetMap is switched off on the page on privacy
+				if (new net.osmand.plus.mine.search.OnlineSearch(app).asks(net.osmand.plus.mine.search.SearchService.NAMES))
 				rows.add(new QuickSearchButtonListItem(app, R.drawable.ic_world_globe_dark, getString(R.string.search_online_address), view -> {
 					OsmandSettings settings = app.getSettings();
 					if (!settings.isInternetConnectionAvailable()) {

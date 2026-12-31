@@ -49,6 +49,7 @@ import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.base.MapViewTrackingUtilities;
 import net.osmand.plus.helpers.Model3dHelper;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.profiles.LocationIcon;
 import net.osmand.plus.profiles.ProfileIconColors;
 import net.osmand.plus.routing.RoutingHelper;
@@ -71,6 +72,8 @@ public class PointLocationLayer extends OsmandMapLayer
 		implements OsmAndLocationListener, OsmAndCompassListener, IContextMenuProvider {
 
 	private static final int MODEL_3D_MAX_SIZE_DP = 6;
+	// Mapsand: a map that turns with the phone is up to so many degrees behind it, see getBeamTurn
+	private static final int MAP_BEHIND = 20;
 	protected static final float BEARING_SPEED_THRESHOLD = 0.1f;
 	protected static final int MIN_ZOOM = 3;
 	protected static final int RADIUS = 7;
@@ -599,9 +602,44 @@ public class PointLocationLayer extends OsmandMapLayer
 		return getBearingToShow(location) != null;
 	}
 
+	/**
+	 * Mapsand: with our map screen the location is an arrow on a trip only. Else it is the disc, with the beam for the way the phone
+	 * points, also while one walks or sits in a bus, as in Google Maps. OsmAnd has the arrow as soon as anything moves the phone.
+	 * A trip by one of the phone's own public transport lines is no exception: nobody is led along a road there.
+	 */
+	private boolean isDiscOnly() {
+		RoutingHelper routing = getApplication().getRoutingHelper();
+		return (!routing.isFollowingMode() || routing.isPublicTransportMode()) && !view.isCarView()
+				&& PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class);
+	}
+
+	/**
+	 * Mapsand: whether the location has its beam on the new engine's map. What is drawn there counts: on a trip that is the arrow also at
+	 * rest, which has a beam only if the profile says so. And whether the location is in view is looked at each time the map is drawn:
+	 * OsmAnd finds that out with a fix, and the beam came up to a second later than the disc.
+	 */
+	private boolean shouldShowBeam(@NonNull RotatedTileBox box, @NonNull Location location, boolean isArrow) {
+		return !locationOutdated && !isLocationSnappedToRoad() && isLocationVisible(box, location)
+				&& settings.VIEW_ANGLE_VISIBILITY.getModeValue(appMode).isVisible(isArrow ? MOVE : STAY);
+	}
+
+	/**
+	 * Mapsand: the way the beam points. While the map turns with the phone that is up the screen: the map goes after the compass on a
+	 * spring, and a beam that did so by itself went ahead of it and back. Only what the map is further behind shows on the beam as well.
+	 */
+	@Nullable
+	private Float getBeamTurn(@NonNull RotatedTileBox box) {
+		Float heading = locationProvider.getHeading();
+		if (heading == null || !mapViewTrackingUtilities.isTurningWithPhone()) {
+			return heading;
+		}
+		double ahead = MapUtils.degreesDiff(heading, -box.getRotate());
+		return -box.getRotate() + (float) (Math.abs(ahead) <= MAP_BEHIND ? 0 : ahead - Math.signum(ahead) * MAP_BEHIND);
+	}
+
 	@Nullable
 	private Float getBearingToShow(@Nullable Location location) {
-		if (!locationOutdated && location != null) {
+		if (!locationOutdated && location != null && !isDiscOnly()) {
 			// Issue 5538: Some devices return positives for hasBearing() at rest, hence add 0.0 check:
 			boolean hasBearing = location.hasBearing() && location.getBearing() != 0.0f;
 			boolean bearingValid = hasBearing || isUseRouting() && lastBearingCached != null;
@@ -622,6 +660,10 @@ public class PointLocationLayer extends OsmandMapLayer
 
 	private boolean isLocationSnappedToRoad() {
 		OsmandApplication app = getApplication();
+		// Mapsand: nowhere else is it put there: see getPointLocation. While a way was planned, or a trip was at rest, the dot lost its circle and its beam for as long as the phone was on that way
+		if (!app.getRoutingHelper().isFollowingMode()) {
+			return false;
+		}
 		Location projection = app.getOsmandMap().getMapLayers().getRouteLayer().getLastRouteProjection();
 		return app.getSettings().SNAP_TO_ROAD.get() && Algorithms.objectEquals(projection, getPointLocation());
 	}
@@ -669,9 +711,12 @@ public class PointLocationLayer extends OsmandMapLayer
 					atCentre, box.getPixDensity(), isAnimateMyLocation(),
 					// The place where the phone was last is a grey dot and no more, as in Google Maps
 					shouldShowLocationRadius(currentMarkerState) && !locationOutdated ? lastKnownLocation.getAccuracy() : 0,
-					shouldShowHeading(currentMarkerState) ? locationProvider.getHeading() : null,
+					shouldShowBeam(box, lastKnownLocation, bearing != null) ? getBeamTurn(box) : null,
+					mapViewTrackingUtilities.isTurningWithPhone(), locationProvider.getCompassAccuracy(),
 					withMap ? Float.valueOf(-box.getRotate()) : bearing, withMap,
-					locationIcon, navigationIcon, headingIcon, profileColor, textScale)) {
+					// The disc of ours, unless the profile has another icon of OsmAnd's
+					LocationIcon.STATIC_DEFAULT.name().equals(locationIconName) ? null : locationIcon,
+					navigationIcon, headingIcon, profileColor, textScale)) {
 				return;
 			}
 		}
@@ -969,7 +1014,8 @@ public class PointLocationLayer extends OsmandMapLayer
 	}
 
 	private LatLon getMyLocation() {
-		Location location = locationProvider.getLastKnownLocation();
+		// Mapsand: was getLastKnownLocation(). The grey dot is where the phone was last, as in an underground car park, and is to be tapped as well
+		Location location = locationProvider.getLastStaleKnownLocation();
 		if (location != null) {
 			return new LatLon(location.getLatitude(), location.getLongitude());
 		} else {

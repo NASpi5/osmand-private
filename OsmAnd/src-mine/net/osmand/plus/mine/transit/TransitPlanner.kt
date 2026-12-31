@@ -17,6 +17,7 @@ import net.osmand.data.LatLon
 import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.directions.AskedTime
 import net.osmand.plus.mine.directions.MapFit
 import net.osmand.plus.mine.directions.ModeTabs
@@ -25,6 +26,7 @@ import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.search.LastFix
+import net.osmand.plus.mine.search.MapCover
 import net.osmand.plus.routepreparationmenu.cards.BaseCard
 import net.osmand.plus.routepreparationmenu.cards.MapBaseCard
 import net.osmand.plus.utils.AndroidUtils
@@ -158,12 +160,17 @@ class Choice(journeys: List<Journey>, private val frequent: Set<String>) {
 	}
 }
 
+/** How far OsmAnd's own search is: it knows the lines that are on the phone's maps, but no times. */
+enum class OwnLines { LOOKED_FOR, FOUND, NONE }
+
 /** What the card of public transport shows. [asked]: for when. */
 class TransitState(private val asked: AskedTime) {
 	/** Nobody plans trips there, for Transitous is switched off. */
 	var isOffered by mutableStateOf(false)
 	/** Transitous plans the trip, not TfL. */
 	var isTransitous by mutableStateOf(false)
+	/** No service has a journey to show, so what the phone finds itself comes under the card. Null: that is not looked for. */
+	var ownLines by mutableStateOf<OwnLines?>(null)
 	var loading by mutableStateOf(false)
 	var choices by mutableStateOf(emptyList<Choice>())
 	var trouble by mutableStateOf<RouteTrouble?>(null)
@@ -185,16 +192,17 @@ class TransitState(private val asked: AskedTime) {
 
 /**
  * Trips by public transport on the directions sheet: planned by TfL around London, and elsewhere by [Transitous] unless that is
- * switched off. OsmAnd's own search knows no times, and mostly finds nothing.
+ * switched off. OsmAnd's own search knows no times, and mostly finds nothing: it has its turn where neither of them can help.
  *
  * The journeys are asked for as soon as directions are planned, so that the tab has its time beside those of the other ways to
  * travel. The card has them once the tab is chosen, and only then one is on the map.
  */
 class TransitPlanner(private val activity: MapActivity, private val sources: TransitSources, private val layer: TransitLayer, private val journeyTrip: JourneyTrip,
-	private val asked: AskedTime, private val timeWindow: TimeWindow, private val lastFix: LastFix, private val mapFit: MapFit, private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
+	private val asked: AskedTime, private val timeWindow: TimeWindow, private val lastFix: LastFix, private val cover: MapCover, private val mapFit: MapFit,
+	private val chooseStart: () -> Unit) : ModeTabs.TransitTime {
 
-	/** The trip that the journeys are for. */
-	private class Trip(val from: LatLon, val to: LatLon, val source: JourneySource) {
+	/** The trip that the journeys are for. [isSure]: the phone knew where it is, or somebody has said where the trip begins. */
+	private class Trip(val from: LatLon, val to: LatLon, val source: JourneySource, val isSure: Boolean) {
 
 		/** One of its journeys, for what the clocks say at both ends. */
 		@Volatile
@@ -240,6 +248,12 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/** The service has answered that there is no journey. */
 	private var isNone = false
 
+	/** It has none, or was not to be reached: for this trip OsmAnd looks through the lines on the phone. It has done so before the phone was turned, if it still has some. */
+	private var isLeftToPhone = ownLines() != null
+
+	/** It was not to be reached: it is asked again once it can be. */
+	private val backOnline = BackOnline(app, activity.lifecycle, ::loadMissed)
+
 	/** The tab is chosen, so one of the journeys belongs on the map. */
 	private var isShown = false
 	private var isTicking = false
@@ -266,6 +280,11 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		state.now = System.currentTimeMillis()
 		isShown = true
 		prepare()
+		if (isLeftToPhone && state.choices.isNotEmpty() && app.routingHelper.isRoutePlanningMode) {
+			// They came while one of the phone's own lines was looked at
+			takeBack()
+		}
+		state.ownLines = if (isPlanning) null else ownLines()
 		leaveOutLeft()
 		showSelected()
 		if (!isTicking) {
@@ -279,8 +298,47 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		return card
 	}
 
-	/** Whether that card has the journeys, or says why there are none. If not, OsmAnd's own are under it. */
-	val isPlanning: Boolean get() = !state.isOffered
+	/** Whether that card has all there is. If not, what OsmAnd finds on the phone is under it. */
+	val isPlanning: Boolean get() = !state.isOffered && !isLeftToPhone
+
+	private fun ownLines(): OwnLines? = app.transportRoutingHelper.run {
+		if (isRouteBeingCalculated) OwnLines.LOOKED_FOR else routes?.let { if (it.isEmpty()) OwnLines.NONE else OwnLines.FOUND }
+	}
+
+	private fun loadMissed() {
+		if (!app.routingHelper.isRoutePlanningMode) {
+			// Somebody has set off by a line of the phone's own
+			backOnline.follow(false)
+		} else if (isShown && state.trouble != null && !state.loading) {
+			load()
+		}
+	}
+
+	/** Nobody online has a journey to show. What is on the phone has no times, but it leads there too. */
+	private fun leaveToPhone() {
+		if (isLeftToPhone) {
+			return
+		}
+		LOG.info("Public transport: the phone looks for lines of its own")
+		isLeftToPhone = true
+		if (app.routingHelper.isPublicTransportMode) {
+			app.transportRoutingHelper.recalculateRouteDueToSettingsChange()
+			activity.mapRouteInfoMenu.updateMenu()
+		}
+	}
+
+	/** The service has journeys again, or another trip is asked for: what the phone has found itself goes. But not while somebody goes by one of its lines. */
+	private fun takeBack() {
+		if (app.routingHelper.run { isFollowingMode || isPauseNavigation } && app.transportRoutingHelper.activeRoute != null) {
+			return
+		}
+		if (isLeftToPhone) {
+			isLeftToPhone = false
+			if (app.routingHelper.isPublicTransportMode) {
+				app.transportRoutingHelper.clearCurrentRoute(app.targetPointsHelper.pointToNavigate?.latLon)
+			}
+		}
+	}
 
 	/** Called while directions are planned, whatever the way of travel: the journeys of a trip are asked for once. */
 	override fun prepare() {
@@ -290,12 +348,17 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		// Without a name it is a spot on the map, or OsmAnd is still looking up what is there
 		state.from = if (start == null) app.getString(R.string.mine_your_location)
 			else start.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
+		val wasFromHere = state.isFromHere
 		state.isFromHere = start == null
 		state.to = end.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
 		val from = start?.latLon ?: lastFix.get()
 		val source = if (from == null) null else sources.between(from, end.latLon)
 		state.isOffered = from != null && source == null
 		state.isTransitous = source?.stops?.service == TransitService.TRANSITOUS
+		if (source == null) {
+			// OsmAnd's own lines are what there is
+			isLeftToPhone = false
+		}
 		if (from == null || source == null) {
 			val isSaid = trip == null && state.trouble != null
 			if (from != null || !isSaid) {
@@ -308,7 +371,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 			return
 		}
-		val next = Trip(from, end.latLon, source)
+		val next = Trip(from, end.latLon, source, isSure = start != null || hasFix)
 		val before = trip
 		if (before != null && before.isLike(next)) {
 			// The sheet is brought up to date often: after a failure it asks again only now and then
@@ -318,8 +381,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 			return
 		}
-		if (before != null && state.isFromHere && before.isTo(next) && state.choices.isNotEmpty()) {
-			// The phone is on its way. What is there is good enough until the new journeys are, and those come one a minute at most
+		if (before != null && wasFromHere && state.isFromHere && before.isTo(next) && before.isSure) {
+			// The phone is on its way. What is there is good enough until the new journeys are, and those come one a minute at most, also where there are none yet
 			if (!state.loading && !state.isOpened && SystemClock.elapsedRealtime() - loadedAt > SOON_MS) {
 				trip = next.also { it.sample = before.sample }
 				load()
@@ -331,8 +394,18 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		load()
 	}
 
+	/** The phone knows where it is, and not only where it was. */
+	private val hasFix: Boolean get() = app.locationProvider.lastKnownLocation != null
+
 	/** Whether one of ours plans a trip between these places: OsmAnd's search would only cost time then. */
-	fun plans(from: LatLon, to: LatLon): Boolean = sources.between(from, to) != null
+	fun plans(from: LatLon, to: LatLon): Boolean {
+		if (app.routingHelper.run { isFollowingMode && !isRoutePlanningMode }) {
+			// A trip that is on, or goes on after a new start of the app, is one by the phone's own lines
+			return false
+		}
+		val isLeft = isLeftToPhone && trip.let { it == null || MapUtils.getDistance(it.to, to) < MOVED_M }
+		return !isLeft && sources.between(from, to) != null
+	}
 
 	/** What the user was told that Transitous gets, it may have. */
 	fun turnOnTransitous() {
@@ -369,22 +442,27 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** OsmAnd's own search, where none of ours plans the trip, has its own options. */
 	override fun openOptions(night: Boolean): Boolean {
-		if (isPlanning) {
+		if (!state.isOffered) {
 			options.open(night, !state.isTransitous)
 		}
-		return isPlanning
+		return !state.isOffered
 	}
 
 	/** Asks again. What is there stays until the answer has come. */
 	fun load() {
-		val trip = trip ?: return
+		val trip = trip?.let(::fromHere) ?: return
+		this.trip = trip
 		val time = state.time
 		val wish = options.wish
 		val id = ++request
 		val began = SystemClock.elapsedRealtime()
+		// If the last time brought nothing, the word on that stays where it is until the answer has come: its button says that somebody is asked again
 		state.loading = true
-		state.trouble = null
 		executor.execute {
+			if (id != request) {
+				// It has waited behind others, and nobody waits for it any more
+				return@execute
+			}
 			fun questions(at: TripTime) = JourneySearch(trip.source, trip.from, trip.to, at, wish) { id == request }
 			val at = trip.sample?.let { time.there(it) } ?: time
 			var search = questions(at)
@@ -404,9 +482,11 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				found.map { sources.withTrains(it, null) }
 			}
 			val took = SystemClock.elapsedRealtime() - began
+			// Without a map of both ends OsmAnd would look for minutes, through all lines that it knows, and find nothing
+			val canPhone = result.getOrNull().isNullOrEmpty() && cover.has(trip.from) && cover.has(trip.to)
 			main.post {
 				if (id == request) {
-					loaded(result, took)
+					loaded(result, took, canPhone)
 				}
 			}
 			var known = result.getOrNull().orEmpty()
@@ -420,6 +500,15 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 				}
 			}
 		}
+	}
+
+	/** The same trip from where the phone is by now, if that is where it begins: the sheet can be there for long, and the train that somebody sits in goes on. */
+	private fun fromHere(trip: Trip): Trip {
+		val here = if (state.isFromHere) lastFix.get() else null
+		if (here == null || MapUtils.getDistance(here, trip.from) < MOVED_M || sources.between(here, trip.to) !== trip.source) {
+			return trip
+		}
+		return Trip(here, trip.to, trip.source, hasFix).also { it.sample = trip.sample }
 	}
 
 	/** For another time, or by other means: what is there says nothing about that. */
@@ -601,6 +690,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private fun isOnScreen(away: Boolean) = app.routingHelper.isPublicTransportMode && (away || activity.mapRouteInfoMenu.isVisible)
 
 	fun detach() {
+		backOnline.follow(false)
 		asked.removeListener(onTime)
 		main.removeCallbacksAndMessages(null)
 		executor.shutdownNow()
@@ -614,6 +704,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		isShown = false
 		request++
 		state.loading = false
+		backOnline.follow(false)
 		turnPage(false)
 		if (state.time.at != null) {
 			// The next trip is one for now
@@ -626,6 +717,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	private fun forget() {
 		request++
 		state.loading = false
+		backOnline.follow(false)
+		takeBack()
 		clear()
 	}
 
@@ -652,6 +745,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			state.now = System.currentTimeMillis()
 			if (state.isOpened && !state.loading && isSoon(state.selected?.journey) && SystemClock.elapsedRealtime() - loadedAt > SOON_MS) {
 				renew()
+			}
+			if (!state.loading && state.choices.isEmpty() && !isNone && SystemClock.elapsedRealtime() - loadedAt > SOON_MS) {
+				// The service was busy, or not to be reached: it may be by now, and somebody waits for it
+				load()
 			}
 			if (!state.loading && state.choices.isNotEmpty()) {
 				leaveOutLeft()
@@ -856,7 +953,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		}
 	}
 
-	private fun loaded(result: Result<List<Journey>>, took: Long) {
+	/** [canPhone]: the phone has maps for the trip, if the service has nothing for it. */
+	private fun loaded(result: Result<List<Journey>>, took: Long, canPhone: Boolean) {
 		val journeys = result.getOrNull().orEmpty()
 		val before = state.selected?.journey?.lines
 		val isNew = state.choices.isEmpty()
@@ -869,14 +967,24 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			"${journeys.sumOf { it.legs.count { leg -> !leg.isWalk && leg.from.isLive } }} live" +
 			journeys.flatMap { it.legs }.filter { !it.isWalk }.map { it.mode }.distinct().joinToString("+").let { if (it.isEmpty()) "" else ", by $it" } +
 			result.exceptionOrNull()?.let { ", " + ((it as? SourceException)?.message ?: it.javaClass.simpleName) }.orEmpty())
+		if (result.exceptionOrNull() is AddressRefusedException && turnToOther()) {
+			return
+		}
 		if (journeys.isEmpty()) {
 			// Journeys that are there say more than that newer ones did not come
+			val error = result.exceptionOrNull()
 			if (isNew || result.isSuccess) {
 				clear()
-				state.trouble = troubleOf(result.exceptionOrNull())
+				state.trouble = troubleOf(error)
+				// By the phone nothing goes by what somebody wants of the journeys, so not where that is why there are none
+				if (canPhone && !(isNone && isWished)) {
+					leaveToPhone()
+				}
 			}
+			backOnline.follow(error != null && error !is SourceException)
 		} else {
 			state.trouble = null
+			backOnline.follow(false)
 			val known = state.choices
 			state.choices = choicesOf(journeys).onEach { next -> known.firstOrNull { it.journey.lines == next.journey.lines }?.let(next::takeOver) }
 			val same = state.choices.firstOrNull { it.journey.lines == before }
@@ -887,6 +995,11 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			state.now = System.currentTimeMillis()
 			heardAt = 0
 			isThin = false
+			// Not under the eyes of who looks at one of those, or goes by it
+			if (isLeftToPhone && app.routingHelper.isRoutePlanningMode && activity.fragmentsHelper.chooseRouteFragment == null) {
+				takeBack()
+				activity.mapRouteInfoMenu.updateMenu()
+			}
 		}
 		if (isShown && isOnScreen(false)) {
 			showSelected()
@@ -896,6 +1009,21 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			hear()
 		}
 		fitSheet()
+	}
+
+	/** Whoever was asked turns the app away: another one knows the trip as well, or may be switched on. False if there is none. */
+	private fun turnToOther(): Boolean {
+		val from = trip ?: return false
+		if (sources.between(from.from, from.to) === from.source) {
+			return false
+		}
+		prepare()
+		if (state.isOffered && app.routingHelper.isPublicTransportMode) {
+			// The lines on the phone have not been looked through for it yet
+			app.transportRoutingHelper.recalculateRouteDueToSettingsChange()
+		}
+		activity.mapRouteInfoMenu.updateMenu()
+		return true
 	}
 
 	/** Further journeys go under those that are there, but for a tour of the town by bus. One on foot stays the last. */

@@ -72,6 +72,8 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 	// Mapsand: the group whose list is open over the map
 	@Nullable
 	private String openList;
+	// Mapsand: whether they are shown beside the parked car, which is there in any case
+	private boolean areAllShown;
 	private float textScale = 1f;
 	private boolean textVisible;
 	private boolean nightMode;
@@ -136,10 +138,11 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 		boolean textVisible = isTextVisible();
 		boolean textVisibleChanged = this.textVisible != textVisible;
 		this.textVisible = textVisible;
-		// Mapsand: an open list shows its places in any case
-		boolean showFavorites = this.settings.SHOW_FAVORITES.get() || customObjectsDelegate != null || openList != null;
-		boolean showFavoritesChanged = !Algorithms.objectEquals(this.showFavorites, showFavorites);
+		boolean showFavorites = isAnyShown() || customObjectsDelegate != null;
+		boolean areAllShown = this.settings.SHOW_FAVORITES.get();
+		boolean showFavoritesChanged = this.showFavorites != showFavorites || this.areAllShown != areAllShown;
 		this.showFavorites = showFavorites;
+		this.areAllShown = areAllShown;
 		long favoritesChangedTime = favouritesHelper.getLastModifiedTime();
 		boolean favoritesChanged = this.favoritesChangedTime != favoritesChangedTime;
 		this.favoritesChangedTime = favoritesChangedTime;
@@ -161,7 +164,7 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			// fingers move it. Here they are painted over the map, a frame late. It is told when they change
 			boolean show = showFavorites && favouritesHelper.isFavoritesLoaded();
 			if (net.osmand.plus.mine.engine.MapEngine.savedChanged(show, favoritesChangedTime,
-					contextMenuLayer.getMoveableObject(), mapActivityInvalidated || invalidated)) {
+					contextMenuLayer.getMoveableObject(), mapActivityInvalidated || invalidated || showFavoritesChanged)) {
 				showOnEngine(show);
 				invalidated = false;
 			}
@@ -196,11 +199,12 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 		mapActivityInvalidated = false;
 	}
 
-	// Mapsand: the favourites that show, with the sign and the name of each, for the new map engine
+	// Mapsand: the favourites that show, with the sign and the name of each, for the new map engine. A place in several lists has the sign of the first
 	private void showOnEngine(boolean show) {
 		net.osmand.plus.mine.engine.EngineOverlays.Saved saved = new net.osmand.plus.mine.engine.EngineOverlays.Saved();
 		if (show) {
-			for (FavoriteGroup group : getFavoriteGroups()) {
+			java.util.Set<Object> places = new java.util.HashSet<>();
+			for (FavoriteGroup group : new net.osmand.plus.mine.saved.SavedPlaces(getApplication()).getGroups()) {
 				boolean synced = isSynced(group);
 				for (FavouritePoint point : new ArrayList<>(group.getPoints())) {
 					if (!isPointVisibleOnMap(point) || point == contextMenuLayer.getMoveableObject()) {
@@ -215,6 +219,9 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 						if (marker.history) {
 							color = grayColor;
 						}
+					}
+					if (!places.add(net.osmand.plus.mine.saved.SavedPlacesKt.savedAs(point))) {
+						continue;
 					}
 					net.osmand.plus.mine.saved.SavedSign sign = new net.osmand.plus.mine.saved.SavedSign(getContext(), point, color);
 					saved.place(point.getLatitude(), point.getLongitude(), sign.getColour(), sign.getPicture(), sign.getName());
@@ -296,10 +303,13 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 	 * even if its folder is hidden. Other points follow the visibility of their folder.
 	 */
 	private boolean isPointVisibleOnMap(@NonNull FavouritePoint point) {
-		// Mapsand: with a list open its places are there alone, beside home, work and the parked car if favourites show at all.
-		// The screen of a car has points of its own meanwhile
-		if (openList != null && customObjectsDelegate == null) {
-			if (!point.isSpecialPoint()) {
+		// Mapsand: with a list open its places are there alone, beside home and work if favourites show at all, and the parked car in
+		// any case: nobody finds that again otherwise. The screen of a car has points of its own meanwhile
+		if (customObjectsDelegate == null) {
+			if (point.getSpecialPointType() == SpecialPointType.PARKING) {
+				return true;
+			}
+			if (openList != null && !point.isSpecialPoint()) {
 				return openList.equals(point.getCategory());
 			}
 			if (!settings.SHOW_FAVORITES.get()) {
@@ -307,6 +317,11 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			}
 		}
 		return point.isVisible() || showHiddenParking && point.getSpecialPointType() == SpecialPointType.PARKING;
+	}
+
+	/** Mapsand: an open list shows its places in any case, and a parked car is there without the others too. */
+	private boolean isAnyShown() {
+		return settings.SHOW_FAVORITES.get() || openList != null || favouritesHelper.getSpecialPoint(SpecialPointType.PARKING) != null;
 	}
 
 	public boolean hasPointOnMapAt(@NonNull LatLon latLon) {
@@ -396,7 +411,7 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 			List<FavouritePoint> points = customObjectsDelegate.getMapObjects();
 			showFavoritePoints(textScale, false, points);
 			favoritesMapLayerProvider.drawSymbols(mapRenderer);
-		} else if ((settings.SHOW_FAVORITES.get() || openList != null) && favouritesHelper.isFavoritesLoaded()) {
+		} else if (isAnyShown() && favouritesHelper.isFavoritesLoaded()) {
 			for (FavoriteGroup group : getFavoriteGroups()) {
 				boolean synced = isSynced(group);
 				List<FavouritePoint> points = new ArrayList<>(group.getPoints());
@@ -492,7 +507,7 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 	@Override
 	public void collectObjectsFromPoint(@NonNull MapSelectionResult result, @NonNull MapSelectionRules rules) {
 		// Mapsand: the new map engine has them on the map of the whole world too, and so has an open list
-		if ((settings.SHOW_FAVORITES.get() || openList != null)
+		if (isAnyShown()
 				&& (result.getTileBox().getZoom() >= START_ZOOM || openList != null || view.hasForeignEngine())) {
 			collectFavoritesFromPoint(result);
 		}
@@ -551,8 +566,8 @@ public class FavouritesLayer extends OsmandMapLayer implements IContextMenuProvi
 									   @Nullable ApplyMovedObjectCallback callback) {
 		boolean result = false;
 		if (o instanceof FavouritePoint) {
-			favouritesHelper.editFavourite((FavouritePoint) o, position.getLatitude(), position.getLongitude());
-			favouritesHelper.lookupAddress((FavouritePoint) o);
+			// Mapsand: it has a favourite for each of its lists, and all of them move
+			new net.osmand.plus.mine.saved.SavedPlaces(getApplication()).moveTo((FavouritePoint) o, position);
 			result = true;
 		}
 		if (callback != null) {

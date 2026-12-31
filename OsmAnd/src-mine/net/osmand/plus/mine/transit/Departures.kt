@@ -202,6 +202,8 @@ class Departures {
 			state.hasFailed = true
 		}
 		state.askedAt = System.currentTimeMillis()
+		// TfL can have turned the app away: somebody else knows the stop as well
+		plugin?.transitSources?.let { turnTo(state, withContext(Dispatchers.IO) { it.at(state.place) }) }
 	}
 
 	/** The next one of that line with all its stops, or if nobody tells those, all of the line that leave there. */
@@ -212,7 +214,7 @@ class Departures {
 	/** What a tap on one of the lines of that place leads to: all of it, or where there is no page of it what it has next there. Null if there is neither. */
 	private fun opens(state: PlaceBoard, line: StopLine, night: Boolean): (() -> Unit)? {
 		val plugin = plugin ?: return null
-		val hasPage = line.mode in TflLines.MODES && plugin.transitSources.asksTfl
+		val hasPage = line.mode in TflLines.MODES && plugin.transitSources.hasTfl
 		val source = state.source?.takeIf { state.board?.rows.orEmpty().any { it.line.name == line.shortName } }
 		return if (!hasPage && source == null) null else {
 			{
@@ -242,20 +244,22 @@ class Departures {
 		val latLon = menu.latLon ?: return null
 		val place = menu.`object`
 		val amenity = place as? Amenity ?: (place as? BaseDetailsObject)?.syntheticAmenity
-		val subType = amenity?.subType.orEmpty()
+		// It can be several things at once. Of a place from online that OsmAnd has no word for a sentence stands there: "Central business district in ..."
+		val kinds = amenity?.subType.orEmpty().split(';').map { it.trim() }
+		val isBusStop = kinds.any { it in BUS_SUBTYPES }
 		// Its own routes; the list also has those of the stops nearby, and a bus stop can be next to a station
 		val routes = menu.transportStopRoutes.orEmpty().filter { it.distance <= SAME_STOP_M }
 		val nearest = routes.minOfOrNull { it.distance } ?: 0
 		val own = routes.filter { it.distance <= nearest + SAME_SPOT_M }.mapNotNull { it.type }
 		val isRail = when {
-			subType.contains("bus") -> false
-			subType in RAIL_SUBTYPES -> true
+			kinds.any { it in RAIL_SUBTYPES } -> true
+			isBusStop -> false
 			// There are stations of nothing but buses
-			subType == STATION -> own.isEmpty() || own.any { it in RAIL_TYPES }
+			STATION in kinds -> own.isEmpty() || own.any { it in RAIL_TYPES }
 			else -> own.any { it in RAIL_TYPES }
 		}
-		val isBus = subType.contains("bus") || own.any { it == TransportStopType.BUS || it == TransportStopType.TROLLEYBUS }
-		val isPier = !isRail && !isBus && Tfl.covers(latLon) && (subType == PIER || own.any { it == TransportStopType.FERRY })
+		val isBus = isBusStop || own.any { it == TransportStopType.BUS || it == TransportStopType.TROLLEYBUS }
+		val isPier = !isRail && !isBus && Tfl.covers(latLon) && (PIER in kinds || own.any { it == TransportStopType.FERRY })
 		if (!isRail && !isBus && !isPier) {
 			return null
 		}
@@ -275,6 +279,7 @@ class Departures {
 
 		const val STATION = "public_transport_station"
 		const val PIER = "ferry_terminal"
+		val BUS_SUBTYPES = setOf("bus_stop", "bus_station")
 		val RAIL_SUBTYPES = setOf("railway_station", "subway_station", "subway_entrance", "tram_stop", "railway_halt", "light_rail_station", "station",
 			"halt")
 		val RAIL_TYPES = setOf(TransportStopType.SUBWAY, TransportStopType.TRAIN, TransportStopType.RAILWAY,

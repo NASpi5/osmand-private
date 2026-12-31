@@ -6,6 +6,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -19,6 +20,7 @@ import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.search.OnlineSearch
 import net.osmand.plus.mine.search.SearchService
 import net.osmand.plus.mine.search.TilePlaces
+import net.osmand.plus.mine.tor.TorNews
 import net.osmand.plus.mine.traffic.TomTom
 import net.osmand.plus.mine.transit.NationalRail
 import net.osmand.plus.plugins.PluginsHelper
@@ -58,8 +60,7 @@ class PrivacyState {
 	/** What is in the way of that just now, once somebody [hasLooked]. */
 	var noWay by mutableStateOf<NoWayOut?>(null)
 	var hasLooked by mutableStateOf(false)
-	var hasVpn by mutableStateOf(false)
-	var hasOrbot by mutableStateOf(false)
+	var vpn by mutableStateOf(VpnCover.NONE)
 
 	/** What is asked for. */
 	var on by mutableStateOf(emptySet<Purpose>())
@@ -69,7 +70,12 @@ class PrivacyState {
 
 	/** Who was asked since the app was started, and who else. */
 	var asked by mutableStateOf(emptyMap<AskedService, AskedServer>())
+	/** When somebody has cleared that; 0 if nobody has. */
+	var forgottenAt by mutableLongStateOf(0L)
 	var others by mutableStateOf(emptyList<AskedServer>())
+
+	/** Those that do not answer anybody who comes the way that the app does. */
+	var turnedAway by mutableStateOf(emptySet<AskedService>())
 
 	/** Null: they are still there, as far as is known. */
 	var pieces by mutableStateOf<Pieces?>(null)
@@ -90,7 +96,6 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 
 	private val app = activity.getApp()
 	private val door = app.onlineDoor
-	private val help = DoorHelp(activity)
 	private val habits = OnlineHabits(activity)
 	private val search = OnlineSearch(activity)
 	private val plugin get() = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)
@@ -124,22 +129,24 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 	/** What changes by itself while the page is there. */
 	suspend fun look() {
 		val chosen = door.door
-		val seen = withContext(Dispatchers.IO) { Seen(door.whyShut(), door.hasVpn, help.hasOrbot, door.sent.servers()) }
+		val seen = withContext(Dispatchers.IO) { Seen(door.whyShut(), door.vpnCover, door.sent.servers()) }
 		if (chosen == state.door) {
 			state.noWay = seen.noWay
 			state.hasLooked = true
 		}
-		state.hasVpn = seen.hasVpn
-		state.hasOrbot = seen.hasOrbot
+		state.vpn = seen.vpn
 		val own = mapOf(AskedService.OPEN_STREET_MAP to search.server, AskedService.NATIONAL_RAIL to sources?.rail?.address)
 			.mapValues { (_, address) -> address?.let(::nameOf) }
 		fun serviceOf(server: AskedServer): AskedService? = AskedService.entries.find { it.has(server.name) || own[it] == server.name }
 		val byService = seen.servers.groupBy(::serviceOf)
+		state.forgottenAt = door.sent.forgottenAt
 		state.asked = byService.mapNotNull { (service, servers) -> service?.let { it to together(servers) } }.toMap()
 		state.others = byService[null].orEmpty().sortedByDescending { it.lastAt }
+		state.turnedAway = setOfNotNull(AskedService.TFL.takeIf { sources?.run { asksTfl && isTurnedAway } == true },
+			AskedService.NATIONAL_RAIL.takeIf { sources?.rail?.state == NationalRail.State.TURNED_AWAY })
 	}
 
-	private class Seen(val noWay: NoWayOut?, val hasVpn: Boolean, val hasOrbot: Boolean, val servers: List<AskedServer>)
+	private class Seen(val noWay: NoWayOut?, val vpn: VpnCover, val servers: List<AskedServer>)
 
 	/** Wikipedia's words and its pictures come from several servers. */
 	private fun together(servers: List<AskedServer>): AskedServer = servers.singleOrNull() ?: AskedServer(servers.first().name, servers.sumOf { it.times }, servers.maxOf { it.lastAt },
@@ -157,10 +164,15 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 		door.door = way
 	}
 
-	/** What helps where Tor or the VPN is missing. */
-	fun openOrbot() = help.openOrbot(state.night)
+	/** How Tor is. */
+	val tor: TorNews get() = door.torNews
 
-	fun openVpnSettings() = help.openVpnSettings()
+	/** Other addresses for the services to see, or another try. */
+	fun renewTor() = door.renewTor()
+
+	fun openTorPage() = AndroidUtils.openUrl(activity, Uri.parse(TOR_PAGE), state.night)
+
+	fun openVpnSettings() = openVpnSettings(activity)
 
 	/** A service that wants a key has one, and is asked. */
 	fun hasKey(service: AskedService): Boolean = when (service) {
@@ -235,6 +247,7 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 
 	fun forgetQuestions() {
 		door.sent.forget()
+		state.forgottenAt = door.sent.forgottenAt
 		state.asked = emptyMap()
 		state.others = emptyList()
 	}
@@ -242,5 +255,6 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 	private companion object {
 		val LOG = PlatformUtil.getLog(PrivacyPage::class.java)
 		const val MOST_QUESTIONS = 40
+		const val TOR_PAGE = "https://www.torproject.org/"
 	}
 }

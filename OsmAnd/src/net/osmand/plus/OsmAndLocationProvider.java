@@ -128,6 +128,8 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	// Mapsand: which of GPS and network location to go by, and where the phone was found last
 	private final net.osmand.plus.mine.location.FixChoice fixChoice;
 	private final net.osmand.plus.mine.search.LastFix lastFix;
+	// Mapsand: the compass, for whatever way the phone is held
+	private final net.osmand.plus.mine.location.PhoneCompass phoneCompass;
 
 	private boolean sensorRegistered;
 	private final float[] mGravs = new float[3];
@@ -151,6 +153,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	private long lastSensorUpdateTime = 0;
 
 	private Float heading;
+	private int compassAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM; // Mapsand: see getCompassAccuracy
 
 	// Current screen orientation
 	private int currentScreenOrientation;
@@ -196,6 +199,11 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		locationServiceHelper = app.createLocationServiceHelper();
 		fixChoice = new net.osmand.plus.mine.location.FixChoice(app);
 		lastFix = new net.osmand.plus.mine.search.LastFix(app);
+		phoneCompass = new net.osmand.plus.mine.location.PhoneCompass(() -> currentScreenOrientation,
+				() -> app.getSettings().USE_KALMAN_FILTER_FOR_COMPASS.get(), way -> {
+			onPhoneTurned(way);
+			return kotlin.Unit.INSTANCE;
+		});
 		cachedLocation = lastFix.getKept();
 		addLocationSourceListener();
 		addLocationListener(navigationInfo);
@@ -385,6 +393,7 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		if (sensorRegistered && !register) {
 			Log.d(PlatformUtil.TAG, "Disable sensor");
 			((SensorManager) app.getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
+			phoneCompass.stop((SensorManager) app.getSystemService(Context.SENSOR_SERVICE));
 			((DisplayManager) app.getSystemService(Context.DISPLAY_SERVICE)).unregisterDisplayListener(displayListener);
 			sensorRegistered = false;
 			heading = null;
@@ -400,7 +409,8 @@ public class OsmAndLocationProvider implements SensorEventListener {
 				if (s == null || !sensorMgr.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)) {
 					Log.e(PlatformUtil.TAG, "Sensor magnetic field could not be enabled");
 				}
-			} else {
+			} else if (!phoneCompass.start(sensorMgr)) {
+				// Mapsand: OsmAnd's own way only on a phone without a rotation vector
 				Sensor s = sensorMgr.getDefaultSensor(Sensor.TYPE_ORIENTATION);
 				if (s == null || !sensorMgr.registerListener(this, s, SensorManager.SENSOR_DELAY_UI)) {
 					Log.e(PlatformUtil.TAG, "Sensor orientation could not be enabled.");
@@ -451,6 +461,19 @@ public class OsmAndLocationProvider implements SensorEventListener {
 	public void onAccuracyChanged(Sensor sensor, int accuracy) {
 	}
 
+	/** Mapsand: how sure the compass is, by its own word: SensorManager.SENSOR_STATUS_ACCURACY_HIGH and so on. The beam at the location shows it. */
+	public int getCompassAccuracy() {
+		return phoneCompass.isOn() ? phoneCompass.getAccuracy() : compassAccuracy;
+	}
+
+	/** Mapsand: which way the phone points, in degrees from the magnetic north. On the main thread. */
+	private void onPhoneTurned(float way) {
+		if (sensorRegistered) {
+			heading = MapUtils.unifyRotationTo360(calcGeoMagneticCorrection(way));
+			updateCompassVal();
+		}
+	}
+
 	@Override
 	public void onSensorChanged(SensorEvent event) {
 		// Throttle updates to avoid overloading
@@ -459,6 +482,10 @@ public class OsmAndLocationProvider implements SensorEventListener {
 			return;
 		}
 		lastSensorUpdateTime = now;
+		// Mapsand: see getCompassAccuracy
+		if (event.sensor.getType() != Sensor.TYPE_ACCELEROMETER) {
+			compassAccuracy = event.accuracy;
+		}
 
 		// Quickly copy data off the main thread
 		final int type = event.sensor.getType();
@@ -738,7 +765,9 @@ public class OsmAndLocationProvider implements SensorEventListener {
 		if (routingHelper.isFollowingMode()) {
 			if (location == null || isPointAccurateForRouting(location)) {
 				// Update routing position and get location for sticking mode
-				updatedLocation = routingHelper.setCurrentLocation(location, app.getSettings().SNAP_TO_ROAD.get());
+				net.osmand.Location located = routingHelper.setCurrentLocation(location, app.getSettings().SNAP_TO_ROAD.get());
+				// Mapsand: the one that ends a trip has no place on its route any more. The phone is where it is all the same: the dot turned grey at each arrival, until the next fix
+				updatedLocation = located != null ? located : location;
 			}
 		} else if (routingHelper.isRoutePlanningMode() && app.getSettings().getPointToStart() == null) {
 			routingHelper.setCurrentLocation(location, false);

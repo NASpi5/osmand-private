@@ -11,6 +11,7 @@ import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.isShutOut
 import net.osmand.plus.mine.patience
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,7 +30,7 @@ import java.util.concurrent.Executors
 class NationalRail(private val app: OsmandApplication) : RailBoards {
 
 	/** How it stands with the key, for the settings page. */
-	enum class State { OFF, CHECKING, ON, KEY_REFUSED, NO_CONNECTION, NO_ANSWER }
+	enum class State { OFF, CHECKING, ON, KEY_REFUSED, TURNED_AWAY, NO_CONNECTION, NO_ANSWER }
 
 	private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 	private val main = Handler(Looper.getMainLooper())
@@ -136,7 +137,7 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 				try {
 					ask(wanted)
 				} catch (e: SourceException) {
-					if (wanted == whole || e.isBusy || e.code >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
+					if (wanted == whole || e.isBusy || e is AddressRefusedException || e.code >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
 						throw e
 					}
 					ask(whole).also { isWholeOnly = true }
@@ -152,7 +153,12 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		return try {
 			question().also { tell(asked, State.ON) }
 		} catch (e: IOException) {
-			tell(asked, if (e is KeyRefusedException) State.KEY_REFUSED else if (e is SourceException) State.NO_ANSWER else State.NO_CONNECTION)
+			tell(asked, when (e) {
+				is KeyRefusedException -> State.KEY_REFUSED
+				is AddressRefusedException -> State.TURNED_AWAY
+				is SourceException -> State.NO_ANSWER
+				else -> if (e.isShutOut(app)) State.NO_ANSWER else State.NO_CONNECTION
+			})
 			throw e
 		}
 	}
@@ -182,8 +188,14 @@ class NationalRail(private val app: OsmandApplication) : RailBoards {
 		connection.setRequestProperty(KEY_HEADER, key)
 		val code = connection.responseCode
 		if (code != HttpURLConnection.HTTP_OK) {
+			// What is said of a key is no page of the web. That comes from whoever stands before the service, and keeps Tor out
+			val isPage = connection.contentType?.startsWith("text/html", ignoreCase = true) == true
 			connection.errorStream?.use { it.readBytes() }
-			throw if (code in REFUSED) KeyRefusedException(code) else SourceException(code)
+			throw when {
+				code == HttpURLConnection.HTTP_FORBIDDEN && isPage -> AddressRefusedException(code)
+				code in REFUSED -> KeyRefusedException(code)
+				else -> SourceException(code)
+			}
 		}
 		val text = connection.inputStream.bufferedReader().use { it.readText() }
 		return try {

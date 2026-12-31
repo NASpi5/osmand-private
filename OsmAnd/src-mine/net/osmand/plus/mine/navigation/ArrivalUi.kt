@@ -92,7 +92,8 @@ private fun Page(arrival: Arrival, told: Arrival.Told) {
 					Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_done), filled = true, onClick = arrival::close)
 					if (told.isByCar && !told.isOwn) {
 						if (arrival.isParked) {
-							Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_parked)) { }
+							Pill(R.drawable.mine_ic_check, stringResource(R.string.mine_arrival_parked), onClick = arrival::openCar)
+							Pill(R.drawable.mine_ic_clock, stringResource(R.string.mine_parking_more), onClick = arrival::openCar)
 						} else {
 							Pill(R.drawable.mine_ic_parking, stringResource(R.string.mine_arrival_park), onClick = arrival::park)
 						}

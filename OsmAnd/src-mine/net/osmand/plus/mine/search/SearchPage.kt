@@ -31,7 +31,8 @@ import net.osmand.data.Street
 import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
-import net.osmand.plus.mine.clientNameFor
+import net.osmand.plus.mine.BackOnline
+import net.osmand.plus.mine.directions.AskedStop
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.leadingMode
@@ -48,8 +49,12 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mine.directions.mode
 import net.osmand.plus.mine.directions.modesInOrder
+import net.osmand.plus.mine.map.MapScreenPlugin
+import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.transit.TransitSources
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.search.ShowQuickSearchMode
@@ -65,8 +70,8 @@ import net.osmand.search.core.SearchResult
 import net.osmand.util.MapUtils
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import kotlin.math.max
 
 /** What the search page shows. */
@@ -92,11 +97,14 @@ class SearchPageState {
 	/** How it stands with the search online for the text in the field. */
 	var online by mutableStateOf(Online.OFF)
 
-	/** Somebody online who may know more of it could not be reached. */
-	var isCutOff by mutableStateOf(false)
+	/** Why somebody online who may know more of it has said nothing: no connection, or no answer. Null if there was no trouble. */
+	var trouble by mutableStateOf<Online?>(null)
 
 	/** Before which of the [results] the row about that stands: those from there on do not have the name that was typed. */
 	var onlineAt by mutableIntStateOf(0)
+
+	/** The [results] are those of the text before, and none of them has the name that is typed now: they only stay until there is something better. */
+	var isOld by mutableStateOf(false)
 
 	/** The corrected spelling that the results were found by, or null: they were found by the text itself. */
 	var corrected by mutableStateOf<String?>(null)
@@ -145,7 +153,7 @@ class Shortcut(val type: SpecialPointType, val title: String, val hint: String, 
 
 /** The full-screen search page: what the user types, what that finds, and what a tap on it does. [onLine]: opens the page of a line of public transport; null for that of all lines. */
 class SearchPage(private val activity: MapActivity, private val mapSearch: MapSearch, internal val kinds: PlaceKinds, internal val known: KnownMaps,
-	internal val cover: MapCover, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
+	online: OnlineSources, internal val tiles: TilePlaces, internal val lastFix: LastFix, private val sheetRise: SheetRise,
 	internal val drives: ShortcutDrives, lines: TflLines, sources: TransitSources, private val quickStart: QuickStart, private val onDirections: (AskedWay) -> Unit, private val onLine: (TransitLine?) -> Unit) {
 
 	val state = SearchPageState()
@@ -162,18 +170,16 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	internal val texts = RowTexts(app, lastFix)
 	internal val quickRows = QuickRows(app, kinds, questions, texts, lastFix, lines, sources)
 	private val kindIcons = KindIcons(app)
-	private val answers = OnlineAnswers { host -> clientNameFor(app, host) }
-	internal val services = OnlineSearch(activity, answers)
-	internal val world = WorldPlaces(answers, cover::has)
-	internal val photon = Photon(activity, answers)
+	internal val services = online.names
+	internal val world = online.world
+	internal val photon = online.photon
 	private val onlinePlaces = OnlinePlaces(app)
 	private val whole = WholePlace(activity)
-	private val details = OnlineDetails(activity, services, onlinePlaces, whole, cover, ::language)
+	private val details = OnlineDetails(activity, services, onlinePlaces, whole, online.cover, ::language)
 	private val recentSearches = RecentSearches(app)
 	private val recentPlaces = RecentPlaces(app, onlinePlaces, recentSearches, texts)
 	private val shared = SharedPlace(app)
-	internal val asker: Executor get() = askerThread
-	private val askerThread = Executors.newSingleThreadExecutor { Thread(it, "Online search") }
+	internal val asker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { Thread(it, "Online search") }
 
 	/** The search for the text in the field. Null for one that was left with what it had found. */
 	@Volatile
@@ -184,7 +190,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** The same, as long as it waits for the typing to pause. */
 	private var waiting: TypedSearch? = null
+
+	/** The one that was not at its end when the page closed: it goes on once the page is there again. */
+	private var left: TypedSearch? = null
+
+	/** That is what is going on now: the list stays where it was scrolled to. */
+	internal var isTakenUp = false
+		private set
 	private val host by lazy { PageSearch(this) }
+
+	/** The list lacks what comes from online, for want of a connection. */
+	internal val backOnline = BackOnline(app, activity.lifecycle, ::searchMissed)
 	private val handler = Handler(Looper.getMainLooper())
 
 	/** Of the places in the list that lie along the planned route: how far ahead, and how far off it. */
@@ -200,6 +216,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** Where the place is that was opened from here last. */
 	private var openedAt: LatLon? = null
+
+	/** Words of another app can come with a spot: around there they are looked for, as long as they are in the field. */
+	internal var spot: LatLon? = null
+		private set
 
 	private val query: String get() = state.text.text
 
@@ -276,12 +296,13 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun detach() {
+		backOnline.follow(false)
 		voice.detach()
 		app.searchHistoryHelper.removeListener(historyChanged)
 		releaseKeys()
 		stopSearch()
 		drives.stop()
-		askerThread.shutdownNow()
+		asker.shutdownNow()
 		handler.removeCallbacksAndMessages(null)
 		closeOnBack.remove()
 		(view.parent as? ViewGroup)?.removeView(view)
@@ -307,7 +328,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.chain = null
 			state.corrected = null
 			setText(text)
+		} else {
+			left?.let(::takeUp)
 		}
+		left = null
 		if (text.isEmpty()) {
 			ways.clear()
 			finder.warmUp(lastFix.origin())
@@ -338,6 +362,34 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		state.travels = modes
 		state.travel = activity.mapActions.routeMode.let { if (it in modes) it else modes.firstOrNull() }
 		open("", night, null, NewWay())
+	}
+
+	/**
+	 * Directions that a [link] asks for, where one of their ends or both are there in words only: these are looked for at once, the start before where it leads. The directions open
+	 * with the places that are chosen, or by themselves if there is just one of each name.
+	 */
+	fun openForWay(night: Boolean, link: WayLink, stops: List<AskedStop>) {
+		val from = link.from
+		val start = if (from == null) WayEnd.HERE else from.at?.let { WayEnd(it, from.name) }
+		val end = link.to.at?.let { WayEnd(it, link.to.name) }
+		openForWay(night)
+		link.by?.mode(app)?.takeIf { it in state.travels }?.let { state.travel = it }
+		state.newWay = NewWay(start, end, stops, if (end == null) link.to.words else null)
+		if (start == null) lookFor(PointType.START, from?.words) else lookFor(PointType.TARGET, link.to.words)
+	}
+
+	/** Directions from where the phone is, where the app may not know that: they begin somewhere else. */
+	fun openForWay(night: Boolean, way: AskedWay) {
+		openForWay(night)
+		way.mode(app)?.takeIf { it in state.travels }?.let { state.travel = it }
+		state.newWay = NewWay(null, WayEnd(way.to, way.name.name.orEmpty().ifEmpty { null }), way.stops)
+	}
+
+	/** An end of the new way, by the words that a link has for it. */
+	private fun lookFor(point: PointType, words: String?) {
+		state.routePoint = point
+		setText(words.orEmpty())
+		submit()
 	}
 
 	/** What the page is about, for the screen that comes once the phone is turned. */
@@ -387,6 +439,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val end = now.end
 		if (start == null || end == null) {
 			open("", state.night, null, now)
+			if (end == null && now.words != null) {
+				lookFor(PointType.TARGET, now.words)
+			}
 			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
@@ -394,14 +449,14 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (to == null) {
 			app.showShortToastMessage(R.string.mine_way_no_start)
 			// The page may have made room for the map, and what was chosen there stays
-			open("", state.night, null, NewWay(start))
+			open("", state.night, null, NewWay(start, null, now.stops))
 			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
 		close()
 		mapSearch.clear()
 		LOG.info("Search page: directions to a place that was asked for" + (if (start.isHere) "" else ", from another") + ", by ${state.travel?.stringKey}")
-		onDirections(AskedWay(to, describe(end), start.at, if (start.isHere) null else describe(start), chosen = state.travel))
+		onDirections(AskedWay(to, describe(end), start.at, if (start.isHere) null else describe(start), chosen = state.travel, stops = now.stops))
 	}
 
 	/** Without a name OsmAnd looks up what is there. */
@@ -410,20 +465,39 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return PointDescription(if (name == null) PointDescription.POINT_TYPE_LOCATION else PointDescription.POINT_TYPE_ADDRESS, name.orEmpty())
 	}
 
-	/** An end of the new way is a spot on the map. Back from there leads to the page as it was. */
-	private fun chooseOnMap(way: NewWay, point: PointType) = SpotOnMap(point == PointType.START) { spot ->
-		if (spot == null) open("", state.night, point, way) else choose(way, point, WayEnd(spot))
-	}.ask(activity)
+	/** An end of the new way is a spot on the map. The phone may be turned until it is chosen: then it is for the page that is there by then. */
+	private fun chooseOnMap(way: NewWay, point: PointType) {
+		val kept = Kept("", point, way, state.travel)
+		SpotOnMap(point == PointType.START) { there, spot ->
+			PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.spotChosen(there, kept, spot)
+		}.ask(activity)
+	}
+
+	/** Back from there: with the [spot], or without one to the page as it was. */
+	fun spotChosen(kept: Kept, spot: LatLon?) {
+		val way = kept.way
+		val point = kept.point
+		if (spot == null || way == null || point == null) {
+			restore(kept)
+			return
+		}
+		state.night = app.daynightHelper.isNightMode(ThemeUsageContext.MAP)
+		state.travels = modesInOrder(app)
+		state.travel = kept.travel
+		choose(way, point, WayEnd(spot))
+	}
 
 	/** As it was left, with what it had found. */
 	fun reopen(night: Boolean) = open(query.trim(), night)
 
 	/** What was said is searched for at once, as if it had been typed and sent off. */
-	fun searchFor(said: String, night: Boolean) {
+	fun searchFor(said: String, night: Boolean, at: LatLon? = null) {
 		if (!state.open) {
 			open("", night)
 		}
-		setText(said)
+		// An address can be written in several lines
+		setText(said.lines().map(String::trim).filter { it.isNotEmpty() }.joinToString(", "))
+		spot = at
 		submit()
 	}
 
@@ -495,8 +569,12 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	fun close() {
+		if (state.open) {
+			left = searching.takeIf { state.searching || state.trouble != null || state.online == Online.NO_CONNECTION }
+		}
 		releaseKeys()
 		stopSearch()
+		backOnline.follow(false)
 		drives.stop()
 		handler.removeCallbacks(searchTyped)
 		state.searching = false
@@ -533,15 +611,17 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun onQueryChanged() {
+		spot = null
 		handler.removeCallbacks(searchTyped)
+		isTakenUp = false
 		state.history = null
 		tellDrives()
 		// What is still on its way from online is for a text that is no more
 		val before = searching
 		searching = null
 		waiting = null
-		state.online = services.offers(query)
-		state.isCutOff = false
+		state.online = if (isToBeTold(query)) services.offers(query) else Online.OFF
+		state.trouble = null
 		state.chain = null
 		val link = pastedLink(query)
 		if (query.isBlank() || link != null) {
@@ -549,6 +629,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 			state.quick = emptyList()
 			state.start = null
 			state.results = listOfNotNull(link?.let(::toResult))
+			state.isOld = false
 			state.corrected = null
 			state.searching = false
 			if (link != null) {
@@ -569,7 +650,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 				if (fitting.isNotEmpty() || state.quick.isNotEmpty()) {
 					state.results = fitting
 					state.onlineAt = fitting.size
+				} else {
+					state.isOld = true
 				}
+				state.corrected = null
 			}
 			state.searching = true
 			handler.postDelayed(searchTyped, TYPING_MILLIS)
@@ -619,6 +703,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (text.isEmpty()) {
 			return
 		}
+		isTakenUp = false
 		handler.removeCallbacks(searchTyped)
 		pastedLink(text)?.let { link ->
 			follow(link)
@@ -644,8 +729,11 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** There is more to know now of the way that the text may be. */
 	internal fun again(text: String, submitted: Boolean, began: Long) {
+		// By a tap while that was looked for: nobody has to do it twice
+		val isAsked = state.online == Online.ASKING
 		showAbove(read(text.trim()))
 		if (submitted) submit(began) else search(text, false, began)
+		if (isAsked) searching?.askForNames()
 	}
 
 	/** Home, work and the parked car, which go by these names. */
@@ -685,6 +773,10 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun stopSearch() {
 		searching = null
 		waiting = null
+		if (state.online == Online.ASKING) {
+			// Nobody waits for the answer: it can be asked for once more
+			state.online = Online.OFFERED
+		}
 		finder.cancel()
 		nearby.cancel()
 		routeSearch.cancel()
@@ -694,7 +786,32 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val search = newSearch(text, submitted, began)
 		searching = search
 		waiting = search
+		state.trouble = null
 		begin(began)
+	}
+
+	/** What a search was left with is not all that there is, and who comes back to the list gets the rest. */
+	private fun takeUp(before: TypedSearch) {
+		val search = newSearch(query, submitted = false)
+		isTakenUp = true
+		searching = search
+		waiting = search
+		state.trouble = null
+		state.searching = true
+		search.foresee(before)
+		begin()
+	}
+
+	/** There is a connection again. What was found without one stays where it is. */
+	private fun searchMissed() {
+		val before = searching ?: return
+		val isAsked = state.online == Online.NO_CONNECTION
+		if (state.open && (isAsked || state.trouble == Online.NO_CONNECTION)) {
+			takeUp(before)
+			if (isAsked) {
+				searching?.askForNames()
+			}
+		}
 	}
 
 	private fun newSearch(text: String, submitted: Boolean, began: Long = SystemClock.elapsedRealtime()) =
@@ -752,7 +869,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		when {
 			isType && toFilter(best) != null -> open(best)
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
-				close()
+				leaveForMap()
 				recentSearches.add(text)
 				mapSearch.showPlaces(text, places, name, wishes)
 			}
@@ -807,9 +924,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun open(search: KindSearch) {
 		// Coming back from the map finds the words as they were
 		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
-		close()
+		leaveForMap()
 		recentSearches.add(search.title)
 		mapSearch.show(search)
+	}
+
+	/** The page makes room for the places that go on the map, and so does the sheet of one that was open under it: the list of them would wait behind that. */
+	private fun leaveForMap() {
+		close()
+		activity.contextMenu.close()
 	}
 
 	/** Its page comes up from the foot of the map, and Back leads from there to the words as they were. Null: that of all lines. */
@@ -909,7 +1032,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun openType(result: SearchResult) {
 		val filter = toFilter(result)
 		if (filter != null) {
-			close()
+			leaveForMap()
 			app.searchHistoryHelper.selectSearchResult(result)
 			// "Cafes in Camden" has Camden as its reference
 			mapSearch.showType(QuickSearchListItem.getName(app, result), filter,
@@ -1194,7 +1317,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** OsmAnd's own search page has more: addresses step by step, coordinates, history. */
 	fun openFullSearch() {
-		val text = query
+		// More than that it could not take at once
+		val text = if (questions.isLetter(query)) questions.read(query).name else query
 		close()
 		mapSearch.clear()
 		val center = app.osmandMap.mapView.rotatedTileBox.centerLatLon
@@ -1269,12 +1393,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun loadSuggestions() {
-		val favorites = app.favoritesHelper
-		state.shortcuts = listOf(
-			Shortcut(SpecialPointType.HOME, app.getString(R.string.mine_home), app.getString(R.string.mine_home_address),
-				R.drawable.mine_ic_home, favorites.getSpecialPoint(SpecialPointType.HOME)),
-			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
-				R.drawable.mine_ic_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
+		state.shortcuts = ownPlaces(app)
 		state.car = parkedCar(app)
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well

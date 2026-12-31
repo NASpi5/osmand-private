@@ -48,9 +48,10 @@ private class RoadsLab(private val maps: File) {
 	private val readers by lazy { maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
 		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray() }
 
-	private fun context(router: RoutePlannerFrontEnd, profile: String = "car"): RoutingContext {
+	/** [wish]: one of the router's options that is on. */
+	private fun context(router: RoutePlannerFrontEnd, profile: String = "car", wish: String = ""): RoutingContext {
 		val limits = RoutingConfiguration.RoutingMemoryLimits(1024, 1024)
-		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>())
+		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>(if (wish.isEmpty()) emptyMap() else mapOf(wish to "true")))
 		return router.buildRoutingContext(config, null, readers, RouteCalculationMode.NORMAL).apply {
 			leftSideNavigation = true
 			calculationProgress = RouteCalculationProgress()
@@ -179,6 +180,7 @@ private class RoadsLab(private val maps: File) {
 		}
 		paces()
 		stops()
+		kinds()
 		println("$right ways as wanted, $wrong not")
 		return wrong == 0
 	}
@@ -271,6 +273,106 @@ private class RoadsLab(private val maps: File) {
 			}
 		}
 		stopsOf(aheadOn(way("car", trips[1].from, trips[1].to)))
+	}
+
+	/** What the roads of a way are like, and that by the map itself. */
+	private fun kinds() {
+		// By the map of the day on which this was written: lanes and paths along the Embankment and the canal, next to none up to Highgate
+		val rides = mapOf(
+			Trip("Westminster Bridge to the Tower", LatLon(51.50115, -0.12330), LatLon(51.50960, -0.07650)) to 0.7..1.0,
+			Trip("Little Venice to Camden Lock", LatLon(51.52190, -0.18300), LatLon(51.54150, -0.14560)) to 0.6..1.0,
+			Trip("Trafalgar Square to King's Cross", LatLon(51.50800, -0.12810), LatLon(51.53080, -0.12380)) to 0.1..0.6,
+			Trip("Waterloo to Greenwich", LatLon(51.50310, -0.11320), LatLon(51.48270, -0.00960)) to 0.2..0.7,
+			Trip("Paddington to Stratford", LatLon(51.51660, -0.17690), LatLon(51.54190, -0.00330)) to 0.25..0.7,
+			Trip("Hyde Park Corner to the Natural History Museum", LatLon(51.50270, -0.15270), LatLon(51.49670, -0.17640)) to 0.4..0.9,
+			Trip("Kentish Town to Highgate", LatLon(51.55040, -0.14060), LatLon(51.57130, -0.14910)) to 0.0..0.25,
+		)
+		val drives = trips + listOf(
+			Trip("Greenwich to Poplar", LatLon(51.48270, -0.00960), LatLon(51.51060, -0.01690)),
+			Trip("Woolwich to North Woolwich", LatLon(51.49160, 0.06500), LatLon(51.50050, 0.06250)),
+		)
+		val walks = rides.keys.take(3) + Trip("Embankment to the National Theatre", LatLon(51.50720, -0.12230), LatLon(51.50710, -0.11420))
+		for ((profile, some) in listOf("bicycle" to rides.keys, "car" to drives, "pedestrian" to walks)) {
+			for (trip in some) {
+				for (style in if (profile == "bicycle") listOf("", "driving_style_safety", "driving_style_speed") else listOf("")) {
+					val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+					val way = router.searchRoute(context(router, profile, style), trip.from, trip.to, null)?.list.orEmpty()
+					val roads = WayRoads.of(way)
+					val lanes = lanesOf(way)
+					println("${trip.name}, $profile $style: %.1f km; %s; pushed %.0f m, unpaved %.0f m, stairs %d; %d pieces of lanes, %.0f m".format(metresOf(way) / 1000,
+						Ride.entries.joinToString { "%s %.0f %%".format(it, roads.share(it) * 100) }, roads.pushed, roads.unpaved, roads.stairs, lanes.size, lanes.sum()))
+					println("  " + tagsOf(way))
+					if (profile == "bicycle") {
+						// A crossing between two of them counts as one of them here, and one of a few metres does not count
+						check("${trip.name}: as far on lanes and paths by the map as in all", abs(lanes.sum() - roads.onLanesOrPaths) < metresOf(way) * 0.08 + 50, "%.0f m, %.0f m in all".format(lanes.sum(), roads.onLanesOrPaths))
+						rides[trip]?.let { check("${trip.name}: so much on lanes and paths", style.isNotEmpty() || roads.shareOnLanesOrPaths in it, "%.0f %%".format(roads.shareOnLanesOrPaths * 100)) }
+					}
+				}
+			}
+		}
+		marks()
+	}
+
+	/** How long each of the pieces is that the map would have in green. */
+	private fun lanesOf(way: List<RouteSegmentResult>): List<Double> {
+		// Point by point, as OsmAnd makes a route of it
+		val points = ArrayList<LatLon>()
+		val roads = ArrayList<RouteSegmentResult?>()
+		for ((index, stretch) in way.withIndex()) {
+			val step = if (stretch.isForwardDirection) 1 else -1
+			var i = stretch.startPointIndex
+			while (i != stretch.endPointIndex) {
+				points += stretch.getPoint(i)
+				roads += stretch
+				i += step
+			}
+			if (index == way.lastIndex) {
+				points += stretch.getPoint(i)
+				roads += stretch
+			}
+		}
+		val measured = MeasuredWay(points)
+		return WayRoads.lanesAlong(roads) { measured.metres[it] }.map { measured.metres[it.last] - measured.metres[it.first] }
+	}
+
+	/** What is said of one way beside the others: made up, so that each word has its turn. */
+	private fun marks() {
+		fun way(lanes: Int = 0, paths: Int = 0, streets: Int = 0, main: Int = 0, stairs: Int = 0) =
+			WayRoads(doubleArrayOf(lanes.toDouble(), paths.toDouble(), streets.toDouble(), main.toDouble()), stairs = stairs)
+		fun said(what: String, wanted: List<WayMark?>, roads: List<WayRoads?>, climbs: List<Double?> = roads.map { null }) {
+			val found = marksOf(roads, climbs)
+			check(what, found == wanted, found)
+		}
+		said("one way alone has nothing to say", listOf(null), listOf(way(lanes = 4000)))
+		said("more lanes", listOf(null, WayMark.LANES), listOf(way(lanes = 1000, streets = 3000), way(lanes = 2500, streets = 1700)))
+		said("paths count as well", listOf(WayMark.LANES, null), listOf(way(lanes = 1000, paths = 1500, streets = 1000), way(lanes = 1000, streets = 2500)))
+		said("a few more lanes are not worth a word", listOf(null, null), listOf(way(lanes = 1000, streets = 3000), way(lanes = 1300, streets = 2700)))
+		said("as long on lanes, and longer in all", listOf(null, null), listOf(way(lanes = 2000, streets = 2000), way(lanes = 2100, streets = 4000)))
+		said("fewer main roads", listOf(null, WayMark.MAIN_ROADS), listOf(way(streets = 2000, main = 1800), way(streets = 3900, main = 300)))
+		said("one word for each, the lanes first", listOf(WayMark.FLATTER, WayMark.LANES), listOf(way(streets = 2000, main = 1000), way(lanes = 2800, streets = 500)), listOf(20.0, 60.0))
+		said("flatter", listOf(WayMark.FLATTER, null), listOf(way(streets = 3000), way(streets = 3000)), listOf(30.0, 80.0))
+		said("a bridge is no hill", listOf(null, null), listOf(way(streets = 3000), way(streets = 3000)), listOf(4.0, 16.0))
+		said("the heights of one are not known", listOf(null, null), listOf(way(streets = 3000), way(streets = 3000)), listOf(null, 80.0))
+		said("no stairs", listOf(null, WayMark.STAIRS, WayMark.STAIRS), listOf(way(streets = 3000, stairs = 1), way(streets = 3000), way(streets = 3100)))
+		said("a server has told one of them", listOf(null, null), listOf(way(lanes = 3000), null))
+	}
+
+	/** So many metres of a way are on roads with such tags, the most first. */
+	private fun tagsOf(way: List<RouteSegmentResult>): String {
+		val metres = HashMap<String, Double>()
+		for (stretch in way) {
+			val road = stretch.getObject()
+			val tags = (road.types.orEmpty().map { road.region.quickGetEncodingRule(it) }.filter { it.tag in TAGS }.map { if (it.tag == "highway") it.value else "${it.tag}=${it.value}" }
+				+ listOfNotNull(if (road.oneway != 0) "oneway" else null)).sorted().joinToString("+")
+			metres[tags] = (metres[tags] ?: 0.0) + stretch.distance
+		}
+		return metres.entries.sortedByDescending { it.value }.take(9).joinToString("; ") { "%s %.0f".format(it.key, it.value) }
+	}
+
+	private fun IntArray?.orEmpty() = this ?: IntArray(0)
+
+	private companion object {
+		val TAGS = setOf("highway", "bicycle", "cycleway", "bicycle_road", "cyclestreet", "path_bicycle_designated", "surface", "tracktype", "toll", "route", "footway")
 	}
 
 	/** Where the piece of the route begins and ends. */

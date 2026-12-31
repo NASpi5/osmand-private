@@ -237,7 +237,7 @@ public class ShareMenu extends BaseMenuController {
 				if (!Algorithms.isEmpty(address)) {
 					copyToClipboardWithToast(context, address, true);
 				} else {
-					AndroidUtils.getApp(context).showToastMessage(R.string.no_address_found);
+					AndroidUtils.getApp(context).showToastMessage(R.string.mine_no_address); // Mapsand: that is "Dropped pin" here
 				}
 				break;
 			case NAME:

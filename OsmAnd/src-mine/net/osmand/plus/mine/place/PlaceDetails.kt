@@ -63,32 +63,33 @@ class PlaceDetails {
 	private var told: Told? = null
 	private val scope = MainScope()
 
-	/** Called each time the sheet builds what is under its buttons. False for a place that keeps OsmAnd's rows alone. */
+	/** Called each time the sheet builds what is under its buttons. False for a place that keeps OsmAnd's rows alone, and for a pin that is not saved. */
 	fun show(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean): Boolean {
 		val context = bottom.context
 		val wikipedia = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.wikipedia ?: return false
-		val place = amenityOf(menu) ?: return false
 		val latLon = menu.latLon ?: return false
+		val saved = savedOf(menu)?.takeIf { it.specialPointType != SpecialPointType.PARKING }
+		val place = amenityOf(menu) ?: saved?.let(::standIn) ?: return false
 		val name = menu.titleStr.orEmpty()
 		// The sheet builds itself anew now and then: what has been loaded and opened stays. A place from online may have
 		// more to tell by now
 		val state = state?.takeIf { it.latLon == latLon && it.name == name && it.told == toldOf(place) }
 			?: PlaceState(context, place, latLon, name, wikipedia, holidaysAround(context))
+		state.lists = saved?.let { listsOf(context, it) }.orEmpty()
+		state.note = saved?.takeIf { it.isSpecialPoint }?.description?.trim().orEmpty()
 		if (state.isEmpty) {
 			return false
 		}
 		this.state = state
-		state.address = addressOf(place, menu)
-		val saved = savedOf(menu)
-		state.lists = saved?.let { listsOf(context, it) }.orEmpty()
-		state.note = saved?.takeIf { it.isSpecialPoint }?.description?.trim().orEmpty()
+		fun address() = addressOf(place, menu).ifEmpty { saved?.let { savedAddress(context, it) }.orEmpty() }
+		state.address = address()
 		val sheet = PlaceSheet(context, menu, state, nightMode)
 		val view = ComposeView(context).apply {
 			setContent { MineTheme(nightMode) { PlaceDetailsUi(sheet) } }
 		}
 		view.addOnAttachStateChangeListener(Watch(view) {
 			// By now OsmAnd has found the street as well
-			state.address = addressOf(place, menu)
+			state.address = address()
 			state.seen = true
 		})
 		bottom.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -149,6 +150,12 @@ class PlaceDetails {
 			?: (place as? FavouritePoint)?.let { menu.menuController?.builder?.amenity ?: placeSavedWith(it) }
 	}
 
+	/** A pin or an address that is saved has its lists, what was written about it and where it is on its sheet, as a place has. The map knows no more of it. */
+	private fun standIn(point: FavouritePoint): Amenity = Amenity().apply {
+		name = point.name
+		setLocation(point.latitude, point.longitude)
+	}
+
 	/** The saved place that the sheet is of, also if it was not opened as one: a search finds the museum, and not that it is saved. */
 	fun savedOf(menu: MapContextMenu): FavouritePoint? = menu.mapActivity?.let { SavedPlaces(it.app).of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) }
 
@@ -179,9 +186,17 @@ class PlaceDetails {
 			.filter { it.isNotEmpty() }.joinToString(", ")
 	}
 
-	/** The kind of place in the line under its name: nothing where the map has it only for its article. */
-	fun kind(menu: MapContextMenu): String =
-		if (savedOf(menu) == null && amenityOf(menu)?.let(::isJustArticle) == true) "" else menu.typeStr.orEmpty()
+	/**
+	 * The kind of place in the line under its name: nothing where the map has it only for its article, or where nobody knows more of it than an address. OsmAnd calls
+	 * a house from online "User defined".
+	 */
+	fun kind(menu: MapContextMenu): String {
+		// A dropped pin without an address is called just that already
+		val kind = menu.typeStr.orEmpty().takeUnless { it == menu.titleStr }.orEmpty()
+		val place = amenityOf(menu) ?: return kind
+		val isUnknown = isJustArticle(place) || place.subType.isNullOrEmpty() && kind == place.type?.translation
+		return if (isUnknown && savedOf(menu) == null) "" else kind
+	}
 
 	/**
 	 * What that line has for a saved place: the sign and the name of its list, and how many more it is in, what the place is, and where. Home and work are in
@@ -334,8 +349,8 @@ class PlaceState(private val context: Context, val place: Amenity, val latLon: L
 			.orEmpty().trim()
 	}
 
-	/** Nothing here that OsmAnd's rows do not say better: a bench, a tree. */
-	val isEmpty: Boolean get() = asked && article?.isEmpty != false && ownText.isEmpty() && hours.isEmpty() &&
+	/** Nothing here that OsmAnd's rows do not say better: a bench, a tree. But if it is saved, that is to be told. */
+	val isEmpty: Boolean get() = lists.isEmpty() && note.isEmpty() && asked && article?.isEmpty != false && ownText.isEmpty() && hours.isEmpty() &&
 		facts.isEmpty() && phone.isEmpty() && site.isEmpty() && place.streetName.isNullOrBlank() &&
 		place.getAdditionalInfo(OnlinePlaces.ADDRESS).isNullOrEmpty()
 

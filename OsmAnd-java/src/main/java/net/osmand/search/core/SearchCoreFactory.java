@@ -106,6 +106,7 @@ public class SearchCoreFactory {
 	
 	public static final int SEARCH_OLC_WITH_CITY_PRIORITY = 8;
 	public static final int SEARCH_OLC_WITH_CITY_TOTAL_LIMIT = 500;
+	private static final int SEARCH_OLC_NEAR_CITY_METRES = 100_000; // Mapsand
 
 	public static abstract class SearchBaseAPI implements SearchCoreAPI {
 
@@ -2057,7 +2058,7 @@ public class SearchCoreFactory {
 				LatLon latLon = parsedCode.getLatLon();
 				// do we have local code with locality
 				if (!parsedCode.isFull() && !Algorithms.isEmpty(parsedCode.getPlaceName())) {
-					LatLon cityLocation = searchOLCLocation(phrase,resultMatcher);
+					LatLon cityLocation = searchTownOfCode(phrase, resultMatcher, parsedCode.getPlaceName()); // Mapsand
 					if (cityLocation != null) {
 						latLon = parsedCode.recover(cityLocation);
 					}
@@ -2087,13 +2088,28 @@ public class SearchCoreFactory {
 			}
 		}
 		
-		private LatLon searchOLCLocation(SearchPhrase phrase, final SearchResultMatcher resultMatcher) throws IOException {
-			List<String> unknownWords = phrase.getUnknownSearchWords();
-			String text = !unknownWords.isEmpty() ? unknownWords.get(0) : phrase.getUnknownWordToSearch();
+		/**
+		 * Mapsand: the town behind a short code by all of its name, up to a comma: "St Albans, UK". It was by the first word alone, and "St" is in Stockholm.
+		 * With nothing of that name its end may say where that is, "London United Kingdom": then what is before that has to be all of a name.
+		 */
+		private LatLon searchTownOfCode(SearchPhrase phrase, SearchResultMatcher resultMatcher, String placeName) throws IOException {
+			int comma = placeName.indexOf(',');
+			String name = (comma < 0 ? placeName : placeName.substring(0, comma)).trim();
+			if (name.isEmpty()) {
+				return null;
+			}
+			LatLon town = searchOLCLocation(phrase, resultMatcher, name, false);
+			for (int i = 0; i < 3 && town == null && name.indexOf(' ') > 0 && !resultMatcher.isCancelled(); i++) {
+				name = name.substring(0, name.lastIndexOf(' ')).trim();
+				town = searchOLCLocation(phrase, resultMatcher, name, true);
+			}
+			return town;
+		}
 
+		private LatLon searchOLCLocation(SearchPhrase phrase, final SearchResultMatcher resultMatcher, String text, boolean isWholeName) throws IOException {
 			final List<String> allowedTypes = Arrays.asList("village", "town", "city"); // ascending priority
 			QuadRect searchBBox31 = new QuadRect(0, 0, Integer.MAX_VALUE, Integer.MAX_VALUE);
-			final NameStringMatcher nm = new NameStringMatcher(text, CHECK_STARTS_FROM_SPACE);
+			final NameStringMatcher nm = new NameStringMatcher(text, isWholeName ? CHECK_EQUALS : CHECK_STARTS_FROM_SPACE);
 			final String lang = phrase.getSettings().getLang();
 			final boolean transliterate = phrase.getSettings().isTransliterate();
 			
@@ -2143,7 +2159,23 @@ public class SearchCoreFactory {
 			amenitiesApi.search(olcPhrase, rm);
 			
 			final NameStringMatcher nmEquals = new NameStringMatcher(text, CHECK_EQUALS);
-			
+
+			// Mapsand: of several towns of that name it is the one around here, if there is one: the code of a spot is written with the town beside it
+			LatLon here = phrase.getSettings().getOriginalLocation();
+			SearchResult nearest = null;
+			double least = SEARCH_OLC_NEAR_CITY_METRES;
+			for (SearchResult found : result) {
+				Amenity town = (Amenity) found.object;
+				double metres = here == null || found.location == null ? Double.MAX_VALUE : MapUtils.getDistance(here, found.location);
+				if (metres < least && (nmEquals.matches(town.getName()) || nmEquals.matches(town.getOtherNames()))) {
+					nearest = found;
+					least = metres;
+				}
+			}
+			if (nearest != null) {
+				return nearest.location;
+			}
+
 			result.sort(new Comparator<>() {
 				@Override
 				public int compare(SearchResult sr1, SearchResult sr2) {

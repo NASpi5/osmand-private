@@ -113,6 +113,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 	private BinaryMapDataObject downloadMapDataObject;
 	private WorldRegion downloadRegion;
 	private DownloadIndexesThread downloadThread;
+	private boolean listAsked;
 
 	protected List<OpeningHours.Info> openingHoursInfo;
 
@@ -196,7 +197,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				menuController = new AmenityMenuController(mapActivity, pointDescription, (Amenity) object);
 			} else if (object instanceof FavouritePoint point) {
 				if (pointDescription.isParking() || SpecialPointType.PARKING == point.getSpecialPointType()) {
-					menuController = new ParkingPositionMenuController(mapActivity, pointDescription, point);
+					// Mapsand: how long the car may stand there, and a note
+					menuController = new net.osmand.plus.mine.parking.ParkedCarController(mapActivity, pointDescription, point);
 				} else {
 					menuController = new FavouritePointMenuController(mapActivity, pointDescription, point, null);
 				}
@@ -226,7 +228,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				menuController = new AMapPointMenuController(mapActivity, pointDescription, (AidlMapPointWrapper) object);
 			} else if (object instanceof LatLon) {
 				if (pointDescription.isMyLocation()) {
-					menuController = new MyLocationMenuController(mapActivity, pointDescription);
+					// Mapsand: "Your location", and the nearest address
+					menuController = new net.osmand.plus.mine.location.OwnLocationController(mapActivity, pointDescription);
 				}
 			} else if (object instanceof AvoidRoadInfo) {
 				menuController = new ImpassibleRoadsMenuController(mapActivity, pointDescription, (AvoidRoadInfo) object);
@@ -254,7 +257,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 					FavouritePoint point = placeDetailsObject.getFavouritePoint();
 					if (point != null) {
 						if (pointDescription.isParking() || SpecialPointType.PARKING == point.getSpecialPointType()) {
-							menuController = new ParkingPositionMenuController(mapActivity, pointDescription, point);
+							menuController = new net.osmand.plus.mine.parking.ParkedCarController(mapActivity, pointDescription, point);
 						} else {
 							menuController = new FavouritePointMenuController(mapActivity, pointDescription, point, detailsObject.getSyntheticAmenity());
 						}
@@ -272,7 +275,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 			}
 		}
 		if (menuController == null) {
-			menuController = new PointDescriptionMenuController(mapActivity, pointDescription);
+			// Mapsand: a dropped pin comes half up, and has a card with its code and its coordinates
+			menuController = new net.osmand.plus.mine.place.PinController(mapActivity, pointDescription);
 		}
 		menuController.menuType = menuType;
 		menuController.setLatLon(latLon);
@@ -767,11 +771,14 @@ public abstract class MenuController extends BaseMenuController implements Colla
 					titleProgressController.caption = v;
 				}
 				titleProgressController.visible = true;
-			} else if (downloadThread.shouldDownloadIndexes()) {
+			} else if (downloadThread.shouldDownloadIndexes() && (listAsked || looksForMaps())) {
 				titleProgressController.setIndexesDownloadMode(mapActivity);
 				titleProgressController.visible = true;
 			} else if (!internetConnectionAvailable) {
 				titleProgressController.setNoInternetConnectionMode(mapActivity);
+				// Mapsand: that can be so by one's own choice, on the page on privacy
+				titleProgressController.caption = mapActivity.getString(
+						net.osmand.plus.mine.privacy.DoorWordsKt.noConnectionText(mapActivity, R.string.no_index_file_to_download));
 				titleProgressController.visible = true;
 			} else {
 				titleProgressController.visible = false;
@@ -840,6 +847,12 @@ public abstract class MenuController extends BaseMenuController implements Colla
 		new DownloadValidationManager(mapActivity.getApp()).startDownload(mapActivity, indexItem);
 	}
 
+	/** Mapsand: whether OsmAnd's server is asked for its list of maps by itself. The page on privacy has a switch for that. */
+	private boolean looksForMaps() {
+		MapActivity mapActivity = getMapActivity();
+		return mapActivity != null && new net.osmand.plus.mine.privacy.OnlineHabits(mapActivity).getLooksForMaps();
+	}
+
 	public void createMapDownloadControls(BinaryMapDataObject binaryMapDataObject, String selectedFullName) {
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity != null) {
@@ -867,6 +880,11 @@ public abstract class MenuController extends BaseMenuController implements Colla
 							if (indexItem.getType() == DownloadActivityType.NORMAL_FILE) {
 								startDownload(mapActivity, indexItem);
 							}
+						} else if (mapActivity != null && !downloadThread.getIndexes().isDownloadedFromInternet) {
+							// Mapsand: the list of maps first, which has not been asked for by itself
+							listAsked = true;
+							downloadThread.runReloadIndexFiles();
+							mapActivity.getContextMenu().updateMenuUI();
 						}
 					}
 				};
@@ -884,7 +902,7 @@ public abstract class MenuController extends BaseMenuController implements Colla
 				};
 
 				if (!downloadThread.getIndexes().isDownloadedFromInternet) {
-					if (mapActivity.getSettings().isInternetConnectionAvailable()) {
+					if (mapActivity.getSettings().isInternetConnectionAvailable() && looksForMaps()) {
 						downloadThread.runReloadIndexFiles();
 					}
 				}

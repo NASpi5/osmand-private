@@ -4,7 +4,7 @@ Usage: shots.py APK MAPS_DIR OUT_DIR
 Each step of steps.py takes its screenshots and notes with check() whether the app did what the step is about. A
 step that failed is done once more if there is time: the emulator draws in software, at about a frame a second, and
 Android drops input that an app is too slow for. The run fails if a check still fails or a screenshot is missing."""
-import collections, os, pathlib, sys, threading, time, traceback
+import base64, collections, os, pathlib, sys, threading, time, traceback
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ from journeys import SENT, STAMP, STEP_FREE, STEP_FREE_WALKS, JourneyServer, is_
 from screen import *
 from tor import SocksServer
 from traffic import TrafficServer, lengths, together
+from vpn import TestVpn
 
 START = time.time()
 # The job may take 70 minutes: about 5 go to the emulator's start and 1 to the logs and the upload
@@ -195,9 +196,18 @@ photon = PhotonServer()
 
 exec((pathlib.Path(__file__).parent / "steps.py").read_text())
 
+def keep_system():
+    """The service behind the emulator's GPS can hang when the location is switched off. A minute later Android ends all of its system for that, and every app with it (3 of 17 runs
+    of 31 Dec 2026). Half way it says that it waits: that service is started anew then, and the rest goes on."""
+    with subprocess.Popen(["adb", "logcat", "-T", "1", "-s", "Watchdog:I"], stdout=subprocess.PIPE, text=True, errors="replace") as log:
+        for line in log.stdout:
+            if "WAITED_HALF" in line:
+                say("the emulator's system hangs, its GPS is started anew:", sh("pkill -9 -f '[g]nss-service'").strip())
+
 # First, so that a wrong name ends the run at once
 todo = to_do()
 install()
+threading.Thread(target=keep_system, daemon=True).start()
 finger = Finger()
 report = []
 say("steps:", ", ".join(s.name for s in todo))
@@ -208,7 +218,9 @@ if ONLY:
     report.append(("every step", False, "only " + ", ".join(s.name for s in todo)))
 missing = [name for s in todo for name in s.shots if name not in taken]
 report.append(("all screenshots taken", not missing, " ".join(missing) or f"{len(taken)}"))
-crashes = [line for line in sh("logcat -b crash -d").splitlines() if f"Process: {PKG}" in line]
+# The second one is how a crash in a library is told. Where the emulator's own system has died each app ends with that
+said = sh("logcat -b crash -d").splitlines()
+crashes = [line for i, line in enumerate(said) if (f"Process: {PKG}" in line or f">>> {PKG} <<<" in line) and "DeadSystemException" not in "".join(said[i + 1:i + 2])]
 report.append(("no crash of the app", not crashes, " ".join(crashes)))
 
 lines = [f'{"PASS" if ok else "FAIL"}  {name}' + (f"  ({detail})" if detail else "") for name, ok, detail in report]

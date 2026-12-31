@@ -28,8 +28,8 @@ class LocationNotice(private val activity: MapActivity) {
 		}
 		return when {
 			provider.isNetworkEnabled -> if (fix == null) Notice(R.string.mine_location_looking) else null
-			!provider.isGPSEnabled -> Notice(R.string.mine_location_off, R.string.shared_string_settings, ::openSettings)
-			hasNetwork() -> Notice(R.string.mine_location_gps_only, R.string.shared_string_settings, ::openSettings)
+			!provider.isGPSEnabled -> Notice(R.string.mine_location_off, R.string.shared_string_settings, onAction = ::openSettings)
+			hasNetwork() -> Notice(R.string.mine_location_gps_only, R.string.shared_string_settings, onAction = ::openSettings)
 			fix == null -> Notice(R.string.mine_location_looking)
 			else -> null
 		}

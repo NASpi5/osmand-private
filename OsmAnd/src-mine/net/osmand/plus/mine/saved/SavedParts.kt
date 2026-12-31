@@ -178,11 +178,11 @@ internal fun SavedTexts(place: SavedPlace, modifier: Modifier) {
 	}
 }
 
-/** What can be done with a saved place. */
-internal fun placeOptions(place: SavedPlace, edits: SavedEdits, night: Boolean): List<Pair<Int, () -> Unit>> = listOf(
+/** What can be done with a saved place. [list]: the one that its row is in, null for a row among those of all lists. */
+internal fun placeOptions(place: SavedPlace, list: SavedList?, edits: SavedEdits, night: Boolean): List<Pair<Int, () -> Unit>> = listOf(
 	R.string.mine_saved_describe to { edits.askDescription(place.point) },
-	R.string.mine_saved_move to { edits.move(place.point, night) },
-	R.string.mine_saved_remove to { edits.remove(place.point) })
+	R.string.mine_saved_edit_lists to { edits.move(place.point, night) },
+	R.string.mine_saved_remove to { edits.remove(place.point, list) })
 
 /** The three dots at the end of a row, and the menu they open. [about]: the name of what it is for. */
 @Composable
@@ -211,19 +211,19 @@ internal fun Options(about: String, options: List<Pair<Int, () -> Unit>>) {
 /** For a while after a place was removed: the way to have it back. */
 @Composable
 internal fun Removed(edits: SavedEdits, night: Boolean, modifier: Modifier) {
-	val point = edits.removed ?: return
+	val gone = edits.removed ?: return
 	val colors = MaterialTheme.colorScheme
 	val context = LocalContext.current
-	LaunchedEffect(point) {
+	LaunchedEffect(gone) {
 		delay(timeToAct(context, UNDO_MILLIS))
-		if (edits.removed === point) {
+		if (edits.removed === gone) {
 			edits.forget()
 		}
 	}
 	Surface(modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(8.dp), color = colors.inverseSurface,
 		contentColor = colors.inverseOnSurface, shadowElevation = 4.dp) {
 		Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Text(stringResource(R.string.mine_saved_removed), Modifier.weight(1f).padding(vertical = 14.dp),
+			Text(gone.says(context), Modifier.weight(1f).padding(vertical = 14.dp),
 				style = MaterialTheme.typography.bodyMedium)
 			TextButton(onClick = edits::undo) {
 				// The blue around it is made for the other ground

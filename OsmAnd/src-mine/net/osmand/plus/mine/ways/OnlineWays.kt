@@ -8,8 +8,10 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.R
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
 import net.osmand.plus.mine.directions.Pace
+import net.osmand.plus.mine.isShutOut
 import net.osmand.plus.mine.isTooSlow
 import net.osmand.plus.mine.patience
 import net.osmand.plus.mine.traffic.avoidedBy
@@ -28,12 +30,14 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Supplier
 
 /**
@@ -57,10 +61,21 @@ class OnlineWays(private val app: OsmandApplication) {
 
 	private class WayException(val failure: Failure, reason: String, val isPassing: Boolean = false) : IOException(reason)
 
+	/** The trip that the server had no way for. */
+	private class Missed(val start: LatLon, val stops: List<LatLon>, val end: LatLon, val failure: Failure) {
+
+		/** Whether it is of no use to ask for that one: OsmAnd tries again by itself all the time, as long as it has no route. */
+		fun saysAll(params: RouteCalculationParams): Boolean = !failure.isPassing && params.onlyStartPointChanged && params.end == end && params.intermediates.orEmpty() == stops
+			&& MapUtils.getDistance(start, params.start.latitude, params.start.longitude) < STILL_THERE_M
+	}
+
 	private val preferences = app.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
 	/** By the mode that somebody wants to go by: where to, and what went wrong. */
-	private val failures = ConcurrentHashMap<String, Pair<LatLon, Failure>>()
+	private val failures = ConcurrentHashMap<String, Missed>()
+
+	/** Somebody is on the way without one because the server could not be asked. OsmAnd tries again every two minutes in the end, which is long at a crossing. */
+	private val backOnline = BackOnline(app, null, ::findMissed)
 
 	private var askedAt = 0L
 
@@ -98,27 +113,43 @@ class OnlineWays(private val app: OsmandApplication) {
 		}
 	}
 
+	private fun findMissed() {
+		val routing = app.routingHelper
+		if (!routing.isFollowingMode) {
+			backOnline.follow(false)
+		} else if (!routing.isRouteCalculated || routing.isDeviatedFromRoute || routing.isRouteOld) {
+			routing.recalculateRouteDueToSettingsChange(false)
+		}
+	}
+
 	/** Where the phone has [found] nothing: what the server answers, the way that is there already, or why there is none. */
 	private fun beyond(found: RouteCalculationResult, question: WayQuestion?, params: RouteCalculationParams): RouteCalculationResult {
 		val key = params.mode.stringKey
-		val failure = if (question == null) null else try {
-			return ask(question, params, found.missingMapsCalculationResult?.missingMapsRoutingContext).also { failures.remove(key) }
+		val before = failures[key]
+		val failure = if (question == null) null else if (before?.saysAll(params) == true) before.failure else try {
+			return ask(question, params, found.missingMapsCalculationResult?.missingMapsRoutingContext).also {
+				failures.remove(key)
+				app.runInUIThread { backOnline.follow(false) }
+			}
 		} catch (e: WayException) {
 			LOG.info("Way online: ${e.failure}, ${e.message}")
 			e.failure
 		} catch (e: IOException) {
 			// Not its message: that can have an address in it
 			LOG.info("Way online: ${e.javaClass.simpleName}")
-			if (e.isTooSlow) Failure.NO_ANSWER else Failure.NO_CONNECTION
+			if (e.isTooSlow || e.isShutOut(app)) Failure.NO_ANSWER else Failure.NO_CONNECTION
 		} catch (e: InterruptedException) {
 			return found
+		}
+		if (failure == Failure.NO_CONNECTION && app.routingHelper.isFollowingMode) {
+			app.runInUIThread { backOnline.follow(true) }
 		}
 		if (isKept(params, failure)) {
 			// Without a word of maps: OsmAnd keeps the route that is there then, and tries again
 			return RouteCalculationResult(app.getString((failure ?: Failure.NO_WAY).title))
 		}
-		if (failure != null) {
-			failures[key] = params.end to failure
+		if (failure != null && params.start != null) {
+			failures[key] = Missed(LatLon(params.start.latitude, params.start.longitude), params.intermediates.orEmpty().toList(), params.end, failure)
 		}
 		return found
 	}
@@ -160,7 +191,7 @@ class OnlineWays(private val app: OsmandApplication) {
 	fun isLooking(progress: RouteCalculationProgress?): Boolean = progress != null && looking === progress
 
 	/** Why the server has no way to that place by that mode, the last time that it was asked. */
-	fun failureOf(mode: ApplicationMode, end: LatLon): Failure? = failures[mode.stringKey]?.takeIf { it.first == end }?.second
+	fun failureOf(mode: ApplicationMode, end: LatLon): Failure? = failures[mode.stringKey]?.takeIf { it.end == end }?.failure
 
 	/** Whether the phone could ask for one by that mode. */
 	fun canFind(mode: ApplicationMode): Boolean = meansOf(mode) != null
@@ -291,16 +322,23 @@ class OnlineWays(private val app: OsmandApplication) {
 			}
 			askedAt = SystemClock.elapsedRealtime()
 			val connection = URL(preferences.getString(ADDRESS, null) ?: SERVER).openConnection() as HttpURLConnection
-			val answer = FutureTask { send(connection, question.write()) }
+			val isReached = AtomicBoolean()
+			val answer = FutureTask { send(connection, question.write(), isReached) }
 			Thread(answer, "Way online").start()
 			while (true) {
 				try {
 					return answer.get(LOOK_MS, TimeUnit.MILLISECONDS)
 				} catch (e: TimeoutException) {
-					if (progress.isCancelled) {
+					// Android takes its own time to look up where the server is, whatever it was told of time. Until then nobody hears which maps would do
+					val isOut = !isReached.get() && SystemClock.elapsedRealtime() - askedAt > patience(REACH_MS)
+					if (progress.isCancelled || isOut) {
 						connection.disconnect()
 					}
 					stopIf(progress)
+					if (isOut) {
+						// As a connection that nobody takes in time: whoever waits for one is told once there is one again
+						throw SocketTimeoutException("no connect in time")
+					}
 				} catch (e: ExecutionException) {
 					val cause = e.cause
 					if (cause is WayException && cause.isPassing && again < TRIES - 1) {
@@ -320,7 +358,7 @@ class OnlineWays(private val app: OsmandApplication) {
 	}
 
 	/** The places are in what is sent, and not in the address, which a server writes down. */
-	private fun send(connection: HttpURLConnection, question: String): String {
+	private fun send(connection: HttpURLConnection, question: String, isReached: AtomicBoolean): String {
 		connection.requestMethod = "POST"
 		connection.doOutput = true
 		connection.connectTimeout = patience(CONNECT_MS)
@@ -330,6 +368,8 @@ class OnlineWays(private val app: OsmandApplication) {
 		connection.setRequestProperty("User-Agent", PLAIN_CLIENT_NAME)
 		// Valhalla's makers ask every app to say in this which one it is
 		connection.setRequestProperty("X-Client-Id", CLIENT)
+		connection.connect()
+		isReached.set(true)
 		connection.outputStream.use { it.write(question.toByteArray()) }
 		// The page on privacy shows what was asked: the address alone says nothing of it here
 		app.onlineDoor.sent.add(connection.url, question)
@@ -364,7 +404,8 @@ class OnlineWays(private val app: OsmandApplication) {
 		/** Another in place of the server: only the test writes one, which has a server of its own. */
 		private const val ADDRESS = "address"
 
-		private const val CONNECT_MS = 10_000
+		private const val CONNECT_MS = 5000
+		private const val REACH_MS = 6000
 		private const val READ_MS = 20_000
 		private const val LOOK_MS = 50L
 		/** At least so long from one question to the next, and to the same once more when the server had too much to do. */
@@ -375,6 +416,7 @@ class OnlineWays(private val app: OsmandApplication) {
 		private const val MOVING_M_S = 2.5f
 		private const val MAP_STEP_M = 12_000f
 		private const val STILL_NEAR_M = 1000.0
+		private const val STILL_THERE_M = 100.0
 		/** As OsmAnd's router has them. */
 		private const val AVOID_STAIRS = "avoid_stairs"
 		private const val AVOID_BORDERS = "avoid_borders"

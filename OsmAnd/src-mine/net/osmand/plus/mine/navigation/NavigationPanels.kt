@@ -187,7 +187,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		} else {
 			state.turn = null
 			state.distance = ""
-			state.street = if (routing.isRouteCalculated) app.getString(R.string.mine_follow_route) else ""
+			state.street = if (routing.isRouteCalculated || routing.isPublicTransportMode) app.getString(R.string.mine_follow_route) else ""
 		}
 		if (direction !== this.next) {
 			this.next = direction
@@ -196,12 +196,14 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 			tellLater()
 		}
 		tellThen(next, route)
-		val seconds = routing.leftTime
 		state.metresLeft = routing.leftDistance
 		state.load = traffic.of(route)?.load
-		state.timeLeft = OsmAndFormatter.getFormattedDuration(seconds.toLong(), app)
-		state.distanceLeft = format(routing.leftDistance)
-		state.arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
+		if (routing.isPublicTransportMode) tellRide() else {
+			val seconds = routing.leftTime
+			state.timeLeft = OsmAndFormatter.getFormattedDuration(seconds.toLong(), app)
+			state.arrival = DateFormat.getTimeFormat(activity).format(Date(System.currentTimeMillis() + seconds * 1000L))
+			state.about = "${format(routing.leftDistance)} · ${state.arrival}"
+		}
 		state.stop = app.targetPointsHelper.intermediatePoints.firstOrNull()?.onlyName
 		if (state.stop == null) {
 			state.asking = false
@@ -209,6 +211,14 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 		state.said = voice.said
 		tellPlace()
 		refreshSpeed()
+	}
+
+	/** By one of the phone's own public transport lines there is no way that OsmAnd leads along, and nobody knows when one is there: the lines are told, and where they lead to. */
+	private fun tellRide() {
+		val lines = app.transportRoutingHelper.activeRoute?.segments.orEmpty().mapNotNull { it.route?.ref }.filter { it.isNotEmpty() }.distinct()
+		state.timeLeft = lines.joinToString(", ").ifEmpty { app.routingHelper.appMode.toHumanString() }
+		state.arrival = ""
+		state.about = app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty()
 	}
 
 	/** Another route is followed from now on. */
@@ -281,7 +291,7 @@ class NavigationPanels(private val activity: MapActivity, private val traffic: T
 			fixedAt = now
 		}
 		return when {
-			!app.routingHelper.isRouteCalculated -> app.getString(R.string.mine_rerouting)
+			!app.routingHelper.isRouteCalculated && !app.routingHelper.isPublicTransportMode -> app.getString(R.string.mine_rerouting)
 			location == null || now - fixedAt > LOST_MS -> app.getString(R.string.mine_notice_no_location)
 			app.routingHelper.isRouteBeingCalculated && app.routingHelper.isDeviatedFromRoute -> app.getString(R.string.mine_rerouting)
 			else -> null

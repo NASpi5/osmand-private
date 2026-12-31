@@ -92,7 +92,8 @@ public class ProxySettingsFragment extends BaseSettingsFragment {
 		if (view == null) {
 			return;
 		}
-		boolean enabled = settings.isProxyEnabled();
+		// Mapsand: also while it is not used, because the app goes through Tor, by a VPN only or not at all
+		boolean enabled = settings.isProxyWanted();
 		View selectableView = view.findViewById(R.id.selectable_item);
 
 		SwitchCompat cbSwitch = selectableView.findViewById(R.id.switchWidget);
@@ -173,7 +174,7 @@ public class ProxySettingsFragment extends BaseSettingsFragment {
 	}
 
 	private void switchProxyState() {
-		if (settings.isProxyEnabled()) {
+		if (settings.isProxyWanted()) {
 			disableProxy();
 		} else {
 			askEnableProxy();

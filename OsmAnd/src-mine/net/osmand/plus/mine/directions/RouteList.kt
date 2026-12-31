@@ -6,10 +6,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import net.osmand.Location
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
@@ -17,6 +17,7 @@ import net.osmand.data.QuadRect
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.BackOnline
 import net.osmand.plus.mine.distanceText
 import net.osmand.plus.mine.map.keptComposeView
 import net.osmand.plus.mine.privacy.noConnectionText
@@ -33,32 +34,26 @@ import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
-import net.osmand.plus.track.helpers.GpxUiHelper
-import net.osmand.plus.utils.OsmAndFormatter
 import net.osmand.router.MissingMapsCalculationResult
 import java.util.Date
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * A way to go, in words. [hours]: when one is there, and when one leaves if that is not now. [aside]: the one of them that is not given.
- * [rank]: how it does among the others, null without any; [via]: the road that tells it from them.
- * [isRoute]: it is the one that is chosen. [traffic]: null where nobody tells of it.
+ * [rank]: how it does among the others, and what speaks for it beside them, null without any; [via]: the road that tells it from them.
+ * [isRoute]: it is the one that is chosen. [traffic]: null where nobody tells of it. [roads]: what they are like by bicycle.
  */
 class RouteLine(val way: RouteWay, val isRoute: Boolean, val seconds: Int, val distance: String, val hours: String, val aside: String,
-	val rank: String?, val via: String?, val traffic: WayTraffic?) {
+	val rank: String?, val via: String?, val traffic: WayTraffic?, val roads: String?) {
 
 	/** The same way, once it is the chosen one or no longer. */
-	fun asRoute(isRoute: Boolean) = RouteLine(way, isRoute, seconds, distance, hours, aside, rank, via, traffic)
+	fun asRoute(isRoute: Boolean) = RouteLine(way, isRoute, seconds, distance, hours, aside, rank, via, traffic, roads)
 
 	/** How many lines it has in the list. */
-	val height: Int get() = if (isRoute) 0 else 1 + (if (rank == null && via == null) 0 else 1) + if (traffic?.about == null) 0 else 1
+	val height: Int get() = if (isRoute) 0 else 1 + (if (rank == null && via == null) 0 else 1) + (if (roads == null) 0 else 1) + if (traffic?.about == null) 0 else 1
 }
-
-/** The hills on the way: in a word, up and down in all, and the heights along it from 0 (lowest) to 1. */
-class RouteClimb(@StringRes val about: Int, val up: String, val down: String, val heights: List<Float>)
 
 /**
  * Why there is no way to list, and what can be done about it: one thing first, and perhaps something [instead]. [note]: what one has to know of that before. It stands
@@ -68,6 +63,9 @@ class RouteTrouble(val title: String, val about: String, val action: String, @Dr
 	val note: String = "", val act: () -> Unit) {
 
 	class Instead(val action: String, @DrawableRes val icon: Int, val act: () -> Unit)
+
+	/** It says the same, and offers the same. */
+	fun isAs(other: RouteTrouble): Boolean = title == other.title && about == other.about && action == other.action && note == other.note && instead?.action == other.instead?.action
 }
 
 /** What the list of ways shows. */
@@ -79,6 +77,8 @@ class RouteListState {
 	var isLate by mutableStateOf(false)
 	var trouble by mutableStateOf<RouteTrouble?>(null)
 	var climb by mutableStateOf<RouteClimb?>(null)
+	/** What one rides on, by bicycle. Null for all others. */
+	var roads by mutableStateOf<WayRoads?>(null)
 	var steps by mutableStateOf(emptyList<RouteStep>())
 	/** All the steps are listed, however many. */
 	var allSteps by mutableStateOf(false)
@@ -119,8 +119,9 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	private val card = RouteListCard(activity, this)
 	private val view = lazy { keptComposeView(activity) { RouteListUi(this) } }
 
-	/** The route whose hills and steps are in the list, or on their way into it. */
+	/** The route whose hills and steps are in the list, or on their way into it, and what is known of it once they are there. */
 	private var told: RouteCalculationResult? = null
+	private var facts: WayFacts? = null
 
 	/** The maps that it would take to find that route on the phone, for OsmAnd's page of them. */
 	private var maps: MissingMapsCalculationResult? = null
@@ -131,6 +132,13 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** A route was being worked out since the list was last without trouble: what went wrong was that one. */
 	private var began = false
+
+	/** The way of travelling that there was none for. */
+	private var troubleMode: ApplicationMode? = null
+
+	/** A server was to be asked for the way and could not be. */
+	private val backOnline = BackOnline(app, activity.lifecycle, ::findMissed)
+	private val again = Runnable { if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) findMissed() else findMissedLater() }
 
 	private val late = Runnable { state.isLate = state.finding }
 	private val giveUp = Runnable { giveUp() }
@@ -150,11 +158,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (end != to || isElsewhere(from)) {
 			// Another trip: the last one says nothing about it
 			end = to
-			told = null
 			began = false
-			state.lines = emptyList()
-			state.steps = emptyList()
-			state.climb = null
+			forget()
 			state.trouble = null
 		}
 		start = from
@@ -183,11 +188,22 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			// Also one of the ways that the map shows already: it stays as it is then, see MapFit
 			wantsFit = true
 			told = route
+			facts = null
 			tell(route)
 		} else if (state.lines.size != before) {
 			fitSheet()
 			wantsFit = true
 		}
+	}
+
+	/** Nothing is listed any more. */
+	private fun forget() {
+		told = null
+		facts = null
+		state.lines = emptyList()
+		state.steps = emptyList()
+		state.climb = null
+		state.roads = null
 	}
 
 	private fun isElsewhere(from: Location?): Boolean {
@@ -201,8 +217,11 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val isUnderWay = routing.isRouteBeingCalculated
 		if (isUnderWay) {
 			began = true
-			state.trouble = null
-		} else if (state.trouble != null) {
+			if (troubleMode != routing.appMode) {
+				// OsmAnd tries again by itself now and then: what was wrong stays there until something else is known
+				state.trouble = null
+			}
+		} else if (state.trouble != null && !began) {
 			// It is said already why there is none, and nothing more is on its way
 			return
 		}
@@ -231,6 +250,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		state.finding = false
 		state.isLate = false
 		state.trouble = null
+		backOnline.follow(false)
+		main.removeCallbacks(again)
 	}
 
 	/** Says why there is no way, in place of the list. */
@@ -242,14 +263,43 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		began = false
 		state.finding = false
 		state.isLate = false
-		state.lines = emptyList()
-		state.steps = emptyList()
-		state.climb = null
-		told = null
-		state.trouble = if (routing.lastFixedLocation != null) noWay() else RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
+		forget()
+		val before = state.trouble
+		val trouble = if (routing.lastFixedLocation != null) noWay() else RouteTrouble(app.getString(R.string.mine_way_no_start), app.getString(R.string.mine_way_no_start_about),
 			app.getString(R.string.mine_choose_start), act = chooseStart)
-		// The sheet makes room for it
-		activity.mapRouteInfoMenu.updateMenu()
+		state.trouble = trouble
+		troubleMode = routing.appMode
+		val isMissed = failure == OnlineWays.Failure.NO_CONNECTION || failure == OnlineWays.Failure.NO_ANSWER
+		backOnline.follow(isMissed)
+		if (isMissed) findMissedLater() else main.removeCallbacks(again)
+		if (before == null || !before.isAs(trouble)) {
+			// The sheet makes room for it
+			activity.mapRouteInfoMenu.updateMenu()
+		}
+	}
+
+	/** Why a server has no way either, if one was asked. */
+	private val failure: OnlineWays.Failure?
+		get() = if (online.isOn) routing.finalLocation?.let { online.failureOf(routing.appMode, it) } else null
+
+	private fun tryAgain() = routing.onSettingsChanged(true)
+
+	private fun findMissed() {
+		if (!routing.isRoutePlanningMode) {
+			// The directions were left meanwhile
+			backOnline.follow(false)
+		} else if (state.trouble != null && !routing.isPublicTransportMode && !routing.isRouteBeingCalculated) {
+			LOG.info("Directions: the way is asked for again")
+			tryAgain()
+		}
+	}
+
+	/** The server had too much to do, or was not to be reached though the phone is online: nobody should have to tap until it answers. */
+	private fun findMissedLater() {
+		main.removeCallbacks(again)
+		if (routing.isRoutePlanningMode) {
+			main.postDelayed(again, AGAIN_MILLIS)
+		}
 	}
 
 	/**
@@ -261,10 +311,10 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val missing = routing.route.missingMapsCalculationResult?.takeIf { it.hasMissingMaps() }
 		val lacking = missing?.getMissingMaps().orEmpty()
 		val names = inWords(namesOf(missing))
-		val failure = if (online.isOn) routing.finalLocation?.let { online.failureOf(mode, it) } else null
+		val failure = failure
 		LOG.info("Directions: the phone finds no way, ${lacking.size} maps are missing; online: ${if (!online.isOn) "off" else failure ?: "not asked"}")
 		val download = missing?.let { RouteTrouble.Instead(app.getString(R.string.mine_way_get_maps), R.drawable.mine_ic_download, ::getMaps) }
-		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh) { routing.onSettingsChanged(true) }
+		val again = RouteTrouble.Instead(app.getString(R.string.mine_way_try_again), R.drawable.mine_ic_refresh, ::tryAgain)
 		// The door that the app goes online by may be what keeps the question in
 		val shut = failure?.takeIf { it == OnlineWays.Failure.NO_CONNECTION }?.title?.let { usual -> noConnectionText(app, usual).takeIf { it != usual } }
 		val title = app.getString(when {
@@ -298,7 +348,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	private fun askOnline() {
 		LOG.info("Directions: ways are looked for online from now on")
 		online.isOn = true
-		routing.onSettingsChanged(true)
+		tryAgain()
 	}
 
 	/** OsmAnd's page with the maps for the trip. */
@@ -321,7 +371,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		if (!routing.isFollowingMode || !routing.route.isCalculated) {
 			if (!routing.route.isCalculated || online.hasTold(routing.route)) {
 				LOG.info("Directions: the maps are others now, the way is looked for anew")
-				routing.onSettingsChanged(true)
+				tryAgain()
 			}
 		} else if (state.lacking.isNotEmpty()) {
 			// The way that is followed stays. The next one is the phone's, if it knows the roads by now
@@ -368,12 +418,42 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		val end = Date(start.time + seconds * 1000L)
 		val arrives = timeBeside(activity, end, start)
 		val isLater = time != null && !isOver
+		val roads = (way.facts ?: facts.takeIf { told === way.route })?.roads
+		val isByBicycle = isByBicycle(way.route.appMode)
 		return RouteLine(way, isRoute, seconds, distanceText(app, metres),
 			if (isLater) "${timeAndDay(activity, start)} – $arrives" else app.getString(R.string.mine_way_arrive, arrives),
-			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, timeBeside(activity, start, end)) else arrives, rank,
-			listOfNotNull(way.via?.let { app.getString(R.string.mine_way_via, it) }, if (way.hasTolls) app.getString(R.string.mine_way_tolls) else null,
-				if (way.hasFerry) app.getString(R.string.mine_way_ferry) else null).joinToString(" · ").ifEmpty { null }, planned.wordsFor(way.route, app))
+			if (isLater && time?.arriving == true) app.getString(R.string.mine_way_leave, timeBeside(activity, start, end)) else arrives,
+			inOne(rank, way.mark?.let { app.getString(it.title) }),
+			inOne(way.via?.let { app.getString(R.string.mine_way_via, it) }, if (way.hasTolls) app.getString(R.string.mine_way_tolls) else null,
+				if (way.hasFerry) app.getString(R.string.mine_way_ferry) else null, if (roads == null || isByBicycle) null else roughParts(roads)),
+			planned.wordsFor(way.route, app), if (roads == null || !isByBicycle) null else byBicycle(roads))
 	}
+
+	private fun inOne(vararg parts: String?): String? = parts.filterNotNull().joinToString(" · ").ifEmpty { null }
+
+	/** What a car or a walker has to know of the roads beforehand. */
+	private fun roughParts(roads: WayRoads): String? = inOne(if (roads.stairs > 0) app.getString(R.string.mine_way_stairs) else null,
+		if (roads.unpaved >= LEAST_UNPAVED_METRES) app.getString(R.string.mine_way_unpaved, distanceText(app, roads.unpaved.toInt())) else null)
+
+	/** "Stairs · 45% cycle lanes · 0.6 mi main roads": the stairs first, since the line may be cut where it ends. */
+	private fun byBicycle(roads: WayRoads): String {
+		val lanes = percent(roads.share(Ride.LANE))
+		val both = percent(roads.shareOnLanesOrPaths)
+		return listOfNotNull(if (roads.stairs > 0) app.getString(R.string.mine_way_stairs) else null, when {
+			both == 0 -> app.getString(R.string.mine_way_no_lanes)
+			lanes == 0 || both - lanes >= MANY_PATHS -> app.getString(R.string.mine_way_lanes_paths, both)
+			else -> app.getString(R.string.mine_way_lanes, lanes)
+		}, roads.metres(Ride.MAIN_ROAD).takeIf { it >= LEAST_MAIN_ROAD_METRES }?.let { app.getString(R.string.mine_way_main_roads, distanceText(app, it.toInt())) }).joinToString(" · ")
+	}
+
+	/** Under the bar of the roads: what slows a bicycle down. */
+	fun hurdles(roads: WayRoads): String? = inOne(
+		if (roads.pushed >= LEAST_PUSHED_METRES) app.getString(R.string.mine_way_push, distanceText(app, roads.pushed.toInt())) else null,
+		if (roads.stairs > 0) app.resources.getQuantityString(R.plurals.mine_way_flights, roads.stairs, roads.stairs) else null,
+		if (roads.unpaved >= LEAST_PUSHED_METRES) app.getString(R.string.mine_way_unpaved, distanceText(app, roads.unpaved.toInt())) else null)
+
+	/** The map knows the way's roads, or will in a moment: by bicycle there is a line on them, which keeps its room until then. */
+	val hasRoads: Boolean get() = isByBicycle(routing.appMode) && !online.hasTold(routing.route)
 
 	/** How long the chosen way takes at other hours, once those were asked about. */
 	val hours: List<PlannedTimes.Hour> get() = state.lines.firstOrNull { it.isRoute }?.let { planned.hoursOf(it.way.route) }.orEmpty()
@@ -391,15 +471,14 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	 * before it stay until then, so that the sheet does not shrink and grow.
 	 */
 	private fun tell(route: RouteCalculationResult) {
-		val mode = routing.appMode
-		val hills = mode.isDerivedRoutingFrom(ApplicationMode.BICYCLE) || mode.isDerivedRoutingFrom(ApplicationMode.PEDESTRIAN)
+		val isByBicycle = isByBicycle(routing.appMode)
 		val destination = app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty()
 		worker.execute {
-			var climb: RouteClimb? = null
+			var facts: WayFacts? = null
 			var all = emptyList<RouteStep>()
 			var maps: MissingMapsCalculationResult? = null
 			try {
-				climb = if (hills) climbOf(route) else null
+				facts = routes.factsOf(route)
 				all = steps.of(route, destination)
 				maps = online.mapsFor(route)
 			} catch (e: RuntimeException) {
@@ -407,45 +486,19 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			}
 			app.runInUIThread {
 				if (told === route) {
-					state.climb = climb
+					this.facts = facts
+					state.climb = facts?.climb
+					state.roads = facts?.roads?.takeIf { isByBicycle }
 					state.steps = all
 					state.allSteps = false
 					this.maps = maps
 					state.lacking = inWords(namesOf(maps))
 					fitSheet()
+					// With what its roads are like
+					refresh()
 				}
 			}
 		}
-	}
-
-	/** As OsmAnd counts what goes up and down; null where its maps know no heights. */
-	private fun climbOf(route: RouteCalculationResult): RouteClimb? {
-		val track = GpxUiHelper.makeGpxFromRoute(route, app)
-		val analysis = track.getAnalysis(0)
-		val points = track.tracks.firstOrNull()?.segments?.firstOrNull()?.points
-		if (!analysis.hasElevationData() || points == null || route.wholeDistance < LEAST_METRES) {
-			return null
-		}
-		val known = points.filter { !it.ele.isNaN() }
-		if (known.size < 2) {
-			return null
-		}
-		val lowest = known.minOf { it.ele }
-		// A street that rises by a step is not to look like a mountain
-		val range = maxOf(known.maxOf { it.ele } - lowest, LEAST_RANGE_METRES)
-		val every = maxOf(1, known.size / CHART_POINTS)
-		val heights = known.filterIndexed { index, _ -> index % every == 0 || index == known.lastIndex }
-			.map { ((it.ele - lowest) / range).toFloat() }
-		val upPerKm = analysis.diffElevationUp / (route.wholeDistance / 1000.0)
-		val downPerKm = abs(analysis.diffElevationDown) / (route.wholeDistance / 1000.0)
-		val steepness = maxOf(upPerKm, downPerKm)
-		val about = when {
-			steepness < FLAT_PER_KM -> R.string.mine_way_flat
-			steepness < HILLY_PER_KM -> R.string.mine_way_some_hills
-			else -> R.string.mine_way_hilly
-		}
-		return RouteClimb(about, OsmAndFormatter.getFormattedAlt(analysis.diffElevationUp, app),
-			OsmAndFormatter.getFormattedAlt(analysis.diffElevationDown, app), heights)
 	}
 
 	fun take(line: RouteLine) {
@@ -486,6 +539,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	fun show(step: RouteStep) = mapFit.look(step.place, STEP_METRES, isLow = true)
 
 	fun detach() {
+		backOnline.follow(false)
+		main.removeCallbacks(again)
 		main.removeCallbacks(late)
 		main.removeCallbacks(giveUp)
 		worker.shutdownNow()
@@ -502,16 +557,20 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 		const val MOST_NAMES = 4
 		const val OVER_MILLIS = 60_000L
 		const val IDLE_MILLIS = 700L
+		const val AGAIN_MILLIS = 60_000L
 		/** So much of the map around a step is shown, to each side. */
 		const val STEP_METRES = 90.0
-		const val CHART_POINTS = 80
-		const val LEAST_METRES = 200
-		const val LEAST_RANGE_METRES = 20.0
-		/** Metres up (or down) for each kilometre, on the whole way: one in a hundred is still flat to most. */
-		const val FLAT_PER_KM = 8.0
-		const val HILLY_PER_KM = 18.0
+		/** Percent of a way on paths that are shared with walkers, from which they are named beside its cycle lanes. */
+		const val MANY_PATHS = 10
+		const val LEAST_MAIN_ROAD_METRES = 300.0
+		const val LEAST_UNPAVED_METRES = 500.0
+		/** Less than that is a crossing, or the last steps to a door. */
+		const val LEAST_PUSHED_METRES = 100.0
 	}
 }
+
+/** Of a part from 0 to 1, in steps of five: how long a lane is, is not known better than that. */
+internal fun percent(part: Double): Int = (part * 20).roundToInt() * 5
 
 /** The card OsmAnd's directions sheet adds: our list, drawn by Compose. */
 class RouteListCard(mapActivity: MapActivity, private val list: RouteList) : MapBaseCard(mapActivity) {

@@ -1,5 +1,6 @@
 package net.osmand.plus.mine.place
 
+import android.net.Uri
 import androidx.annotation.WorkerThread
 import java.net.URLDecoder
 import java.text.Normalizer
@@ -24,18 +25,39 @@ class SharedPlace(private val app: OsmandApplication) {
 
 	/**
 	 * What a Google Maps link calls its place: "/maps/place/British+Museum,+Great+Russell+St,+London/data=...",
-	 * where the address follows the name. OsmAnd's parser only reads the pin. Null when there is no name: a pin
+	 * where the address follows the name. One of Apple's has it in "name=". OsmAnd's parser only reads the pin. Null when there is no name: a pin
 	 * dropped on the map has its coordinates there.
 	 */
 	fun nameIn(link: String): String? {
-		val part = NAME_IN_LINK.find(link)?.groupValues?.get(1) ?: return null
-		val text = try {
-			URLDecoder.decode(part, "UTF-8")
-		} catch (e: IllegalArgumentException) {
-			return null
-		}
+		val text = NAME_IN_LINK.find(link)?.let { found ->
+			try {
+				URLDecoder.decode(found.groupValues[1], "UTF-8")
+			} catch (e: IllegalArgumentException) {
+				null
+			}
+		} ?: LinkParts(link).takeIf { it.isApple }?.asked("name", "address") ?: return null
 		return text.substringBefore(',').trim().takeIf { name -> name.any { it.isLetter() } && '\u00B0' !in name }
 	}
+
+	/**
+	 * The spot of "geo:51.5,-0.12?q=King's Arms": OsmAnd's parser has only the words then. None in "geo:0,0?q=...", by which an app hands over
+	 * an address that it knows no more of.
+	 */
+	fun spotIn(link: String): LatLon? {
+		return SPOT_IN_LINK.find(link)?.let { spotOf(it.groupValues[1].replace("%2C", ",", ignoreCase = true)) }
+	}
+
+	/**
+	 * What is to be looked for by "geo:0,0?q=1+Strand". OsmAnd's parser ends "Marks & Spencer" at the "&", and has nothing
+	 * at all where a quotation mark stands in it. A label in brackets at the end is none of it.
+	 */
+	fun wordsIn(link: String): String? = WORDS_IN_LINK.find(link)?.let { found ->
+		Uri.decode(found.groupValues[1].replace('+', ' ')).filter { it != UNREADABLE }.replace(LABEL_AT_END, "").trim()
+	}
+
+	/** The place there that is called just [name]. The words beside a spot can be a whole address too, and no part of that is meant. */
+	@WorkerThread
+	fun findCalled(name: String?, at: LatLon): Amenity? = find(name, at.latitude, at.longitude)?.takeIf { match(it, words(name.orEmpty()))?.extra == 0 }
 
 	/**
 	 * The open place called [name] near the pin, if there is one. The closest name comes first ("National
@@ -147,6 +169,11 @@ class SharedPlace(private val app: OsmandApplication) {
 		/** Further off than this only a place with a Wikipedia article: a chain has its name on the next corner too. */
 		const val NEAR_M = 150
 
+		val SPOT_IN_LINK = Regex("^(?:osmand\\.)?geo:([^?;(]*)", RegexOption.IGNORE_CASE)
+		val WORDS_IN_LINK = Regex("^(?:osmand\\.)?geo:[^?]*\\?(?:.*&)?q=(.*?)(?=&[a-z]+=|$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+		val LABEL_AT_END = Regex("(?<=[^\\s(])\\s*\\([^()]*\\)\\s*$")
+		/** What Android makes of a sign that is not written as it should be, as the one in "100% Juice". */
+		const val UNREADABLE = '\uFFFD'
 		val NAME_IN_LINK = Regex("/maps/place/(?!data=)([^/@?]+)")
 		val MARKS = Regex("\\p{M}+")
 		val APOSTROPHES = Regex("['’ʼ]")

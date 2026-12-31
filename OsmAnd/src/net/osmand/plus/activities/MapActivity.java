@@ -161,6 +161,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 
 	public static final String INTENT_KEY_PARENT_MAP_ACTIVITY = "intent_parent_map_activity_key";
 	public static final String INTENT_PARAMS = "intent_prarams";
+	// Mapsand: whether what the activity was started for has been done, see dropDoneIntent
+	private static final String INTENT_IS_DONE = "mine_intent_is_done";
 
 	private static final int ZOOM_LABEL_DISPLAY = 16;
 	// Mapsand: 0, was 2. A place is as near as it was asked for, wherever the map was before
@@ -223,6 +225,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 	private Timer splashScreenTimer;
 	private boolean activityRestartNeeded;
 	private boolean stopped = true;
+	// Mapsand: whether that for which the activity was once started has been done, see dropDoneIntent
+	private boolean isFirstIntentDone;
 
 
 	private final StateChangedListener<Integer> mapScreenOrientationSettingListener = new StateChangedListener<Integer>() {
@@ -308,6 +312,7 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		getMapLayers().setMapActivity(this);
 
 		intentHelper = new IntentHelper(this);
+		dropDoneIntent(savedInstanceState);
 		intentHelper.parseLaunchIntents();
 
 		OsmandMapTileView mapView = getMapView();
@@ -444,7 +449,29 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		fragmentsHelper.removeFragment(ImportGpxBottomSheetDialogFragment.TAG);
 		fragmentsHelper.removeFragment(AdditionalActionsBottomSheetDialogFragment.TAG);
 		extendedMapActivity.onSaveInstanceState(this, outState);
+		outState.putBoolean(INTENT_IS_DONE, isFirstIntentDone || isIntentDone());
 		super.onSaveInstanceState(outState);
+	}
+
+	/**
+	 * Mapsand: an activity that Android makes anew gets the intent which once started it, and what another app had handed over with it was looked for once more each time
+	 * that Android had ended the app in between. One that was not dealt with yet stays, as when the activity makes itself anew. It is that first one also where others came
+	 * after it, a tap on the app's icon for one.
+	 */
+	private void dropDoneIntent(@Nullable Bundle savedInstanceState) {
+		Intent intent = getIntent();
+		isFirstIntentDone = savedInstanceState != null ? savedInstanceState.getBoolean(INTENT_IS_DONE)
+				: intent != null && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+		if (isFirstIntentDone) {
+			setIntent(new Intent());
+		}
+	}
+
+	/** Mapsand: whether it was cleared, see IntentHelper.clearIntent. */
+	private boolean isIntentDone() {
+		Intent intent = getIntent();
+		return intent == null || intent.getAction() == null && intent.getData() == null
+				&& (intent.getExtras() == null || intent.getExtras().isEmpty());
 	}
 
 	private void checkAppInitialization() {
@@ -567,6 +594,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
 		setIntent(intent);
+		isFirstIntentDone = true; // Mapsand
+		restoreNavigationHelper.putAwayOldTrip(); // Mapsand: before somebody is asked what the new way is to be for the trip that is on
 
 		fragmentsHelper.onNewIntent(intent);
 		importHelper.setUiActivity(this);
@@ -716,6 +745,7 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		updateBackPressedCallbackState();
 
 		importHelper.setUiActivity(this);
+		restoreNavigationHelper.putAwayOldTrip(); // Mapsand
 		app.getLocationProvider().ensureLatestLocation();
 
 		long time = System.currentTimeMillis();
@@ -1028,6 +1058,10 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		boolean editToShow = settings.getAndClearEditObjectToShow();
 		int status = settings.isRouteToPointNavigateAndClear();
 		String searchRequestToShow = settings.getAndClearSearchRequestToShow();
+		if (mine != null && latLonToShow != null && (mapLabelToShow != null || searchRequestToShow != null)) {
+			// Mapsand: that place is what somebody wants to see, and not where a trip is that began while the map was away
+			mine.getOldTrip().setNewToMap(false);
+		}
 		if (status != 0 || searchRequestToShow != null || latLonToShow != null) {
 			fragmentsHelper.dismissSettingsScreens();
 		}
@@ -1045,7 +1079,12 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 			trackDetailsMenu.show();
 		}
 		if (searchRequestToShow != null) {
-			fragmentsHelper.showQuickSearch(searchRequestToShow);
+			// Mapsand: on our own page, around the spot that came with the words
+			if (mine != null && mine.searchFor(this, searchRequestToShow, latLonToShow)) {
+				latLonToShow = null;
+			} else {
+				fragmentsHelper.showQuickSearch(searchRequestToShow);
+			}
 		}
 		if (latLonToShow != null) {
 			if (dashboardOnMap.isVisible()) {

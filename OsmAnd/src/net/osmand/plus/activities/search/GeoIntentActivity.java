@@ -12,12 +12,18 @@ import androidx.appcompat.app.ActionBar;
 
 import net.osmand.PlatformUtil;
 import net.osmand.data.Amenity;
+import net.osmand.data.LatLon;
 import net.osmand.data.PointDescription;
 import net.osmand.plus.OsmAndTaskManager;
 import net.osmand.plus.OsmandApplication;
 import net.osmand.plus.R;
 import net.osmand.plus.activities.MapActivity;
 import net.osmand.plus.base.OsmandListActivity;
+import net.osmand.plus.mine.map.MapScreenPlugin;
+import net.osmand.plus.mine.place.LinkPartsKt;
+import net.osmand.plus.mine.place.SearchLink;
+import net.osmand.plus.mine.place.WayLink;
+import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.util.Algorithms;
 import net.osmand.util.GeoParsedPoint;
@@ -51,7 +57,11 @@ public class GeoIntentActivity extends OsmandListActivity {
 					getString(R.string.searching_address));
 			GeoIntentTask task = new GeoIntentTask(intent, progress);
 
-			progress.setOnCancelListener(dialog -> task.cancel(true));
+			progress.setOnCancelListener(dialog -> {
+				task.cancel(true);
+				// Mapsand: there is nothing on this screen without it
+				finish();
+			});
 			progress.setCancelable(true);
 
 			OsmAndTaskManager.executeTask(task);
@@ -68,7 +78,15 @@ public class GeoIntentActivity extends OsmandListActivity {
 		private Amenity place;
 		@Nullable
 		private String placeName;
-		// Mapsand: what to say of a short link that nobody has followed
+		// Mapsand: words to look for, and the spot that came with them: "geo:51.5,-0.12?q=..."
+		@Nullable
+		private String words;
+		@Nullable
+		private LatLon spot;
+		// Mapsand: the way that the link asks for, which the map's screen opens
+		@Nullable
+		private WayLink way;
+		// Mapsand: what to say of a short link that nobody has followed, and of one without a place
 		private int unread;
 
 		private GeoIntentTask(@NonNull Intent intent, @Nullable ProgressDialog progress) {
@@ -116,11 +134,30 @@ public class GeoIntentActivity extends OsmandListActivity {
 								: R.string.mine_link_switched_off;
 						return null;
 					}
-					List<GeoParsedPoint> points = GeoPointParserUtil.parsePoints(url);
+					net.osmand.plus.mine.place.SharedPlace shared = new net.osmand.plus.mine.place.SharedPlace(app);
+					// Mapsand: a way, or a search, before the parser takes it for a place
+					way = PluginsHelper.isActive(MapScreenPlugin.class) ? WayLink.of(url) : null;
+					SearchLink search = way != null ? null : SearchLink.of(url);
+					if (search != null) {
+						words = search.getWords();
+						spot = search.getAt();
+					}
+					if (way != null || search != null) {
+						return null;
+					}
+					List<GeoParsedPoint> points = null;
+					try {
+						points = GeoPointParserUtil.parsePoints(url);
+					} catch (RuntimeException e) {
+						// Mapsand: a percent sign in the words, or a zoom that is none. The words and the spot can be read all the same
+						LOG.info("A link is not written as it should be");
+					}
 					// Mapsand: the place of that name by the pin, so that its sheet shows the place itself
 					GeoParsedPoint first = Algorithms.isEmpty(points) ? null : points.get(0);
-					if (first != null && first.isGeoPoint()) {
-						net.osmand.plus.mine.place.SharedPlace shared = new net.osmand.plus.mine.place.SharedPlace(app);
+					if (first != null && first.isGeoPoint() && first.getLatitude() == 0 && first.getLongitude() == 0) {
+						// What the parser has for "geo:0,0" and for a page of openstreetmap.org without a map
+						return null;
+					} else if (first != null && first.isGeoPoint()) {
 						placeName = Algorithms.isEmpty(first.getLabel()) ? shared.nameIn(url) : first.getLabel();
 						place = shared.find(placeName, first.getLatitude(), first.getLongitude());
 						// OsmAnd opens its maps once more right after the start, and has none of them for a moment
@@ -128,6 +165,17 @@ public class GeoIntentActivity extends OsmandListActivity {
 							Thread.sleep(400);
 							place = shared.find(placeName, first.getLatitude(), first.getLongitude());
 						}
+					} else {
+						words = shared.wordsIn(url);
+						if (words == null && first != null) {
+							words = first.getQuery();
+						}
+						spot = shared.spotIn(url);
+						if (spot == null && words != null && LinkPartsKt.spotOf(words) != null) {
+							spot = LinkPartsKt.spotOf(words);
+							words = null;
+						}
+						place = spot == null ? null : shared.findCalled(words, spot);
 					}
 					return points;
 				}
@@ -146,19 +194,29 @@ public class GeoIntentActivity extends OsmandListActivity {
 					LOG.error(e);
 				}
 			}
+			boolean isAsked = !Algorithms.isBlank(words);
+			boolean isPlaced = !Algorithms.isEmpty(points) && points.get(0) != null && points.get(0).isGeoPoint();
+			if (unread == 0 && way == null && !isPlaced && !isAsked && spot == null) {
+				unread = R.string.mine_link_no_place;
+			}
 			if (unread != 0) {
-				// Mapsand: nobody has said where a short link leads. It left an empty screen
+				// Mapsand: nobody has said where a short link leads, or it leads to no place. It left an empty screen
 				app.showToastMessage(unread);
 				MapActivity.launchMapActivityMoveToTop(GeoIntentActivity.this);
 				GeoIntentActivity.this.finish();
 				return;
 			}
-			if (Algorithms.isEmpty(points)) {
-				return;
-			}
 			try {
-				GeoParsedPoint point = points.get(0);
-				if (point != null && point.isGeoPoint()) {
+				GeoParsedPoint point = Algorithms.isEmpty(points) ? null : points.get(0);
+				MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
+				if (way == null && mine != null) {
+					// Mapsand: one of an earlier link may still wait for the map
+					mine.setLinkedWay(null);
+					mine.setPlaceHandedOver(true);
+				}
+				if (way != null && mine != null) {
+					mine.setLinkedWay(way);
+				} else if (point != null && point.isGeoPoint()) {
 					// Mapsand: close up, as Google Maps opens a place, unless the link gives a zoom
 					int zoom = point.getZoom() != GeoParsedPoint.NO_ZOOM ? point.getZoom()
 							: Math.max(settings.getLastKnownMapZoom(), PLACE_ZOOM);
@@ -172,15 +230,25 @@ public class GeoIntentActivity extends OsmandListActivity {
 						}
 						settings.setMapLocationToShow(point.getLatitude(), point.getLongitude(), zoom, pd);
 					}
-				} else {
-					Uri uri = intent.getData();
-					String searchString = point != null && point.isGeoAddress() ? point.getQuery() : uri.toString();
-					settings.setSearchRequestToShow(searchString);
+				} else if (place != null) {
+					// Mapsand: the words are the name of a place right there
+					settings.setMapLocationToShow(place.getLocation().getLatitude(), place.getLocation().getLongitude(),
+							PLACE_ZOOM, new net.osmand.plus.mine.place.SharedPlace(app).describe(place), true, place);
+				} else if (isAsked) {
+					if (spot != null) {
+						// Mapsand: they are looked for around there
+						settings.setMapLocationToShow(spot.getLatitude(), spot.getLongitude(), PLACE_ZOOM);
+					}
+					settings.setSearchRequestToShow(words);
+				} else if (spot != null) {
+					settings.setMapLocationToShow(spot.getLatitude(), spot.getLongitude(), PLACE_ZOOM,
+							new PointDescription(spot.getLatitude(), spot.getLongitude()));
 				}
 				MapActivity.launchMapActivityMoveToTop(GeoIntentActivity.this);
 				GeoIntentActivity.this.finish();
 			} catch (Exception e) {
 				LOG.error(e);
+				GeoIntentActivity.this.finish();
 			}
 		}
 	}

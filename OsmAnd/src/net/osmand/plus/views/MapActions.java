@@ -40,7 +40,6 @@ import net.osmand.plus.settings.backend.ApplicationMode;
 import net.osmand.plus.settings.backend.OsmandSettings;
 import net.osmand.plus.simulation.OsmAndLocationSimulation;
 import net.osmand.plus.utils.AndroidUtils;
-import net.osmand.router.GeneralRouter;
 import net.osmand.shared.gpx.GpxFile;
 import net.osmand.shared.gpx.primitives.WptPt;
 import net.osmand.util.MapUtils;
@@ -235,6 +234,11 @@ public class MapActions {
 			planRouteContext.setNavigationFromMarkers(false);
 			return planRouteContext.getSnappedMode();
 		}
+		return getUsualRouteMode(alongTrack);
+	}
+
+	/** Mapsand: the way of travelling that directions would have now, for who only wants to know it (mine.search.OwnWay): that of the markers is given once. */
+	public ApplicationMode getUsualRouteMode(boolean alongTrack) {
 		ApplicationMode mode = settings.DEFAULT_APPLICATION_MODE.get();
 		ApplicationMode selected = settings.APPLICATION_MODE.get();
 		if (selected != ApplicationMode.DEFAULT) {
@@ -264,15 +268,7 @@ public class MapActions {
 		if (activity != null) {
 			activity.getMapRouteInfoMenu().hide();
 		}
-		app.stopNavigation();
-		List<ApplicationMode> modes = ApplicationMode.values(app);
-		for (ApplicationMode mode : modes) {
-			if (settings.FORCE_PRIVATE_ACCESS_ROUTING_ASKED.getModeValue(mode)) {
-				settings.FORCE_PRIVATE_ACCESS_ROUTING_ASKED.setModeValue(mode, false);
-				settings.getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE, false).setModeValue(mode, false);
-				settings.getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE_FOR_TRUCK, false).setModeValue(mode, false);
-			}
-		}
+		app.stopNavigation(); // Mapsand: that closes the private roads again as well, whoever ends the trip
 	}
 
 	public void stopNavigation() {

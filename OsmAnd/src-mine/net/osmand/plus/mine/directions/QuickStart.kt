@@ -2,9 +2,11 @@ package net.osmand.plus.mine.directions
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.data.PointDescription
@@ -30,13 +32,26 @@ class QuickStart(private val activity: MapActivity) {
 	private var destination: LatLon? = null
 	private var mode: ApplicationMode? = null
 
+	/** When somebody has tapped for it. Of the clock that goes on while the phone sleeps. */
+	private var askedAt = 0L
+
 	private val late = Runnable {
-		if (isWaiting && isPlanned()) {
+		if (isWaiting && isPlanned() && isOnScreen) {
 			LOG.info("Quick start: no route yet, the directions come up")
 			activity.mapRouteInfoMenu.show()
 		}
 	}
-	private val tooLate = Runnable { giveUp() }
+	private val tooLate = Runnable {
+		// Else [onResume] does it: a sheet cannot come while the app is away
+		if (isOnScreen) {
+			giveUpLate()
+		}
+	}
+
+	/** The trip that somebody waits for. */
+	class Kept internal constructor(internal val destination: LatLon, internal val mode: ApplicationMode?, internal val askedAt: Long)
+
+	private val isOnScreen: Boolean get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
 	/** Whether a trip there can begin at once: the phone knows where it is, and nobody would first have to look how to come so far. */
 	fun isPossible(to: LatLon?): Boolean {
@@ -44,12 +59,18 @@ class QuickStart(private val activity: MapActivity) {
 		return to != null && !routing.isFollowingMode && !routing.isPauseNavigation && MapUtils.getDistance(to, here.latitude, here.longitude) < FARTHEST_METRES
 	}
 
+	/** The trip to that place is about to begin. */
+	fun isWaitingFor(to: LatLon?): Boolean = isWaiting && to != null && to == destination
+
 	fun start(to: LatLon, description: PointDescription?) {
-		if (isWaiting) {
+		if (isWaitingFor(to)) {
 			return
 		}
+		// It may be another place that somebody has tapped it for before
+		giveUp()
 		LOG.info("Quick start: the route is asked for")
 		destination = to
+		askedAt = SystemClock.elapsedRealtime()
 		val mode = activity.leadingMode
 		this.mode = mode
 		val targets = app.targetPointsHelper
@@ -59,6 +80,19 @@ class QuickStart(private val activity: MapActivity) {
 		isWaiting = true
 		handler.postDelayed(late, LATE_MILLIS)
 		handler.postDelayed(tooLate, TOO_LATE_MILLIS)
+	}
+
+	/** For the screen that comes once the phone is turned. Null if nobody waits. */
+	fun keep(): Kept? = destination?.takeIf { isWaiting }?.let { Kept(it, mode, askedAt) }
+
+	fun restore(kept: Kept) {
+		destination = kept.destination
+		mode = kept.mode
+		askedAt = kept.askedAt
+		isWaiting = true
+		val gone = SystemClock.elapsedRealtime() - askedAt
+		handler.postDelayed(late, (LATE_MILLIS - gone).coerceAtLeast(0))
+		handler.postDelayed(tooLate, (TOO_LATE_MILLIS - gone).coerceAtLeast(0))
 	}
 
 	/** Called when a route has come. */
@@ -78,6 +112,22 @@ class QuickStart(private val activity: MapActivity) {
 		}
 	}
 
+	/** The app is on the screen again. While it was not, nobody was told of a route, and nobody looks at a trip that would begin much later. */
+	fun onResume() {
+		if (isWaiting) {
+			if (SystemClock.elapsedRealtime() - askedAt < TOO_LATE_MILLIS) routeFound() else giveUpLate()
+		}
+	}
+
+	/** The trip does not begin by itself any more, but the directions are there for it. */
+	private fun giveUpLate() {
+		val isPlanned = isWaiting && isPlanned()
+		giveUp()
+		if (isPlanned && !activity.mapRouteInfoMenu.isVisible) {
+			activity.mapRouteInfoMenu.show()
+		}
+	}
+
 	/** Called as the map's controls come and go: nothing begins by itself once the directions were left or changed. */
 	fun follow() {
 		if (isWaiting && !isPlanned()) {
@@ -93,7 +143,7 @@ class QuickStart(private val activity: MapActivity) {
 
 	/** Whether it is still that trip which is planned. */
 	private fun isPlanned(): Boolean = routing.isRoutePlanningMode && !routing.isFollowingMode && routing.appMode == mode
-		&& app.targetPointsHelper.pointToNavigate?.latLon == destination && app.targetPointsHelper.intermediatePoints.isEmpty()
+		&& app.targetPointsHelper.run { pointToNavigate?.latLon == destination && pointToStart == null && intermediatePoints.isEmpty() }
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(QuickStart::class.java)

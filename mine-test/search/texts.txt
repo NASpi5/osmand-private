@@ -11,6 +11,7 @@
 # "%" tells where in London one gets each of the things of mine_things.txt.
 # "!" is a text that means nothing, or not yet: it only has to come to an end. And ">" has all that is to be in view of the list, with the
 # key that is pressed and in the end, "~" before what is only there in the end, and "!" before what is not to be.
+# In [An end of a way] a text is typed where a way begins or ends, or a link has it: one place is taken there, or the page stays with its list ("stays").
 
 [Kinds of places]
 coffee | Coffee | list
@@ -380,9 +381,14 @@ baker street | Baker Street.* | place,list
 The Shard, 32 London Bridge St, London SE1 9SG, UK | The Shard.*|32 London Bridge Street.* | place | 51.5045,-0.0865
 the shard, london | The Shard.* | place | 51.5045,-0.0865
 30 st mary axe | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
+30 st mary axe, london | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
+30 St Mary Axe, London EC3A 8BF | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
 30 St Mary Axe, London EC3A 8BF | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
 gherkin | .*Gherkin.*|30 St.? Mary Axe.* | place | 51.5145,-0.0803
 British Museum, Great Russell St, London WC1B 3DG, United Kingdom | (The )?British Museum | place | 51.5194,-0.1270
+# A message that somebody shares, with an address in it
+Hi all, it was good to see so many of you again. For Saturday we thought of a look at the river first, and then of something to eat at the Shard, which is at 32 London Bridge Street, London SE1 9SG. Be there by seven, and bring a coat, since it is cold up there. If it rains we go to the pub on the corner instead, and meet the others later on. | 32 London Bridge Street.*|The Shard.* | place | 51.5045,-0.0865
+The next talk is on the second of May in the large hall, 30 St Mary Axe, London EC3A 8BF, doors open at six, no tickets are needed, but please come in time as it was full by then the last two times | 30 St.? Mary Axe.*|.*Gherkin.* | place | 51.5145,-0.0803
 48 doughty street | 48 Doughty Street.*|.*Dickens.* | place | 51.5237,-0.1164
 1 canada square | (1|One) Canada Square.* | place | 51.5050,-0.0195
 sw1a 1aa | SW1A 1AA | place | 51.5010,-0.1416
@@ -400,6 +406,21 @@ carnaby street | Carnaby Street.* | list,place | 51.5131,-0.1390
 london, uk | London | place | 51.5074,-0.1278 20000
 51.5007, -0.1246 | 51.50.* | place | 51.5007,-0.1246
 9C3XGV2G+75 | .* | place | 51.5007,-0.1246
+# As the sheet of a dropped pin has them, with the town in place of the first four letters
+GV2G+75 London | .* | place | 51.50072,-0.12462 30
+GV5C+6Q London | .* | place | 51.5080,-0.1281 30
+FXHX+5C London | .* | place | 51.47788,-0.00147 30
+gv69+8r london | .* | place | 51.5108,-0.1304 30
+GV69+8R, London | .* | place | 51.5108,-0.1304 30
+GV2G+75 | .* | place | 51.50072,-0.12462 30
+8FW4V75V+8Q | .* | place | 48.85837,2.29448 30
+# Towns of several words, with their country, and with a namesake that is larger and far away
+QM25+64 St Albans | .* | place | 51.75056,-0.34219 30
+26MG+M9 Milton Keynes | .* | place | 52.03419,-0.77406 30
+QP3W+9C Oxford, UK | .* | place | 51.75344,-1.25394 30
+GV2G+75 London United Kingdom | .* | place | 51.50072,-0.12462 30
+F25H+G6 Reading | .* | place | 51.45881,-0.97194 30
+F9MW+H6 Windsor | .* | place | 51.48394,-0.60444 30
 
 [Numbers that the map may not have]
 37 oxford street | 37(-39)? Oxford Street | place | 51.5155,-0.1410 2000
@@ -1941,6 +1962,14 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! a to b
 ! to to to
 ! from to
+! https://www.example.org/what-is-on?in=london&for=families
+! www.example.org
+! write to jane@example.org
+! See you at the museum on Saturday then, we thought of the late opening, and of having something to eat before that somewhere around there, if everybody can be there by six or so. Is that all right?
+! Hello everybody, thanks for coming to the market in the square last week, it was good to see so many of you there with your children and your dogs. For the next one we want to have more music, and somebody who brings a tent in case it rains again. Who can help on the day before with the tables, and who has a van? Please write to us until Friday, so that we can tell the people at the town hall how many we are, and what we need from them. We look forward to it very much.
+! a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+! street road park station market square museum church bridge garden house hotel school college hospital theatre court place lane hill green gate row walk
+! Look at this one, it is the best market in all of the town, and there is so much to eat there that you will not want to go home again before the evening: https://www.example.org/the-market, and on Sundays there is music in the square
 ! from from
 ! from a to
 ! to heathrow
@@ -1961,6 +1990,13 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! directions from
 ! directions from soho
 ! directions from soho to
+
+[An address in the middle of a long message]
+@ 51.5080,-0.1281
+Hello everybody, the meeting is on Thursday at six in the evening, at 48 Doughty Street, London WC1N 2LX, please bring the papers from the last time, and something to write with if you can | 48 Doughty Street | place | 51.5237,-0.1164 200
+We are up in the tower at 22 Bishopsgate, Floor 14, London EC2N 4BQ, and it is best to come with the lift on the left. Ask for us at the desk, they know that you are on your way and will let you in | 22(-24)? Bishopsgate.* | place | 51.5144,-0.0829 300
+The parcel is with the neighbours. It was brought to Flat 3, 221B Baker Street, London NW1 6XE this morning, and somebody is there until eight in the evening, so there is no hurry at all with it | 221B Baker Street.*|.*Sherlock.* | place | 51.5238,-0.1586 200
+Dear all, the exhibition has moved. From Monday on you find it at Unit 7, 10 Downing Street, London SW1A 2AA, where it stays until the end of the month, every day but Tuesday, from ten to six | .*10 Downing Street.* | place | 51.5034,-0.1276 200
 
 [A place, and the first letters of a kind]
 @ 51.5080,-0.1281
@@ -2228,6 +2264,35 @@ supermarkt geöffnet | Supermarkets open now | list
 meat and fish | Meat and fish | list
 bacon and eggs in camden | Bacon and eggs in Camden.* | list
 
+[An end of a way]
+48 doughty street, london | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 doughty street | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 doughty street, london wc1n 2lx | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 Doughty Street, London, WC1N 2LX, United Kingdom | 48 Doughty Street | place | 51.5237,-0.1164 200
+221b baker street, london | 221B Baker Street | place | 51.5238,-0.1586 200
+10 downing street, london | 10 Downing Street | place | 51.5034,-0.1276 200
+10 downing street | 10 Downing Street | place | 51.5034,-0.1276 200
+30 st mary axe, london | 30 St\.? Mary Axe.*|The Gherkin | place | 51.5145,-0.0803 200
+tate modern | Tate Modern | place | 51.5076,-0.0994 300
+british museum, london | British Museum | place | 51.5194,-0.1270 300
+the shard, london | The Shard | place | 51.5045,-0.0865 300
+king's cross station | .*King.s Cross.* | place | 51.5308,-0.1238 500
+heathrow airport | .*Heathrow.* | place | 51.4700,-0.4543 4000
+doughty street, london | Doughty Street | place | 51.5237,-0.1164 500
+doughty street | Doughty Street | place | 51.5237,-0.1164 500
+oxford street, london | Oxford Street | place | 51.5150,-0.1440 1500
+wc1n 2lx | WC1N 2LX | place | 51.5237,-0.1164 300
+camden town | Camden Town | place | 51.5390,-0.1426 1500
+cambridge | Cambridge | place | 52.2053,0.1192 5000
+# Only the person can tell which of them is meant
+high street | High Street | stays
+10 high street | 10 High Street | stays
+10 high street, london | 10.* | stays
+tesco, london | Tesco.* | stays
+starbucks | Starbucks | stays
+# A pub and a park may be called so, and so are streets
+the green | The Green.* | stays
+
 # What neither the phone nor Wikipedia knows is looked for in all of the world, by all of what was typed: Photon has the answers
 [Anywhere in the world]
 trattoria mario firenze | Trattoria Mario | place | 43.7766,11.2545 300
@@ -2285,3 +2350,41 @@ restaurants via toledo napoli | Restaurants near Via Toledo | list
 restaurants in hallstatt | Restaurants in Hallstatt | list
 # And what is only a guess waits for that
 hotel miramonti corvara | .*Miramonti.* | place,list
+# As it stands on a letter: with the letters of a state, the floor and the door, and words for numbers
+1600 pennsylvania avenue nw, washington, dc 20500 | 1600 Pennsylvania Avenue.* | place | 38.8976,-77.0366 300
+350 5th avenue nyc | 350 5th Avenue | place | 40.7484,-73.9857 600
+350 fifth avenue new york | 350 5th Avenue | place | 40.7484,-73.9857 600
+350 5th avenue, 34th floor, new york | 350 5th Avenue | place | 40.7484,-73.9857 600
+apt 4b, 350 5th ave, new york, ny 10118 | 350 5th Avenue | place | 40.7484,-73.9857 600
+calle gran vía nº 28, 28013 madrid | (Calle )?Gran Vía 28 | place | 40.4201,-3.7017 500
+calle gran vía 28 madrid | (Calle )?Gran Vía 28 | place | 40.4201,-3.7017 500
+via toledo, 256, 80132 napoli na, italia | Via Toledo 256 | place | 40.8386,14.2483 300
+bahnhofstrasse 1 zürich zh | Bahnhofstrasse 1 | place | 47.3673,8.5399 500
+10 royal crescent bath great britain | 10 Royal Crescent | place | 51.3871,-2.3687 500
+joachim-friedrich-straße 43 a berlin | Joachim-Friedrich-Straße 43a | place | 52.4990,13.2960 300
+via roma 10 firenze | Via Roma | place,list | 43.7717,11.2537 500
+avinguda diagonal barcelona | Avinguda Diagonal | place | 41.4000,2.1700 6000
+# A town by its English name, and a sight by the one that people have for it
+starbucks florence | (Starbucks)? | place,list,nothing | 43.7750,11.2530 6000
+starbucks vienna | (Starbucks)? | place,list,nothing | 48.2100,16.3700 9000
+mcdonalds athens | (McDonald.?s)? | place,list,nothing | 37.9800,23.7200 9000
+la pedrera barcelona | Casa Milà|La Pedrera.* | place | 41.3953,2.1620 300
+the bean chicago | Cloud Gate | place,list,nothing | 41.8827,-87.6233 300
+stazione termini roma | Stazione Termini | place | 41.9010,12.5010 500
+roma termini | Roma Termini.* | place | 41.9010,12.5010 500
+東京駅 | 東京駅|Tokyo Station | place | 35.6812,139.7640 1000
+清水寺 | (清水寺)? | place,nothing | 34.9943,135.7844 500
+lidl newcastle | (Lidl)? | place,list,nothing | 54.9700,-1.6200 15000
+# A street of London that is written nearly so is meant before those of that very name in Birmingham and on the Bahamas
+delancy street | Delancey Street | place | 51.5370,-0.1440 900
+roseberry avenue | Rosebery Avenue | place | 51.5270,-0.1080 1200
+farrington road | Farringdon Road | place | 51.5230,-0.1070 1200
+# More than the name of a brand, and what is nearly the word for a kind of places
+nero vaniglia roma | Nero Vaniglia | place | 41.8670,12.4900 300
+# Of several by that name the key takes none, and the list has them
+trattoria da enzo | (Trattoria [Dd]a Enzo)? | nothing
+osteria del sole | (Osteria del Sole)? | nothing
+gelateria la carraia | ((Gelateria )?[Ll]a Carraia.*)? | place,nothing
+alchemist | .*Alchemist.* | place,list
+ciampino | Ciampino | place | 41.8000,12.6000 1500
+cassino | Cassino.* | place,list

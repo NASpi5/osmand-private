@@ -113,7 +113,12 @@ jobs:
           IMG="system-images;android-$API;google_apis;x86_64"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           [ "$API" = 34 ] || "$SDK/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-3[5-9][^ ]*;google_apis[^ ]*;x86_64' | sort -u || true
-          yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null
+          # Its download can arrive broken: run 52863422925
+          for go in 1 2 3; do
+            if yes | "$SDK/sdkmanager" --install "$IMG" emulator platform-tools >/dev/null; then break; fi
+            [ "$go" = 3 ] && { echo "::error::Android $API could not be fetched"; exit 1; }
+            sleep 20
+          done
           "$ANDROID_HOME/emulator/emulator" -version | head -1; ls -l /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n shots -k "$IMG" -d pixel_7 --force

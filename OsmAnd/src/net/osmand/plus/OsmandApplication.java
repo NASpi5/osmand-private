@@ -80,6 +80,7 @@ import net.osmand.plus.mapmarkers.MapMarkersHelper;
 import net.osmand.plus.measurementtool.MeasurementEditingContext;
 import net.osmand.plus.mine.engine.MapEngine;
 import net.osmand.plus.mine.privacy.OnlineDoor;
+import net.osmand.plus.mine.tor.TorProcess;
 import net.osmand.plus.myplaces.favorites.FavouritesHelper;
 import net.osmand.plus.myplaces.favorites.dialogs.FavoriteSortModesHelper;
 import net.osmand.plus.notifications.NotificationHelper;
@@ -255,7 +256,8 @@ public class OsmandApplication extends MultiDexApplication {
 	public void onCreate() {
 		// An isolated process (e.g. a WebView renderer) may not call getRunningAppProcesses() and must not init the app
 		boolean isolatedProcess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated();
-		if (isolatedProcess || RestartActivity.isRestartProcess(this)) {
+		// Mapsand: nor may the process in which only Tor runs
+		if (isolatedProcess || TorProcess.isThisOne() || RestartActivity.isRestartProcess(this)) {
 			return;
 		}
 		long timeToStart = System.currentTimeMillis();
@@ -300,7 +302,8 @@ public class OsmandApplication extends MultiDexApplication {
 		FileUtils.removeUnnecessaryFiles(this);
 
 		// Initialize shared library
-		net.osmand.shared.util.PlatformUtil.INSTANCE.initialize(this, new OsmAndContextImpl(this));
+		// Mapsand: by the app's own way online
+		net.osmand.shared.util.PlatformUtil.INSTANCE.initialize(this, new OsmAndContextImpl(this), () -> onlineDoor.getSelector());
 
 		localeHelper.onCreateApplication();
 		appInitializer.onCreateApplication();
@@ -595,7 +598,10 @@ public class OsmandApplication extends MultiDexApplication {
 	@Override
 	public void onLowMemory() {
 		super.onLowMemory();
-		resourceManager.onLowMemory();
+		// Mapsand: there is none in the process in which only Tor runs
+		if (resourceManager != null) {
+			resourceManager.onLowMemory();
+		}
 	}
 
 	@Override
@@ -936,15 +942,20 @@ public class OsmandApplication extends MultiDexApplication {
 		routingHelper.clearCurrentRoute(null, new ArrayList<LatLon>());
 		routingHelper.setRoutePlanningMode(false);
 		settings.LAST_ROUTING_APPLICATION_MODE = settings.APPLICATION_MODE.get();
-		ApplicationMode appMode = valueOfStringKey(settings.LAST_USED_APPLICATION_MODE.get(), ApplicationMode.DEFAULT);
-		if (getOsmandMap().getMapView().isCarView() && (appMode == null || !appMode.isAppModeDerivedFromCar())) {
-			ApplicationMode carMode = ApplicationMode.getFirstCarMode(this);
-			if (carMode != null) {
-				appMode = carMode;
-			}
-		}
-		settings.setApplicationMode(appMode);
+		setModeWithoutTrip(valueOfStringKey(settings.LAST_USED_APPLICATION_MODE.get(), ApplicationMode.DEFAULT));
+		settings.forgetPrivateAccess(); // Mapsand: was done only where a trip is ended on the map (MapActions)
 		targetPointsHelper.removeAllWayPoints(false, false);
+	}
+
+	/**
+	 * Mapsand: no trip is on any more, and the phone's map has its own mode, [usual]. The car's screen has one for cars as long as it is there. OsmAnd asked the map's view
+	 * for that, which stays the one of the car when the car is gone, and told that mode as the last used one: the phone's map had it for good then.
+	 */
+	public void setModeWithoutTrip(@NonNull ApplicationMode usual) {
+		boolean isInCar = carNavigationSession != null && carNavigationSession.hasStarted();
+		ApplicationMode carMode = isInCar && !usual.isAppModeDerivedFromCar() ? ApplicationMode.getFirstCarMode(this) : null;
+		settings.LAST_USED_APPLICATION_MODE.set(usual.getStringKey());
+		settings.setApplicationMode(carMode != null ? carMode : usual, false);
 	}
 
 	public void startApplication() {

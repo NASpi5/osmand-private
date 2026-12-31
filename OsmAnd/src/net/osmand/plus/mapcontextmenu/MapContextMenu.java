@@ -377,8 +377,13 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 				|| !update
 				|| thisObject == null && object != null
 				|| thisObject != null && object == null
-				|| (thisObject != null && !thisObject.getClass().equals(object.getClass()));
+				|| (thisObject != null && !thisObject.getClass().equals(object.getClass()))
+				// Mapsand: another spot of the map is no news about the one before: a sheet of where the phone is kept its heading for it
+				|| object instanceof LatLon && !latLon.equals(this.latLon)
+				// Mapsand: a place in several lists has a favourite for each, and the rows of one keep what was written about it there
+				|| net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(thisObject) != net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(object);
 
+		boolean isSameSpot = update && latLon.equals(this.latLon); // Mapsand
 		this.latLon = latLon;
 		this.object = object;
 
@@ -387,6 +392,8 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 		shouldUpdateMapDisplayPosition = true;
 
 		if (needAcquireMenuController) {
+			// Mapsand: the sheet stays as high as it is when its place gets saved, or is in another list. It fell back to its first height
+			int menuState = isSameSpot && menuController != null ? menuController.getCurrentMenuState() : 0;
 			if (menuController != null) {
 				menuController.setMapContextMenu(null);
 			}
@@ -396,6 +403,9 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 				return false;
 			}
 			menuController = getMenuController();
+			if (menuController != null && (menuController.getSupportedMenuStates() & menuState) != 0) {
+				menuController.setCurrentMenuState(menuState);
+			}
 		} else {
 			menuController.update(this.pointDescription, object, latLon);
 		}
@@ -1274,8 +1284,9 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity != null) {
 			PointDescription pointDescription = getPointDescription();
-			if (pointDescription.isLocation()
-					&& pointDescription.getName().equals(PointDescription.getAddressNotFoundStr(mapActivity))) {
+			// Mapsand: also while the address is still looked for. OsmAnd wrote "Looking up address…" into the menu's own description, and nobody took it out again
+			if (pointDescription.isLocation() && (Algorithms.isEmpty(pointDescription.getName())
+					|| pointDescription.getName().equals(PointDescription.getAddressNotFoundStr(mapActivity)))) {
 				return new PointDescription(PointDescription.POINT_TYPE_LOCATION, "");
 			} else {
 				return pointDescription;

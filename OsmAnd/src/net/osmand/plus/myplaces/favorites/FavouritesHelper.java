@@ -74,6 +74,8 @@ public class FavouritesHelper {
 	private volatile FavoriteFolderSnapshot favoriteFolderSnapshot;
 
 	private final Object bulkUpdateLock = new Object();
+	/** Mapsand: what is read at the start, and what is saved meanwhile, go into the same lists. Nothing slow is done under it, and no other lock is taken. */
+	private final Object listsLock = new Object();
 
 	private List<FavoritesListener> listeners = new ArrayList<>();
 	private final Map<FavouritePoint, AddressLookupRequest> addressRequestMap = new ConcurrentHashMap<>();
@@ -84,7 +86,7 @@ public class FavouritesHelper {
 		}
 	};
 
-	private boolean favoritesLoaded;
+	private volatile boolean favoritesLoaded; // Mapsand: volatile, a save on another thread asks for it
 	private long lastModifiedTime;
 
 	public FavouritesHelper(@NonNull OsmandApplication app) {
@@ -293,13 +295,20 @@ public class FavouritesHelper {
 		}
 
 		boolean changed = merge(extGroups, groups);
+		synchronized (listsLock) {
+			// Mapsand: what was saved before the files were read for the first time is one of them too
+			if (!favoritesLoaded) {
+				changed |= takeAlong(favoriteGroups, groups);
+			}
 
-		flatGroups = groups;
-		favoriteGroups = new ArrayList<>(groups.values());
+			flatGroups = groups;
+			favoriteGroups = new ArrayList<>(groups.values());
 
-		recalculateCachedFavPoints();
-		sortAll();
-		invalidateFavoriteFolderCache();
+			recalculateCachedFavPoints();
+			sortAll();
+			invalidateFavoriteFolderCache();
+			favoritesLoaded = true; // Mapsand: was at the end, and nothing is saved before it is set
+		}
 
 		File legacyExternalFile = fileHelper.getLegacyExternalFile();
 		// Force save favorites to file if internals are different from externals
@@ -314,8 +323,30 @@ public class FavouritesHelper {
 		} else {
 			updateLastModifiedTime();
 		}
-		favoritesLoaded = true;
 		notifyListeners();
+	}
+
+	/** Mapsand: takes the places that were saved in the first seconds of a start into those that were read from the files. */
+	private boolean takeAlong(@NonNull List<FavoriteGroup> early, @NonNull Map<String, FavoriteGroup> groups) {
+		for (FavoriteGroup earlyGroup : early) {
+			FavoriteGroup group = groups.get(earlyGroup.getName());
+			if (group == null) {
+				groups.put(earlyGroup.getName(), earlyGroup);
+				continue;
+			}
+			for (FavouritePoint point : earlyGroup.getPoints()) {
+				SpecialPointType type = point.getSpecialPointType();
+				if (type != null) {
+					// There is one home, one work and one parked car: the newest
+					group.getPoints().removeIf(before -> before.getSpecialPointType() == type);
+				} else {
+					point.setName(group.getUniquePointName(point.getName()));
+				}
+				point.setVisible(group.isVisible());
+				group.getPoints().add(point);
+			}
+		}
+		return !early.isEmpty();
 	}
 
 	private void applyPendingDeletions(@NonNull Map<String, FavoriteGroup> groups,
@@ -486,6 +517,8 @@ public class FavouritesHelper {
 				if (point.isHomeOrWork()) {
 					app.getLauncherShortcutsHelper().updateLauncherShortcuts();
 				}
+				// Mapsand: an address that comes later would make its group again
+				cancelAddressRequest(point);
 				removeFavouritePoint(point);
 			}
 			for (FavoriteGroup group : groupsToSync) {
@@ -499,6 +532,8 @@ public class FavouritesHelper {
 			for (FavoriteGroup g : groupsToDelete) {
 				tmpFlatGroups.remove(g.getName());
 				tmpFavoriteGroups.remove(g);
+				// Mapsand: as above
+				new ArrayList<>(g.getPoints()).forEach(this::cancelAddressRequest);
 				removeFavouritePoints(g.getPoints());
 				removeFromMarkers(g);
 				if (g.isPersonal()) {
@@ -537,6 +572,8 @@ public class FavouritesHelper {
 				group.getPoints().remove(p);
 				runSyncWithMarkers(group);
 			}
+			// Mapsand: an address that comes later would make its group again
+			cancelAddressRequest(p);
 			removeFavouritePoint(p);
 			if (p.isHomeOrWork()) {
 				app.getLauncherShortcutsHelper().updateLauncherShortcuts();
@@ -573,7 +610,8 @@ public class FavouritesHelper {
 		FavouritePoint point = getSpecialPoint(specialType);
 		if (point != null) {
 			point.setIconId(specialType.getIconId(app));
-			editFavourite(point, latLon.getLatitude(), latLon.getLongitude(), address);
+			// Mapsand: without one what was written about the place before goes too, was null: home was still called by the name of that
+			editFavourite(point, latLon.getLatitude(), latLon.getLongitude(), address == null ? "" : address);
 			lookupAddress(point);
 		} else {
 			point = new FavouritePoint(latLon.getLatitude(), latLon.getLongitude(), specialType.getName(), specialType.getCategory());
@@ -645,22 +683,27 @@ public class FavouritesHelper {
 		if (options.lookupAddress && !point.isAddressSpecified()) {
 			lookupAddress(point);
 		}
-		app.getSettings().SHOW_FAVORITES.set(true);
+		// Mapsand: one more does not bring all of them back to the map, as SHOW_FAVORITES.set(true) did. There is a switch for that
 
-		FavoriteGroup group = getOrCreateGroup(point, pointsGroup);
-		if (!pointName.isEmpty()) {
-			point.setVisible(group.isVisible());
-			if (SpecialPointType.PARKING == point.getSpecialPointType()) {
-				point.setColor(getParkingIconColor());
-			} else if (point.getColor() == 0) {
-				point.setColor(group.getColor());
+		FavoriteGroup group;
+		synchronized (listsLock) {
+			group = getOrCreateGroup(point, pointsGroup);
+			if (!pointName.isEmpty()) {
+				point.setVisible(group.isVisible());
+				if (SpecialPointType.PARKING == point.getSpecialPointType()) {
+					point.setColor(getParkingIconColor());
+				} else if (point.getColor() == 0) {
+					point.setColor(group.getColor());
+				}
+				group.getPoints().add(point);
+				addFavouritePoint(point);
+				invalidateFavoriteFolderCache();
 			}
-			group.getPoints().add(point);
-			addFavouritePoint(point);
-			invalidateFavoriteFolderCache();
+			if (options.sortAndSave) {
+				sortAll();
+			}
 		}
 		if (options.sortAndSave) {
-			sortAll();
 			saveCurrentPointsIntoFile(options.saveAsync);
 		}
 
@@ -820,6 +863,17 @@ public class FavouritesHelper {
 	}
 
 	private void saveFavoriteGroups(@NonNull List<FavoriteGroup> groups, boolean saveAllGroups, boolean async, @Nullable FavoritesListener listener) {
+		// Mapsand: in the first seconds of a start the files have places that were not read yet. They would count as deleted, all of them
+		if (saveAllGroups && !favoritesLoaded) {
+			addListener(new FavoritesListener() {
+				@Override
+				public void onFavoritesLoaded() {
+					removeListener(this);
+					saveCurrentPointsIntoFile(true, listener);
+				}
+			});
+			return;
+		}
 		updateLastModifiedTime();
 		FavoritesListener saveListener = listener == null ? saveFavoritesListener : new FavoritesListener() {
 			@Override
@@ -913,10 +967,12 @@ public class FavouritesHelper {
 		group.setColor(color);
 		group.setIconName(iconName);
 		group.setBackgroundType(backgroundType);
-		favoriteGroups = CollectionUtils.addToList(favoriteGroups, group);
-		Map<String, FavoriteGroup> tmpFlatGroups = new LinkedHashMap<>(flatGroups);
-		tmpFlatGroups.put(group.getName(), group);
-		flatGroups = tmpFlatGroups;
+		synchronized (listsLock) { // Mapsand
+			favoriteGroups = CollectionUtils.addToList(favoriteGroups, group);
+			Map<String, FavoriteGroup> tmpFlatGroups = new LinkedHashMap<>(flatGroups);
+			tmpFlatGroups.put(group.getName(), group);
+			flatGroups = tmpFlatGroups;
+		}
 		if (FavoriteGroup.isBaseFavoriteOrPersonalGroup(group.getName())) {
 			group.setPinned(true);
 		}
@@ -1035,6 +1091,12 @@ public class FavouritesHelper {
 	}
 
 	public void sortAll() {
+		synchronized (listsLock) { // Mapsand
+			sortLists();
+		}
+	}
+
+	private void sortLists() {
 		Collator collator = getCollator();
 		List<FavoriteGroup> tmpFavoriteGroups = new ArrayList<>(favoriteGroups);
 		Collections.sort(tmpFavoriteGroups, (lhs, rhs) -> lhs.isPersonal() ? -1

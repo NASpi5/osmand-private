@@ -12,6 +12,7 @@ import net.osmand.binary.BinaryMapIndexReader;
 import net.osmand.binary.GeocodingUtilities;
 import net.osmand.binary.GeocodingUtilities.GeocodingResult;
 import net.osmand.binary.RouteDataObject;
+import net.osmand.data.City;
 import net.osmand.data.LatLon;
 import net.osmand.plus.resources.BinaryMapReaderResource;
 import net.osmand.plus.resources.ResourceManager.BinaryMapReaderResourceType;
@@ -55,6 +56,8 @@ public class GeocodingLookupService {
 
 	private boolean searchDone;
 	private String lastFoundAddress;
+	// Mapsand: the town in that address, by which a short Plus Code goes
+	private City lastFoundCity;
 
 	// roads near a point: one routing context over the maps around the last point asked, used only
 	// from the lookup thread
@@ -380,7 +383,14 @@ public class GeocodingLookupService {
 		}
 
 		lastFoundAddress = result;
+		lastFoundCity = object == null ? null : object.city;
 		searchDone = true;
+	}
+
+	/** Mapsand: the town in the address that a request is just told of. */
+	@Nullable
+	public City getLastFoundCity() {
+		return lastFoundCity;
 	}
 
 	private class AddressLookupRequestsAsyncTask extends AsyncTask<AddressLookupRequest, AddressLookupRequest, Void> {

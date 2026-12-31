@@ -91,7 +91,8 @@ public class NavigationService extends Service {
 				if (isUsedBy(USED_BY_NAVIGATION)) {
 					carSession.startCarNavigation();
 				}
-				if (routingHelper.isRouteCalculated() && routingHelper.isPauseNavigation()) {
+				// Mapsand: a track that is recorded from now on is no reason to go on with this morning's trip
+				if (routingHelper.isRouteCalculated() && routingHelper.isPauseNavigation() && !routingHelper.isTripLongAgo()) {
 					routingHelper.resumeNavigation();
 				}
 			}

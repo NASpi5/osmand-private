@@ -1701,7 +1701,9 @@ public class OsmandSettings {
 		protected boolean setValue(Object prefs, Boolean val) {
 			boolean valueSaved = super.setValue(prefs, val);
 			if (valueSaved) {
-				NetworkUtils.setProxy(val ? PROXY_HOST.get() : null, val ? PROXY_PORT.get() : 0);
+				// Mapsand: not while the app goes through Tor, by a VPN only or not at all: the door hands it over once it is open again
+				boolean handOver = val && ctx.getOnlineDoor().isOpen();
+				NetworkUtils.setProxy(handOver ? PROXY_HOST.get() : null, handOver ? PROXY_PORT.get() : 0);
 			}
 			return valueSaved;
 		}
@@ -1712,7 +1714,12 @@ public class OsmandSettings {
 
 	public boolean isProxyEnabled() {
 		// Mapsand: only while the app goes online as any other, see mine.privacy.OnlineDoor
-		return PROXY_HOST.get() != null && PROXY_PORT.get() > 0 && ENABLE_PROXY.get() && ctx.getOnlineDoor().isOpen();
+		return isProxyWanted() && ctx.getOnlineDoor().isOpen();
+	}
+
+	// Mapsand: what its page shows and switches
+	public boolean isProxyWanted() {
+		return PROXY_HOST.get() != null && PROXY_PORT.get() > 0 && ENABLE_PROXY.get();
 	}
 
 	public final CommonPreference<String> USER_ANDROID_ID = new StringPreference(this, "user_android_id", "").makeGlobal();
@@ -3809,6 +3816,17 @@ public class OsmandSettings {
 			OsmandPreference<Boolean> preference = getAllowPrivatePreference(mode);
 			if (preference.getModeValue(mode) != allow) {
 				preference.setModeValue(mode, allow);
+			}
+		}
+	}
+
+	/** Mapsand: at the end of each trip. Private roads were open for that one alone (MapRouteCalculationProgressListener). */
+	public void forgetPrivateAccess() {
+		for (ApplicationMode mode : ApplicationMode.values(ctx)) {
+			if (FORCE_PRIVATE_ACCESS_ROUTING_ASKED.getModeValue(mode)) {
+				FORCE_PRIVATE_ACCESS_ROUTING_ASKED.setModeValue(mode, false);
+				getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE, false).setModeValue(mode, false);
+				getCustomRoutingBooleanProperty(GeneralRouter.ALLOW_PRIVATE_FOR_TRUCK, false).setModeValue(mode, false);
 			}
 		}
 	}

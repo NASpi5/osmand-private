@@ -43,7 +43,7 @@ internal class Outcome(
 internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: File, linesFile: File, private val answers: OnlineAnswers) : SearchHost {
 
 	private val thread = Executors.newSingleThreadExecutor { Thread(it, "search page") }
-	private val asker = Executors.newSingleThreadExecutor { Thread(it, "online") }
+	private val asker = Executors.newSingleThreadScheduledExecutor { Thread(it, "online") }
 	private val reader = Executors.newSingleThreadExecutor { Thread(it, "nearest") }
 	override val kinds = PlaceKinds({ kindsFile.inputStream() }, { thingsFile.inputStream() })
 	private val lines = TflLines { linesFile.bufferedReader() }
@@ -57,7 +57,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 	override val services = OnlineSearch(android.content.Context(), answers)
 	override val world = WorldPlaces(answers, maps::covers)
 	override val photon = Photon(android.content.Context(), answers)
-	override val isChoosing: Boolean get() = false
+	/** The text is for an end of a way, and not for the map. */
+	override var isChoosing = false
 	override var above = emptyList<RowAbove>()
 
 	/** What was opened before: it has a row above the list for each text that it fits. */
@@ -92,6 +93,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 			field = value
 			endIfDone()
 		}
+
+	override var mayTell = true
+		private set
 
 	/** Null if it does not come to an end. [goesOn]: the text is the last one with more to it, and the list has that still. */
 	fun search(text: String, submitted: Boolean, goesOn: Boolean = false): Outcome? {
@@ -129,8 +133,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
 	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
-		val question = ways.read(text)
-		val areLines = !question.isRoute && !question.isNearMe && isLondon()
+		mayTell = isToBeTold(text)
+		val question = if (isChoosing) questions.read(text) else ways.read(text)
+		val areLines = !isChoosing && !question.isRoute && !question.isNearMe && isLondon()
 		val named = if (areLines) lines.of(text) else emptyList()
 		val meant = (if (areLines && lines.areAllMeant(text)) listOf(toRow(AllLines, "Tube and train status")) else emptyList()) + named.filter { it.isMeant }.map(::toRow)
 		above = (meant + rowsAbove(question) + named.filter { !it.isMeant }.map(::toRow)).map { RowAbove(words.titleOf(it), it) } +
@@ -138,7 +143,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 		val own = ownPlace(question.name)
 		if (submitted && meant.isNotEmpty()) {
 			carryOut(Choice.Open(meant.first()), question.wishes)
-		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute) {
+		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute && !isChoosing) {
 			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
 		} else if (submitted && own != null && (question.from.isEmpty() || ways.isStartKnown(question, true))) {
 			carryOut(Choice.Open(own), question.wishes)
@@ -214,6 +219,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 
 	/** What stands there with the key that is pressed: see [QuickRows]. */
 	private fun rowsAbove(question: Question): List<SearchResult> {
+		if (isChoosing) {
+			return listOfNotNull(ownPlace(question.name))
+		}
 		val kind = question.kind
 		val completions = questions.completions(question).map { words.rowOf(it.kind!!, it, null) }
 		if (kind != null && question.where.isEmpty()) {
@@ -260,7 +268,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 		}
 	}
 
-	override fun ask(question: () -> Unit) = asker.execute(question)
+	override fun ask(pause: Long, question: () -> Unit) {
+		asker.schedule(Runnable { question() }, pause, TimeUnit.MILLISECONDS)
+	}
 
 	override fun isLate(search: TypedSearch) = Unit
 

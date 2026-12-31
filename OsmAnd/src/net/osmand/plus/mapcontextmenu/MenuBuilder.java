@@ -138,6 +138,7 @@ public class MenuBuilder {
 
 	protected LinkedList<PlainMenuItem> plainMenuItems;
 	protected boolean firstRow;
+	private boolean hasOwnCoordinates; // Mapsand
 	protected boolean matchWidthDivider;
 	protected Amenity amenity;
 	private LatLon latLon;
@@ -400,7 +401,13 @@ public class MenuBuilder {
 	}
 
 	protected boolean needBuildCoordinatesRow() {
-		return true;
+		// Mapsand: a card of our own has them
+		return !hasOwnCoordinates;
+	}
+
+	/** Mapsand: the coordinates are on a card over these rows. */
+	public void setHasOwnCoordinates() {
+		hasOwnCoordinates = true;
 	}
 
 	protected void buildPluginRows(@NonNull View view, @Nullable Object object) {
@@ -620,7 +627,12 @@ public class MenuBuilder {
 	}
 
 	protected void buildOnlinePhotosRow(@NonNull View view, @NonNull GalleryKey.Location key) {
+		OnlinePhotosRowController before = onlinePhotosRowController;
 		onlinePhotosRowController = resolveOnlinePhotosRowController(key);
+		// Mapsand: folded at each new place. Unfolded once it stayed so for good, and OsmAnd's server was told the spot of every place that was looked at
+		if (onlinePhotosRowController != before) {
+			app.getSettings().ONLINE_PHOTOS_ROW_COLLAPSED.set(true);
+		}
 
 		buildGalleryRow(view, onlinePhotosRowController, R.drawable.ic_action_photo,
 				app.getString(R.string.online_photos),

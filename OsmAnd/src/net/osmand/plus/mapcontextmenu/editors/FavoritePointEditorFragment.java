@@ -356,7 +356,12 @@ public class FavoritePointEditorFragment extends PointEditorFragment {
 		favorite.setColor(color);
 		favorite.setBackgroundType(backgroundType);
 		favorite.setIconId(iconId);
-		helper.editFavouriteName(favorite, name, category, description, address);
+		// Mapsand: a place in several lists has a favourite for each, and the same name and address in all of them
+		new net.osmand.plus.mine.saved.SavedPlaces(app).describeOthers(favorite, name, address);
+		// Mapsand: that list may have the place already. Two of one name are one after the next start, and the note of the other is gone
+		FavoriteGroup group = category.equals(favorite.getCategory()) ? null : helper.getGroup(category);
+		String free = group == null ? name : group.getUniquePointName(name);
+		helper.editFavouriteName(favorite, free, category, description, address);
 	}
 
 	@Override

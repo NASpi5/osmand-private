@@ -42,7 +42,9 @@ import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.place.PinShape
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
@@ -158,7 +160,9 @@ internal class EngineHost private constructor(
 	private val drawnFirst = HashSet<String>()
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
-	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
+	private val measure = EngineMeasure(context)
+	private val otherRoutes by lazy(LazyThreadSafetyMode.NONE) { PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.otherRoutes }
+	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }, { otherRoutes?.lanesOn(it) ?: emptyList() }, { dark }) { source(it) }
 	private val traffic = EngineTraffic(app, handler) { movedByHand }
 	private val createdAt = SystemClock.uptimeMillis()
 
@@ -1053,6 +1057,7 @@ internal class EngineHost private constructor(
 		}
 		val position = EngineCamera.positionOf(box, mapView.pixelRatio, lean) ?: return
 		leanShown = lean
+		measure.follow(box.latitude, box.longitude, position.zoom, farthest(box))
 		pushing = true
 		try {
 			if (position == map.cameraPosition) {
@@ -1634,6 +1639,7 @@ internal class EngineHost private constructor(
 		if (!read(map, box)) {
 			return
 		}
+		measure.follow(liveLatitude, liveLongitude, EngineCamera.zoomOf(liveZoom, box.mapDensity, mapView.pixelRatio), farthest(box))
 		val placedByApp = !shown.isPlacedAs(box)
 		val zoomedByApp = !shown.isZoomedAs(box)
 		val turnedByApp = !shown.isTurnedAs(box)
@@ -1722,6 +1728,10 @@ internal class EngineHost private constructor(
 			handler.postDelayed(rested, REST_MILLIS)
 		}
 	}
+
+	/** How far one can see from the middle of the map at the most, in dp. A map that leans shows more of it, up to the horizon. */
+	private fun farthest(box: RotatedTileBox): Double =
+		hypot(box.pixWidth.toDouble(), box.pixHeight.toDouble()) / mapView.pixelRatio * (if (lean == 0.0) 1 else LEANING_SHOWS)
 
 	/** Fills the live fields with where the engine's camera is, in OsmAnd's terms. False if it cannot be told. */
 	private fun read(map: MapLibreMap, box: RotatedTileBox): Boolean {
@@ -1910,6 +1920,7 @@ internal class EngineHost private constructor(
 		puck.forget()
 		route.forget()
 		marks.forget()
+		measure.forget()
 		traffic.forget()
 		colourAttribution()
 		map.setStyle(Style.Builder().fromJson(text), Style.OnStyleLoaded { onStyle(it, forNight, forSatellite) })
@@ -1963,6 +1974,7 @@ internal class EngineHost private constructor(
 		// OsmAnd's layers tell where the location is and which route shows when they next draw
 		puck.addTo(style)
 		marks.addTo(style)
+		measure.addTo(style, forNight || forSatellite)
 		layersView?.invalidate()
 		LOG.info("Map engine: style loaded, ${if (forSatellite) "satellite" else if (forNight) "dark" else "light"}, "
 				+ "${layers.size} layers, "
@@ -2039,6 +2051,8 @@ internal class EngineHost private constructor(
 		source(OUTLINE_SOURCE)?.setGeoJson(EngineOverlays.outline)
 	}
 
+	override fun onMeasured() = measure.show(EngineOverlays.measured)
+
 	override fun onTimes() {
 		val source = source(TIMES_SOURCE) ?: return
 		drawFirst(EngineOverlays.timesPictures)
@@ -2104,10 +2118,10 @@ internal class EngineHost private constructor(
 
 	/** OsmAnd's location layer, whenever it draws: see [EnginePuck.show]. */
 	fun showLocation(latitude: Double, longitude: Double, atCentre: Boolean, pixelsPerMetre: Double, animate: Boolean,
-		accuracy: Float, heading: Float?, bearing: Float?, withMap: Boolean, rest: Drawable?, moving: Drawable?,
-		beam: Bitmap?, colour: Int, scale: Float): Boolean =
-		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, bearing,
-			withMap, rest, moving, beam, colour, scale)
+		accuracy: Float, heading: Float?, headingWithMap: Boolean, compass: Int, bearing: Float?, withMap: Boolean,
+		rest: Drawable?, moving: Drawable?, beam: Bitmap?, colour: Int, scale: Float): Boolean =
+		!destroyed && puck.show(latitude, longitude, atCentre, pixelsPerMetre, animate, accuracy, heading, headingWithMap,
+			compass, bearing, withMap, rest, moving, beam, colour, scale)
 
 	/** OsmAnd's route layer, whenever it draws: see [EngineRoute.show]. */
 	fun showRoute(planned: RouteCalculationResult, projection: Location?, start: Int, colour: Int): Boolean =
@@ -2443,6 +2457,7 @@ internal class EngineHost private constructor(
 		puck.forget()
 		route.close()
 		marks.forget()
+		measure.forget()
 		traffic.forget()
 		try {
 			mapView.onDestroy()
@@ -2626,6 +2641,8 @@ internal class EngineHost private constructor(
 		private const val LEAN_MILLIS = 700L
 		/** As far as two fingers lean it (the engine's own limit), and from where down they mean level. */
 		private const val MOST_LEAN = 60.0
+		/** How many times as far as on a level map one can see a line on one that leans. What is beyond that is close to the horizon. */
+		private const val LEANING_SHOWS = 4
 		private const val LEAST_LEAN = 4.0
 		/** MapLibreConstants.SHOVE_PIXEL_CHANGE_FACTOR: the degrees for each pixel two fingers go up. */
 		private const val SHOVE_DEGREES = 0.1f

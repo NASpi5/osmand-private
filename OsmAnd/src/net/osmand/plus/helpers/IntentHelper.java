@@ -64,7 +64,6 @@ import net.osmand.plus.plugins.PluginsFragment;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.monitoring.OsmandMonitoringPlugin;
 import net.osmand.plus.plugins.osmedit.oauth.OsmOAuthHelper.OsmAuthorizationListener;
-import net.osmand.plus.routepreparationmenu.MapRouteInfoMenu;
 import net.osmand.plus.routepreparationmenu.RequiredMapsFragment;
 import net.osmand.plus.routing.RoutingHelperUtils;
 import net.osmand.plus.search.dialogs.QuickSearchDialogFragment;
@@ -77,7 +76,6 @@ import net.osmand.plus.settings.fragments.BaseSettingsFragment;
 import net.osmand.plus.settings.fragments.ExportSettingsFragment;
 import net.osmand.plus.settings.fragments.SettingsScreenType;
 import net.osmand.plus.track.fragments.TrackMenuFragment;
-import net.osmand.plus.utils.AndroidNetworkUtils;
 import net.osmand.plus.utils.AndroidUtils;
 import net.osmand.plus.views.OsmandMapTileView;
 import net.osmand.plus.views.mapwidgets.configure.dialogs.ConfigureScreenFragment;
@@ -293,9 +291,28 @@ public class IntentHelper {
 		}
 	}
 
+	/** Mapsand: a link asks for a place. What is open over the map makes way for that, and the way that an earlier link asked for is not wanted any more. */
+	private void handOverPlace() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.setLinkedWay(null);
+			mine.setPlaceHandedOver(true);
+		}
+	}
+
+	/** Mapsand: the same for all else that comes over the map: a way, a track. OsmAnd knows only its own pages. */
+	private void clearPages() {
+		net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+		if (mine != null) {
+			mine.setLinkedWay(null);
+			mine.clearPages(mapActivity);
+		}
+	}
+
 	private void buildRoute(@Nullable LatLon start, @NonNull LatLon end,
 	                        @Nullable ApplicationMode appMode, @Nullable List<LatLon> points,
 							@Nullable String routingSettingsQueryParams) {
+		clearPages(); // Mapsand
 		if (appMode != null) {
 			app.getRoutingHelper().setAppMode(appMode);
 		}
@@ -314,7 +331,7 @@ public class IntentHelper {
 		}
 
 		mapActivity.getMapActions().enterRoutePlanningModeGivenGpx(null, appMode, start,
-				null, hasIntermediatePoints, true, MapRouteInfoMenu.DEFAULT_MENU_STATE);
+				null, hasIntermediatePoints, true, net.osmand.plus.base.ContextMenuFragment.MenuState.HEADER_ONLY); // Mapsand: with the map in view, as from anywhere else
 	}
 
 	private void buildRoute(@Nullable LatLon start, @NonNull LatLon end,
@@ -403,6 +420,7 @@ public class IntentHelper {
 					double lat = latLon.getLatitude();
 					double lon = latLon.getLongitude();
 					int zoom = settings.getLastKnownMapZoom();
+					handOverPlace(); // Mapsand
 					settings.setMapLocationToShow(lat, lon, zoom, new PointDescription(lat, lon));
 				}
 
@@ -433,6 +451,7 @@ public class IntentHelper {
 						init.removeListener(this);
 						if (!showAmenity(pinLat, pinLon, name, type, wikiDataId, osmId)) {
 							int zoom = settings.getLastKnownMapZoom();
+							handOverPlace(); // Mapsand
 							settings.setMapLocationToShow(pinLat, pinLon, zoom, new PointDescription(pinLat, pinLon));
 						}
 						if (AndroidUtils.isActivityNotDestroyed(mapActivity) && settings.MAP_ACTIVITY_ENABLED) {
@@ -462,6 +481,7 @@ public class IntentHelper {
 		int zoom = settings.getLastKnownMapZoom();
 
 		if (latLon != null && !Algorithms.isEmpty(name)) {
+			handOverPlace(); // Mapsand
 			FavouritePoint point = favouritesHelper.getVisibleFavByLatLon(latLon);
 			PointDescription pointDescription;
 			if (point != null && name.equals(point.getName())) {
@@ -521,6 +541,7 @@ public class IntentHelper {
 
 		PointDescription pointDescription = new PointDescription(POINT_TYPE_POI, poiSimpleFormat);
 		pointDescription.setIconName(getAmenityIconName(app, amenity.getSyntheticAmenity()));
+		handOverPlace(); // Mapsand
 		settings.setMapLocationToShow(pinLat, pinLon, zoom, pointDescription, true, amenity);
 		return true;
 	}
@@ -602,6 +623,7 @@ public class IntentHelper {
 						int zoom = Integer.parseInt(params[0]);
 						double lat = Double.parseDouble(params[1]);
 						double lon = Double.parseDouble(params[2]);
+						handOverPlace(); // Mapsand
 						settings.setMapLocationToShow(lat, lon, zoom);
 					} catch (NumberFormatException e) {
 						LOG.error("Invalid map URL params", e);
@@ -645,6 +667,7 @@ public class IntentHelper {
 						if (zoom != null) {
 							z = (int) Double.parseDouble(zoom);
 						}
+						handOverPlace(); // Mapsand
 						settings.setMapLocationToShow(lt, ln, z, new PointDescription(lt, ln));
 					} catch (NumberFormatException e) {
 						LOG.error("error", e);
@@ -723,17 +746,9 @@ public class IntentHelper {
 				if (!name.endsWith(IndexConstants.GPX_FILE_EXT)) {
 					name += IndexConstants.GPX_FILE_EXT;
 				}
-				String fileName = name;
-				AndroidNetworkUtils.downloadFileAsync(url, app.getAppPath(IndexConstants.GPX_IMPORT_DIR + fileName),
-						error -> {
-							if (error == null) {
-								String downloaded = app.getString(R.string.shared_string_download_successful);
-								app.showShortToastMessage(R.string.ltr_or_rtl_combine_via_colon, downloaded, fileName);
-							} else {
-								app.showShortToastMessage(R.string.error_occurred_loading_gpx);
-							}
-							return true;
-						});
+				// Mapsand: not before somebody has said so, and not over a track of that name
+				net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				(mine != null ? mine.getLinkedTrack() : new net.osmand.plus.mine.map.LinkedTrack(app)).ask(mapActivity, url, name);
 
 				clearIntent(intent);
 				return true;
@@ -773,17 +788,20 @@ public class IntentHelper {
 					mapActivity.getFragmentsHelper().closeAllFragments();
 					String scheme = data.getScheme();
 					if ("file".equals(scheme)) {
+						clearPages(); // Mapsand
 						String path = data.getPath();
 						if (path != null) {
 							mapActivity.getImportHelper().handleFileImport(data, new File(path).getName(), intent.getExtras(), true);
 						}
 						clearIntent(intent);
 					} else if ("content".equals(scheme)) {
+						clearPages(); // Mapsand
 						mapActivity.getImportHelper().handleContentImport(data, intent.getExtras(), true);
 						clearIntent(intent);
 					} else if ("google.navigation".equals(scheme) || "osmand.navigation".equals(scheme)) {
 						parseNavigationIntent(intent);
 					} else if ("osmand.api".equals(scheme)) {
+						clearPages(); // Mapsand
 						ExternalApiHelper apiHelper = new ExternalApiHelper(mapActivity);
 						Intent result = apiHelper.processApiRequest(intent);
 						mapActivity.setResult(apiHelper.getResultCode(), result);
@@ -801,6 +819,7 @@ public class IntentHelper {
 				List<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
 				if (!Algorithms.isEmpty(uris) && "application/gpx+xml".equals(intent.getType())) {
 					mapActivity.getFragmentsHelper().closeAllFragments();
+					clearPages(); // Mapsand
 					boolean singleTrack = uris.size() <= 1;
 					mapActivity.getImportHelper().handleGpxFilesImport(uris, getGpxDestinationDir(app, true), OPEN_GPX_CONTEXT_MENU, !singleTrack, singleTrack);
 					clearIntent(intent);
@@ -809,6 +828,7 @@ public class IntentHelper {
 				Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
 				if (uri != null) {
 					mapActivity.getFragmentsHelper().closeAllFragments();
+					clearPages(); // Mapsand
 					mapActivity.getImportHelper().handleContentImport(uri, intent.getExtras(), true);
 					clearIntent(intent);
 				}
@@ -938,6 +958,14 @@ public class IntentHelper {
 		if (data != null) {
 			String schemeSpecificPart = data.getSchemeSpecificPart();
 
+			// Mapsand: to an address as well, and by the way to travel that is asked for
+			net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			net.osmand.plus.mine.place.WayLink way = mine == null ? null : net.osmand.plus.mine.place.WayLink.of(data.toString());
+			if (way != null) {
+				mine.setLinkedWay(way);
+				clearIntent(intent);
+				return;
+			}
 			Matcher matcher = Pattern.compile("(?:q|ll)=([\\-0-9.]+),([\\-0-9.]+)(?:.*)").matcher(schemeSpecificPart);
 			if (matcher.matches()) {
 				try {
@@ -1007,6 +1035,15 @@ public class IntentHelper {
 	private boolean handleSendText(Intent intent) {
 		String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
 		if (!Algorithms.isEmpty(sharedText)) {
+			// Mapsand: our search page takes it from there once the map is on the screen, see MapActivity.readLocationToShow
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (mine != null) {
+				mine.setLinkedWay(null);
+				app.getSettings().setSearchRequestToShow(sharedText);
+				clearIntent(intent);
+				return true;
+			}
 			return QuickSearchDialogFragment.showInstance(
 					mapActivity,
 					sharedText,

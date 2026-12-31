@@ -31,6 +31,17 @@ enum class SearchService(val key: String) {
 }
 
 /**
+ * Whether a service online may be told of what stands in the field. A web address or a whole message is no place that one of them knows, and another app can have handed it over
+ * without that anybody has read it here. The maps on the phone are looked through all the same.
+ */
+internal fun isToBeTold(text: String): Boolean = text.length <= MOST_TOLD && !NOT_TOLD.containsMatchIn(text)
+
+private const val MOST_TOLD = 150
+
+/** The last one is a page of a website without anything before it: "example.org/news". */
+private val NOT_TOLD = Regex("://|\\bwww\\.|\\S@\\S+\\.\\S|[\\p{L}\\d-]+\\.[a-z]{2,}(?::\\d+)?[/?#]\\S", RegexOption.IGNORE_CASE)
+
+/**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
  * written, postcodes. Two services, and neither asks for a key ([WorldPlaces] and [Photon] ask two more, while somebody types):
  *
@@ -40,13 +51,14 @@ enum class SearchService(val key: String) {
  *   tap on "Search online", or by the search key when nothing on the phone has that name. With the text goes the part
  *   of the map to look in first, its middle rounded to a tenth of a degree, some ten kilometres: where the phone is, it
  *   is not told. And it is asked for the address and the hours of a place that [WorldPlaces], [Photon] or [TilePlaces] have named,
- *   once that is opened. The rules also want an app to be able to go to another server without an update: see [server].
+ *   once that is opened, and for the address of a pin that somebody drops where the phone has no map: see [PinAddress].
+ *   The rules also want an app to be able to go to another server without an update: see [server].
  * - postcodes.io knows the postcodes of the United Kingdom, few of which OpenStreetMap has. It is asked for one as
  *   soon as that is typed, and gets nothing else.
  *
  * Its switch is on our settings page, and turns [WorldPlaces], [Photon] and [TilePlaces] off as well. The page on privacy has one for each: see [asks].
  */
-class OnlineSearch(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
+class OnlineSearch @JvmOverloads constructor(context: Context, private val answers: OnlineAnswers = OnlineAnswers()) {
 
 	private val preferences =
 		(context.applicationContext ?: context).getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -115,6 +127,23 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 				&& (listOf(other.name) + other.otherNames).any { wordsOf(it) in names } }
 	}
 
+	/** The address at a spot of the map, by the house or the street that is nearest to it. Null where there is none. Waits for the answer; an IOException if none comes. */
+	@WorkerThread
+	fun addressAt(spot: LatLon, language: String): String? {
+		val server = server
+		if (!SEARCH_PATH.containsMatchIn(server)) {
+			return null
+		}
+		val reverse = server.replace(SEARCH_PATH, "/reverse")
+		val answer = askForPlaces(reverse + (if ('?' in reverse) '&' else '?') + "format=jsonv2&addressdetails=1&layer=address&zoom=18" +
+			String.format(Locale.US, "&lat=%.5f&lon=%.5f", spot.latitude, spot.longitude) + "&accept-language=" + URLEncoder.encode(language, "UTF-8"))
+		try {
+			return answer?.let { JSONObject(it).optJSONObject("address") }?.let { addressOf(it).inShort("") }?.ifEmpty { null }
+		} catch (e: JSONException) {
+			throw IOException("no answer that can be read", e)
+		}
+	}
+
 	private fun askForPlaces(address: String): String? {
 		if (!answers.knows(address)) {
 			val wait = synchronized(this) {
@@ -173,9 +202,7 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 	private fun readPlace(found: JSONObject, ranking: NameRanking): OnlinePlace? {
 		val latitude = text(found, "lat").toDoubleOrNull() ?: return null
 		val longitude = text(found, "lon").toDoubleOrNull() ?: return null
-		val parts = found.optJSONObject("address") ?: JSONObject()
-		val address = OnlineAddress(text(parts, "house_number"), first(parts, STREETS), first(parts, PARTS), text(parts, "postcode"), first(parts, TOWNS),
-			text(parts, "country"), text(parts, "country_code"))
+		val address = addressOf(found.optJSONObject("address") ?: JSONObject())
 		val names = LinkedHashSet<String>()
 		names.add(text(found, "name"))
 		found.optJSONObject("namedetails")?.let { all -> NAMES.forEach { names.add(text(all, it)) } }
@@ -191,6 +218,9 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 			id = osmNumber(text(found, "osm_type"), found.optLong("osm_id")), address = address.inFull(name),
 			tags = tags(found.optJSONObject("extratags") ?: JSONObject()), outline = found.optJSONObject("geojson")?.let(::outline))
 	}
+
+	private fun addressOf(parts: JSONObject): OnlineAddress = OnlineAddress(text(parts, "house_number"), first(parts, STREETS), first(parts, PARTS), text(parts, "postcode"),
+		first(parts, TOWNS), text(parts, "country"), text(parts, "country_code"))
 
 	/** The line around the largest part of a place. A street has none. */
 	private fun outline(shape: JSONObject): Outline? {
@@ -271,6 +301,8 @@ class OnlineSearch(context: Context, private val answers: OnlineAnswers = Online
 		private const val ON = "online"
 		private const val SERVER = "server"
 		private const val NOMINATIM = "https://nominatim.openstreetmap.org/search"
+		/** Where a server is asked for names. In place of that word it has another one for what is at a spot. */
+		private val SEARCH_PATH = Regex("/search(?=(\\.php)?/?(\\?|$))")
 		private const val POSTCODES = "https://api.postcodes.io/"
 		private const val TIMEOUT_MILLIS = 6000
 		/** Between two requests to Nominatim, which allows one a second. */

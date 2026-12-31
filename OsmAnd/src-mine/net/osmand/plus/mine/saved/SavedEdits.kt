@@ -30,7 +30,7 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		private set
 
 	/** What was removed last, while it can come back. */
-	var removed by mutableStateOf<FavouritePoint?>(null)
+	var removed by mutableStateOf<RemovedPlace?>(null)
 		private set
 
 	private val app = activity.getApp()
@@ -65,8 +65,8 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 	}
 
 	/** What was removed a moment ago, in the list or on the page that one comes from, can come back here as well. */
-	fun takeOver(point: FavouritePoint?) {
-		removed = point
+	fun takeOver(gone: RemovedPlace?) {
+		removed = gone
 	}
 
 	fun create(name: String, @ColorInt colour: Int) {
@@ -82,10 +82,15 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 			app.showShortToastMessage(app.getString(R.string.mine_list_exists, name))
 		} else {
 			// What was taken out of it a moment ago would come back to one of the old name
-			removed?.takeIf { it.category == list.id }?.let {
-				it.category = changed.id
-				if (colour != list.colour) {
-					it.color = colour
+			removed?.let { gone ->
+				gone.points.filter { it.category == list.id }.forEach {
+					it.category = changed.id
+					if (colour != list.colour) {
+						it.color = colour
+					}
+				}
+				if (gone.from?.id == list.id) {
+					removed = RemovedPlace(gone.points, changed, gone.at)
 				}
 			}
 			tell("a list is changed", changed)
@@ -95,8 +100,9 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 	fun delete(list: SavedList) {
 		dismiss()
 		saved.delete(list)
-		if (removed?.category == list.id) {
-			forget()
+		removed?.takeIf { gone -> gone.points.any { it.category == list.id } }?.let { gone ->
+			// Out of the others it can come back
+			removed = gone.points.filter { it.category != list.id }.ifEmpty { null }?.let { RemovedPlace(it, gone.from, gone.at) }
 		}
 		tell("a list is deleted")
 	}
@@ -118,8 +124,13 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		OsmAndTaskManager.executeTask(ShareFavoritesAsyncTask(activity, group, null))
 	}
 
-	/** The sheet with the lists, for a place that is to be in another. */
-	fun move(point: FavouritePoint, night: Boolean) = sheet.open(point, night) { tell("a place is moved") }
+	/** The sheet with the lists, for a place that is to be in others. */
+	fun move(point: FavouritePoint, night: Boolean) = sheet.open(point, night) { gone ->
+		if (gone != null) {
+			removed = gone
+		}
+		tell("a place is moved")
+	}
 
 	fun describe(point: FavouritePoint, name: String, note: String) {
 		dismiss()
@@ -127,17 +138,20 @@ class SavedEdits(private val activity: MapActivity, private val saved: SavedPlac
 		tell("a place is described")
 	}
 
-	fun remove(point: FavouritePoint) {
-		saved.remove(point)
-		removed = point
+	/** Out of that [list], or out of all that it is in. Home and work are in none. */
+	fun remove(point: FavouritePoint, list: SavedList?) {
+		val from = list ?: saved.listsOf(point).singleOrNull()?.list
+		val points = if (list == null) saved.pointsOf(point) else listOf(point)
+		points.forEach(saved::remove)
+		removed = RemovedPlace(points, from)
 		tell("a place is removed")
 	}
 
 	/** What was removed last is back. */
 	fun undo() {
-		val point = removed ?: return
+		val gone = removed ?: return
 		removed = null
-		saved.restore(point)
+		gone.points.forEach { saved.restore(it, gone.at) }
 		tell("a place is back")
 	}
 

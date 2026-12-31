@@ -43,6 +43,10 @@
 	<string name="mine_settings_units_km" translatable="false">Kilometres</string>
 	<string name="mine_settings_units_yards" translatable="false">Miles, yards</string>
 	<string name="mine_settings_units_feet" translatable="false">Miles, feet</string>
+	<string name="mine_settings_scale" translatable="false">Scale on the map</string>
+	<string name="mine_settings_scale_zooming" translatable="false">While zooming</string>
+	<string name="mine_settings_scale_always" translatable="false">Always</string>
+	<string name="mine_scale_said" translatable="false">Scale: %1$s, %2$s</string>
 	<string name="mine_settings_voice" translatable="false">Voice guidance</string>
 	<string name="mine_settings_voice_detail" translatable="false">Speaks the turns of a trip</string>
 	<string name="mine_settings_engine" translatable="false">New map engine</string>
@@ -86,13 +90,23 @@
 	<string name="mine_saved_describe" translatable="false">Edit name and note</string>
 	<string name="mine_saved_name" translatable="false">Name</string>
 	<string name="mine_saved_note" translatable="false">Note</string>
-	<string name="mine_saved_move" translatable="false">Move to another list</string>
+	<string name="mine_saved_edit_lists" translatable="false">Edit lists</string>
 	<string name="mine_saved_remove" translatable="false">Remove</string>
 	<string name="mine_saved_removed" translatable="false">Removed</string>
 	<string name="mine_saved_change_location" translatable="false">Change location</string>
 	<string name="mine_undo" translatable="false">Undo</string>
 	<string name="mine_options_for" translatable="false">Options for %1$s</string>
 	<string name="mine_dropped_pin" translatable="false">Dropped pin</string>
+	<string name="mine_no_address" translatable="false">This spot has no address</string>
+	<string name="mine_plus_code_what" translatable="false">What is a Plus Code?</string>
+	<string name="mine_plus_code_is" translatable="false">A short code for a spot, also where there is no street and no number. Whoever gets it can type it into the search of this app, or of another one that knows Plus Codes.</string>
+	<string name="mine_measure" translatable="false">Measure distance</string>
+	<string name="mine_measure_none" translatable="false">Move the map until the ring is where it begins</string>
+	<string name="mine_measure_move" translatable="false">Move the map to see how far it is</string>
+	<string name="mine_measure_last" translatable="false">%1$s from the last point</string>
+	<string name="mine_measure_add" translatable="false">Add point</string>
+	<string name="mine_measure_start" translatable="false">Start here</string>
+	<string name="mine_measure_back" translatable="false">Take the last point away</string>
 	<string name="mine_save_to_list" translatable="false">Save to list</string>
 	<string name="mine_saved_in" translatable="false">Saved in</string>
 	<string name="mine_saved_to" translatable="false">Saved to %1$s</string>
@@ -102,6 +116,10 @@
 	</plurals>
 	<string name="mine_moved_to" translatable="false">Moved to %1$s</string>
 	<string name="mine_removed_from" translatable="false">Removed from %1$s</string>
+	<plurals name="mine_removed_from_lists" translatable="false">
+		<item quantity="one">Removed from %d list</item>
+		<item quantity="other">Removed from %d lists</item>
+	</plurals>
 	<string name="mine_save_failed" translatable="false">Not saved to %1$s</string>
 	<string name="mine_list_favourites" translatable="false">Favourites</string>
 	<string name="mine_list_want_to_go" translatable="false">Want to go</string>
@@ -150,6 +168,9 @@
 	<string name="mine_trip_leave_out" translatable="false">Leave out %1$s</string>
 	<string name="mine_trip_leave_out_next" translatable="false">Leave out the next stop</string>
 	<string name="mine_trip_end" translatable="false">End the trip</string>
+	<string name="mine_trip_old" translatable="false">Your last trip was not ended</string>
+	<string name="mine_trip_old_to" translatable="false">Your trip to %1$s was not ended</string>
+	<string name="mine_trip_go_on" translatable="false">Go on</string>
 	<string name="mine_trip_options" translatable="false">Route options</string>
 	<string name="mine_trip_voice" translatable="false">Voice</string>
 	<string name="mine_voice_all" translatable="false">Say every turn</string>
@@ -386,6 +407,29 @@
 	<string name="mine_car_since" translatable="false">Since %1$s</string>
 	<string name="mine_car_until" translatable="false">Until %1$s</string>
 	<string name="mine_car_change" translatable="false">Change where the car is</string>
+	<string name="mine_notice_parking" translatable="false">Parking time that runs out</string>
+	<string name="mine_parking_ends" translatable="false">Parking until %1$s</string>
+	<string name="mine_parking_over" translatable="false">Parking time ended at %1$s</string>
+	<string name="mine_parking_where" translatable="false">See where the car is</string>
+	<string name="mine_parking_left" translatable="false">%1$s left</string>
+	<string name="mine_parking_limit" translatable="false">Set a time limit</string>
+	<string name="mine_parking_limit_title" translatable="false">How long can it stay here?</string>
+	<string name="mine_parking_days" translatable="false">Days</string>
+	<string name="mine_parking_hours" translatable="false">Hours</string>
+	<string name="mine_parking_minutes" translatable="false">Minutes</string>
+	<string name="mine_parking_choose" translatable="false">Choose how long</string>
+	<string name="mine_parking_told" translatable="false">You are told some minutes before the time is over. A phone that has lain still for long can be late with that.</string>
+	<string name="mine_parking_no_limit" translatable="false">No limit</string>
+	<string name="mine_parking_note" translatable="false">Level, bay, or what is near</string>
+	<string name="mine_parking_note_title" translatable="false">Parking note</string>
+	<string name="mine_parking_here" translatable="false">Save parking</string>
+	<string name="mine_parking_more" translatable="false">Time limit or note</string>
+	<string name="mine_parking_clear" translatable="false">Clear</string>
+	<string name="mine_parking_gone" translatable="false">Parking spot cleared</string>
+	<string name="mine_parking_clear_sure" translatable="false">Clear the parking spot?</string>
+	<string name="mine_parking_moved" translatable="false">Parking spot moved here</string>
+	<string name="mine_home_here" translatable="false">Set as home</string>
+	<string name="mine_home_kept" translatable="false">Kept as home</string>
 	<string name="mine_history" translatable="false">Recent places and searches</string>
 	<string name="mine_history_all" translatable="false">All recent places and searches</string>
 	<string name="mine_history_today" translatable="false">Today</string>
@@ -407,6 +451,7 @@
 	<string name="mine_holiday_boxing_day" translatable="false">Boxing Day</string>
 	<string name="mine_search_online" translatable="false">Search online for “%1$s”</string>
 	<string name="mine_online_nothing" translatable="false">Nothing found online</string>
+	<string name="mine_online_nothing_more" translatable="false">Nothing else found online</string>
 	<string name="mine_online_no_connection" translatable="false">Online search needs a connection</string>
 	<string name="mine_online_no_answer" translatable="false">Online search does not answer. Try again later</string>
 	<string name="mine_world_credit" translatable="false">Places beyond your offline maps from Wikipedia</string>
@@ -438,7 +483,7 @@
 	<string name="mine_way_no_traffic_about" translatable="false">With a free key from TomTom</string>
 	<!-- Ways that a server finds where the phone finds none: mine.ways.OnlineWays -->
 	<string name="mine_ways_find" translatable="false">Find it online</string>
-	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
+	<string name="mine_ways_offer" translatable="false">Online a free server finds the way: that of FOSSGIS, the German OpenStreetMap association. It gets the start, the stops and the destination, how you travel and how fast, which way you are heading, what you avoid, the size of your vehicle if you have set it, your IP address and the name of this app, and keeps them in its log. It is asked only when the phone finds no way, also on the way when you leave the route, for all trips until you turn it off in the settings.</string>
 	<string name="mine_ways_maps_about" translatable="false">Without a connection the phone needs the maps of %1$s.</string>
 	<string name="mine_ways_no_connection" translatable="false">No connection</string>
 	<string name="mine_ways_no_connection_about" translatable="false">The phone finds no way itself, and the server that finds it online cannot be reached.</string>
@@ -467,6 +512,27 @@
 	<string name="mine_way_too_late" translatable="false">Too late for %1$s</string>
 	<string name="mine_way_hours" translatable="false">Leaving at other times</string>
 	<string name="mine_way_hours_arriving" translatable="false">Arriving at other times</string>
+	<!-- What the roads of a way are like by bicycle, and what speaks for it beside the others -->
+	<string name="mine_way_more_lanes" translatable="false">More cycle lanes</string>
+	<string name="mine_way_fewer_main_roads" translatable="false">Fewer main roads</string>
+	<string name="mine_way_flatter" translatable="false">Flatter</string>
+	<string name="mine_way_no_stairs" translatable="false">No stairs</string>
+	<string name="mine_way_stairs" translatable="false">Stairs</string>
+	<string name="mine_way_unpaved" translatable="false">%1$s unpaved</string>
+	<string name="mine_way_no_lanes" translatable="false">No cycle lanes</string>
+	<string name="mine_way_lanes" translatable="false">%1$d%% cycle lanes</string>
+	<string name="mine_way_lanes_paths" translatable="false">%1$d%% lanes and paths</string>
+	<string name="mine_way_main_roads" translatable="false">%1$s main roads</string>
+	<string name="mine_way_push" translatable="false">Push the bicycle for %1$s</string>
+	<plurals name="mine_way_flights" translatable="false">
+		<item quantity="one">%d flight of stairs</item>
+		<item quantity="other">%d flights of stairs</item>
+	</plurals>
+	<string name="mine_way_road_part" translatable="false">%1$s %2$d%%</string>
+	<string name="mine_ride_lanes" translatable="false">Cycle lanes</string>
+	<string name="mine_ride_paths" translatable="false">Paths</string>
+	<string name="mine_ride_streets" translatable="false">Smaller streets</string>
+	<string name="mine_ride_main_roads" translatable="false">Main roads</string>
 	<string name="mine_trip_faster" translatable="false">Faster way, %1$s less</string>
 	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
 	<string name="mine_trip_take" translatable="false">Take it</string>
@@ -563,6 +629,8 @@
 	<string name="mine_transit_step_free" translatable="false">Step-free</string>
 	<string name="mine_transit_unsure" translatable="false">The walks are step-free. Nothing is known of the vehicles.</string>
 	<string name="mine_transit_unsure_changes" translatable="false">The walks are step-free. Nothing is known of the vehicles and of some changes.</string>
+	<string name="mine_turned_away" translatable="false">The service turns this connection away</string>
+	<string name="mine_turned_away_about" translatable="false">It answers nobody who comes through Tor, nor through some VPNs. How the app goes online is set under Settings, Privacy.</string>
 	<string name="mine_transit_busy" translatable="false">The service is busy</string>
 	<string name="mine_transit_busy_about" translatable="false">Try again in a minute.</string>
 	<string name="mine_transit_failed" translatable="false">The service could not plan this trip</string>
@@ -570,6 +638,9 @@
 	<string name="mine_transit_offline_about" translatable="false">Journeys and their times come from the internet.</string>
 	<string name="mine_transit_no_start_about" translatable="false">Your location is not known yet. Choose where the trip starts.</string>
 	<string name="mine_transit_retry" translatable="false">Try again</string>
+	<string name="mine_transit_own" translatable="false">From the lines on this phone, without times</string>
+	<string name="mine_transit_own_unwished" translatable="false">From the lines on this phone, without times and not by your route options</string>
+	<string name="mine_transit_own_looking" translatable="false">Looking at the lines on this phone</string>
 	<string name="mine_transit_attribution" translatable="false">Powered by TfL Open Data</string>
 	<string name="mine_transit_on_foot" translatable="false">On foot all the way</string>
 	<string name="mine_transit_from_stop" translatable="false">from %1$s</string>
@@ -612,10 +683,11 @@
 	<string name="mine_transit_text_title" translatable="false">%1$s to %2$s</string>
 	<string name="mine_transitous_offer" translatable="false">Look for journeys online?</string>
 	<string name="mine_transitous_offer_stops" translatable="false">See departures online?</string>
-	<string name="mine_transitous_offer_about" translatable="false">Journeys and departures with their times come from Transitous here, a free service run by volunteers. It gets the start and the end of a trip or the stop you look at, the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
+	<string name="mine_transitous_offer_about" translatable="false">Journeys and departures with their times come from Transitous here, a free service run by volunteers. It gets the start and the end of a trip, however you travel, with your wishes such as step-free, or the stop you look at, and again while that is on the screen; besides the time, your IP address and the public web address of this app\'s source code. It says that it deletes that after 2 days. Nothing is sent until you turn it on.</string>
 	<string name="mine_transitous_turn_on" translatable="false">Turn on</string>
 	<string name="mine_transitous_who" translatable="false">Who runs it</string>
 	<string name="mine_transitous_without" translatable="false">Without it: lines on this phone, no times</string>
+	<string name="mine_transitous_without_none" translatable="false">Without it: no way found on this phone</string>
 	<string name="mine_transitous_attribution" translatable="false">Timetables: Transitous and its sources, © OpenStreetMap contributors</string>
 	<string name="mine_transitous_setting" translatable="false">Public transport outside London</string>
 	<string name="mine_transitous_setting_about" translatable="false">Journeys and departures with their times, from Transitous</string>
@@ -701,6 +773,7 @@
 	<string name="mine_rail_refused_about" translatable="false">Check it in the settings, under Live trains in Great Britain.</string>
 	<string name="mine_rail_no_connection" translatable="false">No connection to National Rail</string>
 	<string name="mine_rail_no_boards" translatable="false">National Rail does not answer. Check the address if that stays so.</string>
+	<string name="mine_rail_turned_away" translatable="false">National Rail turns this connection away</string>
 	<string name="mine_rail_no_answer" translatable="false">National Rail does not answer</string>
 	<string name="mine_rail_no_answer_about" translatable="false">Its trains are missing here, or their times are some minutes old.</string>
 	<string name="mine_rail_attribution" translatable="false">Live trains: National Rail Enquiries</string>
@@ -720,13 +793,18 @@
 	<string name="mine_speed_limit_sign" translatable="false">SPEED\nLIMIT</string>
 	<!-- How the app goes online, and the page on privacy: mine.privacy -->
 	<string name="mine_door_no_tor" translatable="false">Not online: Tor is not running</string>
+	<string name="mine_door_tor_starts" translatable="false">Not online yet: Tor is connecting</string>
+	<string name="mine_door_tor_stuck" translatable="false">Not online: Tor does not get through</string>
 	<string name="mine_door_no_vpn" translatable="false">Not online: no VPN is on</string>
+	<string name="mine_door_part_vpn" translatable="false">Not online: the VPN carries only a part</string>
 	<string name="mine_door_shut" translatable="false">Not online: switched off under Privacy</string>
 	<string name="mine_door_about" translatable="false">How the app goes online is set under Settings, Privacy.</string>
-	<string name="mine_door_open_orbot" translatable="false">Open Orbot</string>
-	<string name="mine_door_get_orbot" translatable="false">Get Orbot</string>
 	<string name="mine_door_vpn_settings" translatable="false">VPN settings</string>
 	<string name="mine_link_unread" translatable="false">Without a connection this link does not say where it leads</string>
+	<string name="mine_link_no_place" translatable="false">This link does not say where a place is</string>
+	<string name="mine_track_linked" translatable="false">Load this track?</string>
+	<string name="mine_track_linked_about" translatable="false">A link asks the app to load %1$s from %2$s and to keep it with your tracks.</string>
+	<string name="mine_track_load" translatable="false">Load</string>
 	<string name="mine_link_switched_off" translatable="false">Following Google\'s short links is switched off under Privacy</string>
 	<string name="mine_engine_not_fetched" translatable="false">Loading the map is switched off under Privacy. This part of it is not on the phone.</string>
 	<string name="mine_privacy" translatable="false">Privacy</string>
@@ -739,16 +817,30 @@
 	<string name="mine_privacy_way_open" translatable="false">Directly</string>
 	<string name="mine_privacy_way_tor" translatable="false">Through Tor</string>
 	<string name="mine_privacy_way_vpn" translatable="false">VPN only</string>
-	<string name="mine_privacy_way_shut" translatable="false">Not at all</string>
+	<string name="mine_privacy_way_shut" translatable="false">Never</string>
 	<string name="mine_privacy_way_open_about" translatable="false">The fastest way. Every service sees your phone\'s IP address, and by that your provider and roughly where you are.</string>
-	<string name="mine_privacy_way_tor_about" translatable="false">Every service sees an IP address somewhere in the world instead of yours. That is slower, and some services may turn it away. It needs the free app Orbot, which brings Tor along. While Tor is not running, nothing goes out.</string>
-	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN instead of yours. While no VPN is on, nothing goes out.</string>
+	<string name="mine_privacy_way_tor_about" translatable="false">Each service sees an IP address somewhere in the world instead of yours, and as a rule not the same one as the others. That is slower. Tor is part of this app and runs only while this is chosen and the app is in use. Until it has connected, nothing goes out. The first time it loads about 2 MB for that.</string>
+	<string name="mine_privacy_tor_away" translatable="false">Transport for London and National Rail turn Tor away. Journeys in London then come from Transitous, without the pages of lines, and live trains with a key are missing.</string>
+	<string name="mine_privacy_away" translatable="false">It turns this connection away.</string>
+	<string name="mine_privacy_tfl_away" translatable="false">It turns this connection away, so Transitous is asked about London, if that is on.</string>
+	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN\'s server instead of yours. While no VPN is on, nothing goes out. An ad blocker or a firewall that counts as a VPN has no such server and hides nothing.</string>
 	<string name="mine_privacy_way_shut_about" translatable="false">Nothing goes out. The maps on the phone, their search and their routes still work.</string>
 	<string name="mine_privacy_way_limits" translatable="false">Only the IP address is hidden. The places, words and keys in a question still go along.</string>
 	<string name="mine_privacy_tor_on" translatable="false">Tor is running</string>
 	<string name="mine_privacy_tor_off" translatable="false">Tor is not running</string>
+	<string name="mine_privacy_tor_comes" translatable="false">Tor is connecting, %1$d %%</string>
+	<string name="mine_privacy_tor_connects" translatable="false">Tor is connecting</string>
+	<string name="mine_privacy_tor_stuck" translatable="false">Tor does not get through. The network that the phone is in may block it.</string>
+	<string name="mine_privacy_tor_offline" translatable="false">Tor waits: the phone has no connection</string>
+	<string name="mine_privacy_tor_renew" translatable="false">New addresses</string>
+	<string name="mine_privacy_tor_again" translatable="false">Try again</string>
+	<string name="mine_privacy_tor_rights" translatable="false">Tor is a trademark of The Tor Project; all rights reserved. This app is not endorsed or sponsored by, or affiliated with, the Tor Project.</string>
+	<string name="mine_privacy_tor_page" translatable="false">About Tor</string>
+	<string name="mine_privacy_tor_licences" translatable="false">Licences of Tor</string>
 	<string name="mine_privacy_vpn_on" translatable="false">A VPN is on</string>
 	<string name="mine_privacy_vpn_off" translatable="false">No VPN is on</string>
+	<string name="mine_privacy_vpn_part" translatable="false">The VPN that is on carries only a part, such as what is meant for your home</string>
+	<string name="mine_privacy_vpn_names" translatable="false">This VPN does not look up names. The network that the phone is in sees which servers are asked.</string>
 	<string name="mine_privacy_map" translatable="false">Map</string>
 	<string name="mine_privacy_search" translatable="false">Search and places</string>
 	<string name="mine_privacy_ways" translatable="false">Journeys and routes</string>
@@ -762,6 +854,7 @@
 	<string name="mine_privacy_questions" translatable="false">The last questions</string>
 	<string name="mine_privacy_all_questions" translatable="false">Show all %1$d</string>
 	<string name="mine_privacy_not_asked" translatable="false">Not asked since the app was started</string>
+	<string name="mine_privacy_not_asked_since" translatable="false">Not asked since you cleared this at %1$s</string>
 	<string name="mine_privacy_no_key" translatable="false">No key, so it is not asked</string>
 	<string name="mine_privacy_key" translatable="false">Key</string>
 	<string name="mine_privacy_policy" translatable="false">Its privacy policy</string>
@@ -772,7 +865,8 @@
 	<string name="mine_privacy_forget" translatable="false">Delete kept pieces of the map and photos</string>
 	<string name="mine_privacy_forget_about" translatable="false">They show where you have looked. Saved areas stay.</string>
 	<string name="mine_privacy_forgotten" translatable="false">Deleted</string>
-	<string name="mine_privacy_vpn_open" translatable="false">A VPN is on: every service sees its IP address instead of the phone\'s.</string>
+	<string name="mine_privacy_vpn_open" translatable="false">A VPN is on: every service sees the IP address of its server, if it has one, instead of the phone\'s.</string>
+	<string name="mine_privacy_vpn_open_part" translatable="false">A VPN is on that carries only a part. What this app asks goes past it, with the phone\'s own IP address.</string>
 	<string name="mine_privacy_forget_ask" translatable="false">The map then needs a connection again wherever no area is saved.</string>
 	<string name="mine_privacy_forget_do" translatable="false">Delete</string>
 	<string name="mine_privacy_forgetting" translatable="false">Deleting</string>
@@ -783,7 +877,7 @@
 	<string name="mine_asked_openfreemap" translatable="false">OpenFreeMap</string>
 	<string name="mine_asked_openfreemap_for" translatable="false">The map, and shops and cafés where you have no offline map</string>
 	<string name="mine_asked_openfreemap_who" translatable="false">A free map service by Hyperknot Software in Hungary. Its servers are in Germany and Finland, behind Cloudflare.</string>
-	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for.</string>
+	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for. Nor the name of this app, unless it turns away who tells none.</string>
 	<string name="mine_asked_openfreemap_keeps" translatable="false">No IP addresses in its logs, which are deleted after 7 days, or 30 after an attack.</string>
 	<string name="mine_asked_openfreemap_without" translatable="false">The map has only what the phone has kept and your saved areas. An area that you save is still loaded.</string>
 	<string name="mine_asked_openfreemap_map" translatable="false">The map</string>
@@ -797,15 +891,15 @@
 	<string name="mine_asked_photon" translatable="false">Photon, by komoot</string>
 	<string name="mine_asked_photon_for" translatable="false">Addresses and places anywhere in the world</string>
 	<string name="mine_asked_photon_who" translatable="false">komoot in Germany runs this search for everyone, on the data of OpenStreetMap.</string>
-	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, and your language.</string>
+	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, your language and the name of this app.</string>
 	<string name="mine_asked_photon_keeps" translatable="false">komoot deletes IP addresses after 90 days. What Photon keeps it does not say.</string>
 	<string name="mine_asked_photon_without" translatable="false">Addresses and small places outside your offline maps are not found while you type.</string>
 	<string name="mine_asked_osm" translatable="false">OpenStreetMap</string>
-	<string name="mine_asked_osm_for" translatable="false">“Search online for …”, and the hours of places from online</string>
+	<string name="mine_asked_osm_for" translatable="false">“Search online for …”, the hours of places from online, and the address of a pin that you drop beyond your offline maps</string>
 	<string name="mine_asked_osm_who" translatable="false">The OpenStreetMap Foundation in the United Kingdom. Another server can take its place: Settings, Search server.</string>
-	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place from online, when you open it. The name of this app.</string>
+	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place or town that your offline maps do not have, when you open it. The exact spot of a pin, when you drop it where you have no offline map. Your language, and the name of this app.</string>
 	<string name="mine_asked_osm_keeps" translatable="false">The IP address, the kind of app and what was searched for. It does not say for how long.</string>
-	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address.</string>
+	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address, towns without a line around them, and a pin beyond your offline maps without an address.</string>
 	<string name="mine_asked_postcodes" translatable="false">postcodes.io</string>
 	<string name="mine_asked_postcodes_for" translatable="false">British postcodes</string>
 	<string name="mine_asked_postcodes_who" translatable="false">Ideal Postcodes in the United Kingdom.</string>
@@ -815,7 +909,7 @@
 	<string name="mine_asked_wikipedia" translatable="false">Wikipedia</string>
 	<string name="mine_asked_wikipedia_for" translatable="false">Photos of places, and towns and sights as you type</string>
 	<string name="mine_asked_wikipedia_who" translatable="false">The Wikimedia Foundation in the USA, with its sites Wikipedia, Wikidata and Commons.</string>
-	<string name="mine_asked_wikipedia_gets" translatable="false">Gets which places you pull up the sheet of, and which ones in a list of results have an article. What you type, as you type it, unless there is a number in it. The web address of this app\'s source code: its rules ask for a contact.</string>
+	<string name="mine_asked_wikipedia_gets" translatable="false">Gets which places you open that have an article, and which ones in a list of results or in your saved lists have one. What you type, as you type it, unless there is a number in it. The name and release of this app, and the web address of its source code, with its owner\'s account name in it: Wikipedia\'s rules ask for a contact.</string>
 	<string name="mine_asked_wikipedia_keeps" translatable="false">The IP address and what was searched for, for 90 days at most.</string>
 	<string name="mine_asked_wikipedia_without" translatable="false">Places have no photos and no words about them, and towns and sights far away are found later or not at all.</string>
 	<string name="mine_asked_wikipedia_photos" translatable="false">Photos of places and a few words</string>
@@ -829,7 +923,7 @@
 	<string name="mine_asked_transitous" translatable="false">Transitous</string>
 	<string name="mine_asked_transitous_for" translatable="false">Journeys and departures outside London</string>
 	<string name="mine_asked_transitous_who" translatable="false">Volunteers who bring timetables from all over the world together.</string>
-	<string name="mine_asked_transitous_gets" translatable="false">Gets the start and the end of a trip that leaves London or is elsewhere when you open directions, however you travel, to about a metre, with its time and wishes such as step-free. The stops you look at. All of that again while it is on the screen, and while you are on that journey. The web address of this app\'s source code: its rules ask for a contact.</string>
+	<string name="mine_asked_transitous_gets" translatable="false">Gets the start and the end of a trip that leaves London or is elsewhere when you open directions, however you travel, to about a metre, with its time and wishes such as step-free. The stops you look at. All of that again while it is on the screen, and while you are on that journey. The name and release of this app, and the web address of its source code, with its owner\'s account name in it: its rules ask for a contact.</string>
 	<string name="mine_asked_transitous_keeps" translatable="false">The IP address and what was asked for, for 2 days at most.</string>
 	<string name="mine_asked_transitous_without" translatable="false">There are no journeys and departures outside London.</string>
 	<string name="mine_asked_fossgis" translatable="false">FOSSGIS</string>
@@ -841,25 +935,25 @@
 	<string name="mine_asked_rail" translatable="false">National Rail</string>
 	<string name="mine_asked_rail_for" translatable="false">Live trains in Great Britain</string>
 	<string name="mine_asked_rail_who" translatable="false">The railways of Great Britain, through their Rail Data Marketplace.</string>
-	<string name="mine_asked_rail_gets" translatable="false">Gets the stations whose trains you look at or travel by, and your key: by that it knows your account there.</string>
+	<string name="mine_asked_rail_gets" translatable="false">Gets the stations whose trains you look at or travel by, the name of this app, and your key: by that it knows your account there.</string>
 	<string name="mine_asked_rail_keeps" translatable="false">This page does not know. The policy is on its site.</string>
 	<string name="mine_asked_rail_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it. Trains then have the times that the services above know.</string>
 	<string name="mine_asked_tomtom" translatable="false">TomTom</string>
 	<string name="mine_asked_tomtom_for" translatable="false">Live traffic</string>
 	<string name="mine_asked_tomtom_who" translatable="false">A map company in the Netherlands.</string>
-	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre, and again every few minutes on the way. Which parts of the map you look at while traffic is on it. Your key: by that it knows your account there.</string>
+	<string name="mine_asked_tomtom_gets" translatable="false">Gets the course of each drive that the phone works out, to about a metre: for directions, for a place whose sheet you open, and to home and work, for their time on the map and in the search. With it the time that you plan for. Again every two minutes while the directions are open, and on the way. Which parts of the map you look at while traffic is on it. The name of this app, and your key: by that it knows your account there.</string>
 	<string name="mine_asked_tomtom_keeps" translatable="false">It does not say for this service.</string>
-	<string name="mine_asked_tomtom_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it. Driving times then do not know the traffic.</string>
+	<string name="mine_asked_tomtom_without" translatable="false">It is asked as long as there is a key. Tap “Key” to remove it, or turn “Driving times with traffic” off in the settings and leave the traffic off the map. Driving times then do not know the traffic.</string>
 	<string name="mine_asked_osmand" translatable="false">OsmAnd</string>
 	<string name="mine_asked_osmand_for" translatable="false">Offline maps, and whether there are newer ones</string>
 	<string name="mine_asked_osmand_who" translatable="false">OsmAnd B.V. in the Netherlands. This app is built on theirs.</string>
-	<string name="mine_asked_osmand_gets" translatable="false">Gets which maps you download, and every other day that somebody asks for its list of maps. When you open pages of OsmAnd\'s own, what these show: plugins, help, online photos. OsmAnd\'s own app also sends a number for your phone, its model and how often it is used. This one does not.</string>
+	<string name="mine_asked_osmand_gets" translatable="false">Gets which maps you download, and that somebody asks for its list of maps: every other day, when you first search after a start, and when you open a place that you have no map for. When you open pages of OsmAnd\'s own, what these show: plugins and help. The exact spot of a place, when you unfold “Online photos” there; Mapillary and Panoramax can be asked for that as well. OsmAnd\'s own app also sends a number for your phone, its model and how often it is used. This one does not.</string>
 	<string name="mine_asked_osmand_keeps" translatable="false">The IP address, the time and the map of a download. It does not say for how long.</string>
-	<string name="mine_asked_osmand_without" translatable="false">Newer maps are looked for only when you open the list of maps. You can still download them.</string>
+	<string name="mine_asked_osmand_without" translatable="false">The list of maps is asked for only when you open it or tap “Download map”. You can still download them.</string>
 	<string name="mine_asked_google" translatable="false">Google</string>
 	<string name="mine_asked_google_for" translatable="false">Where a short link of Google Maps leads</string>
 	<string name="mine_asked_google_who" translatable="false">Google in the USA.</string>
-	<string name="mine_asked_google_gets" translatable="false">Gets the link, when you open or paste one that begins with maps.app.goo.gl. Google knows which place that stands for.</string>
+	<string name="mine_asked_google_gets" translatable="false">Gets the link, when you open or paste one that begins with maps.app.goo.gl or goo.gl/maps. Google knows which place that stands for.</string>
 	<string name="mine_asked_google_keeps" translatable="false">See its policy.</string>
 	<string name="mine_asked_google_without" translatable="false">Such a link opens the map without its place. Long links still work.</string>
 	<plurals name="mine_privacy_asked" translatable="false">
