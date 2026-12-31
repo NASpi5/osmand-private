@@ -1,7 +1,9 @@
 package net.osmand.plus.mine.directions
 
 import android.net.Uri
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,6 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -76,6 +80,7 @@ fun RouteListUi(list: RouteList) {
 							Hours(list)
 						}
 						state.climb?.let { Climb(it) }
+						state.roads?.let { Roads(it, list.hurdles(it)) }
 						if (state.isTold && state.lacking.isNotEmpty()) {
 							// Before the steps, of which there are many on so long a way: without a connection the phone finds no other
 							More(R.drawable.mine_ic_download, stringResource(R.string.mine_ways_get_maps), stringResource(R.string.mine_ways_get_maps_about, state.lacking)) {
@@ -149,7 +154,7 @@ private fun WayRow(line: RouteLine, onClick: () -> Unit) {
 				Text("(${line.distance})", Modifier.alignByBaseline().padding(start = 6.dp), fontSize = 16.sp,
 					lineHeight = 24.sp, maxLines = 1, color = colors.onSurfaceVariant)
 			}
-			listOf(listOfNotNull(line.rank, line.via).joinToString(" · "), line.traffic?.about).forEach { about ->
+			listOf(listOfNotNull(line.rank, line.via).joinToString(" · "), line.roads, line.traffic?.about).forEach { about ->
 				if (!about.isNullOrEmpty()) {
 					Text(about, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
 				}
@@ -238,6 +243,44 @@ private fun Climb(climb: RouteClimb) {
 		}
 	}
 }
+
+/** What one rides on, as parts of a bar with their names under it, and what slows a bicycle down. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Roads(roads: WayRoads, hurdles: String?) {
+	val colors = MaterialTheme.colorScheme
+	val isDark = colors.surface.luminance() < 0.5f
+	val parts = RIDES.map { it to roads.share(it.ride).toFloat() }.filter { percent(it.second.toDouble()) > 0 }
+	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 8.dp)) {
+		Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+			parts.forEach { (look, share) -> Box(Modifier.weight(share).fillMaxHeight().background(colorResource(look.colour(isDark)))) }
+		}
+		FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+			parts.forEach { (look, share) ->
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Box(Modifier.size(10.dp).background(colorResource(look.colour(isDark)), CircleShape))
+					Text(stringResource(R.string.mine_way_road_part, stringResource(look.title), percent(share.toDouble())), Modifier.padding(start = 6.dp), maxLines = 1,
+						style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				}
+			}
+		}
+		if (hurdles != null) {
+			Text(hurdles, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+		}
+	}
+}
+
+/** From what is made for a bicycle to what is not. The colours can be told apart by who sees no red or no green, too. */
+private class RideLook(val ride: Ride, @StringRes val title: Int, @ColorRes private val light: Int, @ColorRes private val dark: Int) {
+	fun colour(isDark: Boolean): Int = if (isDark) dark else light
+}
+
+private val RIDES = listOf(
+	RideLook(Ride.LANE, R.string.mine_ride_lanes, R.color.mine_ride_lanes_light, R.color.mine_ride_lanes_dark),
+	RideLook(Ride.PATH, R.string.mine_ride_paths, R.color.mine_ride_paths_light, R.color.mine_ride_paths_dark),
+	RideLook(Ride.STREET, R.string.mine_ride_streets, R.color.mine_ride_streets_light, R.color.mine_ride_streets_dark),
+	RideLook(Ride.MAIN_ROAD, R.string.mine_ride_main_roads, R.color.mine_ride_main_roads_light, R.color.mine_ride_main_roads_dark)
+)
 
 /** A line under all the others that leads to a page of its own. */
 @Composable

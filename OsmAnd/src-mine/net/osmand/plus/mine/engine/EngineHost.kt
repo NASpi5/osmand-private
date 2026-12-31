@@ -42,7 +42,9 @@ import net.osmand.PlatformUtil
 import net.osmand.data.RotatedTileBox
 import net.osmand.plus.R
 import net.osmand.plus.helpers.TargetPoint
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.place.PinShape
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.settings.enums.ThemeUsageContext
 import net.osmand.plus.transport.TransportLinesMenu
@@ -159,7 +161,8 @@ internal class EngineHost private constructor(
 	private val puck = EnginePuck(context)
 	private val marks = EngineMarks(context)
 	private val measure = EngineMeasure(context)
-	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }) { source(it) }
+	private val otherRoutes by lazy(LazyThreadSafetyMode.NONE) { PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.otherRoutes }
+	private val route = EngineRoute(app, { Traffic.times?.onMap(it) }, { otherRoutes?.lanesOn(it) ?: emptyList() }, { dark }) { source(it) }
 	private val traffic = EngineTraffic(app, handler) { movedByHand }
 	private val createdAt = SystemClock.uptimeMillis()
 

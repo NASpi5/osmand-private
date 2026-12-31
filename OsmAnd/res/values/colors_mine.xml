@@ -44,4 +44,13 @@
 	<color name="mine_surface_variant_dark">#303134</color>
 	<color name="mine_outline_light">#DADCE0</color>
 	<color name="mine_outline_dark">#3C4043</color>
+	<!-- What one rides on by bicycle, side by side in a bar: held against each other for who sees no red or no green as well -->
+	<color name="mine_ride_lanes_light">#188038</color>
+	<color name="mine_ride_lanes_dark">#1F8F45</color>
+	<color name="mine_ride_paths_light">#A3B82C</color>
+	<color name="mine_ride_paths_dark">#B0A030</color>
+	<color name="mine_ride_streets_light">#BDC1C6</color>
+	<color name="mine_ride_streets_dark">#6E7681</color>
+	<color name="mine_ride_main_roads_light">#E8710A</color>
+	<color name="mine_ride_main_roads_dark">#E67E30</color>
 </resources>

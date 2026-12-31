@@ -512,6 +512,27 @@
 	<string name="mine_way_too_late" translatable="false">Too late for %1$s</string>
 	<string name="mine_way_hours" translatable="false">Leaving at other times</string>
 	<string name="mine_way_hours_arriving" translatable="false">Arriving at other times</string>
+	<!-- What the roads of a way are like by bicycle, and what speaks for it beside the others -->
+	<string name="mine_way_more_lanes" translatable="false">More cycle lanes</string>
+	<string name="mine_way_fewer_main_roads" translatable="false">Fewer main roads</string>
+	<string name="mine_way_flatter" translatable="false">Flatter</string>
+	<string name="mine_way_no_stairs" translatable="false">No stairs</string>
+	<string name="mine_way_stairs" translatable="false">Stairs</string>
+	<string name="mine_way_unpaved" translatable="false">%1$s unpaved</string>
+	<string name="mine_way_no_lanes" translatable="false">No cycle lanes</string>
+	<string name="mine_way_lanes" translatable="false">%1$d%% cycle lanes</string>
+	<string name="mine_way_lanes_paths" translatable="false">%1$d%% lanes and paths</string>
+	<string name="mine_way_main_roads" translatable="false">%1$s main roads</string>
+	<string name="mine_way_push" translatable="false">Push the bicycle for %1$s</string>
+	<plurals name="mine_way_flights" translatable="false">
+		<item quantity="one">%d flight of stairs</item>
+		<item quantity="other">%d flights of stairs</item>
+	</plurals>
+	<string name="mine_way_road_part" translatable="false">%1$s %2$d%%</string>
+	<string name="mine_ride_lanes" translatable="false">Cycle lanes</string>
+	<string name="mine_ride_paths" translatable="false">Paths</string>
+	<string name="mine_ride_streets" translatable="false">Smaller streets</string>
+	<string name="mine_ride_main_roads" translatable="false">Main roads</string>
 	<string name="mine_trip_faster" translatable="false">Faster way, %1$s less</string>
 	<string name="mine_trip_closed" translatable="false">Road closed ahead</string>
 	<string name="mine_trip_take" translatable="false">Take it</string>
