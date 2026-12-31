@@ -25,7 +25,8 @@ COMPASS = "Compass|North is up|Movement direction|Compass direction|Manually rot
 # How long something takes, as the tabs of the directions and the rows of ways tell it: "32 min", "1 hr 18"
 TIME = r"(\d+ d )?\d+ (min|hr)( \d+)?( min)?"
 # The line of the directions sheet that tells when the chosen way is there: its route is known then
-ROUTE = r"Arrive \d.*"
+# Late in the evening the day stands before the time
+ROUTE = r"Arrive (?:\w+ )?\d.*"
 # The button on their headline, which no other sheet has: the directions are open
 WAYS = "Route options"
 JOURNEY = r".*\d:\d{2}.* – .*\d:\d{2}.*"
@@ -3721,13 +3722,18 @@ def _():
         fresh()
     at_map()
 
-def beam(at):
-    """By how much the map is bluer above a location drawn there than below it: the beam of a phone that points north, as the emulator's does."""
+def beam():
+    """Where the dot of the location is, and by how much the map is bluer above it than below it: the beam of a phone that points north, as the emulator's does. Both from one picture,
+    since the dot of somebody in a bus is elsewhere in the next."""
+    dot()
     seen = screen()
+    at = seen.dot_of(LOCATION_BLUES, DOT_BOX, middle=LOCATION_MIDDLES)
+    if not at:
+        return None, None
     def blue(y):
         some = seen.sample((at[0] - 8, y - 8, at[0] + 8, y + 8), 2)
         return sum(b - r for r, _, b in some) / len(some)
-    return round(blue(at[1] - 45) - blue(at[1] + 45))
+    return at, round(blue(at[1] - 45) - blue(at[1] + 45))
 
 @step("beam", 480, "beam-walk beam-bus beam-with-phone beam-directions beam-trip beam-after", extra=True)
 def _():
@@ -3758,8 +3764,7 @@ def _():
         moving = carried(metres_, 30)
         under_way = until(told, 15)
         time.sleep(4)
-        at = dot()
-        lit = at and beam(at)
+        at, lit = beam()
         shot(name)
         moving.join()
         arrows = engine_said(arrow, since)
@@ -3770,8 +3775,7 @@ def _():
     tap("My location", 4)
     turns = until(lambda: logged("Map screen: the map turns with the phone(?! no longer)", since), 15)
     until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
-    at = dot()
-    lit = at and beam(at)
+    at, lit = beam()
     shot("beam-with-phone")
     check("the beam stays while the map turns with the phone", turns and at and lit >= 40, (at, lit))
     tap("My location", 4)
@@ -7488,7 +7492,7 @@ def _():
         found, seen = dump("faster-offer"), screen()
         # On the first trip after an installation the route was worked out anew once more, and was the best one again
         check("the trip keeps to the way that was chosen", going and not logged("Start finding route", begun), [m[0] for m in logged("Traffic: .*", begun)])
-        check("a way that is a good deal faster is offered on the trip", going and offered and all(shown(found, p, text_only=True) for p in (offer, r"via .* · Arrive \d.*", "Take it", "No, thanks")),
+        check("a way that is a good deal faster is offered on the trip", going and offered and all(shown(found, p, text_only=True) for p in (offer, r"via .* · Arrive (?:\w+ )?\d.*", "Take it", "No, thanks")),
               [n.get("text") for n in shown(found, "Faster way.*|via .*", text_only=True)] or [m[0] for m in logged("Trip: .*|Traffic: .*", begun)])
         left = [n for n in shown(found, TIME, text_only=True) if bounds(n)[1] > 1900]
         check("the trip tells how long it takes with the traffic, in the colour of it", left and lasts(left[0].get("text")) >= 20 and seen.count(LATE, bounds(left[0]), 40) >= 60,
@@ -8058,15 +8062,23 @@ def to_row(pattern, tries=14):
         time.sleep(1)
     return None
 
-class WaysOut:
-    """What of the app gets out of the emulator, by the packets of its user. On the way to this machine they pass; all else is dropped, and counted."""
+def told_on_map(link, word, button):
+    """A part of the map is looked at that nobody has seen before: the word that comes up over it, with its button."""
+    follow(link)
+    return until(lambda: any(shown(found, word) and shown(found, button) for found in [nodes()]), 60)
 
-    def __init__(self):
+class WaysOut:
+    """What of the app gets out of the emulator, by the packets of its user. On the way to this machine they pass; all else is dropped, and counted. [by_vpn]: those pass that go into
+    a VPN, and no others."""
+
+    def __init__(self, by_vpn=False):
         self.uid = sh(f"stat -c %u /data/data/{PKG}").strip()
         self.said = ""
         for tables in ("iptables", "ip6tables"):
             self.said += sh(f"{tables} -w -N mine_out 2>&1; {tables} -w -F mine_out 2>&1")
-            if tables == "iptables":
+            if by_vpn:
+                self.said += sh(f"{tables} -w -A mine_out -o tun+ -j RETURN 2>&1")
+            elif tables == "iptables":
                 self.said += sh(f"{tables} -w -A mine_out -d 10.0.2.2 -j RETURN 2>&1")
             self.said += sh(f"{tables} -w -A mine_out -j DROP 2>&1; {tables} -w -I OUTPUT ! -o lo -m owner --uid-owner {self.uid} -j mine_out 2>&1")
 
@@ -8076,20 +8088,20 @@ class WaysOut:
             sh(f"{tables} -w -Z mine_out")
         self.since = sh("date +%H:%M:%S").strip()
 
-    def lookups(self):
-        """The names of servers that the phone has looked up for it since then, as far as Android tells them. None where it keeps no list."""
+    def lookups(self, network=None):
+        """The names of servers that the phone has looked up for it since then, as far as Android tells them. None where it keeps no list. [network]: only those that this one was asked for, by its number."""
         lines = sh("dumpsys dnsresolver").splitlines()
         if not any("DNS query log" in line for line in lines):
             return None
-        found = [re.search(rf"time=(\S+) .*\buid={self.uid}\b.* hostname=(\S+)", line) for line in lines]
+        found = [re.search(rf"time=(\S+) .*\buid={self.uid}\b.* hostname=(\S+)", line) for line in lines if not network or re.search(rf"\bnetId={network}\b", line)]
         return sorted({m[2] for m in found if m and m[1] >= self.since})
 
     def counts(self):
-        """How many packets went to this machine, and how many wanted to go elsewhere. None where the emulator does not tell."""
+        """How many packets went to this machine or into the VPN, and how many wanted to go elsewhere. None where the emulator does not tell."""
         there, astray = 0, 0
         lines = [line.split() for tables in ("iptables", "ip6tables") for line in sh(f"{tables} -w -nvxL mine_out").splitlines()]
         rules = [line for line in lines if len(line) > 2 and line[2] in ("RETURN", "DROP")]
-        if len(rules) != 3:
+        if [line[2] for line in rules].count("DROP") != 2:
             return None
         for line in rules:
             if line[2] == "DROP":
@@ -8145,28 +8157,27 @@ def _():
     check("privacy: a tap tells who a service is, what it keeps and how it is without it", whole and told >= set(wanted) - {"The last questions"}, sorted(told))
 
     # One service less
-    def photon_switch():
-        return [n for n in nodes() if n.get("content-desc") == "Photon, by komoot" and n.get("checkable") == "true"]
-    def press_photon():
-        """Its switch, from the head of the page on. What it was before."""
+    def turn_photon(on):
+        """Its switch, from the head of the page on. Whether it was the other way round before, and is so now."""
         page = open_privacy() and to_row("More about Photon, by komoot")
-        there = until(photon_switch, 10) if page else None
-        if there:
+        was = switch(page or [], "Photon, by komoot")
+        there = shown(page or [], "Photon, by komoot")
+        if there and was is not None and was != on:
             sh("input tap {} {}".format(*middle(there[0])))
-        return there and there[0].get("checked")
-    was = press_photon() == "true"
-    off = until(lambda: [n for n in photon_switch() if n.get("checked") == "false"], 10)
+        return was == (not on) and until(lambda: switch(nodes(), "Photon, by komoot") == on, 10)
+    off = turn_photon(False)
     begun = len(photon.asked)
     typed("rifugio auronzo")
     time.sleep(7)
     shot("privacy-off")
     dump("privacy-off")
-    check("privacy: a service that is switched off there is not asked any more", was and off and len(photon.asked) == begun, (was, bool(off), photon.asked[begun:]))
+    check("privacy: a service that is switched off there is not asked any more", off and len(photon.asked) == begun, (off, photon.asked[begun:]))
     # The questions of today are there to be read, also those to a server that is none of the services
-    press_photon()
-    on = until(lambda: [n for n in photon_switch() if n.get("checked") == "true"], 10)
+    on = turn_photon(True)
+    begun = len(photon.asked)
     typed("trattoria mario firenze")
     asked = until(lambda: len(photon.asked) > begun, 30)
+    time.sleep(2)
     opened = open_privacy()
     found = to_row(r"10\.0\.2\.2:\d+", 30) or []
     time.sleep(1)
@@ -8187,10 +8198,6 @@ def _():
     out = WaysOut()
     file = f"/data/data/{PKG}/shared_prefs/mapsand_privacy.xml"
     tor = SocksServer()
-    def told_on_map(link, word, button):
-        """A part of the map is looked at that nobody has seen before: the word that comes up over it, with its button."""
-        follow(link)
-        return until(lambda: any(shown(found, word) and shown(found, button) for found in [nodes()]), 60)
     try:
         say("rules:", out.said.strip() or "in place")
         # Also the start, where OsmAnd has questions of its own. What was open to the servers says goodbye before that
@@ -8276,6 +8283,100 @@ def _():
         sh(f"rm -f {file}")
         out.end()
         tor.close()
+        fresh()
+
+@step("vpn", 1100, "vpn-map vpn-search vpn-page vpn-gone vpn-part vpn-part-page vpn-never", extra=True)
+def _():
+    """The app that goes online with a VPN only. All that it asks goes by that one, the names of the servers too. Nothing goes out once it is gone, or where it carries only what is meant for a
+    network at home; and what was made while the app went by it goes no way of its own afterwards. The VPN is one of the checks' own (vpn.py)."""
+    vpn = TestVpn()
+    check("vpn: there is one for the test", vpn.is_there)
+    if not vpn.is_there:
+        return
+    out = WaysOut(by_vpn=True)
+    outside = re.search(r"Active default network: (\d+)", sh("dumpsys connectivity"))
+    outside = outside and outside[1]
+    file = f"/data/data/{PKG}/shared_prefs/mapsand_privacy.xml"
+    def gone_out():
+        """Packets by the VPN and past it, and names that the network outside was asked for."""
+        return out.counts(), out.lookups(outside)
+    try:
+        say("rules:", out.said.strip() or "in place", "the network outside:", outside)
+        stop()
+        time.sleep(2)
+        preset("mapsand_privacy", {"door": "vpn"})
+        on = vpn.start()
+        out.start()
+        fresh()
+        # Venice, where nobody has looked before
+        over(45.4379, 12.3352, 15)
+        drawn = wait_map(seconds=120)
+        shot("vpn-map")
+        begun = len(photon.asked)
+        typed("getreidegasse 9 salzburg")
+        found_far = until(lambda: len(photon.asked) > begun, 40)
+        time.sleep(2)
+        shot("vpn-search")
+        servers, names, (counts, looked_up) = vpn.servers(), vpn.names(), gone_out()
+        check("vpn: with a VPN the map is drawn, and the search asks", on and drawn and found_far and "tiles.openfreemap.org" in names and any(s.startswith("10.0.2.2:") for s in servers),
+              (on, bool(drawn), bool(found_far), names[:12], servers[:12]))
+        check("vpn: and nothing goes past it, the look-up of names neither", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
+        page = open_privacy()
+        said = wait_for("A VPN is on", 20, text_only=True)
+        shot("vpn-page")
+        dump("vpn-page")
+        check("vpn: the page says that it is on", page and said)
+
+        # It ends
+        at_map()
+        ended = vpn.stop()
+        time.sleep(2)
+        out.start()
+        said = told_on_map("geo:41.8902,12.4922?z=14", "Not online: no VPN is on", "VPN settings")
+        shot("vpn-gone")
+        dump("vpn-gone")
+        time.sleep(5)
+        counts, looked_up = gone_out()
+        check("vpn: once it is gone nothing goes out, and the map says so", ended and said and counts == (0, 0) and not looked_up, (ended, bool(said), counts, looked_up, out.open_ones()))
+        on = vpn.start()
+        at_map()
+        check("vpn: once it is there again the map goes on by itself", on and wait_map(seconds=90))
+
+        # One that carries only what is meant for a network at home. Android sends the rest past it, also what an app asks that is bound to it
+        vpn.stop()
+        on = vpn.start(routes="10.9.0.0/16")
+        time.sleep(2)
+        out.start()
+        said = told_on_map("geo:52.5163,13.3777?z=14", "Not online: the VPN carries only a part", "VPN settings")
+        shot("vpn-part")
+        dump("vpn-part")
+        page = open_privacy() and wait_for("The VPN that is on carries only a part.*", 20)
+        shot("vpn-part-page")
+        dump("vpn-part-page")
+        counts, looked_up = gone_out()
+        check("vpn: with one that carries only a part nothing goes past it, and the app says why", on and said and page and counts and counts[1] == 0 and not looked_up,
+              (on, bool(said), bool(page), counts, looked_up))
+
+        # As the app is bound to a VPN Android puts its own way online in place of the app's. The client that follows Google's short links is made then, and lives as long as the app does
+        vpn.stop()
+        on = vpn.start()
+        at_map()
+        follow("https://goo.gl/maps/gupDXFcqNxS2")
+        opened = wait_for(".*Dickens.*", 60)
+        page = open_privacy() and tap_for("Never", "Nothing goes out.*", text_only=True)
+        time.sleep(6)
+        out.start()
+        follow("https://goo.gl/maps/gupDXFcqNxS2")
+        time.sleep(20)
+        shot("vpn-never")
+        counts, looked_up = gone_out()
+        check("vpn: what was made meanwhile does not go out either once the app is to stay offline", on and opened and page and counts == (0, 0) and not looked_up,
+              (on, bool(opened), bool(page), counts, looked_up, out.open_ones()))
+    finally:
+        stop()
+        sh(f"rm -f {file}")
+        out.end()
+        vpn.leave()
         fresh()
 
 def start_tor():

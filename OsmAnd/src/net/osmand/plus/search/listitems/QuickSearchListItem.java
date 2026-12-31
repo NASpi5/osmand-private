@@ -732,7 +732,23 @@ public class QuickSearchListItem {
 				break;
 			case FAVORITE:
 				FavouritePoint fav = (FavouritePoint) object;
-				pointDescription = fav.getPointDescription(app);
+				// Mapsand: the history has a copy of it, without its note. What was written on that was lost, and taking it out of its list did nothing
+				FavouritePoint stored = new net.osmand.plus.mine.saved.SavedPlaces(app).storedFor(fav);
+				if (stored != null) {
+					object = stored;
+					pointDescription = stored.getPointDescription(app);
+					break;
+				}
+				// It is saved no more: the place itself, or a pin with its name
+				Amenity once = app.getSearchUICore().findAmenity(fav.getName(), fav.getLatitude(), fav.getLongitude());
+				object = once;
+				if (once != null) {
+					pointDescription = new PointDescription(PointDescription.POINT_TYPE_POI,
+							Amenity.getPoiStringWithoutType(once, lang, transliterate));
+					pointDescription.setIconName(getAmenityIconName(app, once));
+				} else {
+					pointDescription = new PointDescription(PointDescription.POINT_TYPE_LOCATION, fav.getName());
+				}
 				break;
 			case VILLAGE:
 			case BOUNDARY:

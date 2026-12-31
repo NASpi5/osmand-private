@@ -658,6 +658,10 @@ public class PointLocationLayer extends OsmandMapLayer
 
 	private boolean isLocationSnappedToRoad() {
 		OsmandApplication app = getApplication();
+		// Mapsand: nowhere else is it put there: see getPointLocation. While a way was planned, or a trip was at rest, the dot lost its circle and its beam for as long as the phone was on that way
+		if (!app.getRoutingHelper().isFollowingMode()) {
+			return false;
+		}
 		Location projection = app.getOsmandMap().getMapLayers().getRouteLayer().getLastRouteProjection();
 		return app.getSettings().SNAP_TO_ROAD.get() && Algorithms.objectEquals(projection, getPointLocation());
 	}

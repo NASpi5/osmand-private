@@ -93,6 +93,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 			endIfDone()
 		}
 
+	override var mayTell = true
+		private set
+
 	/** Null if it does not come to an end. [goesOn]: the text is the last one with more to it, and the list has that still. */
 	fun search(text: String, submitted: Boolean, goesOn: Boolean = false): Outcome? {
 		val waited = CompletableFuture<Outcome>()
@@ -129,6 +132,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
 	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
+		mayTell = isToBeTold(text)
 		val question = ways.read(text)
 		val areLines = !question.isRoute && !question.isNearMe && isLondon()
 		val named = if (areLines) lines.of(text) else emptyList()

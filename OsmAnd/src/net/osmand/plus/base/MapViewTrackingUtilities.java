@@ -6,6 +6,7 @@ import static net.osmand.plus.settings.enums.CompassMode.NORTH_IS_UP;
 import static net.osmand.plus.views.AnimateDraggingMapThread.SKIP_ANIMATION_DP_THRESHOLD;
 import static net.osmand.plus.views.OsmandMapTileView.DEFAULT_ELEVATION_ANGLE;
 
+import android.os.SystemClock;
 import android.view.Display;
 
 import androidx.annotation.NonNull;
@@ -58,6 +59,7 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 		OsmAndCompassListener, MapMarkerChangedListener {
 
 	public static final float COMPASS_HEADING_THRESHOLD = 1.0f;
+	private static final long COMPASS_REST_MS = 1000;
 	private static final int MAP_LINKED_LOCATION_TIME_MS = 60 * 60 * 1000;
 	private static final int COMPASS_REQUEST_TIME_INTERVAL_MS = 5000;
 	private static final int AUTO_FOLLOW_MSG_ID = OsmAndConstants.UI_HANDLER_LOCATION_SERVICE + 4;
@@ -92,6 +94,9 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 	private boolean showViewAngle;
 	// Mapsand: the map goes after the compass
 	private boolean turnsWithPhone;
+	// Mapsand: the way the phone pointed when a drawing was last asked for because of that, and when the compass last said anything
+	private Float drawnHeading;
+	private long headingTime;
 	private String locationProvider;
 	private Location myLocation;
 	private long myLocationTime;
@@ -191,11 +196,15 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 
 	@Override
 	public void updateCompassValue(float val) {
-		Float prevHeading = heading;
 		heading = val;
-		boolean headingChanged = prevHeading == null;
-		if (!headingChanged) {
-			headingChanged = Math.abs(MapUtils.degreesDiff(prevHeading, heading)) > COMPASS_HEADING_THRESHOLD;
+		// Mapsand: held against what was drawn last and not against the value before it: a slow turn has no two values that are so far apart, and the beam at the location waited for the next fix.
+		// After a rest of the compass there is no beam until something is drawn
+		long now = SystemClock.elapsedRealtime();
+		boolean headingChanged = drawnHeading == null || now - headingTime > COMPASS_REST_MS
+				|| Math.abs(MapUtils.degreesDiff(drawnHeading, val)) > COMPASS_HEADING_THRESHOLD;
+		headingTime = now;
+		if (headingChanged) {
+			drawnHeading = val;
 		}
 		if (mapView != null) {
 			boolean preventCompassRotation = false;
@@ -209,7 +218,7 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 				if (Math.abs(MapUtils.degreesDiff(mapView.getRotate(), -val)) > 1.0) {
 					mapView.setRotate(-val, false);
 				}
-			} else if (showViewAngle && headingChanged && !mapView.hasMapRenderer()) {
+			} else if (headingChanged && !mapView.hasMapRenderer() && isBeamThere()) {
 				mapView.refreshMap();
 			}
 		}
@@ -219,6 +228,15 @@ public class MapViewTrackingUtilities implements OsmAndLocationListener, IMapLoc
 		if (contextMenu != null && headingChanged) {
 			contextMenu.updateCompassValue(val);
 		}
+	}
+
+	/** Mapsand: whether the beam at the location is on the map. OsmAnd finds that out with a fix, and the map may have moved since. */
+	private boolean isBeamThere() {
+		if (!mapView.hasForeignEngine()) {
+			return showViewAngle;
+		}
+		Location location = app.getLocationProvider().getLastKnownLocation();
+		return location != null && mapView.getRotatedTileBox().containsLatLon(location.getLatitude(), location.getLongitude());
 	}
 
 	/** Mapsand: whether the map goes after the compass. */

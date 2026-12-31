@@ -119,7 +119,7 @@ class SavedPlaces(private val app: OsmandApplication) {
 	/** A saved place in one more list. What was written about it for another is not for this one. */
 	fun copy(point: FavouritePoint, list: SavedList): FavouritePoint? {
 		val group = group(list)
-		val copy = FavouritePoint(point.latitude, point.longitude, group.getUniquePointName(point.name), group.name, point.altitude, 0)
+		val copy = FavouritePoint(point.latitude, point.longitude, freeName(point, point.name, group.points), group.name, point.altitude, 0)
 		copy.description = ""
 		copy.address = point.address
 		dress(copy, list, group)
@@ -145,9 +145,12 @@ class SavedPlaces(private val app: OsmandApplication) {
 	/** Two favourites for one place: at the very spot, and saved from the same thing on the map, or a mere spot under the same name. */
 	private fun isSame(point: FavouritePoint, other: FavouritePoint): Boolean {
 		val origin = point.amenityOriginName.orEmpty()
-		return abs(point.latitude - other.latitude) < SPOT_DEGREES && abs(point.longitude - other.longitude) < SPOT_DEGREES
-				&& origin == other.amenityOriginName.orEmpty() && (origin.isNotEmpty() || plainName(point).equals(plainName(other), ignoreCase = true))
+		return isAt(point, other) && origin == other.amenityOriginName.orEmpty()
+				&& (origin.isNotEmpty() || plainName(point).equals(plainName(other), ignoreCase = true))
 	}
+
+	private fun isAt(point: FavouritePoint, other: FavouritePoint): Boolean =
+		abs(point.latitude - other.latitude) < SPOT_DEGREES && abs(point.longitude - other.longitude) < SPOT_DEGREES
 
 	/**
 	 * The saved place that a sheet is of: its [thing] itself, or the one that was saved from there, in whichever list and shown on the map or not. A place
@@ -214,9 +217,35 @@ class SavedPlaces(private val app: OsmandApplication) {
 		favourites.deleteFavourite(point)
 	}
 
-	/** Puts a removed place back where it was. */
-	fun restore(point: FavouritePoint) {
+	/**
+	 * Puts a removed place back where it was, and tells which favourite that is now. It may have been saved in that list anew meanwhile: then what was written about it before is there again,
+	 * with what is written there now. Or another place has its name there.
+	 */
+	fun restore(point: FavouritePoint): FavouritePoint {
+		if (favourites.addFavourite(point)) {
+			return point
+		}
+		val group = favourites.getGroup(point) ?: return point
+		val there = group.points.find { isSame(it, point) }
+		if (there != null) {
+			val notes = listOf(point.description, there.description).filter { !it.isNullOrBlank() }.distinct()
+			write(there, there.name, notes.joinToString("\n"), there.address)
+			return there
+		}
+		point.name = freeName(point, point.name, group.points)
 		favourites.addFavourite(point)
+		return point
+	}
+
+	/**
+	 * The favourite that a [copy] stands for, as the history makes one of a place that was looked for: it has the name, the spot and the list of then. It may be in another list by
+	 * now, or have another name. Null if the place is saved no more.
+	 */
+	fun storedFor(copy: FavouritePoint): FavouritePoint? {
+		val there = favourites.favouritePoints.filter { it === copy || isAt(it, copy) }
+		val list = FavoriteGroup.convertDisplayNameToGroupIdName(app, copy.category.orEmpty())
+		val named = there.filter { copy.name == it.name || copy.name == it.getDisplayName(app) }
+		return there.find { it === copy } ?: named.find { it.category == list } ?: named.firstOrNull() ?: there.firstOrNull()
 	}
 
 	/** It is somewhere else now, for all of its lists. */
@@ -240,10 +269,20 @@ class SavedPlaces(private val app: OsmandApplication) {
 	}
 
 	private fun write(point: FavouritePoint, name: String, note: String, address: String?) {
-		// OsmAnd counts the place itself when it looks for a name that is free: each note on "Caffè Nero 2" would have made that another number
-		val taken = favourites.getGroup(point)?.points.orEmpty().filter { it !== point }.mapTo(HashSet()) { it.name }
-		val free = if (name in taken) generateSequence(2) { it + 1 }.map { "$name $it" }.first { it !in taken } else name
-		favourites.editFavouriteName(point, free, point.category, note, address)
+		favourites.editFavouriteName(point, freeName(point, name, favourites.getGroup(point)?.points.orEmpty()), point.category, note, address)
+	}
+
+	/**
+	 * That [name], or if another one of the [points] has it, with a number behind it. OsmAnd counts the place itself too: each note on "Caffè Nero 2" would have made that another
+	 * number. And of a place that is known by its name alone "Dropped pin 2" becomes "Dropped pin 3": with two numbers behind it, it would be another place, see [plainName].
+	 */
+	private fun freeName(point: FavouritePoint, name: String, points: List<FavouritePoint>): String {
+		val taken = points.filter { it !== point }.mapTo(HashSet()) { it.name }
+		if (name !in taken) {
+			return name
+		}
+		val start = if (point.amenityOriginName.isNullOrEmpty()) name.replace(NUMBER, "") else name
+		return generateSequence(2) { it + 1 }.map { "$start $it" }.first { it !in taken }
 	}
 
 	/** A new list, or the one that has this name. */

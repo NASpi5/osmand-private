@@ -300,7 +300,8 @@ public class OsmandApplication extends MultiDexApplication {
 		FileUtils.removeUnnecessaryFiles(this);
 
 		// Initialize shared library
-		net.osmand.shared.util.PlatformUtil.INSTANCE.initialize(this, new OsmAndContextImpl(this));
+		// Mapsand: by the app's own way online
+		net.osmand.shared.util.PlatformUtil.INSTANCE.initialize(this, new OsmAndContextImpl(this), () -> onlineDoor.getSelector());
 
 		localeHelper.onCreateApplication();
 		appInitializer.onCreateApplication();

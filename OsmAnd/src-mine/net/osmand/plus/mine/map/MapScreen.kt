@@ -25,6 +25,7 @@ import net.osmand.plus.dialogs.DirectionsDialogs
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.other.DestinationReachedFragment
+import net.osmand.plus.mine.directions.AskedStop
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.DirectionsSheet
 import net.osmand.plus.mine.directions.MapFit
@@ -41,8 +42,10 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
 import net.osmand.plus.mine.navigation.Arrival
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.place.LinkedEnd
 import net.osmand.plus.mine.place.PlaceTime
 import net.osmand.plus.mine.place.SheetRise
+import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.place.placeKind
 import net.osmand.plus.mine.privacy.DoorHelp
 import net.osmand.plus.mine.privacy.DoorNotice
@@ -382,6 +385,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.mapLayers.mapControlsLayer
 			.addCustomMapButton(roundButtons, false, false, false, true)
 		hideIdleCompass()
+		plugin.keptStart?.let(quickStart::restore)
+		plugin.keptStart = null
 		// The one under the other
 		plugin.keptLine?.let { transitSheet.restore(it, app.daynightHelper.isNightMode(ThemeUsageContext.MAP)) }
 		plugin.keptLine = null
@@ -394,6 +399,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		plugin.keptOpener = null
 		plugin.keptSearch?.let(searchPage::restore)
 		plugin.keptSearch = null
+		plugin.keptRemoved?.let(::offerBack)
+		plugin.keptRemoved = null
 	}
 
 	/** The app is on the screen again: what goes by where the phone is and by the traffic may not hold any more. */
@@ -403,6 +410,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		placeTime.update()
 		searchPage.onResume()
 		listSheet.renew()
+		plugin.linkedWay?.let {
+			plugin.linkedWay = null
+			openWay(it)
+		}
 	}
 
 	fun detach() {
@@ -411,6 +422,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			plugin.keptLine = transitSheet.keep()
 			plugin.keptList = listSheet.keep()
 			plugin.keptOpener = listOpener
+			plugin.keptStart = quickStart.keep()
+			plugin.keptRemoved = offered?.takeIf { (notice, _) -> notice === state.notice }?.second
 		} else {
 			timeWindow.close()
 		}
@@ -575,6 +588,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		activity.supportFragmentManager.executePendingTransactions()
 	}
 
+	/** The word on the map that a place can come back, and that place. */
+	private var offered: Pair<Notice, RemovedPlace>? = null
+
 	/** A place was taken out of lists, and for a while it can come back to them. */
 	private fun offerBack(removed: RemovedPlace) {
 		val menu = activity.contextMenu
@@ -582,7 +598,13 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			// Nobody would see it under a sheet that is all the way up
 			menu.openMenuHalfScreen()
 		}
-		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }
+		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }.also { offered = it to removed }
+	}
+
+	/** A trip that was on a while ago, and that nobody has ended, can go on with a tap. */
+	fun offerTrip(to: String, goOn: Runnable) {
+		val said = if (to.isEmpty()) null else activity.getString(R.string.mine_trip_old_to, to)
+		state.notice = Notice(R.string.mine_trip_old, R.string.mine_trip_go_on, said, goOn::run)
 	}
 
 	/** A place of the open list: the map goes there, and comes back with the list. */
@@ -1180,9 +1202,38 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		saveSheet.close()
 	}
 
+	/**
+	 * The way that a link asks for: its directions, whatever was open. One end of it, or both, may be there in words only, as the address of a shop is: that is looked for on our
+	 * search page first. On a trip there is one already, and somebody is asked what this is to be for it.
+	 */
+	fun openWay(link: WayLink) {
+		val from = link.from
+		val to = link.to
+		LOG.info("Map screen: a link asks for a way" + (if (from == null) "" else ", from another place") + link.by?.let { ", $it" }.orEmpty())
+		if (quickStart.isWaiting) callOffStart()
+		closePages()
+		closeList()
+		clearSearch()
+		val isOnTrip = app.routingHelper.run { isFollowingMode || isPauseNavigation }
+		when {
+			to.at != null && (isOnTrip || from == null || from.at != null) -> findWay(AskedWay(to.at, describe(to), from?.at, from?.let { describe(it) }, link.by,
+				stops = link.stops.mapNotNull { stop -> stop.at?.let { AskedStop(it, describe(stop)) } }))
+			isOnTrip -> searchPage.searchFor(to.words.orEmpty(), state.night)
+			// It finds both ends of a way that is typed
+			to.at == null && from != null && from.at == null -> searchPage.searchFor("${from.words} to ${to.words}", state.night)
+			else -> searchPage.openForWay(state.night, link)
+		}
+	}
+
+	/** Without a name OsmAnd looks up what is there. */
+	private fun describe(end: LinkedEnd): PointDescription = end.name.let { name ->
+		PointDescription(if (name == null) PointDescription.POINT_TYPE_LOCATION else PointDescription.POINT_TYPE_ADDRESS, name.orEmpty())
+	}
+
 	/** What another app has handed over, an address in most cases, is looked for as if somebody had typed it and pressed the search key. [at]: the spot that came with it. */
 	fun searchFor(words: String, at: LatLon?) {
 		LOG.info("Map screen: another app has handed over words to look for" + if (at == null) "" else ", with a spot")
+		if (quickStart.isWaiting) callOffStart()
 		closePages()
 		if (at != null) {
 			app.mapViewTrackingUtilities.isMapLinkedToLocation = false
@@ -1202,7 +1253,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 
 	/** A tap on the search bar: what stands in it can be searched for, or typed over. */
 	fun openSearch() {
-		quickStart.giveUp()
+		// Whoever looks for something else does not want to be led there, nor to have the directions there open behind the page
+		if (quickStart.isWaiting) callOffStart()
 		if (tidyMap.isBeside) {
 			// What is looked for from there is another stop, or where to go instead
 			activity.contextMenu.close()
@@ -1350,6 +1402,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 		val targets = app.targetPointsHelper
 		targets.removeAllWayPoints(false, true)
+		way.stops.forEachIndexed { index, stop -> targets.navigateToPoint(stop.at, false, index, stop.name) }
 		targets.navigateToPoint(way.to, true, -1, way.name)
 		activity.mapActions.enterRoutePlanningModeGivenGpx(null, way.mode(app), way.from, way.fromName, true, true, MenuState.HEADER_ONLY, null)
 		tidyMap.showDirections()

@@ -154,6 +154,9 @@
 	<string name="mine_trip_leave_out" translatable="false">Leave out %1$s</string>
 	<string name="mine_trip_leave_out_next" translatable="false">Leave out the next stop</string>
 	<string name="mine_trip_end" translatable="false">End the trip</string>
+	<string name="mine_trip_old" translatable="false">Your last trip was not ended</string>
+	<string name="mine_trip_old_to" translatable="false">Your trip to %1$s was not ended</string>
+	<string name="mine_trip_go_on" translatable="false">Go on</string>
 	<string name="mine_trip_options" translatable="false">Route options</string>
 	<string name="mine_trip_voice" translatable="false">Voice</string>
 	<string name="mine_voice_all" translatable="false">Say every turn</string>
@@ -733,6 +736,7 @@
 	<!-- How the app goes online, and the page on privacy: mine.privacy -->
 	<string name="mine_door_no_tor" translatable="false">Not online: Tor is not running</string>
 	<string name="mine_door_no_vpn" translatable="false">Not online: no VPN is on</string>
+	<string name="mine_door_part_vpn" translatable="false">Not online: the VPN carries only a part</string>
 	<string name="mine_door_shut" translatable="false">Not online: switched off under Privacy</string>
 	<string name="mine_door_about" translatable="false">How the app goes online is set under Settings, Privacy.</string>
 	<string name="mine_door_open_orbot" translatable="false">Open Orbot</string>
@@ -740,6 +744,9 @@
 	<string name="mine_door_vpn_settings" translatable="false">VPN settings</string>
 	<string name="mine_link_unread" translatable="false">Without a connection this link does not say where it leads</string>
 	<string name="mine_link_no_place" translatable="false">This link does not say where a place is</string>
+	<string name="mine_track_linked" translatable="false">Load this track?</string>
+	<string name="mine_track_linked_about" translatable="false">A link asks the app to load %1$s from %2$s and to keep it with your tracks.</string>
+	<string name="mine_track_load" translatable="false">Load</string>
 	<string name="mine_link_switched_off" translatable="false">Following Google\'s short links is switched off under Privacy</string>
 	<string name="mine_engine_not_fetched" translatable="false">Loading the map is switched off under Privacy. This part of it is not on the phone.</string>
 	<string name="mine_privacy" translatable="false">Privacy</string>
@@ -758,13 +765,15 @@
 	<string name="mine_privacy_tor_away" translatable="false">Transport for London and National Rail turn Tor away. Journeys in London then come from Transitous, without the pages of lines, and live trains with a key are missing.</string>
 	<string name="mine_privacy_away" translatable="false">It turns this connection away.</string>
 	<string name="mine_privacy_tfl_away" translatable="false">It turns this connection away, so Transitous is asked about London, if that is on.</string>
-	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN instead of yours. While no VPN is on, nothing goes out.</string>
+	<string name="mine_privacy_way_vpn_about" translatable="false">Every service sees the IP address of your VPN\'s server instead of yours. While no VPN is on, nothing goes out. An ad blocker or a firewall that counts as a VPN has no such server and hides nothing.</string>
 	<string name="mine_privacy_way_shut_about" translatable="false">Nothing goes out. The maps on the phone, their search and their routes still work.</string>
 	<string name="mine_privacy_way_limits" translatable="false">Only the IP address is hidden. The places, words and keys in a question still go along.</string>
 	<string name="mine_privacy_tor_on" translatable="false">Tor is running</string>
 	<string name="mine_privacy_tor_off" translatable="false">Tor is not running</string>
 	<string name="mine_privacy_vpn_on" translatable="false">A VPN is on</string>
 	<string name="mine_privacy_vpn_off" translatable="false">No VPN is on</string>
+	<string name="mine_privacy_vpn_part" translatable="false">The VPN that is on carries only a part, such as what is meant for your home</string>
+	<string name="mine_privacy_vpn_names" translatable="false">This VPN does not look up names. The network that the phone is in sees which servers are asked.</string>
 	<string name="mine_privacy_map" translatable="false">Map</string>
 	<string name="mine_privacy_search" translatable="false">Search and places</string>
 	<string name="mine_privacy_ways" translatable="false">Journeys and routes</string>
@@ -789,7 +798,8 @@
 	<string name="mine_privacy_forget" translatable="false">Delete kept pieces of the map and photos</string>
 	<string name="mine_privacy_forget_about" translatable="false">They show where you have looked. Saved areas stay.</string>
 	<string name="mine_privacy_forgotten" translatable="false">Deleted</string>
-	<string name="mine_privacy_vpn_open" translatable="false">A VPN is on: every service sees its IP address instead of the phone\'s.</string>
+	<string name="mine_privacy_vpn_open" translatable="false">A VPN is on: every service sees the IP address of its server, if it has one, instead of the phone\'s.</string>
+	<string name="mine_privacy_vpn_open_part" translatable="false">A VPN is on that carries only a part. What this app asks goes past it, with the phone\'s own IP address.</string>
 	<string name="mine_privacy_forget_ask" translatable="false">The map then needs a connection again wherever no area is saved.</string>
 	<string name="mine_privacy_forget_do" translatable="false">Delete</string>
 	<string name="mine_privacy_forgetting" translatable="false">Deleting</string>
@@ -800,7 +810,7 @@
 	<string name="mine_asked_openfreemap" translatable="false">OpenFreeMap</string>
 	<string name="mine_asked_openfreemap_for" translatable="false">The map, and shops and cafés where you have no offline map</string>
 	<string name="mine_asked_openfreemap_who" translatable="false">A free map service by Hyperknot Software in Hungary. Its servers are in Germany and Finland, behind Cloudflare.</string>
-	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for.</string>
+	<string name="mine_asked_openfreemap_gets" translatable="false">Gets which parts of the map you look at or search in, in squares of about 1.5 km. Not what you search for. Nor the name of this app, unless it turns away who tells none.</string>
 	<string name="mine_asked_openfreemap_keeps" translatable="false">No IP addresses in its logs, which are deleted after 7 days, or 30 after an attack.</string>
 	<string name="mine_asked_openfreemap_without" translatable="false">The map has only what the phone has kept and your saved areas. An area that you save is still loaded.</string>
 	<string name="mine_asked_openfreemap_map" translatable="false">The map</string>
@@ -814,7 +824,7 @@
 	<string name="mine_asked_photon" translatable="false">Photon, by komoot</string>
 	<string name="mine_asked_photon_for" translatable="false">Addresses and places anywhere in the world</string>
 	<string name="mine_asked_photon_who" translatable="false">komoot in Germany runs this search for everyone, on the data of OpenStreetMap.</string>
-	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, and your language.</string>
+	<string name="mine_asked_photon_gets" translatable="false">Gets what you type, once you pause, if neither the phone nor Wikipedia knows it. With it goes the middle of the map, rounded to about 10 km, your language and the name of this app.</string>
 	<string name="mine_asked_photon_keeps" translatable="false">komoot deletes IP addresses after 90 days. What Photon keeps it does not say.</string>
 	<string name="mine_asked_photon_without" translatable="false">Addresses and small places outside your offline maps are not found while you type.</string>
 	<string name="mine_asked_osm" translatable="false">OpenStreetMap</string>

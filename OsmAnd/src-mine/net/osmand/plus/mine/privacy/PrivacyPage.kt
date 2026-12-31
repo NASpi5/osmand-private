@@ -59,7 +59,7 @@ class PrivacyState {
 	/** What is in the way of that just now, once somebody [hasLooked]. */
 	var noWay by mutableStateOf<NoWayOut?>(null)
 	var hasLooked by mutableStateOf(false)
-	var hasVpn by mutableStateOf(false)
+	var vpn by mutableStateOf(VpnCover.NONE)
 	var hasOrbot by mutableStateOf(false)
 
 	/** What is asked for. */
@@ -130,12 +130,12 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 	/** What changes by itself while the page is there. */
 	suspend fun look() {
 		val chosen = door.door
-		val seen = withContext(Dispatchers.IO) { Seen(door.whyShut(), door.hasVpn, help.hasOrbot, door.sent.servers()) }
+		val seen = withContext(Dispatchers.IO) { Seen(door.whyShut(), door.vpnCover, help.hasOrbot, door.sent.servers()) }
 		if (chosen == state.door) {
 			state.noWay = seen.noWay
 			state.hasLooked = true
 		}
-		state.hasVpn = seen.hasVpn
+		state.vpn = seen.vpn
 		state.hasOrbot = seen.hasOrbot
 		val own = mapOf(AskedService.OPEN_STREET_MAP to search.server, AskedService.NATIONAL_RAIL to sources?.rail?.address)
 			.mapValues { (_, address) -> address?.let(::nameOf) }
@@ -148,7 +148,7 @@ class PrivacyPage(private val activity: MapActivity, private val tiles: TilePlac
 			AskedService.NATIONAL_RAIL.takeIf { sources?.rail?.state == NationalRail.State.TURNED_AWAY })
 	}
 
-	private class Seen(val noWay: NoWayOut?, val hasVpn: Boolean, val hasOrbot: Boolean, val servers: List<AskedServer>)
+	private class Seen(val noWay: NoWayOut?, val vpn: VpnCover, val hasOrbot: Boolean, val servers: List<AskedServer>)
 
 	/** Wikipedia's words and its pictures come from several servers. */
 	private fun together(servers: List<AskedServer>): AskedServer = servers.singleOrNull() ?: AskedServer(servers.first().name, servers.sumOf { it.times }, servers.maxOf { it.lastAt },

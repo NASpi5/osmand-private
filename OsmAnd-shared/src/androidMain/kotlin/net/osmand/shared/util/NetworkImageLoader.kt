@@ -15,9 +15,11 @@ import coil3.request.allowHardware
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.toBitmap
+import java.net.ProxySelector
 import kotlin.random.Random
 
-class NetworkImageLoader(private val context: Context, useDiskCache: Boolean = false) {
+// Mapsand: [waysOnline] names the way that each request goes, see mine.privacy.OnlineDoor
+class NetworkImageLoader(private val context: Context, useDiskCache: Boolean = false, waysOnline: ProxySelector? = null) {
     val log = LoggerFactory.getLogger("NetworkImageLoader")
 
     companion object {
@@ -40,6 +42,7 @@ class NetworkImageLoader(private val context: Context, useDiskCache: Boolean = f
 
     private val okHttp = okhttp3.OkHttpClient.Builder()
         .dispatcher(okDispatcher)
+        .apply { waysOnline?.let { proxySelector(it) } }
         .addInterceptor { chain ->
             android.net.TrafficStats.setThreadStatsTag(android.os.Process.myTid() and 0xFFFFF)
             try {

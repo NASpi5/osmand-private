@@ -48,7 +48,9 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.download.DownloadValidationManager
 import net.osmand.plus.download.IndexItem
 import net.osmand.plus.mapcontextmenu.MapContextMenu
+import net.osmand.plus.mine.directions.mode
 import net.osmand.plus.mine.directions.modesInOrder
+import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.transit.TransitSources
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
@@ -359,6 +361,22 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		open("", night, null, NewWay())
 	}
 
+	/**
+	 * Directions that a [link] asks for, where one of their ends is there in words only: these are looked for at once. The directions open with the place that is chosen, or by
+	 * themselves if there is just one of that name.
+	 */
+	fun openForWay(night: Boolean, link: WayLink) {
+		val from = link.from
+		val start = if (from == null) WayEnd.HERE else from.at?.let { WayEnd(it, from.name) }
+		openForWay(night)
+		link.by?.mode(app)?.takeIf { it in state.travels }?.let { state.travel = it }
+		state.newWay = NewWay(start, link.to.at?.let { WayEnd(it, link.to.name) })
+		val missing = if (start == null) PointType.START else PointType.TARGET
+		state.routePoint = missing
+		setText((if (missing == PointType.START) from else link.to)?.words.orEmpty())
+		submit()
+	}
+
 	/** What the page is about, for the screen that comes once the phone is turned. */
 	class Kept(internal val text: String, internal val point: PointType?, internal val way: NewWay?, internal val travel: ApplicationMode?)
 
@@ -567,7 +585,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val before = searching
 		searching = null
 		waiting = null
-		state.online = services.offers(query)
+		state.online = if (isToBeTold(query)) services.offers(query) else Online.OFF
 		state.trouble = null
 		state.chain = null
 		val link = pastedLink(query)
@@ -816,7 +834,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		when {
 			isType && toFilter(best) != null -> open(best)
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
-				close()
+				leaveForMap()
 				recentSearches.add(text)
 				mapSearch.showPlaces(text, places, name, wishes)
 			}
@@ -871,9 +889,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun open(search: KindSearch) {
 		// Coming back from the map finds the words as they were
 		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
-		close()
+		leaveForMap()
 		recentSearches.add(search.title)
 		mapSearch.show(search)
+	}
+
+	/** The page makes room for the places that go on the map, and so does the sheet of one that was open under it: the list of them would wait behind that. */
+	private fun leaveForMap() {
+		close()
+		activity.contextMenu.close()
 	}
 
 	/** Its page comes up from the foot of the map, and Back leads from there to the words as they were. Null: that of all lines. */
@@ -973,7 +997,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun openType(result: SearchResult) {
 		val filter = toFilter(result)
 		if (filter != null) {
-			close()
+			leaveForMap()
 			app.searchHistoryHelper.selectSearchResult(result)
 			// "Cafes in Camden" has Camden as its reference
 			mapSearch.showType(QuickSearchListItem.getName(app, result), filter,

@@ -142,13 +142,14 @@ class SaveSheet(private val activity: MapActivity, private val places: SavedPlac
 
 	/** The place is in the lists again that it was taken out of. */
 	fun undo(removed: RemovedPlace) {
-		removed.points.forEach(places::restore)
+		val back = removed.points.map(places::restore)
 		LOG.info("Saved places: a place is back")
 		activity.refreshMap()
 		// Another place may have its sheet there by now
 		val menu = activity.contextMenu
 		val point = if (menu.isVisible) places.of(menu.`object`, menu.latLon, menu.titleStr.orEmpty()) else null
-		if (point != null && removed.points.any { it === point }) {
+		// It may be of one that it was still in, and has the others and their notes as well then
+		if (point != null && places.pointsOf(point).any { one -> back.any { it === one } }) {
 			menu.update(menu.latLon, point.getPointDescription(activity), point)
 		}
 	}

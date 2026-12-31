@@ -209,6 +209,9 @@ interface SearchWords {
 
 	fun titleOf(result: SearchResult): String
 
+	/** The same for each list that a saved place is in: OsmAnd has it once for every one. Null for what is not saved. */
+	fun savedKeyOf(result: SearchResult): Any? = null
+
 	/** The row for the kind of places that is asked for, or for those near to a place. */
 	fun rowOf(kind: PlaceKind, question: Question, near: SearchResult? = null): SearchResult
 
@@ -1594,7 +1597,7 @@ internal class SearchList(private val question: Question, private val around: La
 			val row = kind?.let { words.rowOf(it, question) } ?: result
 			val thing = (row.`object` as? KindSearch)?.title
 				// To OsmAnd a saved place is another thing for each list that it is in
-				?: if (row.objectType == ObjectType.FAVORITE) Triple(row.localeName, row.location?.latitude, row.location?.longitude) else row.`object` ?: row
+				?: words.savedKeyOf(row) ?: row.`object` ?: row
 			val isAbove = isAbove(row)
 			if (thing in things || isAbove && row.`object` is KindSearch || isCovered(row) || isPartOfStreet(row) || isPartOfTown(row) || isLine && isPartOfLine(row)) {
 				return
@@ -1645,10 +1648,14 @@ internal class SearchList(private val question: Question, private val around: La
 
 		private fun isAbove(row: SearchResult): Boolean {
 			val kind = row.`object` as? KindSearch
+			val saved = words.savedKeyOf(row)
 			return above.any { other ->
 				when {
 					kind != null -> (other.result.`object` as? KindSearch)?.title == kind.title
 					other.number != null && other.number == numberOf(row) -> true
+					// "Caffè Nero 2" of one list is "Caffè Nero" in another. What was looked for before has only the name and the spot
+					saved != null && (saved == words.savedKeyOf(other.result) || isNear(other.result.location, row.location, VERY_SPOT_METRES)
+						&& other.title.replace(NUMBER_BEHIND, "").equals(words.titleOf(row).replace(NUMBER_BEHIND, ""), ignoreCase = true)) -> true
 					else -> isNear(other.result.location, row.location, SAME_PLACE_METRES) && other.title.equals(words.titleOf(row), ignoreCase = true)
 				}
 			}
@@ -1694,6 +1701,9 @@ internal class SearchList(private val question: Question, private val around: La
 		const val SAME_HOUSE_METRES = 100.0
 		/** The next one of a chain is farther away. */
 		const val SAVED_METRES = 60.0
+		const val VERY_SPOT_METRES = 1.0
+		/** What OsmAnd puts behind the name of a saved place if its list has that already. */
+		val NUMBER_BEHIND = Regex(" \\d+$")
 		const val SAME_TOWN_METRES = 8000.0
 		const val SAME_SPOT_METRES = 1000.0
 		/** A part of a town and its station, and all that is named after that part. */

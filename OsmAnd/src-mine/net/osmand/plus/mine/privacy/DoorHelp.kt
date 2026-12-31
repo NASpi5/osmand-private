@@ -24,6 +24,7 @@ class DoorHelp(private val activity: Activity) {
 	fun noticeOf(why: NoWayOut, isNight: Boolean): Notice? = when (why) {
 		NoWayOut.NO_TOR -> Notice(R.string.mine_door_no_tor, if (hasOrbot) R.string.mine_door_open_orbot else R.string.mine_door_get_orbot) { openOrbot(isNight) }
 		NoWayOut.NO_VPN -> Notice(R.string.mine_door_no_vpn, R.string.mine_door_vpn_settings, onAction = ::openVpnSettings)
+		NoWayOut.PART_VPN -> Notice(R.string.mine_door_part_vpn, R.string.mine_door_vpn_settings, onAction = ::openVpnSettings)
 		NoWayOut.SHUT -> null
 	}
 
