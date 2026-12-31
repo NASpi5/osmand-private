@@ -248,8 +248,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	/** The service has answered that there is no journey. */
 	private var isNone = false
 
-	/** It has none, or was not to be reached: for this trip OsmAnd looks through the lines on the phone. */
-	private var isLeftToPhone = false
+	/** It has none, or was not to be reached: for this trip OsmAnd looks through the lines on the phone. It has done so before the phone was turned, if it still has some. */
+	private var isLeftToPhone = ownLines() != null
 
 	/** It was not to be reached: it is asked again once it can be. */
 	private val backOnline = BackOnline(app, activity.lifecycle, ::loadMissed)
@@ -280,6 +280,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		state.now = System.currentTimeMillis()
 		isShown = true
 		prepare()
+		if (isLeftToPhone && state.choices.isNotEmpty() && app.routingHelper.isRoutePlanningMode) {
+			// They came while one of the phone's own lines was looked at
+			takeBack()
+		}
 		state.ownLines = if (isPlanning) null else ownLines()
 		leaveOutLeft()
 		showSelected()
@@ -302,7 +306,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 	}
 
 	private fun loadMissed() {
-		if (isShown && state.trouble != null && !state.loading) {
+		if (!app.routingHelper.isRoutePlanningMode) {
+			// Somebody has set off by a line of the phone's own
+			backOnline.follow(false)
+		} else if (isShown && state.trouble != null && !state.loading) {
 			load()
 		}
 	}
@@ -338,6 +345,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		// Without a name it is a spot on the map, or OsmAnd is still looking up what is there
 		state.from = if (start == null) app.getString(R.string.mine_your_location)
 			else start.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
+		val wasFromHere = state.isFromHere
 		state.isFromHere = start == null
 		state.to = end.onlyName.ifEmpty { app.getString(R.string.mine_dropped_pin) }
 		val from = start?.latLon ?: lastFix.get()
@@ -370,7 +378,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			}
 			return
 		}
-		if (before != null && state.isFromHere && before.isTo(next) && before.isSure) {
+		if (before != null && wasFromHere && state.isFromHere && before.isTo(next) && before.isSure) {
 			// The phone is on its way. What is there is good enough until the new journeys are, and those come one a minute at most, also where there are none yet
 			if (!state.loading && !state.isOpened && SystemClock.elapsedRealtime() - loadedAt > SOON_MS) {
 				trip = next.also { it.sample = before.sample }
@@ -388,7 +396,7 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** Whether one of ours plans a trip between these places: OsmAnd's search would only cost time then. */
 	fun plans(from: LatLon, to: LatLon): Boolean {
-		val isLeft = isLeftToPhone && trip?.let { MapUtils.getDistance(it.to, to) < MOVED_M } == true
+		val isLeft = isLeftToPhone && trip.let { it == null || MapUtils.getDistance(it.to, to) < MOVED_M }
 		return !isLeft && sources.between(from, to) != null
 	}
 
@@ -980,7 +988,8 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 			state.now = System.currentTimeMillis()
 			heardAt = 0
 			isThin = false
-			if (isLeftToPhone) {
+			// Not under the eyes of who looks at one of those, or goes by it
+			if (isLeftToPhone && app.routingHelper.isRoutePlanningMode && activity.fragmentsHelper.chooseRouteFragment == null) {
 				takeBack()
 				activity.mapRouteInfoMenu.updateMenu()
 			}

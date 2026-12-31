@@ -1941,6 +1941,10 @@ collosseum | Colosseum.* | place | 41.8902,12.4922 1500
 ! a to b
 ! to to to
 ! from to
+! https://www.example.org/what-is-on?in=london&for=families
+! www.example.org
+! write to jane@example.org
+! See you at the museum on Saturday then, we thought of the late opening, and of having something to eat before that somewhere around there, if everybody can be there by six or so. Is that all right?
 ! from from
 ! from a to
 ! to heathrow

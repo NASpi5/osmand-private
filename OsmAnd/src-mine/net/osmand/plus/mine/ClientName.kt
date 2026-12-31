@@ -13,8 +13,8 @@ fun clientName(app: OsmandApplication): String =
 	"Mapsand/${Version.getAppVersion(app).ifEmpty { "0" }} (https://github.com/NASpi5/osmand-private)"
 
 /**
- * The same for whatever service is at that [host]. Those of OpenStreetMap and Wikimedia have it in their rules that an app names itself. Who does not ask for a name gets none: few
- * people have this app, and by its name one of them could be told from all others.
+ * The same for whatever service is at that [host]. Those of OpenStreetMap and Wikimedia have it in their rules that an app names itself, and komoot's Photon turns away who has only
+ * the name of a library, since 30 Dec 2026. Who does not ask for a name gets none: few people have this app, and by its name one of them could be told from all others.
  */
 fun clientNameFor(app: OsmandApplication, host: String): String = when {
 	host == "wikipedia.org" || host.endsWith(".wikipedia.org") -> clientName(app)
@@ -27,4 +27,4 @@ const val PLAIN_CLIENT_NAME = "Mapsand, a map app for Android"
 /** What a great many apps say, by the library that they go online with. */
 const val NO_NAME = "okhttp/${OkHttp.VERSION}"
 
-private val NAMELESS = setOf("photon.komoot.io", "api.postcodes.io")
+private val NAMELESS = setOf("api.postcodes.io")

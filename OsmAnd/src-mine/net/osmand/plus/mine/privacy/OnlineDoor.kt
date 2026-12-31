@@ -7,8 +7,11 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.RouteInfo
+import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Patterns
 import androidx.core.content.ContextCompat
 import net.osmand.PlatformUtil
 import net.osmand.osm.io.NetworkUtils
@@ -17,6 +20,8 @@ import net.osmand.plus.mine.NO_NAME
 import net.osmand.plus.mine.leastPatience
 import java.io.IOException
 import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
@@ -27,7 +32,11 @@ import java.net.URL
 import java.net.URLConnection
 import java.net.URLStreamHandler
 import java.net.URLStreamHandlerFactory
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** How the app goes online. */
 enum class Door(val id: String) {
@@ -35,14 +44,29 @@ enum class Door(val id: String) {
 	OPEN("open"),
 	/** Through Tor, which the app Orbot brings along: who is asked sees an address somewhere in the world. */
 	TOR("tor"),
-	/** Only while a VPN is on: who is asked sees that one's address. */
+	/** Only while a VPN is on that takes all that goes out: who is asked sees that one's address. */
 	VPN("vpn"),
 	/** Not at all. */
 	SHUT("shut")
 }
 
 /** Why nothing goes out just now. */
-enum class NoWayOut { NO_TOR, NO_VPN, SHUT }
+enum class NoWayOut {
+	NO_TOR, NO_VPN,
+	/** One is on, for the network at home or at work: what is not meant for there goes past it. */
+	PART_VPN,
+	SHUT
+}
+
+/** What the VPN does for this app that is on. */
+enum class VpnCover {
+	NONE,
+	/** It takes some addresses only. */
+	PART,
+	/** It takes everything but the look-up of names, which the network that the phone is in does. */
+	NO_NAMES,
+	ALL
+}
 
 /** Nobody was asked: the app is not to go online as things are ([why]), or that service is switched off. */
 class DoorShutException(why: NoWayOut?) : ConnectException("not to go online: ${why ?: "switched off"}")
@@ -54,9 +78,11 @@ class DoorShutException(why: NoWayOut?) : ConnectException("not to go online: ${
  * An app has two ways out, and this stands in both. Java's own connections begin at a [URL], and the door makes those ([createURLStreamHandler]), so it can give each
  * connection its proxy. To have a [ProxySelector] name one would not do: Android goes straight to the server when that proxy fails (RouteSelector.resetNextProxy).
  * The clients of OkHttp, MapLibre's and Picasso's among them, do ask a selector, and take its word for it. Where nothing is to go out they are sent to a port of this phone at
- * which nobody answers. With a VPN the whole app is bound to its network besides, so that nothing slips past it at the moment that it goes.
+ * which nobody answers. With a VPN the whole app is bound to its network besides: once that is gone nothing goes out any more, but for the look-up of the name of a server that was
+ * about to be asked at that very moment.
  *
  * What does not come by here: the phone's own download manager, which saves the pictures of OsmAnd's gallery, and web pages, in the browser or in the app. The page says so.
+ * A part of OsmAnd that opens a connection of its own asks [mayConnect] first.
  *
  * It also keeps count of who was asked, and for what: see [SentLately].
  */
@@ -89,9 +115,13 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 	var selector: ProxySelector = Selector()
 		private set
 
+	/** Connections that go or went by the way chosen now, as long as somebody still has them. */
+	private val handedOut: MutableSet<URLConnection> = Collections.newSetFromMap(WeakHashMap())
+
 	@Volatile
 	private var torSeen = true
 	private var torSeenAt = 0L
+	private val isLookingOut = AtomicBoolean()
 
 	@Volatile
 	private var refusedAt = 0L
@@ -113,6 +143,7 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 				setOsmAndProxy()
 			}
 			LOG.info("Going online: ${value.id}")
+			breakOff()
 			listeners.forEach { it() }
 		}
 
@@ -144,6 +175,20 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		listeners.remove(listener)
 	}
 
+	/** What is under way by the way of before, such as the download of a map: whoever wants the rest of it asks again, and that goes by the new way. */
+	private fun breakOff() {
+		val old = synchronized(handedOut) { handedOut.toList().also { handedOut.clear() } }
+		if (old.isNotEmpty()) {
+			thread(name = "mapsand-door", isDaemon = true) {
+				// One that is about to begin cannot be broken off yet
+				for (pause in BREAK_OFF_MILLIS) {
+					Thread.sleep(pause)
+					old.forEach { (it as? HttpURLConnection)?.disconnect() }
+				}
+			}
+		}
+	}
+
 	private fun settle() {
 		if (chosen != Door.VPN) {
 			bindTo(null)
@@ -165,10 +210,11 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 	}
 
 	private fun keepPlace() {
-		val now = ProxySelector.getDefault()
-		if (now !is Selector) {
-			system = now
-			ProxySelector.setDefault(selector)
+		if (ProxySelector.getDefault() !== selector) {
+			synchronized(lock) {
+				ProxySelector.getDefault().takeIf { it !is Selector }?.let { system = it }
+				ProxySelector.setDefault(selector)
+			}
 		}
 	}
 
@@ -181,9 +227,12 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 	private fun whyShut(door: Door): NoWayOut? = when (door) {
 		Door.OPEN -> null
 		Door.TOR -> if (isTorThere()) null else NoWayOut.NO_TOR
-		Door.VPN -> if (isVpnOn()) null else NoWayOut.NO_VPN
+		Door.VPN -> whyNoVpn()
 		Door.SHUT -> NoWayOut.SHUT
 	}
+
+	/** Whether a part of OsmAnd may open a connection of its own to [host], which this door knows nothing of. What stands in the same network as the phone is not online. */
+	fun mayConnect(host: String): Boolean = isNearby(host) || chosen == Door.OPEN || chosen == Door.VPN && whyShut() == null
 
 	/** Something was wanted from online, and nobody was asked. */
 	internal fun refuse(why: NoWayOut) {
@@ -192,10 +241,16 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 			refusedAt = now
 			onRefused?.invoke(why)
 		}
+		if (why == NoWayOut.NO_TOR) {
+			lookOutForTor()
+		}
 	}
 
 	private fun isTorThere(): Boolean {
 		if (Looper.myLooper() == Looper.getMainLooper()) {
+			if (!torSeen) {
+				lookOutForTor()
+			}
 			return torSeen
 		}
 		synchronized(tor) {
@@ -213,25 +268,79 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		}
 	}
 
-	/** Whether a VPN is on that this app goes by: one can leave apps out. */
-	val hasVpn: Boolean get() = vpn() != null
+	/** Tor comes and goes without a word to the app, unlike a network. So where it was missed somebody looks for it, and tells those who wait for a connection once it is there. */
+	private fun lookOutForTor() {
+		if (chosen != Door.TOR || !isLookingOut.compareAndSet(false, true)) {
+			return
+		}
+		thread(name = "mapsand-tor", isDaemon = true) {
+			val began = SystemClock.elapsedRealtime()
+			while (chosen == Door.TOR && !isTorThere() && SystemClock.elapsedRealtime() - began < LOOK_OUT_MILLIS) {
+				Thread.sleep(LOOK_OUT_STEP_MILLIS)
+			}
+			isLookingOut.set(false)
+			if (chosen == Door.TOR && torSeen) {
+				LOG.info("Going online: Tor is there")
+				listeners.forEach { it() }
+			}
+		}
+	}
 
-	private fun vpn(): Network? = try {
-		connectivity?.run { activeNetwork?.takeIf { getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true } }
+	/** What the VPN takes that is on. */
+	val vpnCover: VpnCover get() = vpn()?.let(::coverOf) ?: VpnCover.NONE
+
+	/**
+	 * A VPN need not take everything: one for the network at home or at work takes what is meant for there, and Android sends the rest past it, also what an app asks that is bound to
+	 * it (netd, RouteController). So it has to have a way to anywhere. Where it has none at all for one of the two kinds of addresses Android puts one in that leads nowhere.
+	 */
+	private fun coverOf(network: Network): VpnCover {
+		val links = ask { getLinkProperties(network) } ?: return VpnCover.NONE
+		return when {
+			!ANYWHERE.all { takes(links.routes, it) } -> VpnCover.PART
+			links.dnsServers.isEmpty() -> VpnCover.NO_NAMES
+			else -> VpnCover.ALL
+		}
+	}
+
+	private fun takes(routes: List<RouteInfo>, address: InetAddress): Boolean {
+		val route = routes.filter { it.matches(address) }.maxByOrNull { it.destination.prefixLength } ?: return false
+		// Such a one says what the VPN is to leave out
+		return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || route.type != RouteInfo.RTN_THROW
+	}
+
+	/** The one that this app goes by: one can leave apps out. */
+	private fun vpn(): Network? = ask { activeNetwork?.takeIf { getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true } }
+
+	private fun <T> ask(what: ConnectivityManager.() -> T?): T? = try {
+		connectivity?.what()
 	} catch (e: RuntimeException) {
 		LOG.warn("Going online: the phone does not say whether a VPN is on", e)
 		null
 	}
 
-	private fun isVpnOn(): Boolean = vpn()?.also(::bindTo) != null
+	private fun whyNoVpn(): NoWayOut? {
+		val network = vpn() ?: return NoWayOut.NO_VPN
+		return when (coverOf(network)) {
+			VpnCover.NONE -> NoWayOut.NO_VPN
+			VpnCover.PART -> NoWayOut.PART_VPN
+			// It may have gone in the meantime
+			else -> if (bindTo(network)) null else NoWayOut.NO_VPN
+		}
+	}
 
-	/** From then on nothing of the app goes any other way, and nothing goes at all once that network is gone. */
-	private fun bindTo(network: Network?) {
+	/** From then on nothing of the app goes any other way, and nothing goes at all once that network is gone. False if that could not be had. */
+	private fun bindTo(network: Network?): Boolean {
 		synchronized(lock) {
 			val isMeant = if (network == null) chosen != Door.VPN else chosen == Door.VPN
-			if (isMeant && connectivity != null && connectivity.boundNetworkForProcess != network) {
-				connectivity.bindProcessToNetwork(network)
+			if (!isMeant || connectivity == null) {
+				return false
 			}
+			if (connectivity.boundNetworkForProcess != network) {
+				connectivity.bindProcessToNetwork(network)
+				// By that Android puts its own selector there, and whatever client is made next would keep that one
+				keepPlace()
+			}
+			return connectivity.boundNetworkForProcess == network
 		}
 	}
 
@@ -257,11 +366,17 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 				throw DoorShutException(why)
 			}
 			sent.note(url)
-			return when {
+			val connection = when {
 				door == Door.TOR -> same.openConnection(Proxy(Proxy.Type.SOCKS, tor))
 				proxy != null -> same.openConnection(proxy)
 				else -> same.openConnection()
 			}
+			synchronized(handedOut) { handedOut.add(connection) }
+			if (chosen != door) {
+				// Another way was chosen at this very moment, and those of before are broken off already
+				throw DoorShutException(whyShut())
+			}
+			return connection
 		}
 	}
 
@@ -316,12 +431,28 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		private const val TOR_KEPT_MILLIS = 5000L
 		private const val NO_TOR_KEPT_MILLIS = 1000L
 
+		/** For so long after it was missed, and so often. After that the next one who misses it begins anew. */
+		private const val LOOK_OUT_MILLIS = 600_000L
+		private const val LOOK_OUT_STEP_MILLIS = 2000L
+
 		/** Tor needs so long at times until it has found a way. */
 		private const val TOR_PATIENCE_MILLIS = 20_000
 		private const val TELL_MILLIS = 5000L
 
+		private val BREAK_OFF_MILLIS = longArrayOf(0, 500, 3000)
+
+		/** Addresses from all over the internet, in both of its kinds. They are only held against the routes of a VPN: nobody is asked there. */
+		private val ANYWHERE: List<InetAddress> by lazy {
+			listOf("5.0.0.1", "34.0.0.1", "51.0.0.1", "88.0.0.1", "104.0.0.1", "151.0.0.1", "185.0.0.1", "212.0.0.1", "2001:4860::1", "2606:4700::1", "2a01:4f8::1")
+				.map(InetAddress::getByName)
+		}
+
 		/** The phone talks to itself: that is not going online. */
 		private fun isOnPhone(host: String?): Boolean = host == null || host.isEmpty() || host == "localhost" || host.startsWith("127.") || host == "[::1]" || host == "::1"
+
+		/** An address of the network at home or on a boat. A name is none: to look it up is a question already. */
+		private fun isNearby(host: String): Boolean = isOnPhone(host) || Patterns.IP_ADDRESS.matcher(host).matches() &&
+			InetAddress.getByName(host).run { isSiteLocalAddress || isLinkLocalAddress }
 
 		private fun spotOf(text: String): InetSocketAddress? {
 			val port = text.substringAfterLast(':', "").toIntOrNull()?.takeIf { it in 1..65535 } ?: return null

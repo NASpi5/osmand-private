@@ -381,6 +381,7 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 				// Mapsand: a place in several lists has a favourite for each, and the rows of one keep what was written about it there
 				|| net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(thisObject) != net.osmand.plus.mine.saved.SavedPlacesKt.savedIn(object);
 
+		boolean isSameSpot = update && latLon.equals(this.latLon); // Mapsand
 		this.latLon = latLon;
 		this.object = object;
 
@@ -390,7 +391,7 @@ public class MapContextMenu extends MenuTitleController implements StateChangedL
 
 		if (needAcquireMenuController) {
 			// Mapsand: the sheet stays as high as it is when its place gets saved, or is in another list. It fell back to its first height
-			int menuState = update && menuController != null ? menuController.getCurrentMenuState() : 0;
+			int menuState = isSameSpot && menuController != null ? menuController.getCurrentMenuState() : 0;
 			if (menuController != null) {
 				menuController.setMapContextMenu(null);
 			}

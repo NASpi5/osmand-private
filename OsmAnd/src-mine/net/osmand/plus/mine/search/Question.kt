@@ -1,8 +1,5 @@
 package net.osmand.plus.mine.search
 
-/** How somebody wants to get to a place, if that is said: "walk to the Tate", "to Heathrow by train". */
-enum class Travel { WALK, CYCLE, DRIVE, TRANSIT }
-
 /** What somebody asks for in plain words: "nearest petrol station", "pubs near King's Cross", "Tesco in Camden", "coffee open now". */
 data class Question(
 	/** What is left of the text without the words around it: "where is the British Museum" is "the British Museum". */

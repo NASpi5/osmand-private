@@ -701,6 +701,8 @@ public class GeoPointParserUtil {
 			}
 		}
 
+		// Mapsand: "52,5200,13,4050" is from an app that writes its numbers as the language of the phone has them
+		positionPart = positionPart.replaceFirst("^\\s*([+-]?\\d+),(\\d+),\\s?([+-]?\\d+),(\\d+)\\s*$", "$1.$2,$3.$4");
 		final Pattern positionPattern = Pattern.compile("([+-]?\\d+(?:\\.\\d+)?),\\s?([+-]?\\d+(?:\\.\\d+)?)");
 		final Matcher positionMatcher = positionPattern.matcher(positionPart);
 		double lat = 0.0;
@@ -708,6 +710,11 @@ public class GeoPointParserUtil {
 		if (positionMatcher.find()) {
 			lat = Double.valueOf(positionMatcher.group(1));
 			lon = Double.valueOf(positionMatcher.group(2));
+			// Mapsand: nor is there a pin for what is nowhere
+			if (!MapUtils.isValidLatLon(lat, lon)) {
+				lat = 0.0;
+				lon = 0.0;
+			}
 		}
 
 		int zoom = GeoParsedPoint.NO_ZOOM;

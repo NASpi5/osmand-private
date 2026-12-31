@@ -49,6 +49,9 @@ import net.osmand.util.MapUtils;
 
 public class NativeLibrary {
 
+	// Mapsand: road routes, public transport and tracks laid on roads all read a map by one and the same descriptor of its file, which has one place in it. Two of them at once read what the
+	// other one is after, and that ends the app. OsmAnd has one at a time. Our directions have not: they tell the time by car while they look for a bus (mine.directions.ModeTimes)
+	private static final Object ROADS = new Object();
 
 	public NativeLibrary() {
 	}
@@ -248,7 +251,9 @@ public class NativeLibrary {
 
 	public NativeTransportRoutingResult[] runNativePTRouting(int sx31, int sy31, int ex31, int ey31,
 	                                                         TransportRoutingConfiguration cfg, RouteCalculationProgress progress) {
-		return nativeTransportRouting(new int[]{sx31, sy31, ex31, ey31}, cfg, progress);
+		synchronized (ROADS) { // Mapsand
+			return nativeTransportRouting(new int[]{sx31, sy31, ex31, ey31}, cfg, progress);
+		}
 	}
 
 	public RouteSegmentResult[] runNativeRouting(RoutingContext c, HHRoutingConfig hhRoutingConfig, RouteRegion[] regions, boolean basemap) {
@@ -257,9 +262,11 @@ public class NativeLibrary {
 			setHHNativeFilterAndParameters(c);
 		}
 		final float CPP_NO_DIRECTION = -2 * (float) Math.PI;
-		return nativeRouting(c, hhRoutingConfig, c.config.initialDirection == null ?
-				CPP_NO_DIRECTION : c.config.initialDirection.floatValue(),
-				regions, basemap, c.requestNativePrepareResult);
+		synchronized (ROADS) { // Mapsand
+			return nativeRouting(c, hhRoutingConfig, c.config.initialDirection == null ?
+					CPP_NO_DIRECTION : c.config.initialDirection.floatValue(),
+					regions, basemap, c.requestNativePrepareResult);
+		}
 	}
 
 	private void setHHNativeFilterAndParameters(RoutingContext ctx) {
@@ -290,7 +297,10 @@ public class NativeLibrary {
 		for (int i = 0; i < pointsSize; i++) {
 			nativePoints[i] = new NativeGpxPointApproximation(gpxPoints.get(i));
 		}
-		NativeGpxRouteApproximationResult nativeResult = nativeSearchGpxRoute(gCtx.ctx, nativePoints, regions, useGeo);
+		NativeGpxRouteApproximationResult nativeResult;
+		synchronized (ROADS) { // Mapsand
+			nativeResult = nativeSearchGpxRoute(gCtx.ctx, nativePoints, regions, useGeo);
+		}
 		for (NativeGpxPointApproximation point : nativeResult.finalPoints) {
 			gCtx.finalPoints.add(point.convertToGpxPoint());
 		}
@@ -332,7 +342,10 @@ public class NativeLibrary {
 		if (sub.routeReg.getFilePointer() > Integer.MAX_VALUE) {
 			throw new IllegalStateException("C++ doesn't support files > 2 GB");
 		}
-		NativeRouteSearchResult lr = loadRoutingData(sub.routeReg, sub.routeReg.getName(), (int) sub.routeReg.getFilePointer(), sub, loadObjects);
+		NativeRouteSearchResult lr;
+		synchronized (ROADS) { // Mapsand
+			lr = loadRoutingData(sub.routeReg, sub.routeReg.getName(), (int) sub.routeReg.getFilePointer(), sub, loadObjects);
+		}
 		if (lr != null && lr.nativeHandler != 0) {
 			lr.region = sub;
 		}
@@ -398,7 +411,9 @@ public class NativeLibrary {
 	}
 
 	public boolean needRequestPrivateAccessRouting(RoutingContext ctx, int[] x31Coordinates, int[] y31Coordinates){
-		return nativeNeedRequestPrivateAccessRouting(ctx, x31Coordinates, y31Coordinates);
+		synchronized (ROADS) { // Mapsand
+			return nativeNeedRequestPrivateAccessRouting(ctx, x31Coordinates, y31Coordinates);
+		}
 	}
 	protected static native boolean nativeNeedRequestPrivateAccessRouting(RoutingContext ctx, int[] x31Coordinates, int[] y31Coordinates);
 

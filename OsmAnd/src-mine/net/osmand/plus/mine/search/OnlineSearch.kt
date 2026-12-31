@@ -31,6 +31,15 @@ enum class SearchService(val key: String) {
 }
 
 /**
+ * Whether a service online may be told of what stands in the field. A web address or a whole message is no place that one of them knows, and another app can have handed it over
+ * without that anybody has read it here. The maps on the phone are looked through all the same.
+ */
+internal fun isToBeTold(text: String): Boolean = text.length <= MOST_TOLD && !NOT_TOLD.containsMatchIn(text)
+
+private const val MOST_TOLD = 150
+private val NOT_TOLD = Regex("://|\\bwww\\.|\\S@\\S+\\.\\S", RegexOption.IGNORE_CASE)
+
+/**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are
  * written, postcodes. Two services, and neither asks for a key ([WorldPlaces] and [Photon] ask two more, while somebody types):
  *

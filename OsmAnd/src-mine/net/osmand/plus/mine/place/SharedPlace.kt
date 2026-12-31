@@ -43,12 +43,11 @@ class SharedPlace(private val app: OsmandApplication) {
 	 * an address that it knows no more of.
 	 */
 	fun spotIn(link: String): LatLon? {
-		val (lat, lon) = SPOT_IN_LINK.find(link)?.destructured ?: return null
-		return LatLon(lat.toDouble(), lon.toDouble()).takeIf { (it.latitude != 0.0 || it.longitude != 0.0) && MapUtils.isValidLatLon(it.latitude, it.longitude) }
+		return SPOT_IN_LINK.find(link)?.let { spotOf(it.groupValues[1].replace("%2C", ",", ignoreCase = true)) }
 	}
 
 	/**
-	 * What is to be looked for by "geo:0,0?q=1+Strand" and "google.navigation:q=1+Strand". OsmAnd's parser ends "Marks & Spencer" at the "&", and has nothing
+	 * What is to be looked for by "geo:0,0?q=1+Strand". OsmAnd's parser ends "Marks & Spencer" at the "&", and has nothing
 	 * at all where a quotation mark stands in it. A label in brackets at the end is none of it.
 	 */
 	fun wordsIn(link: String): String? = WORDS_IN_LINK.find(link)?.let { found ->
@@ -169,8 +168,8 @@ class SharedPlace(private val app: OsmandApplication) {
 		/** Further off than this only a place with a Wikipedia article: a chain has its name on the next corner too. */
 		const val NEAR_M = 150
 
-		val SPOT_IN_LINK = Regex("^geo:([+-]?\\d+(?:\\.\\d+)?)(?:,|%2C)\\s*([+-]?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
-		val WORDS_IN_LINK = Regex("^(?:(?:osmand\\.)?geo:[^?]*\\?|google\\.navigation:)(?:.*&)?q=(.*?)(?=&[a-z]+=|$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+		val SPOT_IN_LINK = Regex("^(?:osmand\\.)?geo:([^?;(]*)", RegexOption.IGNORE_CASE)
+		val WORDS_IN_LINK = Regex("^(?:osmand\\.)?geo:[^?]*\\?(?:.*&)?q=(.*?)(?=&[a-z]+=|$)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 		val LABEL_AT_END = Regex("(?<=[^\\s(])\\s*\\([^()]*\\)\\s*$")
 		/** What Android makes of a sign that is not written as it should be, as the one in "100% Juice". */
 		const val UNREADABLE = '\uFFFD'

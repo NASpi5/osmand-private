@@ -10,6 +10,22 @@ import androidx.lifecycle.LifecycleOwner
 import net.osmand.PlatformUtil
 import net.osmand.plus.OsmandApplication
 
+/** Whether Android has reached the internet by the network that the phone is in, and the app may go there. Who does not answer then does not want to, or is not there. */
+internal fun isSurelyOnline(app: OsmandApplication): Boolean {
+	val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+	return try {
+		connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.isGood == true && app.onlineDoor.whyShut() == null
+	} catch (e: RuntimeException) {
+		false
+	}
+}
+
+/** Android has reached the internet by that network. Of a VPN it says so without a look, also where the VPN is up and the phone has no connection: that one needs a network under it. */
+private val NetworkCapabilities.isGood: Boolean
+	get() = hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && (!hasTransport(NetworkCapabilities.TRANSPORT_VPN) || UNDER_A_VPN.any(::hasTransport))
+
+private val UNDER_A_VPN = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_BLUETOOTH)
+
 /**
  * Something could not be had because the phone, or this app, was offline. Once that is over [onBack] asks for it again: nobody has to tap for it. The phone's network
  * is watched only as long as something waits. For the UI thread.
@@ -79,7 +95,7 @@ class BackOnline(private val app: OsmandApplication, private val screen: Lifecyc
 
 		// Also told with every change of the signal
 		override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
-			look(capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && app.onlineDoor.whyShut() == null)
+			look(capabilities.isGood && app.onlineDoor.whyShut() == null)
 
 		private fun look(now: Boolean) {
 			val isBack = now && !isGood

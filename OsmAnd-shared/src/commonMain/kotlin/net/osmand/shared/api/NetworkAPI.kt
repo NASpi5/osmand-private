@@ -20,7 +20,9 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 open class NetworkAPI internal constructor(
-	private val engineFactory: (() -> HttpClientEngine)?
+	private val engineFactory: (() -> HttpClientEngine)?,
+	// Mapsand: what else the engine of each request is told, see mine.privacy.OnlineDoor
+	private val engineSetup: (HttpClientEngineConfig.() -> Unit)? = null
 ) {
 
 	data class NetworkResponse(
@@ -164,6 +166,7 @@ open class NetworkAPI internal constructor(
 	) {
 		configureCommon(useGzip)
 
+		engineSetup?.let { setup -> engine { setup(this) } }
 		if (proxyData != null) {
 			engine {
 				proxy = ProxyBuilder.http("http://${proxyData.host}:${proxyData.port}")

@@ -11,6 +11,7 @@ import net.osmand.PlatformUtil
 import net.osmand.data.LatLon
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.PLAIN_CLIENT_NAME
+import net.osmand.plus.mine.isShutOut
 import net.osmand.plus.mine.patience
 import net.osmand.util.MapUtils
 import org.json.JSONException
@@ -165,7 +166,7 @@ class TomTom(private val app: OsmandApplication) {
 			times == null || map == null -> goodFor()
 			listOf(times, map).any { (it as? TomTomException)?.isUsedUp == true } -> State.USED_UP
 			listOf(times, map).all { (it as? TomTomException)?.isRefused == true } -> State.KEY_REFUSED
-			times is TomTomException || map is TomTomException -> State.NO_ANSWER
+			listOf(times, map).any { it is TomTomException || it?.isShutOut(app) == true } -> State.NO_ANSWER
 			else -> State.NO_CONNECTION
 		}
 		main.post {

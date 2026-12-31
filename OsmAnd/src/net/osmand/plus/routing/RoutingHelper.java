@@ -1074,6 +1074,11 @@ public class RoutingHelper {
 		return routeRecalculationHelper.isRouteBeingCalculated();
 	}
 
+	/** Mapsand: the route is that of the trip as it was before a stop was added or left out, see mine.ways.KeptRoute. */
+	public boolean isRouteOld() {
+		return keptRoute.isOld();
+	}
+
 	/** Mapsand: until the next route is there nothing leads one. False while the old one is kept, see mine.ways.KeptRoute. */
 	public boolean isRouteAwaited() {
 		return isRouteBeingCalculated() && !keptRoute.isOld();

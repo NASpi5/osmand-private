@@ -279,6 +279,17 @@ public class AisTrackerPlugin extends OsmandPlugin {
 		/* the connection preferences have no listeners: the Connection screen saves them together
 		 * through applyConnectionSettings(), which reopens the socket once */
 		AIS_RECEIVE_IN_BACKGROUND.addListener(receiveInBackgroundPrefListener);
+		// Mapsand: its own connection does not go by the app's way online, so it ends or begins with another one
+		app.getOnlineDoor().onChange(() -> {
+			app.runInUIThread(this::onWayOnlineChanged);
+			return kotlin.Unit.INSTANCE;
+		});
+	}
+
+	private void onWayOnlineChanged() {
+		if (isActive() && AIS_NMEA_PROTOCOL.get() == AIS_NMEA_PROTOCOL_TCP && !(aisListener instanceof AisMessageSimulationListener)) {
+			restartNetworkListener();
+		}
 	}
 
 	@Override
@@ -740,6 +751,11 @@ public class AisTrackerPlugin extends OsmandPlugin {
 			aisListener = new AisMessageListener(aisDataManager, AIS_NMEA_UDP_PORT.get(), networkStateListener);
 			aisDataManager.startUpdates();
 		} else if (proto == AisTrackerPlugin.AIS_NMEA_PROTOCOL_TCP) {
+			// Mapsand: it would go past Tor, past the VPN that is missing, and past "Never"
+			if (!app.getOnlineDoor().mayConnect(AIS_NMEA_IP_ADDRESS.get())) {
+				setConnectionState(AisConnectionState.FAILED);
+				return;
+			}
 			aisDataManager.stopUpdates();
 			aisListener = new AisMessageListener(aisDataManager, AIS_NMEA_IP_ADDRESS.get(),
 					AIS_NMEA_TCP_PORT.get(), networkStateListener);

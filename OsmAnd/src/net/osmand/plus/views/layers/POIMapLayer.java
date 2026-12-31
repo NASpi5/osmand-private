@@ -372,7 +372,8 @@ public class POIMapLayer extends OsmandMapLayer implements IContextMenuProvider,
 
 	private void fetchImages(@NonNull Collection<Amenity> places) {
 		if (imageLoader == null) {
-			imageLoader = new NetworkImageLoader(app, true);
+			// Mapsand: by the app's own way online
+			imageLoader = new NetworkImageLoader(app, true, app.getOnlineDoor().getSelector());
 		}
 		if (loadingImages == null) {
 			loadingImages = new HashMap<>();

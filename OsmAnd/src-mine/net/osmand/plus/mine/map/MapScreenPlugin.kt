@@ -17,18 +17,22 @@ import net.osmand.plus.mine.directions.AskedTime
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.directions.PlannedTimes
+import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.TimeWindowState
 import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.navigation.OldTrip
 import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
 import net.osmand.plus.mine.navigation.TripVoice
 import net.osmand.plus.mine.parking.ParkingAlarms
 import net.osmand.plus.mine.notice.TripNotice
+import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.place.Wikipedia
 import net.osmand.plus.mine.saved.ListSheet
+import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.OnlineSources
 import net.osmand.plus.mine.search.SearchPage
@@ -68,6 +72,12 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** And the list of saved places over the map. */
 	internal var keptList: ListSheet.Kept? = null
 	internal var keptOpener: ListOpener? = null
+
+	/** And a place that could still come back to its lists. */
+	internal var keptRemoved: RemovedPlace? = null
+
+	/** And the trip that was about to begin. */
+	internal var keptStart: QuickStart.Kept? = null
 
 	/** Pins of the last search. */
 	val searchPins = SearchPinsLayer(app)
@@ -109,6 +119,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** How much is said on a trip, and what it was like. */
 	val tripVoice = TripVoice(app, registerBooleanPreference("mine_voice_only_warnings", false).makeProfile())
 	val tripLog = TripLog(app)
+
+	/** Whether a trip that was on when the app was closed is to go on by itself. */
+	private val oldTrip = OldTrip(app)
 
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
@@ -286,6 +299,17 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	fun placeClosed(activity: MapActivity) {
 		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
 	}
+
+	/** A trip of a while ago was found at the start of the app, which nobody has ended. It does not go on by itself: see [offerTrip]. */
+	fun isTripLongAgo(): Boolean = isActive && oldTrip.isLongAgo()
+
+	/** That one can go on with a tap. */
+	fun offerTrip(activity: MapActivity, to: String, goOn: Runnable) {
+		screen?.takeIf { it.activity === activity }?.offerTrip(to, goOn)
+	}
+
+	/** The way that a link asks for, until the map is on the screen, which opens it. */
+	var linkedWay: WayLink? = null
 
 	/** Words that another app has handed over are looked for on our own search page: see [MapScreen.searchFor]. */
 	fun searchFor(activity: MapActivity, words: String, at: LatLon?): Boolean {

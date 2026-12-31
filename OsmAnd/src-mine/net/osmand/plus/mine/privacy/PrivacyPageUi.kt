@@ -159,21 +159,23 @@ private fun WayOut(page: PrivacyPage) {
 		Text(stringResource(WAYS_OUT.first { it.first == state.door }.third), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant,
 			style = MaterialTheme.typography.bodyMedium)
 		when (state.door) {
-			Door.OPEN -> if (state.hasVpn) {
-				Text(stringResource(R.string.mine_privacy_vpn_open), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+			Door.OPEN -> if (state.vpn != VpnCover.NONE) {
+				Text(stringResource(if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_open_part else R.string.mine_privacy_vpn_open),
+					Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
 			}
 			Door.TOR -> if (state.hasLooked) {
 				WayState(state.noWay == null, R.string.mine_privacy_tor_on, R.string.mine_privacy_tor_off,
 					if (state.hasOrbot) R.string.mine_door_open_orbot else R.string.mine_door_get_orbot, page::openOrbot)
 			}
 			Door.VPN -> if (state.hasLooked) {
-				WayState(state.noWay == null, R.string.mine_privacy_vpn_on, R.string.mine_privacy_vpn_off, R.string.mine_door_vpn_settings, page::openVpnSettings)
+				WayState(state.noWay == null, R.string.mine_privacy_vpn_on, if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_part else R.string.mine_privacy_vpn_off,
+					R.string.mine_door_vpn_settings, page::openVpnSettings)
 			}
 			Door.SHUT -> Unit
 		}
 		for (note in when (state.door) {
 			Door.TOR -> listOf(R.string.mine_privacy_tor_away, R.string.mine_privacy_way_limits)
-			Door.VPN -> listOf(R.string.mine_privacy_way_limits)
+			Door.VPN -> listOfNotNull(R.string.mine_privacy_vpn_names.takeIf { state.vpn == VpnCover.NO_NAMES }, R.string.mine_privacy_way_limits)
 			else -> emptyList()
 		}) {
 			Text(stringResource(note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
