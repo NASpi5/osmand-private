@@ -446,7 +446,7 @@ private fun Results(page: SearchPage) {
 			// What Photon has found is from there as well
 			item { Note(if (state.online == Online.NOTHING && page.showsOnlinePlaces()) stringResource(R.string.mine_online_nothing_more) else outcomeOf(state.online).orEmpty()) }
 		}
-		if (!isNothing && state.onlineAt == 0 && state.trouble != null && state.trouble != state.online) {
+		if (!isNothing && (state.onlineAt == 0 || state.corrected != null) && state.trouble != null && state.trouble != state.online) {
 			// None of the places has the name, and somebody who may know one that does could not be asked
 			item { Note(outcomeOf(state.trouble).orEmpty()) }
 		}

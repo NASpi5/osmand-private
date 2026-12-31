@@ -834,7 +834,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		when {
 			isType && toFilter(best) != null -> open(best)
 			(isType || best.`object` is Amenity) && places.size > 1 -> {
-				close()
+				leaveForMap()
 				recentSearches.add(text)
 				mapSearch.showPlaces(text, places, name, wishes)
 			}
@@ -889,9 +889,15 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun open(search: KindSearch) {
 		// Coming back from the map finds the words as they were
 		state.text = TextFieldValue(query.trim(), TextRange(query.trim().length))
-		close()
+		leaveForMap()
 		recentSearches.add(search.title)
 		mapSearch.show(search)
+	}
+
+	/** The page makes room for the places that go on the map, and so does the sheet of one that was open under it: the list of them would wait behind that. */
+	private fun leaveForMap() {
+		close()
+		activity.contextMenu.close()
 	}
 
 	/** Its page comes up from the foot of the map, and Back leads from there to the words as they were. Null: that of all lines. */
@@ -991,7 +997,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	private fun openType(result: SearchResult) {
 		val filter = toFilter(result)
 		if (filter != null) {
-			close()
+			leaveForMap()
 			app.searchHistoryHelper.selectSearchResult(result)
 			// "Cafes in Camden" has Camden as its reference
 			mapSearch.showType(QuickSearchListItem.getName(app, result), filter,
