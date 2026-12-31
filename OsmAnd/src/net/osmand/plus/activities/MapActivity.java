@@ -846,6 +846,8 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 
 		mapView.showAndHideMapPosition();
 
+		// Mapsand: the map may move again before it is told where to. A link that only moves it did nothing while the app was there already
+		mapView.getAnimatedDraggingThread().toggleAnimations();
 		readLocationToShow();
 
 		PluginsHelper.checkInstalledMarketPlugins(app, this);

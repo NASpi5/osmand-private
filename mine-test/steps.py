@@ -5462,6 +5462,12 @@ def _():
     seen, on_it = screen(), dot()
     houses = sum(seen.count(colour, ABOVE_SHEET, near=3) for colour in (HOUSE, BUSY_HOUSE))
     check("one that starts the app brings the map to its place, and as near as it says", there and near(on_it, (540, 775), 60) and (houses > 10000 or not on_engine()), (on_it, houses))
+    # One that only moves the map, while the app is there: the map stayed where it was before
+    back()
+    until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
+    view("https://osmand.net/map#17/51.5072/-0.1276")
+    there = until(lambda: near(dot(), (540, 1184), 60), 20)
+    check("one that only moves the map does so while the app is there", there, dot())
     # The sheet was made anew five times a second for as long as nobody had looked up what is at its ends, and could not be read by then
     at_map()
     stop()
