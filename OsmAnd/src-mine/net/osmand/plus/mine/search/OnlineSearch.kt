@@ -37,7 +37,9 @@ enum class SearchService(val key: String) {
 internal fun isToBeTold(text: String): Boolean = text.length <= MOST_TOLD && !NOT_TOLD.containsMatchIn(text)
 
 private const val MOST_TOLD = 150
-private val NOT_TOLD = Regex("://|\\bwww\\.|\\S@\\S+\\.\\S", RegexOption.IGNORE_CASE)
+
+/** The last one is a page of a website without anything before it: "example.org/news". */
+private val NOT_TOLD = Regex("://|\\bwww\\.|\\S@\\S+\\.\\S|[\\p{L}\\d-]+\\.[a-z]{2,}(?::\\d+)?[/?#]\\S", RegexOption.IGNORE_CASE)
 
 /**
  * Looks online for what the maps on the phone do not have: places outside them, names spelt far from how they are

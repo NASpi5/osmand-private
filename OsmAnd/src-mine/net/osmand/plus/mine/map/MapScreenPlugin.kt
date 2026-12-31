@@ -13,6 +13,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.AskedTime
+import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.directions.PlannedTimes

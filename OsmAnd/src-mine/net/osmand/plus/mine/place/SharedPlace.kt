@@ -25,16 +25,17 @@ class SharedPlace(private val app: OsmandApplication) {
 
 	/**
 	 * What a Google Maps link calls its place: "/maps/place/British+Museum,+Great+Russell+St,+London/data=...",
-	 * where the address follows the name. OsmAnd's parser only reads the pin. Null when there is no name: a pin
+	 * where the address follows the name. One of Apple's has it in "name=". OsmAnd's parser only reads the pin. Null when there is no name: a pin
 	 * dropped on the map has its coordinates there.
 	 */
 	fun nameIn(link: String): String? {
-		val part = NAME_IN_LINK.find(link)?.groupValues?.get(1) ?: return null
-		val text = try {
-			URLDecoder.decode(part, "UTF-8")
-		} catch (e: IllegalArgumentException) {
-			return null
-		}
+		val text = NAME_IN_LINK.find(link)?.let { found ->
+			try {
+				URLDecoder.decode(found.groupValues[1], "UTF-8")
+			} catch (e: IllegalArgumentException) {
+				null
+			}
+		} ?: LinkParts(link).takeIf { it.isApple }?.asked("name", "address") ?: return null
 		return text.substringBefore(',').trim().takeIf { name -> name.any { it.isLetter() } && '\u00B0' !in name }
 	}
 
