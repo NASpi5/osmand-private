@@ -102,6 +102,8 @@ public class DownloadFileHelper {
 			boolean notFound;
 			boolean first = true;
 			private InputStream is;
+			// Mapsand: was a local variable of reconnect(). As long as somebody has it a download can be broken off that is to go another way online
+			private HttpURLConnection conn;
 			
 			private void reconnect() throws IOException {
 				while (triesDownload > 0) {
@@ -113,7 +115,7 @@ public class DownloadFileHelper {
 							} catch (InterruptedException e) {
 							}
 						}
-						HttpURLConnection conn = NetworkUtils.getHttpURLConnection(url);
+						conn = NetworkUtils.getHttpURLConnection(url);
 						// Mapsand: not the name of this app, which few have
 						conn.setRequestProperty("User-Agent", Version.getVersionForServers(ctx)); //$NON-NLS-1$
 						conn.setReadTimeout(AndroidNetworkUtils.READ_TIMEOUT);

@@ -29,8 +29,8 @@ import net.osmand.util.MapUtils
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
-import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -336,7 +336,8 @@ class OnlineWays(private val app: OsmandApplication) {
 					}
 					stopIf(progress)
 					if (isOut) {
-						throw ConnectException("not reached in time")
+						// As a connection that nobody takes in time: whoever waits for one is told once there is one again
+						throw SocketTimeoutException("no connect in time")
 					}
 				} catch (e: ExecutionException) {
 					val cause = e.cause
