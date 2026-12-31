@@ -1058,6 +1058,10 @@ public class MapActivity extends OsmandActionBarActivity implements DownloadEven
 		boolean editToShow = settings.getAndClearEditObjectToShow();
 		int status = settings.isRouteToPointNavigateAndClear();
 		String searchRequestToShow = settings.getAndClearSearchRequestToShow();
+		if (mine != null && latLonToShow != null && (mapLabelToShow != null || searchRequestToShow != null)) {
+			// Mapsand: that place is what somebody wants to see, and not where a trip is that began while the map was away
+			mine.getOldTrip().setNewToMap(false);
+		}
 		if (status != 0 || searchRequestToShow != null || latLonToShow != null) {
 			fragmentsHelper.dismissSettingsScreens();
 		}

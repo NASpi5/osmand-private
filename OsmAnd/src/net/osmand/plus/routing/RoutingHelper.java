@@ -266,6 +266,11 @@ public class RoutingHelper {
 					if (currentLocation != null && currentLocation.getSpeed() < PAUSE_NAVIGATION_ON_AA_DISCONNECT_SPEED_THRESHOLD) {
 						pauseNavigation();
 						isPausedOnAADisconnect = true; // Mapsand: was before it, and a pause forgets that
+						// Mapsand: also once the app was started anew
+						net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+						if (trip != null) {
+							trip.haltByCar();
+						}
 					}
 				}
 			}

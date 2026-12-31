@@ -56,6 +56,9 @@ class OldTrip(private val app: OsmandApplication) {
 	/** The trip was halted when the app was last there. OsmAnd forgets that when the app ends, and went on with it by itself at the next start. */
 	val wasHalted: Boolean get() = store.getBoolean(HALTED, false)
 
+	/** That was because the car was switched off: with its screen the trip goes on by itself once it is on again, after a stop for petrol. */
+	val wasHaltedByCar: Boolean get() = store.getBoolean(HALTED_BY_CAR, false)
+
 	/** It has begun, or gone on, while the map was away. OsmAnd cannot move the map there until it is back. */
 	var isNewToMap = false
 
@@ -75,8 +78,8 @@ class OldTrip(private val app: OsmandApplication) {
 			return
 		}
 		val now = if (routing.isPublicTransportMode) awayFrom(routing.finalLocation, location) else routing.leftDistance
-		if (app.settings.MAP_ACTIVITY_ENABLED || app.carNavigationSession?.hasStarted() == true) {
-			// Also where there is a new way, or one more stop on it. The car's screen shows it as well
+		if (app.settings.MAP_ACTIVITY_ENABLED || app.carNavigationSession != null) {
+			// Also where there is a new way, or one more stop on it. In a car it is on for as long as that is, also with something else on its screen
 			left = now
 			getOn()
 		} else if (now > left) {
@@ -100,15 +103,21 @@ class OldTrip(private val app: OsmandApplication) {
 		}
 	}
 
-	/** It begins, or goes on after it was halted. */
+	/** It begins, or goes on after it was halted. Nobody is asked about the one before it any more: this may be in the car, where there is no map to see that. */
 	fun begin() {
-		store.edit().remove(HALTED).apply()
+		store.edit().remove(HALTED).remove(HALTED_BY_CAR).apply()
+		if (offer != null) {
+			offer = null
+		}
 		isNewToMap = !app.settings.MAP_ACTIVITY_ENABLED
 		getOn()
 	}
 
 	/** From now on it goes on only if somebody asks for that. */
-	fun halt() = store.edit().putBoolean(HALTED, true).apply()
+	fun halt() = store.edit().putBoolean(HALTED, true).remove(HALTED_BY_CAR).apply()
+
+	/** The car was switched off, and the trip halted for that. */
+	fun haltByCar() = store.edit().putBoolean(HALTED_BY_CAR, true).apply()
 
 	/** It has got on, or somebody goes on with it. */
 	fun getOn() {
@@ -153,6 +162,7 @@ class OldTrip(private val app: OsmandApplication) {
 		val LOG = PlatformUtil.getLog(OldTrip::class.java)
 		const val GOT_ON_AT = "got_on_at"
 		const val HALTED = "halted"
+		const val HALTED_BY_CAR = "halted_by_car"
 		const val OFFER = "offer"
 		const val OFFERED_AT = "offered_at"
 		const val WRITE_MILLIS = 15_000L

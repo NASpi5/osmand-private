@@ -101,7 +101,12 @@ public class RestoreNavigationHelper {
 	private OldTrip toOffer(boolean isStart) {
 		MapScreenPlugin mine = PluginsHelper.getActivePlugin(MapScreenPlugin.class);
 		OldTrip trip = mine != null ? mine.getOldTrip() : null;
-		return trip != null && (trip.isLongAgo() || isStart && trip.getWasHalted()) ? trip : null;
+		if (trip == null) {
+			return null;
+		}
+		// On the car's screen, where there is no map activity, one goes on that was halted because the car was switched off
+		boolean isHalted = isStart && trip.getWasHalted() && (mapActivity != null || !trip.getWasHaltedByCar());
+		return trip.isLongAgo() || isHalted ? trip : null;
 	}
 
 	/** To be asked before the trip is put away. The settings may have the mode of the car's screen by now. */

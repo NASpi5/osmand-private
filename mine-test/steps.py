@@ -4012,7 +4012,7 @@ def later(hours):
         (OUT / f"logcat-before-{len(list(OUT.glob('logcat-before-*'))) + 1}.txt").write_bytes(adb("logcat", "-d"))
         sh("logcat -b main -c")
 
-@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-halted beam-later beam-kept beam-after", extra=True)
+@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-halted beam-place beam-later beam-kept beam-after", extra=True)
 def _():
     """The phone's place is a blue disc with a beam for the way the phone points, also while somebody walks or sits in a bus, as in Google Maps. It is an arrow on
     a trip only. OsmAnd has the arrow as soon as anything moves the phone. A trip that nobody has ended goes on by itself for a while only, whether the app was
@@ -4123,7 +4123,9 @@ def _():
     time.sleep(2)
     sh("input keyevent HOME")
     time.sleep(2)
+    follows = "Map screen: goes to the location, for a trip that is on since the map was away"
     with later(hours=1):
+        since = now()
         sh("am broadcast -a OSMAND_RESUME_NAVIGATION_SERVICE_ACTION")
         time.sleep(3)
         sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
@@ -4131,8 +4133,10 @@ def _():
         time.sleep(4)
         shot("beam-resumed")
         found = nodes()
+        goes = logged(follows, since)
     check("a trip that somebody halted and went on with elsewhere is still on when the map comes back", on and shown(found, "Stop navigation") and not shown(found, offer, text_only=True),
           (bool(on), [n.get("text") for n in found if n.get("text")][:6]))
+    check("and the map goes to where the phone is on it", goes)
     # Halted once more, and the app ends a moment later
     sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
     time.sleep(2)
@@ -4144,6 +4148,21 @@ def _():
     shot("beam-halted")
     goes_on = tap_for("Go on", "Stop navigation", 40)
     check("one that was halted is only offered as well once the app was closed", offered and halted and goes_on, (bool(offered), bool(halted), bool(goes_on)))
+    # Gone on with once more while the map is away, and this time another app brings it back, with a place
+    sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
+    time.sleep(2)
+    sh("input keyevent HOME")
+    time.sleep(2)
+    since = now()
+    sh("am broadcast -a OSMAND_RESUME_NAVIGATION_SERVICE_ACTION")
+    time.sleep(3)
+    follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
+    named = wait_for("British Museum.*", 60, text_only=True)
+    time.sleep(5)
+    shot("beam-place")
+    pin = screen().middle_of(PIN_RED, MAP)
+    check("the place that another app shows stays in view then", named and pin and not logged(follows, since), (bool(named), pin, bool(logged(follows, since))))
+    back()
     # Now the app lives on with it, as it does with every trip, and is on the screen again hours later
     sh("input keyevent HOME")
     time.sleep(3)
