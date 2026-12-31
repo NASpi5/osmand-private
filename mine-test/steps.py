@@ -2890,8 +2890,15 @@ def _():
     tap("I parked here", 1, text_only=True)
     kept = wait_for("Kept as your parking spot", 10, text_only=True)
     shot("arrival-parked")
-    check("the place of the car is kept at a tap", kept and logged("Trip: the place of the car is kept", since))
+    check("the place of the car is kept at a tap, and how long it may stay can be said", kept and logged("Trip: the place of the car is kept", since)
+          and wait_for("Time limit or note", 5, text_only=True), kept)
     since = now()
+    # "Time limit or note" has come before it
+    pills = shown(nodes(), "Done", text_only=True)
+    if pills:
+        y = middle(pills[0])[1]
+        finger.move((950, y, 250, y), ms=400, hold=150)
+        time.sleep(1)
     tap("Car parks nearby", 1, text_only=True)
     listed = wait_for(PLACES, 60)
     pinned = pins_drawn(since)
@@ -2930,6 +2937,130 @@ def _():
     dump("car-sheet")
     check("its pen opens its sheet", opened)
     back()
+    at_map()
+
+@step("parking", 1080, "parking-here parking-car parking-limit parking-until parking-note parking-noted parking-notice parking-tapped parking-cleared parking-back parking-moved parking-stays", extra=True)
+def _():
+    """A tap on the dot of the location says where one is, and keeps the car there. Its sheet takes a time limit and a note, the phone tells when that time is nearly over, and "Clear" can be taken
+    back, as can another place for the car. For its time to come the phone's clock goes ahead."""
+    at_map()
+    # Away from the car that an earlier step has left right at the dot, and which would be under the finger
+    adb("emu", "geo", "fix", "-0.1265", "51.5055")
+    locate(True)
+    time.sleep(5)
+    def alarms():
+        """How many of Android's are set to wake it for that."""
+        return len(re.findall(r"(?m)^\s+tag=\S*ParkingReceiver", sh("dumpsys alarm")))
+    def at_dot():
+        close_up()
+        # A sign over the dot can hide it. It is in the middle then
+        spot = dot() or (540, 1184)
+        sh("input tap {} {}".format(*map(int, spot[:2])))
+        return wait_for("Your location", 12, text_only=True)
+    here = at_dot() or at_dot()
+    time.sleep(3)
+    shot("parking-here")
+    found = dump("parking-here")
+    check("a tap on the dot of the location opens its sheet, with no way there", here and shown(found, "Save parking", text_only=True) and not shown(found, WAY_THERE) and not shown(found, START_THERE),
+          [n.get("text") for n in found if n.get("text")][:10])
+    kept = tap_for("Save parking", "Parked car", 30, text_only=True)
+    time.sleep(3)
+    shot("parking-car")
+    found = dump("parking-car")
+    limit, note = "Set a time limit", "Level, bay, or what is near"
+    check("the car is kept there, and its sheet comes half up, with what there is to note down", kept and shown(found, r"Since \d+:\d\d.*", text_only=True)
+          and all(0 < (top_of(found, name, text_only=True) or 0) < SCREEN_FOOT - 100 for name in (limit, note)), [n.get("text") for n in found if n.get("text")][:12])
+    check("it has the way there and \"Clear\", and neither a start nor a list to save it to", shown(found, WAY_THERE) and shown(found, "Clear", text_only=True) and not shown(found, START_THERE)
+          and not shown(found, "Save|Saved"))
+
+    # Two hours, as the wheels stand at first
+    asked = tap_for(limit, "How long can it stay here\\?", 15, text_only=True)
+    time.sleep(1)
+    shot("parking-limit")
+    found = dump("parking-limit")
+    wheels = [wheel(found, name)[0] for name in ("Days", "Hours", "Minutes")]
+    check("a time limit is set by three wheels", asked and wheels == ["0", "2", "00"] and shown(found, r"Until \d+:\d\d.*", text_only=True), wheels)
+    tap("Set", 2, text_only=True)
+    ends = wait_for(r"Until \d+:\d\d.*", 10, text_only=True)
+    shot("parking-until")
+    found = dump("parking-until")
+    waking = alarms()
+    check("then it says until when, and how long that is", ends and shown(found, r"(2 hr|1 hr 5\d min) left", text_only=True), [n.get("text") for n in shown(found, "(Until|.* left).*")])
+    check("and Android is asked to wake the app before that", waking >= 2, waking)
+    asked = tap_for(note, "Parking note", 15, text_only=True)
+    time.sleep(1)
+    type_text("level 3 bay 12")
+    shot("parking-note")
+    tap("Save", 2, text_only=True)
+    noted = wait_for("(?i)level 3 bay 12", 10, text_only=True)
+    shot("parking-noted")
+    dump("parking-noted")
+    check("a note is written down", asked and noted)
+
+    # Its time has come: the clock goes to a quarter of an hour before the end. A phone that is awake hands an alarm over within a minute or so.
+    # The car's sheet is closed before that, or a tap that leads nowhere would not be seen
+    at_map()
+    sh("input keyevent HOME")
+    time.sleep(3)
+    with later(hours=1.75):
+        there = until(lambda: notices("mapsand_parking"), 150, every=5) or []
+        title = said_by(there[0], "title") if there else None
+        sh("cmd statusbar expand-notifications")
+        time.sleep(5)
+        shot("parking-notice")
+        # The notice counts down by the second, and uiautomator has no list of a screen that never rests: the blue disc of its sign tells where it is
+        seen = screen().middle_of((26, 111, 227), (40, 500, 220, 2200))
+        if seen:
+            sh(f"input tap {seen[0] + 300} {seen[1] + 60}")
+        opened = seen and wait_for("(?i)level 3 bay 12", 40)
+        sh("cmd statusbar collapse")
+        time.sleep(2)
+        shot("parking-tapped")
+        dump("parking-tapped")
+        told = [m[1] for m in logged(r"Parking: notice (\w+, \d+ min before the end)", "01-01 00:00:00.000")]
+        gone = not notices("mapsand_parking")
+    check("the phone tells before the time is over", len(there) == 1 and re.match(r"Parking until \d+:\d\d", title or "") and seen and len(told) == 1, (title, told))
+    check("a tap on that leads to the car, with its note", opened and find("Parked car") and gone)
+
+    def kept_as_it_was():
+        """What the search page says of the car, and whether its sheet still has the note and the time."""
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
+        card = wait_for("Parked car", 20, text_only=True)
+        says, _ = under(nodes(), "Parked car")
+        tap_for("Change where the car is", SHEET, 30)
+        same = wait_for("(?i)level 3 bay 12", 10, text_only=True) and find(r"Until \d+:\d\d.*")
+        return card and re.match(r"Until \d+:\d\d.*", says or "") and same, says
+    cleared = tap_for("Clear", "Parking spot cleared", 15, text_only=True)
+    shot("parking-cleared")
+    back_again = cleared and tap_for("Undo", SEARCH_BAR, 5)
+    time.sleep(1)
+    there, says = kept_as_it_was()
+    shot("parking-back")
+    dump("parking-back")
+    check("\"Clear\" takes the car away, and \"Undo\" has it back with its time and its note", cleared and back_again and there, says)
+
+    # The car is parked somewhere else, or it was only a slip
+    at_map()
+    adb("emu", "geo", "fix", "-0.1240", "51.5065")
+    time.sleep(5)
+    here = at_dot() or at_dot()
+    with time_to_act(60):
+        moved_ = tap_for("Save parking", "Parking spot moved here", 30, text_only=True)
+        time.sleep(3)
+        shot("parking-moved")
+        found = dump("parking-moved")
+        bare = shown(found, limit, text_only=True) and shown(found, note, text_only=True) and not shown(found, r"Until \d+:\d\d.*")
+        undone = tap("Undo", 3, text_only=True) and wait_gone("Save parking|Parked car", 15)
+    there, says = kept_as_it_was()
+    shot("parking-stays")
+    dump("parking-stays")
+    check("a car that is parked elsewhere has no time limit and no note there, and \"Undo\" has the place before back with both", here and moved_ and bare and undone and there,
+          (here, moved_, bool(bare), undone, says))
+    tap_for("Clear", "Parking spot cleared", 15, text_only=True)
+    time.sleep(1)
+    left = alarms()
+    check("and nobody is told of a car that is gone", left == 0, left)
+    adb("emu", "geo", "fix", "-0.1276", "51.5072")
     at_map()
 
 def notices(channel):
@@ -3777,6 +3908,10 @@ def _():
         old = until(grey, 40)
         shot("indoors-grey")
         check("a start without any fix has a grey dot where the phone was last", old and near(old, (540, 1184), 60), old)
+        if old:
+            sh("input tap {} {}".format(*map(int, old[:2])))
+        found = nodes() if wait_for("Save parking", 15, text_only=True) else []
+        check("a tap on that opens the sheet of the place as well, and does not make it home", shown(found, "Your location", text_only=True) and not shown(found, "Set as home", text_only=True))
     finally:
         for name in ("gps", "network"):
             provider(name, "remove-test-provider")

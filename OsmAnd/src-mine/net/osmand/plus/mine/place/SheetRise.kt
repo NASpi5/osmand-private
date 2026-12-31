@@ -6,6 +6,7 @@ import net.osmand.data.FavouritePoint
 import net.osmand.data.LatLon
 import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
+import net.osmand.plus.mine.parking.ParkedCarController
 import net.osmand.plus.mine.search.OnlinePlaces
 import net.osmand.plus.mine.search.isStation
 
@@ -27,7 +28,7 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 	val isRaised: Boolean get() = raised != null && menu.latLon == raised
 
 	/** Where the open sheet goes back to before it closes. */
-	val restState: Int get() = if (isRaised) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
+	val restState: Int get() = if (isRaised || (menu.menuController as? ParkedCarController)?.initialMenuState == MenuState.HALF_SCREEN) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
 
 	/** A place that was looked for gets its sheet by what [show] does. On a trip it leaves the map to that. */
 	fun open(show: () -> Unit) {
