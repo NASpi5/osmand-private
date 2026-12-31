@@ -120,12 +120,14 @@ def follow(link):
     view(link)
 
 def over(latitude, longitude, zoom):
-    """The bare map with that spot in its middle, as near to it as a link says. The sheet that the link opens is closed again."""
+    """The bare map with that spot in its middle, as near to it as a link says. The sheet that the link opens is closed again: it comes half up, and the map moves up with it. So another kind of link,
+    which only moves the map, takes it back."""
     follow(f"geo:{latitude},{longitude}?z={zoom}")
     wait_for(SHEET, 30, text_only=True)
     back()
     until(lambda: shown(nodes(), SEARCH_BAR) and not shown(nodes(), SHEET, text_only=True), 15)
-    time.sleep(1)
+    view(f"https://osmand.net/map#{zoom}/{latitude}/{longitude}")
+    time.sleep(2)
     return wait_map()
 
 def names_load():
@@ -650,7 +652,8 @@ def _():
     shot("geo")
     dump("geo")
     check("the map of the link", drawn)
-    check("the location's dot near the middle", near(dot(), (540, 1180), 60))
+    # Of what the sheet of a spot leaves of it. A link that starts the app brings the map there too
+    check("the location's dot in the middle of the map above the sheet", near(dot(), (540, 775), 60), dot())
 
 @step("map", 225, "map map-bare map-night")
 def _():
@@ -2533,8 +2536,7 @@ def _():
     check("all shops of a chain there are shown on the map", got and got[0] == "list" and int(re.sub(r"\D", "", got[1])) >= 3, got)
     # A sign of the map
     at_map()
-    follow("geo:48.85826,2.2945?z=17")
-    wait_map()
+    over(48.85826, 2.2945, 17)
     since = now()
     for x, y in ((540, 1200), (540, 1160), (540, 1240)):
         sh(f"input tap {x} {y}")
@@ -5587,13 +5589,27 @@ def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
 
-@step("links", 1080, "links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
+@step("links", 1160, "links-start links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
 def _():
     """What other apps hand over: words to look for, with a spot or without, a way with its ends, a text that was shared, and the launcher's own way to the search. All of it comes up on our
     own pages, and over whatever was open. A link that names no place left an empty screen before."""
+    global started, launched
     handed, asked = HANDED, ASKED_WAY
     if find("Stop navigation"):
         end_trip()
+    # One that starts the app, whose map was miles away and miles up
+    over(51.4700, -0.4543, 11)
+    stop()
+    started, launched = now(), time.time()
+    follow("geo:51.5072,-0.1276?z=18")
+    there = wait_for(SHEET, 90, text_only=True)
+    wait_map(ABOVE_SHEET, 60)
+    time.sleep(2)
+    shot("links-start")
+    dump("links-start")
+    seen, on_it = screen(), dot()
+    houses = sum(seen.count(colour, ABOVE_SHEET, near=3) for colour in (HOUSE, BUSY_HOUSE))
+    check("one that starts the app brings the map to its place, and as near as it says", there and near(on_it, (540, 775), 60) and (houses > 10000 or not on_engine()), (on_it, houses))
     # An address as a calendar or a contact has it, with a page of ours open over the map
     opened = open_privacy()
     since = now()
@@ -9572,9 +9588,7 @@ def _():
     at_map()
     wait_map()
     # Croydon's name stands on the town's place (OpenStreetMap node 51.3728, -0.1009): the middle of this map
-    follow("geo:51.3728,-0.1009?z=11")
-    time.sleep(5)
-    wait_map()
+    over(51.3728, -0.1009, 11)
     opened = False
     for dy in (0, -30, 30, -60):
         finger.move((540, 1180 + dy, 540, 1180 + dy), ms=40)
@@ -9621,9 +9635,8 @@ def _():
     at_map()
     wait_map()
     # Ireland's name stands on the country's place (OpenStreetMap node 53.1754, -8.1459), far from any city's
-    follow("geo:53.1754,-8.1459?z=6")
-    time.sleep(8)
-    wait_map()
+    over(53.1754, -8.1459, 6)
+    time.sleep(4)
     opened = False
     for dx, dy in ((0, 0), (0, -30), (0, 30), (-40, 0), (40, 0), (0, -60)):
         finger.move((540 + dx, 1180 + dy, 540 + dx, 1180 + dy), ms=40)
@@ -9758,7 +9771,7 @@ def _():
     # A link's pin stands in this part of the screen while its sheet is open. The junction's goes with its
     # sheet, so the next pin that shows is the mountain's: the engine draws it with its first picture of the
     # map there, which may come some seconds after the sheet in an emulator
-    pin_at = (340, 900, 740, 1250)
+    pin_at = (340, 560, 740, 1250)
     def pinned():
         return screen().middle_of(PIN_RED, pin_at)
     back()

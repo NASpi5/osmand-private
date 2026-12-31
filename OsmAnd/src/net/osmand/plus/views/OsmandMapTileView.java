@@ -469,7 +469,10 @@ public class OsmandMapTileView implements IMapDownloaderCallback {
 			if (Build.VERSION.SDK_INT >= 26) {
 				view.setDefaultFocusHighlightEnabled(false);
 			}
-			applyDisplayScaleSettings();
+			// Mapsand: the view is set up once more while the app starts. A map that is on its way by then, as to the place of a link that started the app, gets there
+			if (foreignEngine == null || !animatedDraggingThread.isAnimating()) {
+				applyDisplayScaleSettings();
+			}
 		}
 	}
 
