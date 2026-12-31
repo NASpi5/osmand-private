@@ -563,7 +563,7 @@ def make(night, satellite=False):
         return ["match", ["get", "kind"], *held, colour("other_route" + part)]
 
     others = one_of("kind", ["other", "other-slow", "other-heavy", "other-standing"])
-    add("mapsand-route-other-edge", "line", filter=others, **lines, paint={"line-color": by_traffic("_edge"), "line-width": 7})
+    add("mapsand-route-other-edge", "line", filter=others, **lines, paint={"line-color": by_traffic("_edge"), "line-width": 8})
     add("mapsand-route-other", "line", filter=others, **lines, paint={"line-color": by_traffic(), "line-width": 5})
     footsteps("mapsand-route-other-foot", "mapsand-lines", "other-foot", colour("other_walk"))
     footsteps("mapsand-walk", "mapsand-lines", "walk", ["get", "colour"])
@@ -578,10 +578,11 @@ def make(night, satellite=False):
              ("-near", {"source": "mapsand-route-near", "layout": round_line})]
     for part, route in parts:
         add("mapsand-route" + part + "-edge", "line", filter=["==", ["get", "kind"], "route"], **route,
-            paint={"line-color": ["to-color", ["get", "edge"]], "line-width": widths(8, 5, 12, 7.5, 16, 10, 20, 15)})
+            paint={"line-color": ["to-color", ["get", "edge"]], "line-width": widths(8, 7, 12, 9, 16, 11, 20, 15.5)})
+    # From the door to the road and from the road to the door: small dots in grey, no part of what one rides
     for part, route in parts:
         add("mapsand-route" + part + "-walk", "line", filter=["==", ["get", "kind"], "walk"], **route,
-            paint={"line-color": ["to-color", ["get", "colour"]], "line-width": 4, "line-dasharray": [0.01, 2]})
+            paint={"line-color": colour("other_walk"), "line-width": 4, "line-dasharray": [0.01, 2]})
     for part, route in parts:
         add("mapsand-route" + part + "-line", "line", filter=["==", ["get", "kind"], "route"], **route,
             paint={"line-color": ["to-color", ["get", "colour"]], "line-width": widths(8, 3.5, 12, 5.5, 16, 7.5, 20, 12)})

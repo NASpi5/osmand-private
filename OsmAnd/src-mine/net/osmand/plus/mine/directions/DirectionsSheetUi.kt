@@ -219,6 +219,7 @@ fun DirectionsSummary(sheet: DirectionsSheet) {
 			Column(Modifier.padding(start = 16.dp, top = 15.dp)) {
 				About(line.hours, listOf(line.rank))
 				About(line.distance, listOf(traffic?.about, line.via, list.climb?.let { stringResource(it.about) }))
+				line.roads?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant) }
 			}
 		}
 	}

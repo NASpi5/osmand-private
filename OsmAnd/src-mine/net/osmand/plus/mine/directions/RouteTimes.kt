@@ -66,7 +66,7 @@ internal class RouteTimes(private val app: OsmandApplication, private val labelO
 			val upright = MapEngine.upright(point.x, point.y, footX, footY)
 			val x = if (upright != null) upright[0] - upright[2] else point.x - footX
 			val y = if (upright != null) upright[1] - upright[3] else point.y - footY
-			(if (it.toRight) x else -x) in -slack..art.width(it.text) + slack && y in -art.height - slack..slack
+			(if (it.toRight) x else -x) in -slack..art.width(it.text) + slack && y in -art.height(it.text) - slack..slack
 		}?.way
 	}
 
@@ -104,6 +104,7 @@ internal class RouteTimes(private val app: OsmandApplication, private val labelO
 		return known.map { way ->
 			val text = labelOf(way)
 			val width = art.width(text)
+			val height = art.height(text)
 			val others = known.filter { it !== way }.map { across(it.spots.first()) }
 			val gap = GAP_DP * box.density
 			var best: Bubble? = null
@@ -113,7 +114,7 @@ internal class RouteTimes(private val app: OsmandApplication, private val labelO
 				val outward = others.isEmpty() || across(spot) >= others.average()
 				for (toRight in listOf(outward, !outward)) {
 					val left = if (toRight) across(spot) else across(spot) - width
-					val at = RectF(left - gap, down(spot) - art.height - gap, left + width + gap, down(spot))
+					val at = RectF(left - gap, down(spot) - height - gap, left + width + gap, down(spot))
 					// In parts of itself: how much of it is over something else or off the screen, and a little for each step away from the best spot
 					val covered = taken.sumOf { shared(it, at).toDouble() }.toFloat() / (at.width() * at.height())
 					val outside = (maxOf(0f, -room - at.left) + maxOf(0f, at.right - room)) / at.width()
