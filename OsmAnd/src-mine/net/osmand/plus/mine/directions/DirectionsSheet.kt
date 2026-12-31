@@ -275,8 +275,14 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 
 	private fun openMoreOptions() = press(R.id.app_modes_options)
 
+	/** There is a way, or a journey, to hand to somebody else. */
+	val canShare: Boolean get() = if (state.isTransit) transit.state.selected != null else list.state.run { trouble == null && lines.any { it.isRoute } }
+
+	/** The one that is chosen, in words. */
+	fun share() = if (state.isTransit) transit.share() else list.share()
+
 	/** Asks when to go. There is no last connection for who needs none. */
-	fun askTime() = timeWindow.open(hasLast = false, state.night)
+	fun askTime() = if (state.isTransit) transit.askTime() else timeWindow.open(hasLast = false, state.night)
 
 	/** Sets off, or goes on with a trip that was interrupted. */
 	fun start() = press(R.id.start_button)

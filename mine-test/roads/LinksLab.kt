@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.place
 
 import net.osmand.data.LatLon
+import net.osmand.plus.mine.directions.WayToShare
 import net.osmand.plus.mine.search.Travel
 import net.osmand.util.GeoPointParserUtil
 import kotlin.math.abs
@@ -89,6 +90,22 @@ private class LinksLab {
 		way("google.navigation:q=100%+Juice", End(words = "100% Juice"))
 		way("google.navigation:q=Marks+%26+Spencer&mode=d", End(words = "Marks & Spencer"), by = Travel.DRIVE)
 		way("google.navigation:q=Marks & Spencer&mode=d", End(words = "Marks & Spencer"), by = Travel.DRIVE)
+
+		// What we write ourselves is read again as it was: for somebody else, and for an icon on the home screen
+		val gate = LatLon(51.50811, -0.07595)
+		val corner = LatLon(51.5, -0.1)
+		val trip = WayToShare(WayToShare.Point(square, "Trafalgar Square"), WayToShare.Point(museum, "British Museum (Main Entrance), Great Russell St"),
+			listOf(WayToShare.Point(gate, "Tea & Cake | Tower"), WayToShare.Point(corner, "")), Travel.CYCLE)
+		way(trip.link, End(museum), End(square), Travel.CYCLE, listOf(gate, corner))
+		way(trip.own("bicycle", goes = false), End(museum, "British Museum (Main Entrance), Great Russell St"), End(square, "Trafalgar Square"), stops = listOf(gate, corner))
+		val icon = WayLink.of(trip.own("bicycle", goes = false))
+		check("a trip on the home screen keeps its names and its profile", icon != null && icon.profile == "bicycle" && !icon.goes && icon.to.name == "British Museum (Main Entrance), Great Russell St"
+			&& icon.stops.map { it.name } == listOf("Tea & Cake / Tower", null), icon?.stops?.map { it.name })
+		val simple = WayToShare(null, WayToShare.Point(museum, "British Museum"), emptyList(), Travel.DRIVE)
+		way(simple.link, End(museum), by = Travel.DRIVE)
+		check("a link for others does not tell where the phone is", simple.link == "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=;51.51940,-0.12700", simple.link)
+		check("one from the phone's place begins at once", WayLink.of(simple.own("car", goes = true))?.run { goes && from == null && profile == "car" } == true, simple.own("car", goes = true))
+		check("a link of another app begins nothing", WayLink.of("google.navigation:q=51.5194,-0.1270&mode=d")?.run { !goes && profile == null } == true, null)
 
 		search("https://www.google.com/maps/search/?api=1&query=British+Museum", "British Museum")
 		search("https://www.google.com/maps/search/?api=1&query=British+Museum&query_place_id=ChIJB9OTMDIbdkgRp0JWbW8Zsf8", "British Museum")

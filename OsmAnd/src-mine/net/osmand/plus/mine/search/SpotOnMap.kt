@@ -6,25 +6,33 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.dialogs.selectlocation.ILocationSelectionHandler
 import net.osmand.plus.dialogs.selectlocation.SelectLocationController
 import net.osmand.plus.dialogs.selectlocation.extractor.CenterMapLatLonExtractor
+import net.osmand.plus.routepreparationmenu.data.PointType
 
 /**
- * An end of a way that is chosen by moving the map under a pin: OsmAnd's screen for that. It has directions open for it;
- * here there are none yet. [onChosen] gets the activity that is there by then, and null if the screen was left without a choice.
+ * A [point] of a way that is chosen by moving the map under a pin: OsmAnd's screen for that. It has directions open for it, and knows the ends of those and one more stop;
+ * here there are none yet, or it is a certain one of the stops. [onChosen] gets the activity that is there by then, and null if the screen was left without a choice.
  */
-class SpotOnMap(private val isStart: Boolean, private val onChosen: (MapActivity, LatLon?) -> Unit) : ILocationSelectionHandler<LatLon> {
+class SpotOnMap(private val point: PointType?, private val onChosen: (MapActivity, LatLon?) -> Unit) : ILocationSelectionHandler<LatLon> {
 
 	private var spot: LatLon? = null
 
 	fun ask(activity: MapActivity) = SelectLocationController.showDialog(activity, CenterMapLatLonExtractor(), this)
 
 	override fun getCenterPointIcon(mapActivity: MapActivity): Any = mapActivity.mapLayers.navigationLayer.let {
-		if (isStart) it.startPointIcon else it.pointToNavigateIcon
+		when (point) {
+			PointType.START -> it.startPointIcon
+			PointType.INTERMEDIATE -> it.intermediatePointIcon
+			else -> it.pointToNavigateIcon
+		}
 	}
 
 	override fun getCenterPointLabel(mapActivity: MapActivity): String? = null
 
-	override fun getDialogTitle(mapActivity: MapActivity): String =
-		mapActivity.getString(if (isStart) R.string.mine_choose_start else R.string.mine_choose_destination)
+	override fun getDialogTitle(mapActivity: MapActivity): String = mapActivity.getString(when (point) {
+		PointType.START -> R.string.mine_choose_start
+		PointType.INTERMEDIATE -> R.string.mine_choose_stop
+		else -> R.string.mine_choose_destination
+	})
 
 	override fun onLocationSelected(mapActivity: MapActivity, location: LatLon) {
 		spot = location

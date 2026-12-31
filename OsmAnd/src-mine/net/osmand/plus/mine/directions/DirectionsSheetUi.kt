@@ -63,7 +63,7 @@ import net.osmand.plus.mine.map.SheetButton
 import net.osmand.plus.mine.transit.JourneyFoot
 import net.osmand.plus.mine.transit.Lines
 
-/** The headline with the two round buttons, and the tabs. */
+/** The headline with the round buttons, and the tabs. */
 @Composable
 fun DirectionsHead(sheet: DirectionsSheet) {
 	val state = sheet.state
@@ -110,6 +110,10 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 private fun RoundButtons(sheet: DirectionsSheet) {
 	SheetButton(R.drawable.mine_ic_options, stringResource(R.string.mine_way_options), sheet::openOptions,
 		if (sheet.state.isTransit) sheet.tabs.isTransitWished else sheet.options.avoided.isNotEmpty())
+	if (sheet.state.isUpright) {
+		// Beside the tabs there is no room for it: the menu of the trip has it as well
+		SheetButton(R.drawable.mine_ic_share, stringResource(R.string.mine_trip_share_way), sheet::share, isPossible = sheet.canShare)
+	}
 	SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_close), sheet::close)
 }
 

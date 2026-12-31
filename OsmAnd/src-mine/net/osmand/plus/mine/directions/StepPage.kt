@@ -91,6 +91,9 @@ internal class StepPage(private val activity: MapActivity, private val list: Rou
 
 	val isOpen: Boolean get() = state.isOpen
 
+	/** The way that is gone through, in words for somebody else. */
+	fun share() = list.share()
+
 	/** How far along the way one looks, from 0 to 1. */
 	val part: Float
 		get() {

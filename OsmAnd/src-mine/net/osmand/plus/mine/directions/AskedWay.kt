@@ -19,13 +19,16 @@ class AskedWay(val to: LatLon, val name: PointDescription, val from: LatLon? = n
 
 class AskedStop(val at: LatLon, val name: PointDescription)
 
-/** The first of the profiles in use that goes that way. */
-fun Travel.mode(app: OsmandApplication): ApplicationMode? {
-	val base = when (this) {
+private val Travel.base: ApplicationMode
+	get() = when (this) {
 		Travel.WALK -> ApplicationMode.PEDESTRIAN
 		Travel.CYCLE -> ApplicationMode.BICYCLE
 		Travel.DRIVE -> ApplicationMode.CAR
 		Travel.TRANSIT -> ApplicationMode.PUBLIC_TRANSPORT
 	}
-	return ApplicationMode.getModesForRouting(app).firstOrNull { it.isDerivedRoutingFrom(base) }
-}
+
+/** The first of the profiles in use that goes that way. */
+fun Travel.mode(app: OsmandApplication): ApplicationMode? = ApplicationMode.getModesForRouting(app).firstOrNull { it.isDerivedRoutingFrom(base) }
+
+/** The way that a profile goes. Null for a boat, a horse and the like. */
+fun ApplicationMode.travel(): Travel? = Travel.entries.firstOrNull { isDerivedRoutingFrom(it.base) }

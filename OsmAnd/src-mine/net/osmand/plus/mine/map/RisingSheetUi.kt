@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -116,9 +117,9 @@ fun RisingSheetUi(sheet: RisingSheet, night: Boolean, low: Dp, above: Dp = 0.dp,
 
 /** Closes a sheet, or does something else with all of it: 32 dp across, with 8 more for the finger on each side. [isOn]: something is chosen behind it. */
 @Composable
-fun SheetButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn: Boolean = false) {
+fun SheetButton(@DrawableRes icon: Int, name: String, onClick: () -> Unit, isOn: Boolean = false, isPossible: Boolean = true) {
 	val colors = MaterialTheme.colorScheme
-	Surface(onClick = onClick, modifier = Modifier.semantics { contentDescription = name }, shape = CircleShape,
+	Surface(onClick = onClick, modifier = Modifier.alpha(if (isPossible) 1f else 0.4f).semantics { contentDescription = name }, enabled = isPossible, shape = CircleShape,
 		color = if (isOn) colors.secondaryContainer else colors.surfaceVariant) {
 		Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
 			Icon(painterResource(icon), null, Modifier.size(18.dp), tint = if (isOn) colors.onSecondaryContainer else colors.onSurfaceVariant)

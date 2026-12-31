@@ -126,6 +126,9 @@ private fun Bar(page: StepPage) {
 			Icon(painterResource(R.drawable.mine_ic_back), stringResource(R.string.mine_back))
 		}
 		Text(stringResource(R.string.mine_step_of, state.index + 1, state.steps.size), Modifier.align(Alignment.Center), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+		IconButton(onClick = page::share, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+			Icon(painterResource(R.drawable.mine_ic_share), stringResource(R.string.mine_trip_share_way))
+		}
 	}
 }
 

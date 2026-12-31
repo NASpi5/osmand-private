@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.directions
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -34,6 +35,7 @@ import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.routing.RouteCalculationResult
 import net.osmand.plus.routing.RoutingHelper
 import net.osmand.plus.settings.backend.ApplicationMode
+import net.osmand.plus.utils.AndroidUtils
 import net.osmand.router.MissingMapsCalculationResult
 import java.util.Date
 import java.util.concurrent.ExecutorService
@@ -122,6 +124,7 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** The route whose hills and steps are in the list, or on their way into it, and what is known of it once they are there. */
 	private var told: RouteCalculationResult? = null
+	private var toldEnd = ""
 	private var facts: WayFacts? = null
 
 	/** The maps that it would take to find that route on the phone, for OsmAnd's page of them. */
@@ -191,11 +194,19 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 			told = route
 			facts = null
 			tell(route)
-		} else if (state.lines.size != before) {
-			fitSheet()
-			wantsFit = true
+		} else {
+			if (state.lines.size != before) {
+				fitSheet()
+				wantsFit = true
+			}
+			if (endName != toldEnd) {
+				tell(route)
+			}
 		}
 	}
+
+	/** What the place is called that the way leads to. Empty while that is looked up. */
+	private val endName: String get() = app.targetPointsHelper.pointToNavigate?.let { if (it.isSearchingAddress(app)) "" else it.onlyName }.orEmpty()
 
 	/** Nothing is listed any more. */
 	private fun forget() {
@@ -473,7 +484,8 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 	 */
 	private fun tell(route: RouteCalculationResult) {
 		val isByBicycle = isByBicycle(routing.appMode)
-		val destination = app.targetPointsHelper.pointToNavigate?.onlyName.orEmpty()
+		val destination = endName
+		toldEnd = destination
 		worker.execute {
 			var facts: WayFacts? = null
 			var all = emptyList<RouteStep>()
@@ -543,6 +555,30 @@ class RouteList(private val activity: MapActivity, private val routes: OtherRout
 
 	/** All of them one by one, from the first on. */
 	fun preview() = onStep(0)
+
+	/** The way that is chosen, in words for whoever is to go it. Its steps are written for that: those in the list are of the way before it for a moment after a change. */
+	fun share() {
+		val line = state.lines.firstOrNull { it.isRoute } ?: return
+		val way = plannedWay(app) ?: return
+		val destination = endName
+		val avoided = options.avoided.filter { it.isHeeded }
+		val isLater = asked.own != null
+		val words = WayText(app)
+		worker.execute {
+			val all = try {
+				steps.of(line.way.route, destination)
+			} catch (e: RuntimeException) {
+				LOG.error("No steps to hand on", e)
+				emptyList()
+			}
+			val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, words.title(way))
+				.putExtra(Intent.EXTRA_TEXT, words.write(way, line, all, avoided, isLater))
+			app.runInUIThread {
+				LOG.info("Directions: the way is handed on in words, ${all.size} steps")
+				AndroidUtils.startActivityIfSafe(activity, Intent.createChooser(send, app.getString(R.string.mine_share)))
+			}
+		}
+	}
 
 	fun detach() {
 		backOnline.follow(false)

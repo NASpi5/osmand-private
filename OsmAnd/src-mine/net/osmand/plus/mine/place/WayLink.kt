@@ -3,11 +3,13 @@ package net.osmand.plus.mine.place
 import net.osmand.data.LatLon
 import net.osmand.plus.mine.search.Travel
 
-/** One end of a way in a link: a spot, or [words] that say where it is. With both of them the words are what is there. */
-class LinkedEnd internal constructor(val at: LatLon?, val words: String?) {
+/** One end of a way in a link: a spot, or [words] that say where it is. With both of them the words are what is there. [isName]: they are what we call it ourselves. */
+class LinkedEnd internal constructor(val at: LatLon?, val words: String?, private val isName: Boolean = false) {
 
 	/** "British Museum" of "British Museum, Great Russell St, London". */
-	val name: String? get() = words?.substringBefore(',')?.trim()?.ifEmpty { null }
+	val name: String? get() = if (isName) words else words?.substringBefore(',')?.trim()?.ifEmpty { null }
+
+	internal val asName: LinkedEnd get() = LinkedEnd(at, words, isName = true)
 }
 
 /**
@@ -16,6 +18,14 @@ class LinkedEnd internal constructor(val at: LatLon?, val words: String?) {
  * [by]: null if the link leaves it open.
  */
 class WayLink private constructor(val from: LinkedEnd?, val to: LinkedEnd, val stops: List<LinkedEnd>, val by: Travel?) {
+
+	/** The key of the profile to go by, in a link of our own ([net.osmand.plus.mine.directions.TripIcon]). */
+	var profile: String? = null
+		private set
+
+	/** The trip is to begin with that one tap. */
+	var goes = false
+		private set
 
 	companion object {
 
@@ -32,10 +42,15 @@ class WayLink private constructor(val from: LinkedEnd?, val to: LinkedEnd, val s
 			}
 		}
 
-		/** "google.navigation:q=1+Strand&mode=w" */
+		/** "google.navigation:q=1+Strand&mode=w". Those on the home screen say more, see [net.osmand.plus.mine.directions.WayToShare.own]. */
 		private fun ofNavigation(text: String): WayLink? {
 			val asked = if ('=' in text) LinkParts.valuesOf(text) else mapOf("q" to LinkParts.decoded(text))
-			return between(null, asked["q"] ?: asked["ll"], by = byName(asked["mode"]))
+			val way = between(asked["origin"], asked["q"] ?: asked["ll"], asked["waypoints"]?.split('|').orEmpty(), byName(asked["mode"])) ?: return null
+			val profile = asked["profile"] ?: return way
+			return WayLink(way.from?.asName, way.to.asName, way.stops.map { it.asName }, way.by).also {
+				it.profile = profile
+				it.goes = asked["go"] == "1"
+			}
 		}
 
 		private fun ofGoogle(parts: LinkParts, link: String): WayLink? {

@@ -319,6 +319,7 @@
 	<string name="mine_recent_remove_yes" translatable="false">Remove</string>
 	<string name="mine_choose_start" translatable="false">Choose start point</string>
 	<string name="mine_choose_destination" translatable="false">Choose destination</string>
+	<string name="mine_choose_stop" translatable="false">Choose a stop</string>
 	<string name="mine_add_stop" translatable="false">Add stop</string>
 	<string name="mine_add_stop_at" translatable="false">Add a stop at %1$s</string>
 	<string name="mine_stop_added" translatable="false">Stop added: %1$s</string>
@@ -336,12 +337,26 @@
 	<string name="mine_your_location" translatable="false">Your location</string>
 	<string name="mine_route_change_start" translatable="false">Change the start</string>
 	<string name="mine_route_change_end" translatable="false">Change the destination</string>
-	<string name="mine_route_edit_stops" translatable="false">Edit the stops</string>
+	<string name="mine_route_edit_stops" translatable="false">Edit stops</string>
 	<string name="mine_route_swap" translatable="false">Swap start and destination</string>
 	<plurals name="mine_route_stops" translatable="false">
 		<item quantity="one">%d stop</item>
 		<item quantity="other">%d stops</item>
 	</plurals>
+	<string name="mine_stop_change" translatable="false">Change this stop</string>
+	<string name="mine_stop_move" translatable="false">Move %1$s</string>
+	<string name="mine_stop_up" translatable="false">Move up</string>
+	<string name="mine_stop_down" translatable="false">Move down</string>
+	<string name="mine_stop_remove" translatable="false">Remove %1$s</string>
+	<string name="mine_trip_menu" translatable="false">Trip menu</string>
+	<string name="mine_trip_time" translatable="false">Time to leave or arrive</string>
+	<string name="mine_trip_to_home" translatable="false">Add to home screen</string>
+	<string name="mine_trip_share_way" translatable="false">Share directions</string>
+	<string name="mine_way_text_stops" translatable="false">By way of %1$s</string>
+	<string name="mine_way_text_by_car" translatable="false">By car</string>
+	<string name="mine_way_text_by_bicycle" translatable="false">By bicycle</string>
+	<string name="mine_way_text_on_foot" translatable="false">On foot</string>
+	<string name="mine_way_text_direct" translatable="false">The map in this link leaves the stops out:</string>
 	<string name="mine_choose_on_map" translatable="false">Choose on map</string>
 	<string name="mine_more_search_options" translatable="false">More search options</string>
 	<string name="mine_open_link" translatable="false">Open the place of this link</string>

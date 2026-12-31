@@ -30,6 +30,7 @@ class QuickStart(private val activity: MapActivity) {
 	private val routing = app.routingHelper
 	private val handler = Handler(Looper.getMainLooper())
 	private var destination: LatLon? = null
+	private var stops = emptyList<LatLon>()
 	private var mode: ApplicationMode? = null
 
 	/** When somebody has tapped for it. Of the clock that goes on while the phone sleeps. */
@@ -49,7 +50,7 @@ class QuickStart(private val activity: MapActivity) {
 	}
 
 	/** The trip that somebody waits for. */
-	class Kept internal constructor(internal val destination: LatLon, internal val mode: ApplicationMode?, internal val askedAt: Long)
+	class Kept internal constructor(internal val destination: LatLon, internal val stops: List<LatLon>, internal val mode: ApplicationMode?, internal val askedAt: Long)
 
 	private val isOnScreen: Boolean get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
@@ -62,7 +63,8 @@ class QuickStart(private val activity: MapActivity) {
 	/** The trip to that place is about to begin. */
 	fun isWaitingFor(to: LatLon?): Boolean = isWaiting && to != null && to == destination
 
-	fun start(to: LatLon, description: PointDescription?) {
+	/** The trip begins as the last one did, or by [chosen] and by way of the [stops]. */
+	fun start(to: LatLon, description: PointDescription?, chosen: ApplicationMode? = null, stops: List<AskedStop> = emptyList()) {
 		if (isWaitingFor(to)) {
 			return
 		}
@@ -71,10 +73,12 @@ class QuickStart(private val activity: MapActivity) {
 		LOG.info("Quick start: the route is asked for")
 		destination = to
 		askedAt = SystemClock.elapsedRealtime()
-		val mode = activity.leadingMode
+		val mode = chosen ?: activity.leadingMode
 		this.mode = mode
+		this.stops = stops.map { it.at }
 		val targets = app.targetPointsHelper
 		targets.removeAllWayPoints(false, true)
+		stops.forEachIndexed { index, stop -> targets.navigateToPoint(stop.at, false, index, stop.name) }
 		targets.navigateToPoint(to, true, -1, description)
 		activity.mapActions.enterRoutePlanningModeGivenGpx(null, mode, null, null, true, false, MenuState.HEADER_ONLY, null)
 		isWaiting = true
@@ -83,10 +87,11 @@ class QuickStart(private val activity: MapActivity) {
 	}
 
 	/** For the screen that comes once the phone is turned. Null if nobody waits. */
-	fun keep(): Kept? = destination?.takeIf { isWaiting }?.let { Kept(it, mode, askedAt) }
+	fun keep(): Kept? = destination?.takeIf { isWaiting }?.let { Kept(it, stops, mode, askedAt) }
 
 	fun restore(kept: Kept) {
 		destination = kept.destination
+		stops = kept.stops
 		mode = kept.mode
 		askedAt = kept.askedAt
 		isWaiting = true
@@ -143,7 +148,7 @@ class QuickStart(private val activity: MapActivity) {
 
 	/** Whether it is still that trip which is planned. */
 	private fun isPlanned(): Boolean = routing.isRoutePlanningMode && !routing.isFollowingMode && routing.appMode == mode
-		&& app.targetPointsHelper.run { pointToNavigate?.latLon == destination && pointToStart == null && intermediatePoints.isEmpty() }
+		&& app.targetPointsHelper.run { pointToNavigate?.latLon == destination && pointToStart == null && intermediatePoints.map { it.latLon } == stops }
 
 	private companion object {
 		val LOG = PlatformUtil.getLog(QuickStart::class.java)

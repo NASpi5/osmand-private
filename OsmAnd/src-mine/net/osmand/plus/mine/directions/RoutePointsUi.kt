@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.directions
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +34,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,10 +53,10 @@ import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
 
 private val SIDE = 20.dp
-private val SIGN_START = 10.dp
-private val SIGN_GAP = 8.dp
+internal val SIGN_START = 10.dp
+internal val SIGN_GAP = 8.dp
 
-/** Start, stops and destination, one under the other, with the button that swaps the two ends beside them. */
+/** Start, stops and destination, one under the other, with a menu for the trip beside them and the button that swaps the two ends. They make way for the list in which they are put in order. */
 @Composable
 fun RoutePointsUi(points: RoutePoints) {
 	val state = points.state
@@ -65,34 +72,66 @@ fun RoutePointsUi(points: RoutePoints) {
 			Surface(
 				modifier = Modifier.windowInsetsPadding(insets)
 					.padding(horizontal = SIDE, vertical = RoutePoints.MARGIN_DP.dp).fillMaxWidth(),
-				shape = RoundedCornerShape(24.dp),
+				shape = RoundedCornerShape(16.dp),
 				color = colors.surface,
 				contentColor = colors.onSurface,
 				shadowElevation = 6.dp
 			) {
-				Row(verticalAlignment = Alignment.CenterVertically) {
-					Column(Modifier.weight(1f)) {
-						PointRow(state.start, stringResource(R.string.mine_route_change_start), points::chooseStart) {
-							StartSign(state.fromHere)
-						}
-						Between()
-						if (state.stopCount > 0) {
-							val count = pluralStringResource(R.plurals.mine_route_stops, state.stopCount, state.stopCount)
-							PointRow("$count: ${state.stops}", stringResource(R.string.mine_route_edit_stops), points::editStops) {
-								StartSign(false)
-							}
-							Between()
-						}
-						PointRow(state.end, stringResource(R.string.mine_route_change_end), points::chooseEnd) {
-							Icon(painterResource(R.drawable.mine_ic_pin), null, Modifier.size(24.dp),
-								tint = colorResource(R.color.mine_pin))
-						}
-					}
-					IconButton(onClick = points::swap, modifier = Modifier.padding(horizontal = 4.dp)) {
-						Icon(painterResource(R.drawable.mine_ic_swap),
-							stringResource(R.string.mine_route_swap), tint = colors.onSurfaceVariant)
-					}
+				Box(Modifier.animateContentSize()) {
+					if (points.stops.state.isOpen) RouteStopsUi(points.stops) else Ends(points)
 				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun Ends(points: RoutePoints) {
+	val state = points.state
+	Row {
+		Column(Modifier.weight(1f)) {
+			PointRow(state.start, stringResource(R.string.mine_route_change_start), points::chooseStart) {
+				StartSign(state.fromHere)
+			}
+			Between()
+			if (state.stopCount > 0) {
+				// A single one by its name
+				val count = if (state.stopCount == 1) "" else pluralStringResource(R.plurals.mine_route_stops, state.stopCount, state.stopCount) + ": "
+				PointRow(count + state.stops, stringResource(R.string.mine_route_edit_stops), points.stops::open) {
+					StartSign(false)
+				}
+				Between()
+			}
+			PointRow(state.end, stringResource(R.string.mine_route_change_end), points::chooseEnd) { EndSign() }
+		}
+		Column(Modifier.padding(horizontal = 4.dp)) {
+			MenuButton(points)
+			if (state.stopCount == 0) {
+				Spacer(Modifier.height(1.dp))
+				IconButton(onClick = points::swap) {
+					Icon(painterResource(R.drawable.mine_ic_swap), stringResource(R.string.mine_route_swap), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun MenuButton(points: RoutePoints) {
+	val colors = MaterialTheme.colorScheme
+	var isOpen by remember { mutableStateOf(false) }
+	var choices by remember { mutableStateOf(emptyList<TripChoice>()) }
+	Box {
+		IconButton(onClick = {
+			choices = points.choices()
+			isOpen = true
+		}) { Icon(painterResource(R.drawable.mine_ic_more_down), stringResource(R.string.mine_trip_menu), tint = colors.onSurfaceVariant) }
+		DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(8.dp), containerColor = colors.surface) {
+			choices.forEach { choice ->
+				DropdownMenuItem(text = { Text(stringResource(choice.title), style = MaterialTheme.typography.bodyLarge) }, onClick = {
+					isOpen = false
+					choice.act()
+				})
 			}
 		}
 	}
@@ -125,9 +164,13 @@ internal fun StartSign(isHere: Boolean) {
 	}
 }
 
+/** Where the way ends. */
+@Composable
+internal fun EndSign() = Icon(painterResource(R.drawable.mine_ic_pin), null, Modifier.size(24.dp), tint = colorResource(R.color.mine_pin))
+
 /** Three dots that lead from one sign to the next, and a line between the names. */
 @Composable
-private fun Between() {
+internal fun Between() {
 	val dots = MaterialTheme.colorScheme.outline
 	Row(verticalAlignment = Alignment.CenterVertically) {
 		Canvas(Modifier.padding(start = SIGN_START).size(24.dp, 1.dp)) {

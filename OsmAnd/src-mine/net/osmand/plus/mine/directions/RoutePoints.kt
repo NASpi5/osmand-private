@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
-import net.osmand.data.LatLon
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
 import net.osmand.plus.activities.MapActivity
@@ -37,9 +36,9 @@ class RoutePointsState {
  * Where a trip begins and ends, in a card over the top of the map, as in Google Maps, with the ways to go in the
  * sheet below. OsmAnd has these points as rows of that sheet. The rows are away while the card is there, but it
  * says what they say, and a tap on it is one on them. A screen on its side keeps the rows, for the sheet stands
- * beside the map there, and so does a trip along a track, which has a row of its own.
+ * beside the map there, and so does a trip along a track, which has a row of its own. The [stops] are put in order in the card itself.
  */
-class RoutePoints(private val activity: MapActivity) {
+class RoutePoints(private val activity: MapActivity, val stops: RouteStops) {
 
 	val state = RoutePointsState()
 
@@ -55,8 +54,8 @@ class RoutePoints(private val activity: MapActivity) {
 	/** Where in the window the top edge of a sheet is that lies over it; null without one. */
 	var edgeOver: (IntArray) -> Int? = { null }
 
-	/** The destination, if it is where the phone was when the two ends changed places. */
-	private var endHere: LatLon? = null
+	/** What there is to do with the trip as it is now, for the menu that opens. */
+	var choices: () -> List<TripChoice> = { emptyList() }
 	private val spot = IntArray(2)
 	private val statusBar by lazy(LazyThreadSafetyMode.NONE) { AndroidUtils.getStatusBarHeight(activity) }
 
@@ -78,7 +77,8 @@ class RoutePoints(private val activity: MapActivity) {
 			}
 			val rows = if (app.targetPointsHelper.intermediatePoints.isEmpty()) 2 else 3
 			// A line of one dp between the rows
-			return statusBar + AndroidUtils.dpToPx(activity, 2f * MARGIN_DP + rows * (ROW_DP + 1) - 1)
+			val high = if (stops.state.isOpen) stops.heightDp else rows * (ROW_DP + 1) - 1
+			return statusBar + AndroidUtils.dpToPx(activity, 2f * MARGIN_DP + high)
 		}
 
 	/** Where the top edge of the sheet is on the screen. Null without a sheet, and with one that stands beside the map. */
@@ -102,16 +102,13 @@ class RoutePoints(private val activity: MapActivity) {
 		this.sheet = sheet
 		state.night = night
 		(sheet.findViewById<View>(R.id.FromLayout).parent as View).visibility = if (isUsed) View.GONE else View.VISIBLE
+		stops.update()
 		val targets = app.targetPointsHelper
 		state.start = sheet.findViewById<TextView>(R.id.fromText).text.toString()
 		state.fromHere = targets.pointToStart == null && OsmAndLocationProvider.isLocationPermissionAvailable(activity)
-		state.stops = sheet.findViewById<TextView>(R.id.ViaView).text.toString()
+		state.stops = targets.intermediatePoints.joinToString(", ") { stops.nameOf(it) }
 		state.stopCount = targets.intermediatePoints.size
-		state.end = if (endHere != null && targets.pointToNavigate?.latLon == endHere) {
-			activity.getString(R.string.mine_your_location)
-		} else {
-			sheet.findViewById<TextView>(R.id.toText).text.toString()
-		}
+		state.end = targets.pointToNavigate?.let { stops.nameOf(it) } ?: sheet.findViewById<TextView>(R.id.toText).text.toString()
 	}
 
 	/** Called before each frame of the window: the card comes and goes with the sheet, and makes way for one pulled up to it. */
@@ -130,16 +127,16 @@ class RoutePoints(private val activity: MapActivity) {
 		if (shown != state.shown) {
 			state.shown = shown
 		}
+		stops.follow(shown)
 		if (!isThere && !sheet.isAttachedToWindow) {
 			this.sheet = null
+			stops.close()
 		}
 	}
 
 	fun chooseStart() = press(R.id.FromLayout)
 
 	fun chooseEnd() = press(R.id.ToLayout)
-
-	fun editStops() = press(R.id.via_button)
 
 	/**
 	 * The two ends change places. The phone's location is "Your location" as the destination too, where OsmAnd
@@ -149,14 +146,14 @@ class RoutePoints(private val activity: MapActivity) {
 		val targets = app.targetPointsHelper
 		val fromHere = targets.pointToStart == null
 		val end = targets.pointToNavigate?.latLon
+		val toHere = stops.isPhone(end)
 		press(R.id.from_button)
 		val newEnd = targets.pointToNavigate?.latLon
 		if (newEnd == end) {
 			// OsmAnd has said what is missing for it
 			return
 		}
-		val toHere = end != null && end == endHere
-		endHere = if (fromHere) newEnd else null
+		stops.setPhone(if (fromHere) newEnd else null)
 		if (toHere) {
 			targets.clearStartPoint(true)
 		}

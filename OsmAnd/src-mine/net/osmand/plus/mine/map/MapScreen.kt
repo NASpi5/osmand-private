@@ -40,8 +40,10 @@ import net.osmand.plus.mine.directions.RouteButtons
 import net.osmand.plus.mine.directions.RouteList
 import net.osmand.plus.mine.directions.TimeWindow
 import net.osmand.plus.mine.directions.RoutePoints
+import net.osmand.plus.mine.directions.RouteStops
 import net.osmand.plus.mine.directions.RouteTaps
 import net.osmand.plus.mine.directions.StepPage
+import net.osmand.plus.mine.directions.TripMenu
 import net.osmand.plus.mine.directions.WayOptions
 import net.osmand.plus.mine.engine.EngineOverlays
 import net.osmand.plus.mine.engine.MapEngine
@@ -173,7 +175,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private val directions = DirectionsSheet(activity, modeTabs, routeList, mapFit, transit, timeWindow, wayOptions, ::leaveDirections)
 	private val warmUpDirections = Runnable { directions.warmUp() }
 	private val readKnownPlaces = Runnable { plugin.knownMaps.prepare(lastFix.origin()) }
-	private val routePoints = RoutePoints(activity)
+	private val routeStops = RouteStops(activity)
+	private val routePoints = RoutePoints(activity, routeStops)
 	private val routeButtons = RouteButtons(activity, routePoints, state, ::openLayers, routeList::addStop, ::turnNorth, ::lookAtMyLocation)
 	private val stepPage = StepPage(activity, routeList, plugin.otherRoutes, routePoints, mapFit, state, ::lookAtMyLocation)
 	private val locationNotice = LocationNotice(activity)
@@ -400,6 +403,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		transit.onSetOff = ::onSetOff
 		transitSheet.onSearchAgain = { searchPage.reopen(state.night) }
 		routePoints.edgeOver = transitSheet::edge
+		routePoints.choices = TripMenu(app, directions, routeStops)::choices
+		routeStops.onChoose = { point, slot -> if (slot == null) choosePoint(point) else searchPage.openFor(slot, state.night) }
+		routeStops.onOpen = { isOpen ->
+			if (isOpen) {
+				directions.lower()
+			}
+			// The card takes more of the map than before, or less again
+			routeList.wantsFit = true
+		}
+		searchPage.onStop = routeStops::put
 		routeList.onStep = stepPage::open
 		mapSearch.covered = {
 			// Not what comes and goes under the chips, like the word that a search is under way
@@ -1536,10 +1549,22 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val isOnTrip = app.routingHelper.run { isFollowingMode || isPauseNavigation }
 		val stops = link.stops.mapNotNull { stop -> stop.at?.let { AskedStop(it, describe(stop)) } }
 		when {
-			to.at != null && (isOnTrip || from == null || from.at != null) -> findWay(AskedWay(to.at, describe(to), from?.at, from?.let { describe(it) }, link.by, stops = stops))
+			to.at != null && (isOnTrip || from == null || from.at != null) -> {
+				val way = AskedWay(to.at, describe(to), from?.at, from?.let { describe(it) }, link.by, link.profile?.let { ApplicationMode.valueOfStringKey(it, null) }, stops)
+				if (link.goes && from == null && !isOnTrip) setOff(way) else findWay(way)
+			}
 			isOnTrip -> searchPage.searchFor(to.words.orEmpty(), state.night)
 			else -> searchPage.openForWay(state.night, link, stops)
 		}
+	}
+
+	/**
+	 * A trip on the home screen begins with the tap on it, once the phone has found itself and the way. The directions are there for it where the app may not know where the phone is,
+	 * and where that is so far away by now that somebody would first look how to come there.
+	 */
+	private fun setOff(way: AskedWay) {
+		val isFar = app.locationProvider.lastKnownLocation != null && !quickStart.isPossible(way.to)
+		if (isFar || !OsmAndLocationProvider.isLocationPermissionAvailable(app)) findWay(way) else quickStart.start(way.to, way.name, way.mode(app), way.stops)
 	}
 
 	/** Without a name OsmAnd looks up what is there. */
