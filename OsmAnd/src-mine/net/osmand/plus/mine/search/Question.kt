@@ -142,6 +142,9 @@ class Questions(private val kinds: PlaceKinds) {
 			return Question(text.trim())
 		}
 		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		if (text.length > MOST_LETTERS || words.size > MOST_WORDS) {
+			return readLetter(text.trim())
+		}
 		val all = words.size
 		// "go home" is the way there
 		if (words.size > 1 && words.last().lowercase() in OWN
@@ -383,6 +386,16 @@ class Questions(private val kinds: PlaceKinds) {
 
 	private fun isInStreet(words: List<String>): Boolean = isRoad(words.last()) || words.any { word -> word.any(Char::isDigit) }
 
+	/**
+	 * A whole letter, as another app hands it over when somebody shares a message. To take all of it apart would keep the page waiting, and for nothing. But an address may be in it: what
+	 * stands before the last postcode. Else it is its beginning.
+	 */
+	private fun readLetter(text: String): Question {
+		val code = POSTCODE.findAll(text).lastOrNull() ?: return Question(text.take(MOST_LETTERS))
+		val part = text.substring(maxOf(0, code.range.first - BEFORE_POSTCODE), code.range.last + 1).trim()
+		return address(part) ?: Question(part)
+	}
+
 	/** Null for a text without a postcode, or with nothing else. */
 	private fun address(text: String): Question? {
 		val code = POSTCODE.findAll(text).lastOrNull() ?: return null
@@ -562,6 +575,11 @@ class Questions(private val kinds: PlaceKinds) {
 		phrase.indices.all { words[at + it].replace("'", "").replace("’", "").equals(phrase[it], ignoreCase = true) }
 
 	private companion object {
+		/** More than that is no question any more. */
+		const val MOST_LETTERS = 300
+		const val MOST_WORDS = 30
+		const val BEFORE_POSTCODE = 100
+
 		fun phrases(vararg all: String): List<List<String>> = all.map { it.split(' ') }.sortedByDescending { it.size }
 
 		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",

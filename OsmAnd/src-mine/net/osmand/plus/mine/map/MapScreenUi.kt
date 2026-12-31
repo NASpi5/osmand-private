@@ -127,6 +127,18 @@ fun MapTopBar(state: MapScreenState, screen: MapScreen) {
 				) {
 					StartingPill()
 				}
+				// It stays until somebody goes on with it or does not want to: where that trip led to is known nowhere else
+				AnimatedContent(
+					targetState = screen.oldTrip.takeIf { state.isBare },
+					modifier = Modifier.align(Alignment.CenterHorizontally),
+					transitionSpec = { fadeIn() togetherWith fadeOut() },
+					label = "old trip"
+				) { trip ->
+					if (trip != null) {
+						Strip(if (trip.to.isEmpty()) stringResource(R.string.mine_trip_old) else stringResource(R.string.mine_trip_old_to, trip.to), state.night,
+							R.string.mine_trip_go_on, screen::dropOldTrip) { screen.goOn(trip) }
+					}
+				}
 				AnimatedContent(
 					targetState = state.notice,
 					modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -185,7 +197,7 @@ private fun SearchBar(state: MapScreenState, screen: MapScreen) {
 				BarButton(R.drawable.mine_ic_close, stringResource(R.string.mine_clear)) { screen.clearSearch() }
 			} else {
 				if (screen.voice.isThere) {
-					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.voice.listen() }
+					BarButton(R.drawable.mine_ic_microphone, stringResource(R.string.mine_voice_search), colors.primary) { screen.listen() }
 				}
 				AccountButton { screen.openMenu() }
 			}

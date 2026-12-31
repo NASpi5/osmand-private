@@ -2,6 +2,7 @@ package net.osmand.plus.mine
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -96,6 +97,9 @@ class BackOnline(private val app: OsmandApplication, private val screen: Lifecyc
 		// Also told with every change of the signal
 		override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
 			look(capabilities.isGood && app.onlineDoor.whyShut() == null)
+
+		// A VPN that takes everything by now, and took a part before
+		override fun onLinkPropertiesChanged(network: Network, links: LinkProperties) = look(isSurelyOnline(app))
 
 		private fun look(now: Boolean) {
 			val isBack = now && !isGood

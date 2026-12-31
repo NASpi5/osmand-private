@@ -82,6 +82,8 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 
 	override fun savedKeyOf(result: SearchResult): Any? = (result.`object` as? FavouritePoint)?.let { savedAs(it) }
 
+	override fun savedListOf(result: SearchResult): String? = (result.`object` as? FavouritePoint)?.category
+
 	override fun rowOf(kind: PlaceKind, question: Question, near: SearchResult?): SearchResult =
 		result(search(kind, question.isNearMe, question.wishes, near, !question.isBeside))
 
@@ -138,17 +140,20 @@ class QuickRows(private val app: OsmandApplication, private val kinds: PlaceKind
 		return QuickRow(result, ResultText(shortcut.title, point.address.orEmpty(), texts.distanceTo(result)), shortcut.iconId, shortcut)
 	}
 
-	private fun saved(ranking: NameRanking): List<QuickRow> = app.favoritesHelper.favouritePoints.asSequence()
-		.filter { it.isVisible && it.specialPointType == null && ranking.fits(it.getDisplayName(app)) }
-		// One that is in several lists
-		.distinctBy(::savedAs)
-		.take(MOST_SAVED * 2)
-		.map { point ->
-			val result = result(point)
-			val list = if (point.category.isNullOrEmpty()) app.getString(R.string.shared_string_favorites)
-				else point.getCategoryDisplayName(app)
-			QuickRow(result, ResultText(point.getDisplayName(app), list, texts.distanceTo(result)), R.drawable.mine_ic_bookmark_full)
-		}.toList()
+	private fun saved(ranking: NameRanking): List<QuickRow> {
+		// One that is in several lists is there from the first of them
+		val lists = HashMap<Any, String?>()
+		return app.favoritesHelper.favouritePoints.asSequence()
+			.filter { it.isVisible && it.specialPointType == null && ranking.fits(it.getDisplayName(app)) }
+			.filter { point -> lists.getOrPut(savedAs(point)) { point.category } == point.category }
+			.take(MOST_SAVED * 2)
+			.map { point ->
+				val result = result(point)
+				val list = if (point.category.isNullOrEmpty()) app.getString(R.string.shared_string_favorites)
+					else point.getCategoryDisplayName(app)
+				QuickRow(result, ResultText(point.getDisplayName(app), list, texts.distanceTo(result)), R.drawable.mine_ic_bookmark_full)
+			}.toList()
+	}
 
 	private fun result(point: FavouritePoint): SearchResult = SearchResult().apply {
 		objectType = ObjectType.FAVORITE

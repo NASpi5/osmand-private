@@ -21,6 +21,7 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
+import java.net.ProxySelector
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -213,10 +214,17 @@ internal object EngineFetch {
 			val began = System.nanoTime()
 			var go = 1
 			var early = 0
+			var way: ProxySelector? = null
 			while (true) {
 				if (!waitForDoor(chain, counted)) {
 					throw DoorShutException(door.whyShut())
 				}
+				// OkHttp keeps to the connection that a request was once made by. Where the way online is another one since then, MapLibre has to ask anew
+				val now = door.selector
+				if (way != null && way !== now) {
+					throw SocketException("Another way online by now")
+				}
+				way = now
 				try {
 					val response = proceed(chain)
 					if (response.code >= 500 && go <= SERVER_GOES && !EngineAreas.isSaving) {

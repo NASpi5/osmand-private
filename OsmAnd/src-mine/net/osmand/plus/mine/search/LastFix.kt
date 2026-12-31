@@ -56,9 +56,6 @@ class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
 			}
 		}
 
-	/** When that was, by the clock of the phone. 0 if it is not known. */
-	val seenAt: Long get() = store.getLong(SEEN_AT, 0L)
-
 	/** The newest fix that Android has, whichever app asked for it. */
 	@get:SuppressLint("MissingPermission")
 	val known: Location?
@@ -105,7 +102,6 @@ class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
 				.putLong(LATITUDE, location.latitude.toRawBits())
 				.putLong(LONGITUDE, location.longitude.toRawBits())
 				.putLong(TIME, location.time)
-				.putLong(SEEN_AT, System.currentTimeMillis())
 				.putFloat(ACCURACY, location.accuracy)
 				.apply()
 		}
@@ -128,7 +124,6 @@ class LastFix(private val app: OsmandApplication) : OsmAndLocationListener {
 		const val LATITUDE = "latitude"
 		const val LONGITUDE = "longitude"
 		const val TIME = "time"
-		const val SEEN_AT = "seen_at"
 		const val ACCURACY = "accuracy"
 		/** Who found the phone then does not matter any more. */
 		const val KEPT = "kept"

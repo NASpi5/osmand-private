@@ -327,8 +327,11 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 		}
 	}
 
-	/** The service has journeys again, or another trip is asked for: what the phone has found itself goes. */
+	/** The service has journeys again, or another trip is asked for: what the phone has found itself goes. But not while somebody goes by one of its lines. */
 	private fun takeBack() {
+		if (app.routingHelper.run { isFollowingMode || isPauseNavigation } && app.transportRoutingHelper.activeRoute != null) {
+			return
+		}
 		if (isLeftToPhone) {
 			isLeftToPhone = false
 			if (app.routingHelper.isPublicTransportMode) {
