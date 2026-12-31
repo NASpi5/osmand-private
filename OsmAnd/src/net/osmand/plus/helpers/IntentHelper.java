@@ -64,7 +64,6 @@ import net.osmand.plus.plugins.PluginsFragment;
 import net.osmand.plus.plugins.PluginsHelper;
 import net.osmand.plus.plugins.monitoring.OsmandMonitoringPlugin;
 import net.osmand.plus.plugins.osmedit.oauth.OsmOAuthHelper.OsmAuthorizationListener;
-import net.osmand.plus.routepreparationmenu.MapRouteInfoMenu;
 import net.osmand.plus.routepreparationmenu.RequiredMapsFragment;
 import net.osmand.plus.routing.RoutingHelperUtils;
 import net.osmand.plus.search.dialogs.QuickSearchDialogFragment;
@@ -332,7 +331,7 @@ public class IntentHelper {
 		}
 
 		mapActivity.getMapActions().enterRoutePlanningModeGivenGpx(null, appMode, start,
-				null, hasIntermediatePoints, true, MapRouteInfoMenu.DEFAULT_MENU_STATE);
+				null, hasIntermediatePoints, true, net.osmand.plus.base.ContextMenuFragment.MenuState.HEADER_ONLY); // Mapsand: with the map in view, as from anywhere else
 	}
 
 	private void buildRoute(@Nullable LatLon start, @NonNull LatLon end,

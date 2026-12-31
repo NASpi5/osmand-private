@@ -239,18 +239,21 @@ public class RoutingHelper {
 	public void onCarNavigationStart() {
 		if (isPausedOnAADisconnect && isPauseNavigation()) {
 			isPausedOnAADisconnect = false;
-			// Mapsand: one from a while ago stays as it is. The car's screen shows its way, with a button that goes on with it (NavigationSession.showRoutePreview)
-			if (!isTripLongAgo()) {
-				resumeNavigation();
-			}
+			resumeNavigation();
 		}
 	}
 
 	/** Mapsand: whether the trip that is on, or halted, has not got on for long, and nobody has looked at it. See OldTrip. */
 	public boolean isTripLongAgo() {
+		net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+		return trip != null && trip.isLongAgo();
+	}
+
+	@Nullable
+	private net.osmand.plus.mine.navigation.OldTrip getOldTrip() {
 		net.osmand.plus.mine.map.MapScreenPlugin mine =
 				PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
-		return mine != null && mine.getOldTrip().isLongAgo();
+		return mine != null ? mine.getOldTrip() : null;
 	}
 
 	public void onCarNavigationSessionChanged() {
@@ -279,6 +282,11 @@ public class RoutingHelper {
 		app.logRoutingEvent("setPauseNavigation pause " + pause);
 		this.isPauseNavigation = pause;
 		if (pause) {
+			// Mapsand: also once the app was started anew
+			net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+			if (trip != null) {
+				trip.halt();
+			}
 			if (app.getNavigationService() != null) {
 				app.getNavigationService().stopIfNeeded(app, NavigationService.USED_BY_NAVIGATION);
 			} else {
@@ -301,10 +309,9 @@ public class RoutingHelper {
 			etaSpeedStartTime = System.currentTimeMillis();
 			routeRecalculationHelper.beginTrip(); // Mapsand: the route changes as the trip goes
 			// Mapsand: it has only begun, or goes on after a pause, also where the map is not on the screen. See OldTrip
-			net.osmand.plus.mine.map.MapScreenPlugin mine =
-					PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
-			if (mine != null) {
-				mine.getOldTrip().getOn();
+			net.osmand.plus.mine.navigation.OldTrip trip = getOldTrip();
+			if (trip != null) {
+				trip.begin();
 			}
 		}
 		isFollowingMode = follow;
