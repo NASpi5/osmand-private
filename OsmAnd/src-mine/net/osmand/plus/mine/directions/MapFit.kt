@@ -40,6 +40,9 @@ class MapFit(private val activity: MapActivity) {
 	var part: QuadRect? = null
 		private set
 
+	/** The map shows a step of the way from close by ([StepPage]): nothing is fitted into it. */
+	var isTaken = false
+
 	private val fingers = MapFingers(activity) {
 		if (app.routingHelper.isRoutePlanningMode || activity.mapRouteInfoMenu.isVisible) {
 			held = question()
@@ -60,6 +63,9 @@ class MapFit(private val activity: MapActivity) {
 	 * True: the map shows it already, or is on its way to do so, about as large as it would be then.
 	 */
 	fun isShown(part: QuadRect, width: Int, height: Int, top: Int): Boolean {
+		if (isTaken) {
+			return true
+		}
 		held?.let {
 			if (it == question()) {
 				return true

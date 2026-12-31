@@ -285,8 +285,11 @@ fun DirectionsFoot(sheet: DirectionsSheet) {
 			if (isLater) {
 				Pill(R.drawable.mine_ic_clock, askedText(LocalContext.current, list.asked.time), onClick = sheet::askTime)
 			}
-			// From somewhere else than here there is nothing to set off on: the steps are what one looks at
-			Pill(R.drawable.mine_ic_list, stringResource(R.string.mine_way_steps), filled = !canStart, onClick = list::showSteps)
+			if (!canStart) {
+				// From somewhere else than here there is nothing to set off on, but the way can be looked at
+				Pill(R.drawable.mine_ic_route, stringResource(R.string.mine_way_preview), filled = true, onClick = list::preview)
+			}
+			Pill(R.drawable.mine_ic_list, stringResource(R.string.mine_way_steps), onClick = list::showSteps)
 			if (state.isOnTrip) {
 				Pill(R.drawable.mine_ic_close, stringResource(R.string.shared_string_control_stop), onClick = sheet::stop)
 			} else {

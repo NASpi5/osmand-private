@@ -19,7 +19,7 @@ class RouteTaps(private val activity: MapActivity, private val screen: Screen) :
 		/** The directions have the map, with their sheet or without. */
 		val hasDirections: Boolean
 
-		/** Where a bus or a train goes lies over them. */
+		/** Where a bus or a train goes lies over them, or one of the steps of the way ([StepPage]). */
 		val isCovered: Boolean
 
 		/** A line of public transport does, and no directions. */

@@ -49,6 +49,9 @@ class RoutePoints(private val activity: MapActivity) {
 	/** The sheet has the page of a journey, with both its ends on it: the card is away. */
 	var isAway = false
 
+	/** The steps of the way are gone through one by one ([StepPage]): neither the card nor the sheet is to be seen. */
+	var isCovered = false
+
 	/** Where in the window the top edge of a sheet is that lies over it; null without one. */
 	var edgeOver: (IntArray) -> Int? = { null }
 
@@ -115,7 +118,7 @@ class RoutePoints(private val activity: MapActivity) {
 	fun follow() {
 		sheetTop = null
 		val sheet = sheet ?: return
-		val isThere = sheet.isAttachedToWindow && activity.mapRouteInfoMenu.isVisible
+		val isThere = sheet.isAttachedToWindow && activity.mapRouteInfoMenu.isVisible && !isCovered
 		if (isThere) {
 			sheet.findViewById<View>(R.id.route_menu_top_shadow_all).getLocationInWindow(spot)
 			sheetTop = if (isUsed) spot[1] else null

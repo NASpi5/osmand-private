@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -237,20 +238,33 @@ private fun Climb(climb: RouteClimb) {
 	Column(Modifier.fillMaxWidth().padding(horizontal = SIDE, vertical = 8.dp)) {
 		Text(stringResource(climb.about) + " · " + stringResource(R.string.mine_way_climb, climb.up, climb.down),
 			style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-		val line = colors.primary
-		Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(CHART_DP.dp)) {
-			val hill = Path()
-			val last = (climb.heights.size - 1).coerceAtLeast(1)
-			climb.heights.forEachIndexed { index, height ->
-				val x = size.width * index / last
-				val y = size.height * (1f - CHART_FOOT - height * (1f - CHART_FOOT - CHART_HEAD))
-				if (index == 0) hill.moveTo(x, y) else hill.lineTo(x, y)
-			}
-			drawPath(hill, line, style = Stroke(2.dp.toPx()))
-			hill.lineTo(size.width, size.height)
-			hill.lineTo(0f, size.height)
-			hill.close()
-			drawPath(hill, line.copy(alpha = CHART_ALPHA))
+		ClimbChart(climb, Modifier.padding(top = 6.dp))
+	}
+}
+
+/** The heights along a way. [at]: a place on it that is marked, as a part of the way from 0 to 1; null for none. */
+@Composable
+internal fun ClimbChart(climb: RouteClimb, modifier: Modifier = Modifier, at: () -> Float? = { null }) {
+	val colors = MaterialTheme.colorScheme
+	val line = colors.primary
+	Canvas(modifier.fillMaxWidth().height(CHART_DP.dp)) {
+		fun high(height: Float) = size.height * (1f - CHART_FOOT - height * (1f - CHART_FOOT - CHART_HEAD))
+		val hill = Path()
+		val last = (climb.heights.size - 1).coerceAtLeast(1)
+		climb.heights.forEachIndexed { index, height ->
+			val x = size.width * index / last
+			if (index == 0) hill.moveTo(x, high(height)) else hill.lineTo(x, high(height))
+		}
+		drawPath(hill, line, style = Stroke(2.dp.toPx()))
+		hill.lineTo(size.width, size.height)
+		hill.lineTo(0f, size.height)
+		hill.close()
+		drawPath(hill, line.copy(alpha = CHART_ALPHA))
+		at()?.let { part ->
+			val spot = Offset(size.width * part, high(climb.heightAt(part)))
+			drawLine(colors.onSurfaceVariant, Offset(spot.x, 0f), Offset(spot.x, size.height), 1.dp.toPx())
+			drawCircle(colors.surface, 7.dp.toPx(), spot)
+			drawCircle(line, 5.dp.toPx(), spot)
 		}
 	}
 }
@@ -342,24 +356,33 @@ private fun Steps(list: RouteList) {
 	}
 }
 
+/** A step, in large letters. How far it is from there to the next one stands at the beginning of the line between the two: what to do, how far, what to do, down one edge. */
 @Composable
 private fun StepRow(step: RouteStep, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Row(
-		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = SIDE, vertical = 10.dp),
-		verticalAlignment = Alignment.CenterVertically
-	) {
-		val turn = step.turn
-		if (turn == null) {
-			Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
-		} else {
-			TurnArrow(turn, colors.onSurface, 24.dp)
+	Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+		Row(Modifier.padding(start = SIDE, end = SIDE, top = 16.dp, bottom = if (step.turn == null) 18.dp else 12.dp)) {
+			StepSign(step)
+			Text(step.text, Modifier.weight(1f).padding(start = STEP_TEXT - SIDE - STEP_SIGN), fontSize = 20.sp, lineHeight = 25.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
 		}
-		Spacer(Modifier.width(16.dp))
-		Text(step.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2,
-			overflow = TextOverflow.Ellipsis)
-		Text(step.distance, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-			color = colors.onSurfaceVariant)
+		if (step.turn != null) {
+			Row(Modifier.padding(start = STEP_TEXT), verticalAlignment = Alignment.CenterVertically) {
+				if (step.distance.isNotEmpty()) {
+					Text(step.distance, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = colors.onSurfaceVariant)
+				}
+				HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+			}
+		}
+	}
+}
+
+/** The arrow of a step, and at the end of the way a flag. */
+@Composable
+internal fun StepSign(step: RouteStep) {
+	if (step.turn == null) {
+		Icon(painterResource(R.drawable.mine_ic_flag), null, Modifier.size(STEP_SIGN), tint = MaterialTheme.colorScheme.onSurface)
+	} else {
+		TurnArrow(step.turn, MaterialTheme.colorScheme.onSurface, STEP_SIGN)
 	}
 }
 
@@ -372,7 +395,7 @@ private val BAR_LINE = 18.sp
 private const val BAR_ALPHA = 0.35f
 /** Letters of a clock that fit under a bar. */
 private const val SHORT_CLOCK = 5
-private const val CHART_DP = 40
+private const val CHART_DP = 80
 private const val CHART_ALPHA = 0.15f
 /** What is left free under the lowest place and over the highest, of the height of the chart. */
 private const val CHART_FOOT = 0.15f
@@ -380,3 +403,6 @@ private const val CHART_HEAD = 0.05f
 private const val STEPS_AT_FIRST = 40
 private const val STEPS_WHILE_LOW = 6
 private const val STEPS_PER_FRAME = 4
+private val STEP_SIGN = 24.dp
+/** Where the words of a step begin. */
+private val STEP_TEXT = 64.dp
