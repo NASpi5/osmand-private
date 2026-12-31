@@ -39,6 +39,7 @@ import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mapcontextmenu.controllers.MapDataMenuController
 import net.osmand.plus.mapcontextmenu.other.ShareMenu
+import net.osmand.plus.mine.location.OwnLocationController
 import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.map.MineTheme
 import net.osmand.plus.mine.map.Pill
@@ -66,6 +67,9 @@ class PlaceActions {
 
 	/** What there is to note down of the car, and for which one that is. */
 	private var parking: Pair<Any, ParkingCard>? = null
+
+	/** What there is to know of a pin, or of where the phone is. */
+	private var spot: SpotCard? = null
 
 	private var wasOnScreen = false
 
@@ -136,7 +140,7 @@ class PlaceActions {
 
 	/**
 	 * Called each time the sheet builds what is under its buttons: our details of a place, or OsmAnd's rows for all
-	 * else, with live departures on top for London stations and stops. Of the car, how long it may stand there and a note.
+	 * else, with live departures on top for London stations and stops. Of the car, how long it may stand there and a note. Of a dropped pin its code and its coordinates.
 	 */
 	fun showDetails(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
 		if (isParkedCar(menu)) {
@@ -144,6 +148,7 @@ class PlaceActions {
 			return
 		}
 		if (!details.show(bottom, menu, nightMode)) {
+			showSpot(bottom, menu, nightMode)
 			menu.build(bottom)
 		}
 		departures.show(bottom, menu, nightMode)
@@ -161,6 +166,21 @@ class PlaceActions {
 		parking = which to card
 		plugin?.keptParking = null
 		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { ParkingCardUi(card) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+	}
+
+	private fun showSpot(bottom: ViewGroup, menu: MapContextMenu, nightMode: Boolean) {
+		val activity = menu.mapActivity ?: return
+		val at = menu.latLon ?: return
+		val screen = PluginsHelper.getActivePlugin(MapScreenPlugin::class.java) ?: return
+		val isPin = menu.menuController is PinController
+		if (!isPin && menu.menuController !is OwnLocationController) {
+			return
+		}
+		val card = spot?.takeIf { it.at == at && it.isPin == isPin } ?: SpotCard(activity.app, at, isPin).also { spot = it }
+		val measure: (() -> Unit)? = if (screen.canMeasure) ({ screen.measureFrom(menu) }) else null
+		// The row over it has that for where the phone is
+		val park: (() -> Unit)? = if (isPin) ({ screen.parkAt(at) }) else null
+		bottom.addView(ComposeView(activity).apply { setContent { MineTheme(nightMode) { SpotCardUi(card, measure, park) } } }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 	}
 
 	/** Where the sheet goes back to before it closes. */

@@ -138,6 +138,7 @@ public class MenuBuilder {
 
 	protected LinkedList<PlainMenuItem> plainMenuItems;
 	protected boolean firstRow;
+	private boolean hasOwnCoordinates; // Mapsand
 	protected boolean matchWidthDivider;
 	protected Amenity amenity;
 	private LatLon latLon;
@@ -400,7 +401,13 @@ public class MenuBuilder {
 	}
 
 	protected boolean needBuildCoordinatesRow() {
-		return true;
+		// Mapsand: a card of our own has them
+		return !hasOwnCoordinates;
+	}
+
+	/** Mapsand: the coordinates are on a card over these rows. */
+	public void setHasOwnCoordinates() {
+		hasOwnCoordinates = true;
 	}
 
 	protected void buildPluginRows(@NonNull View view, @Nullable Object object) {

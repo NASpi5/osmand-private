@@ -191,7 +191,8 @@ class PlaceDetails {
 	 * a house from online "User defined".
 	 */
 	fun kind(menu: MapContextMenu): String {
-		val kind = menu.typeStr.orEmpty()
+		// A dropped pin without an address is called just that already
+		val kind = menu.typeStr.orEmpty().takeUnless { it == menu.titleStr }.orEmpty()
 		val place = amenityOf(menu) ?: return kind
 		val isUnknown = isJustArticle(place) || place.subType.isNullOrEmpty() && kind == place.type?.translation
 		return if (isUnknown && savedOf(menu) == null) "" else kind

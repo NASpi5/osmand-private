@@ -97,6 +97,16 @@
 	<string name="mine_undo" translatable="false">Undo</string>
 	<string name="mine_options_for" translatable="false">Options for %1$s</string>
 	<string name="mine_dropped_pin" translatable="false">Dropped pin</string>
+	<string name="mine_no_address" translatable="false">This spot has no address</string>
+	<string name="mine_plus_code_what" translatable="false">What is a Plus Code?</string>
+	<string name="mine_plus_code_is" translatable="false">A short code for a spot, also where there is no street and no number. Whoever gets it can type it into the search of this app, or of another one that knows Plus Codes.</string>
+	<string name="mine_measure" translatable="false">Measure distance</string>
+	<string name="mine_measure_none" translatable="false">Move the map until the ring is where it begins</string>
+	<string name="mine_measure_move" translatable="false">Move the map to see how far it is</string>
+	<string name="mine_measure_last" translatable="false">%1$s from the last point</string>
+	<string name="mine_measure_add" translatable="false">Add point</string>
+	<string name="mine_measure_start" translatable="false">Start here</string>
+	<string name="mine_measure_back" translatable="false">Take the last point away</string>
 	<string name="mine_save_to_list" translatable="false">Save to list</string>
 	<string name="mine_saved_in" translatable="false">Saved in</string>
 	<string name="mine_saved_to" translatable="false">Saved to %1$s</string>
@@ -855,11 +865,11 @@
 	<string name="mine_asked_photon_keeps" translatable="false">komoot deletes IP addresses after 90 days. What Photon keeps it does not say.</string>
 	<string name="mine_asked_photon_without" translatable="false">Addresses and small places outside your offline maps are not found while you type.</string>
 	<string name="mine_asked_osm" translatable="false">OpenStreetMap</string>
-	<string name="mine_asked_osm_for" translatable="false">“Search online for …”, and the hours of places from online</string>
+	<string name="mine_asked_osm_for" translatable="false">“Search online for …”, the hours of places from online, and the address of a pin that you drop beyond your offline maps</string>
 	<string name="mine_asked_osm_who" translatable="false">The OpenStreetMap Foundation in the United Kingdom. Another server can take its place: Settings, Search server.</string>
-	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place or town that your offline maps do not have, when you open it. Your language, and the name of this app.</string>
+	<string name="mine_asked_osm_gets" translatable="false">Gets what you have typed, when you tap that row, or press search and nothing else knows it, with the middle of the map, rounded to about 10 km. The name and the spot of a place or town that your offline maps do not have, when you open it. The exact spot of a pin, when you drop it where you have no offline map. Your language, and the name of this app.</string>
 	<string name="mine_asked_osm_keeps" translatable="false">The IP address, the kind of app and what was searched for. It does not say for how long.</string>
-	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address, towns without a line around them.</string>
+	<string name="mine_asked_osm_without" translatable="false">That row is gone, and places from online come without hours and full address, towns without a line around them, and a pin beyond your offline maps without an address.</string>
 	<string name="mine_asked_postcodes" translatable="false">postcodes.io</string>
 	<string name="mine_asked_postcodes_for" translatable="false">British postcodes</string>
 	<string name="mine_asked_postcodes_who" translatable="false">Ideal Postcodes in the United Kingdom.</string>

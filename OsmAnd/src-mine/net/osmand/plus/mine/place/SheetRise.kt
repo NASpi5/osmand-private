@@ -28,7 +28,10 @@ class SheetRise(private val activity: MapActivity, private val wikipedia: Wikipe
 	val isRaised: Boolean get() = raised != null && menu.latLon == raised
 
 	/** Where the open sheet goes back to before it closes. */
-	val restState: Int get() = if (isRaised || (menu.menuController as? ParkedCarController)?.initialMenuState == MenuState.HALF_SCREEN) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
+	val restState: Int get() = if (isRaised || cameHalfUp()) MenuState.HALF_SCREEN else MenuState.HEADER_ONLY
+
+	/** As those of the parked car and of a dropped pin do. */
+	private fun cameHalfUp(): Boolean = menu.menuController?.takeIf { it is ParkedCarController || it is PinController }?.initialMenuState == MenuState.HALF_SCREEN
 
 	/** A place that was looked for gets its sheet by what [show] does. On a trip it leaves the map to that. */
 	fun open(show: () -> Unit) {

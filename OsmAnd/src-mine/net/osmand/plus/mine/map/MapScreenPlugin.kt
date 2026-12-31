@@ -24,6 +24,8 @@ import net.osmand.plus.mine.engine.EnginePlacesLayer
 import net.osmand.plus.mine.engine.KnownSigns
 import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.engine.Traffic
+import net.osmand.plus.mine.measure.MeasureLayer
+import net.osmand.plus.mine.measure.Measured
 import net.osmand.plus.mine.navigation.OldTrip
 import net.osmand.plus.mine.navigation.TripLog
 import net.osmand.plus.mine.navigation.TripTraffic
@@ -38,6 +40,7 @@ import net.osmand.plus.mine.saved.ListSheet
 import net.osmand.plus.mine.saved.RemovedPlace
 import net.osmand.plus.mine.search.KnownMaps
 import net.osmand.plus.mine.search.OnlineSources
+import net.osmand.plus.mine.search.PinAddress
 import net.osmand.plus.mine.search.SearchPage
 import net.osmand.plus.mine.search.SearchPinsLayer
 import net.osmand.plus.mine.traffic.TomTom
@@ -81,6 +84,9 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** And the trip that was about to begin. */
 	internal var keptStart: QuickStart.Kept? = null
+
+	/** And what somebody measures, with the place that it began at. */
+	internal var keptMeasure: Pair<Measured, OpenPlace?>? = null
 
 	/** And what was asked about the parked car, with what was typed there. */
 	internal var keptParking: Pair<Any, ParkingCard>? = null
@@ -142,11 +148,13 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	/** Whom the search asks online. */
 	val onlineSources = OnlineSources(app)
+	private val pinAddress = PinAddress(app, onlineSources)
 
 	/** The key that the traffic on the map was last asked for with, as far as that has been told. */
 	private var keyOnMap = tomtom.held
 
 	private val enginePlaces = EnginePlacesLayer(app)
+	private val measureLayer = MeasureLayer(app) { screen?.measurePage }
 
 	private val frameRequests = FrameRequests(app)
 
@@ -261,6 +269,7 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		if (isActive) tripTraffic.attach() else tripTraffic.detach()
 		if (isActive) tripLog.attach() else tripLog.detach()
 		showLayer(enginePlaces, ENGINE_PLACES_Z_ORDER)
+		showLayer(measureLayer, MEASURE_Z_ORDER)
 		showLayer(frameRequests, FRAME_REQUESTS_Z_ORDER)
 		showLayer(symbolUpdates, SYMBOL_UPDATES_Z_ORDER)
 		// Covers the plugin being turned on while the map is already open
@@ -375,6 +384,22 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	/** The car is no longer where it was. */
 	fun forgetCar() {
 		screen?.forgetCar()
+	}
+
+	/** The car stands at a pin on the map. */
+	fun parkAt(at: LatLon) {
+		screen?.park(at)
+	}
+
+	/** The address of a pin from online, where the maps on the phone have none. False if nobody is asked. */
+	fun askForAddress(at: LatLon, onFound: Consumer<String>): Boolean = isActive && pinAddress.ask(at, onFound)
+
+	/** Whether the map has the room to measure on it: a route that is planned or followed needs it. */
+	val canMeasure: Boolean get() = isActive && screen?.takesList == true
+
+	/** From the place whose sheet is open. */
+	fun measureFrom(menu: MapContextMenu) {
+		screen?.measureFrom(menu)
 	}
 
 	/** Nobody has said yet where home is, and it is sure where the phone is: a grey dot can be the place of yesterday. */
@@ -580,6 +605,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		const val OTHER_ROUTES_Z_ORDER = 8.1f
 		// Draws nothing. After every layer that knows of things on the map: it speaks when none of them does
 		const val ENGINE_PLACES_Z_ORDER = 8.05f
+		// Draws nothing. Before all others: while somebody measures, a tap opens nothing
+		const val MEASURE_Z_ORDER = 8.2f
 		// These two draw nothing
 		const val FRAME_REQUESTS_Z_ORDER = 0.05f
 		const val SYMBOL_UPDATES_Z_ORDER = 0.06f

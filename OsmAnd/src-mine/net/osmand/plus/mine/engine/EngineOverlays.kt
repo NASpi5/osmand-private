@@ -1,6 +1,7 @@
 package net.osmand.plus.mine.engine
 
 import gnu.trove.list.array.TIntArrayList
+import net.osmand.data.LatLon
 import net.osmand.plus.mine.traffic.Flow
 import net.osmand.plus.mine.traffic.RouteTraffic
 import net.osmand.util.MapUtils
@@ -37,6 +38,7 @@ object EngineOverlays {
 		fun onTimes()
 		fun onKnown()
 		fun onDetails()
+		fun onMeasured()
 	}
 
 	/** Whose lines: the other routes of a trip, a public transport journey, the line chosen at a stop. */
@@ -306,6 +308,15 @@ object EngineOverlays {
 			outline = all
 			listener?.onOutline()
 		}
+	}
+
+	/** The points of a way that somebody measures: see [EngineMeasure]. */
+	internal var measured = emptyList<LatLon>()
+		private set
+
+	fun setMeasured(points: List<LatLon>) {
+		measured = points
+		listener?.onMeasured()
 	}
 
 	/** The line around the place, and its inside where the corners lead back to the first. */
