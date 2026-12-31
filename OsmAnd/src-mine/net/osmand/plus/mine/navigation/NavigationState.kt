@@ -48,8 +48,10 @@ class NavigationState {
 	var timeLeft by mutableStateOf("")
 	/** How full the way ahead is; null where nobody knows. */
 	var load by mutableStateOf<Load?>(null)
-	var distanceLeft by mutableStateOf("")
+	/** When one is there. Empty where nobody knows. */
 	var arrival by mutableStateOf("")
+	/** What stands under the time: how far it still is, and [arrival]. Or where a ride leads to. */
+	var about by mutableStateOf("")
 	/** The next stop on the way, by its name; that can be empty. Null without one. */
 	var stop by mutableStateOf<String?>(null)
 	var said by mutableStateOf(Said.ALL)

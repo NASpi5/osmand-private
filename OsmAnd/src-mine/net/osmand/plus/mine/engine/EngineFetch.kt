@@ -114,6 +114,8 @@ internal object EngineFetch {
 	@Volatile
 	private var isNamed = false
 
+	private lateinit var client: DoorClient
+
 	/**
 	 * Requests have failed several times over and are still tried: the phone says it has a connection, and
 	 * nothing comes through it. The map says so where a part of it is missing (EngineHost.tellHoles).
@@ -150,7 +152,7 @@ internal object EngineFetch {
 	fun install(context: Context) {
 		if (installed.compareAndSet(false, true)) {
 			val app = context.applicationContext as OsmandApplication
-			val client = DoorClient(app.onlineDoor) { makeClient(app) }
+			client = DoorClient(app.onlineDoor) { makeClient(app) }
 			HttpRequestUtil.setOkHttpClient(object : Call.Factory {
 				// MapLibre would say which app this is, and which release of it
 				override fun newCall(request: Request): Call =
@@ -211,18 +213,24 @@ internal object EngineFetch {
 		}
 
 		private fun fetch(chain: Interceptor.Chain, counted: BooleanArray): Response {
+			// What MapLibre gives up is the call it has made, also where this one has taken over from it
+			val wanted = chain.request().tag(Call::class.java) ?: chain.call()
 			val began = System.nanoTime()
 			var go = 1
 			var early = 0
 			var way: ProxySelector? = null
 			while (true) {
-				if (!waitForDoor(chain, counted)) {
+				if (!waitForDoor(chain, wanted, counted)) {
 					throw DoorShutException(door.whyShut())
 				}
-				// OkHttp keeps to the connection that a request was once made by. Where the way online is another one since then, MapLibre has to ask anew
+				// OkHttp keeps to the connection that a call was once made by. Where the way online is another one since then, another call goes on with the request: MapLibre
+				// asks for a tile only once, and the map had holes until one had left them behind. The download of an area asks again by itself
 				val now = door.selector
 				if (way != null && way !== now) {
-					throw SocketException("Another way online by now")
+					if (EngineAreas.isSaving) {
+						throw SocketException("Another way online by now")
+					}
+					return client.get().newCall(chain.request().newBuilder().tag(Call::class.java, wanted).build()).execute()
 				}
 				way = now
 				try {
@@ -249,7 +257,7 @@ internal object EngineFetch {
 					works.incrementAndGet()
 					return whole
 				} catch (e: IOException) {
-					if (chain.call().isCanceled()) {
+					if (wanted.isCanceled()) {
 						throw e
 					}
 					if (EngineAreas.isSaving) {
@@ -262,7 +270,7 @@ internal object EngineFetch {
 						counted[0] = true
 						failing.incrementAndGet()
 					}
-					val waited = pause(chain, PAUSES[minOf(go - 1, PAUSES.size - 1)], early < EARLY_GOES)
+					val waited = pause(wanted, PAUSES[minOf(go - 1, PAUSES.size - 1)], early < EARLY_GOES)
 					if (waited == GIVEN_UP) {
 						throw e
 					}
@@ -302,7 +310,7 @@ internal object EngineFetch {
 		 * False once MapLibre has given the request up, or no map is left that could want it. The download of an area waits by itself, and is asked for by name:
 		 * it goes on where the map itself is not to ask.
 		 */
-		private fun waitForDoor(chain: Interceptor.Chain, counted: BooleanArray): Boolean {
+		private fun waitForDoor(chain: Interceptor.Chain, wanted: Call, counted: BooleanArray): Boolean {
 			val isMap = chain.request().url.host == TILES_HOST
 			while (true) {
 				val why = door.whyShut()
@@ -314,7 +322,7 @@ internal object EngineFetch {
 					failing.incrementAndGet()
 					why?.let(door::refuse)
 				}
-				if (EngineAreas.isSaving || chain.call().isCanceled() || maps.get() <= 0) {
+				if (EngineAreas.isSaving || wanted.isCanceled() || maps.get() <= 0) {
 					return false
 				}
 				try {
@@ -342,11 +350,11 @@ internal object EngineFetch {
 		 * request up, or no map is left that could want it. [EARLY] when the wait ended before its time on
 		 * word that the connection works ([mayEndEarly]), with a map on the screen; [WAITED] otherwise.
 		 */
-		private fun pause(chain: Interceptor.Chain, millis: Long, mayEndEarly: Boolean): Int {
+		private fun pause(wanted: Call, millis: Long, mayEndEarly: Boolean): Int {
 			val until = System.nanoTime() + millis * 1_000_000
 			val worked = works.get()
 			while (System.nanoTime() < until || drawing.get() <= 0) {
-				if (chain.call().isCanceled() || maps.get() <= 0) {
+				if (wanted.isCanceled() || maps.get() <= 0) {
 					return GIVEN_UP
 				}
 				if (mayEndEarly && drawing.get() > 0 && works.get() != worked) {
@@ -359,7 +367,7 @@ internal object EngineFetch {
 					return GIVEN_UP
 				}
 			}
-			return if (chain.call().isCanceled()) GIVEN_UP else WAITED
+			return if (wanted.isCanceled()) GIVEN_UP else WAITED
 		}
 
 		private companion object {

@@ -44,7 +44,9 @@ class ModeTabs(private val app: OsmandApplication, private val times: ModeTimes,
 	/** Called each time OsmAnd brings its sheet up to date. */
 	fun update(onChoose: Consumer<ApplicationMode>) {
 		this.onChoose = onChoose
-		val modes = modesInOrder(app)
+		// A tap on public transport would leave a trip by road without a way, and closing the sheet does not take that back
+		val isOnTrip = app.routingHelper.run { isFollowingMode || isPauseNavigation }
+		val modes = modesInOrder(app).filter { !isOnTrip || !isTransit(it) || it == app.routingHelper.appMode }
 		if (modes.isNotEmpty() && app.routingHelper.appMode !in modes) {
 			// The profile was turned off since: the first there is
 			onChoose.accept(modes.first())

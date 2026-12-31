@@ -1007,7 +1007,10 @@ public class IntentHelper {
 		String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
 		if (!Algorithms.isEmpty(sharedText)) {
 			// Mapsand: our search page takes it from there once the map is on the screen, see MapActivity.readLocationToShow
-			if (PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class)) {
+			net.osmand.plus.mine.map.MapScreenPlugin mine =
+					PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+			if (mine != null) {
+				mine.setLinkedWay(null);
 				app.getSettings().setSearchRequestToShow(sharedText);
 				clearIntent(intent);
 				return true;

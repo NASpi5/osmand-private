@@ -399,6 +399,10 @@ class TransitPlanner(private val activity: MapActivity, private val sources: Tra
 
 	/** Whether one of ours plans a trip between these places: OsmAnd's search would only cost time then. */
 	fun plans(from: LatLon, to: LatLon): Boolean {
+		if (app.routingHelper.run { isFollowingMode && !isRoutePlanningMode }) {
+			// A trip that is on, or goes on after a new start of the app, is one by the phone's own lines
+			return false
+		}
 		val isLeft = isLeftToPhone && trip.let { it == null || MapUtils.getDistance(it.to, to) < MOVED_M }
 		return !isLeft && sources.between(from, to) != null
 	}
