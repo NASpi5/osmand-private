@@ -3820,7 +3820,7 @@ def _():
     marks = [text for n in found for text in n.get("text", "").split(" · ") if re.fullmatch(MARKS, text)]
     check("one word at most for what speaks for a way", len(marks) == len(set(marks)) or set(marks) == {"No stairs"}, marks)
     back(1)
-    wait_for(ROUTE, 60)
+    check("Back takes the sheet down again before it leaves the directions", until(lambda: (top_of(nodes(), "Cycling") or 0) > 1650, 20) and find(ROUTE), top_of(nodes(), "Cycling"))
     sh("cmd uimode night yes")
     dark = until(lambda: coloured(LANES_DARK, ABOVE_WAYS) >= 200, 60)
     time.sleep(3)
@@ -5441,7 +5441,7 @@ def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
 
-@step("links", 1160, "links-start links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
+@step("links", 1260, "links-start links-start-way links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
 def _():
     """What other apps hand over: words to look for, with a spot or without, a way with its ends, a text that was shared, and the launcher's own way to the search. All of it comes up on our
     own pages, and over whatever was open. A link that names no place left an empty screen before."""
@@ -5462,6 +5462,14 @@ def _():
     seen, on_it = screen(), dot()
     houses = sum(seen.count(colour, ABOVE_SHEET, near=3) for colour in (HOUSE, BUSY_HOUSE))
     check("one that starts the app brings the map to its place, and as near as it says", there and near(on_it, (540, 775), 60) and (houses > 10000 or not on_engine()), (on_it, houses))
+    # The sheet was made anew five times a second for as long as nobody had looked up what is at its ends, and could not be read by then
+    at_map()
+    stop()
+    started, launched = now(), time.time()
+    follow("https://www.google.com/maps/dir/?api=1&origin=51.5194,-0.1270&destination=51.5096,-0.0765&travelmode=bicycling")
+    led = way_open("Cycle", "(?!Looking up).+", "(?!Looking up).+")
+    shot("links-start-way")
+    check("one for a way that starts the app has the names of both ends, and its sheet is at rest", led, [n.get("text") for n in nodes() if n.get("text")][:8])
     # An address as a calendar or a contact has it, with a page of ours open over the map
     opened = open_privacy()
     since = now()

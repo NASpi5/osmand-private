@@ -85,14 +85,22 @@ public class TargetPointsHelper {
 					PointDescription.deserializeFromString(desc.get(i), ips.get(i)), i);
 			intermediatePoints.add(targetPoint);
 		}
-		if (!ctx.isApplicationInitializing()) {
+		if (areMapsRead()) {
 			lookupAddressAll();
 		}
 	}
 
+	/**
+	 * Mapsand: that is long before all of the app has started. The ends of a way that a link asks for by then were never looked up, and the sheet of the directions, which looks
+	 * them up too for as long as they have no name, was made anew five times a second.
+	 */
+	private boolean areMapsRead() {
+		return !ctx.isApplicationInitializing() || ctx.getResourceManager().isIndexesLoadedOnStart();
+	}
+
 	private void readMyLocationPointFromSettings() {
 		myLocationToStart = TargetPoint.create(settings.getMyLocationToStart(), settings.getMyLocationToStartDescription());
-		if (!ctx.isApplicationInitializing()) {
+		if (areMapsRead()) {
 			lookupAddressForMyLocationPoint();
 		}
 	}

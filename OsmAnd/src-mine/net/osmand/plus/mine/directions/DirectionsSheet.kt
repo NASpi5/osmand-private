@@ -247,6 +247,17 @@ class DirectionsSheet(private val activity: MapActivity, val tabs: ModeTabs, val
 		}
 	}
 
+	/** Back takes a sheet that was pulled up to where it came up to, as that of a place. False if it is no higher: then Back leaves the directions. */
+	fun lower(): Boolean {
+		val fragment = fragment() ?: return false
+		val rest = if (content == Content.WAYS) MenuState.HEADER_ONLY else MenuState.HALF_SCREEN
+		if (!state.isUpright || fragment.currentMenuState <= rest) {
+			return false
+		}
+		fragment.openMenuScreen(rest, true)
+		return true
+	}
+
 	/** The cross. On a trip only the look at it is over. */
 	fun close() = if (state.isOnTrip) menu.hide() else onLeave()
 
