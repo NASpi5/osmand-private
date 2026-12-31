@@ -2275,6 +2275,8 @@ high street | High Street | stays
 10 high street, london | 10.* | stays
 tesco, london | Tesco.* | stays
 starbucks | Starbucks | stays
+# A pub and a park may be called so, and so are streets
+the green | The Green.* | stays
 
 # What neither the phone nor Wikipedia knows is looked for in all of the world, by all of what was typed: Photon has the answers
 [Anywhere in the world]

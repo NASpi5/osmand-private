@@ -2939,7 +2939,7 @@ def _():
     back()
     at_map()
 
-@step("parking", 1080, "parking-here parking-car parking-limit parking-until parking-note parking-noted parking-notice parking-tapped parking-cleared parking-back parking-moved parking-stays", extra=True)
+@step("parking", 1080, "parking-here parking-car parking-limit parking-until parking-note parking-noted parking-notice parking-tapped parking-again parking-cleared parking-back parking-moved parking-stays", extra=True)
 def _():
     """A tap on the dot of the location says where one is, and keeps the car there. Its sheet takes a time limit and a note, the phone tells when that time is nearly over, and "Clear" can be taken
     back, as can another place for the car. For its time to come the phone's clock goes ahead."""
@@ -2991,6 +2991,16 @@ def _():
     time.sleep(1)
     type_text("level 3 bay 12")
     shot("parking-note")
+    # The phone is turned, and back, before that is saved
+    sh("settings put system accelerometer_rotation 0")
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(6)
+    still = until(lambda: (field_text() or "").lower() == "level 3 bay 12", 15)
+    check("what is being typed about the car outlives a turn of the phone", asked and still, field_text())
+    if not still:
+        tap_for(note, "Parking note", 15, text_only=True)
+        type_text("level 3 bay 12")
     tap("Save", 2, text_only=True)
     noted = wait_for("(?i)level 3 bay 12", 10, text_only=True)
     shot("parking-noted")
@@ -2998,8 +3008,10 @@ def _():
     check("a note is written down", asked and noted)
 
     # Its time has come: the clock goes to a quarter of an hour before the end. A phone that is awake hands an alarm over within a minute or so.
-    # The car's sheet is closed before that, or a tap that leads nowhere would not be seen
+    # The car's sheet is closed before that, or a tap that leads nowhere would not be seen, and OsmAnd's own search is open, which is a window over the map
     at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    theirs = tap_for("More search options", "Categories", 30, text_only=True)
     sh("input keyevent HOME")
     time.sleep(3)
     with later(hours=1.75):
@@ -3019,8 +3031,21 @@ def _():
         dump("parking-tapped")
         told = [m[1] for m in logged(r"Parking: notice (\w+, \d+ min before the end)", "01-01 00:00:00.000")]
         gone = not notices("mapsand_parking")
+        # Its sheet is open when the next one is tapped, and somebody has moved the map meanwhile
+        was = screen()
+        finger.move((540, 700, 540, 1000), ms=500, hold=300)
+        time.sleep(3)
+        away = screen()
+        sh("input keyevent HOME")
+        time.sleep(3)
+        sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a net.osmand.plus.mine.PARKED_CAR")
+        time.sleep(8)
+        shot("parking-again")
+        back_at = screen()
+        apart, same = was.change(away, ABOVE_SHEET), was.change(back_at, ABOVE_SHEET)
     check("the phone tells before the time is over", len(there) == 1 and re.match(r"Parking until \d+:\d\d", title or "") and seen and len(told) == 1, (title, told))
-    check("a tap on that leads to the car, with its note", opened and find("Parked car") and gone)
+    check("a tap on that leads to the car, with its note, over OsmAnd's own search as well", theirs and opened and find("Parked car") and gone, (bool(theirs), bool(opened)))
+    check("and the map goes back to the car where its sheet is open already", same < apart / 3, (round(apart, 2), round(same, 2)))
 
     def kept_as_it_was():
         """What the search page says of the car, and whether its sheet still has the note and the time."""
@@ -3610,7 +3635,7 @@ def way_open(head, *ends):
             and all(re.fullmatch(end, text, re.I) for end, text in zip(ends, bar))
     return until(there, 90)
 
-@step("where to", 840, "where-to where-to-typed where-to-way where-turned where-home where-home-way where-from where-from-way where-pin where-pin-way where-pin-turned", extra=True)
+@step("where to", 900, "where-to where-to-typed where-to-way where-turned where-home where-home-way where-from where-from-way where-pin where-pin-way where-pin-turned where-shortcut", extra=True)
 def _():
     """The round button of the directions, with no trip planned: a page with both ends of the way, the ways to travel and the places
     that may be meant, as in Google Maps. OsmAnd opens its sheet of directions with nothing in it."""
@@ -3748,6 +3773,20 @@ def _():
         found = dump(name)
         check(what, led and drawn, (bool(asked), drawn, [n.get("text") for n in found if n.get("text")][:8]))
         tap("Close", 3)
+    # Home has its place by now, and the app's own icon has a way there. The page that was open when the app was left lay over the trip
+    at_map()
+    page = tap_for(SEARCH_BAR, SEARCH_PAGE)
+    sh("input keyevent HOME")
+    time.sleep(3)
+    sh(f"am start -n {PKG}/net.osmand.plus.activities.MapActivity -a android.intent.action.VIEW -d 'osmand.shortcuts://shortcut?id=navigate_to_home'")
+    on = wait_for("Stop navigation", 60)
+    time.sleep(4)
+    shot("where-shortcut")
+    found = dump("where-shortcut")
+    check("the launcher's shortcut for home begins the trip, with no page over it", page and on and not any(n.get("class") == "android.widget.EditText" for n in found),
+          [n.get("text") for n in found if n.get("text")][:8])
+    if on:
+        end_trip()
     at_map()
 
 def film(name, act, seconds=12):
@@ -4029,6 +4068,13 @@ def _():
     shot("beam-directions")
     moving.join()
     check("while a trip is planned it is a disc too", opened and at and not engine_said(arrow, since), at)
+    # The phone is where it was before that walk. The way from there was known, with the place on it that the walk had come to, and was taken up anew each second:
+    # nothing on the page came to rest for minutes
+    time.sleep(6)
+    rested = now()
+    time.sleep(6)
+    anew = len(logged("Recalculate route, because", rested))
+    check("whoever is back where the planned way begins has it as it was", anew <= 1, anew)
     going = tap_for("Start|Go", "Stop navigation", 30)
     arrows = until(lambda: engine_said(arrow, since), 20)
     time.sleep(4)
@@ -5046,7 +5092,7 @@ def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
 
-@step("links", 1080, "links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-nowhere links-track", extra=True)
+@step("links", 1080, "links-address links-name links-around links-google links-way links-walk links-ride links-shared links-page links-search links-pin links-osmand links-osmand-way links-nowhere links-track", extra=True)
 def _():
     """What other apps hand over: words to look for, with a spot or without, a way with its ends, a text that was shared, and the launcher's own way to the search. All of it comes up on our
     own pages, and over whatever was open. A link that names no place left an empty screen before."""
@@ -5061,26 +5107,26 @@ def _():
     time.sleep(2)
     shot("links-address")
     dump("links-address")
-    check("links: an address from another app opens as a place, over a page that was open", opened and got and got[0] == "place" and "Doughty" in " ".join(got[1]) and logged(handed, since), got)
+    check("an address from another app opens as a place, over a page that was open", opened and got and got[0] == "place" and "Doughty" in " ".join(got[1]) and logged(handed, since), got)
     # The name of a place that is right there: nothing has to be looked for
     since = now()
     follow("geo:51.5194,-0.1270?q=British+Museum")
     there = until(lambda: [g for g in [brought()] if g and g[0] == "place" and "British Museum" in " ".join(g[1])], 60)
     shot("links-name")
     dump("links-name")
-    check("links: the name of a place with its spot opens the place itself", there and not logged(handed, since), there or brought())
+    check("the name of a place with its spot opens the place itself", there and not logged(handed, since), there or brought())
     # A word with a spot: Greenwich, more than five miles from the phone
     follow("geo:51.4826,-0.0077?q=pharmacy")
     there = until(lambda: [g for g in [brought()] if g and g[0] == "list"], 90)
     time.sleep(2)
     shot("links-around")
     far = row_distances(dump("links-around"), (600, LIST_ROWS, 1080, 2330))
-    check("links: a word that comes with a spot is looked for around there", there and far and min(far) > 6500, (there, far))
+    check("a word that comes with a spot is looked for around there", there and far and min(far) > 6500, (there, far))
     # "&" ends a part of a link, but not where it is written by its number
     at_map()
     follow("geo:0,0?q=Marks+%26+Spencer")
     got = until(brought, 90)
-    check("links: words with an ampersand are taken whole", got and "Spencer" in " ".join(got[-1]), got)
+    check("words with an ampersand are taken whole", got and "Spencer" in " ".join(got[-1]), got)
     # Google's own kind of link for a search
     at_map()
     since = now()
@@ -5089,7 +5135,7 @@ def _():
     time.sleep(2)
     shot("links-google")
     dump("links-google")
-    check("links: what a link of Google Maps looks for is looked for here", got and got[0] == "place" and "Tate Modern" in " ".join(got[1]) and logged(handed, since), got)
+    check("what a link of Google Maps looks for is looked for here", got and got[0] == "place" and "Tate Modern" in " ".join(got[1]) and logged(handed, since), got)
     # The way to an address, which was "invalid" for OsmAnd
     at_map()
     since = now()
@@ -5097,20 +5143,20 @@ def _():
     led = way_open("Drive|Walk|Cycle", "Your location", ".*Doughty.*")
     shot("links-way")
     found = dump("links-way")
-    check("links: one that asks for the way to an address opens its directions", led and logged(asked, since), [n.get("text") for n in found if n.get("text")][:12])
+    check("one that asks for the way to an address opens its directions", led and logged(asked, since), [n.get("text") for n in found if n.get("text")][:12])
     # While these are open: a way on foot from a place in words to a spot, and one by bicycle between two spots
     since = now()
     follow("https://www.google.com/maps/dir/?api=1&origin=Tate+Modern&destination=51.5138%2C-0.0984&travelmode=walking")
     led = way_open("Walk", "Tate Modern.*", ".+")
     shot("links-walk")
     found = dump("links-walk")
-    check("links: one for a way on foot from somewhere else has both ends", led and logged(asked + ", from another place, WALK", since), [n.get("text") for n in found if n.get("text")][:12])
+    check("one for a way on foot from somewhere else has both ends", led and logged(asked + ", from another place, WALK", since), [n.get("text") for n in found if n.get("text")][:12])
     since = now()
     follow("https://www.openstreetmap.org/directions?engine=fossgis_osrm_bike&route=51.5080%2C-0.1281%3B51.5194%2C-0.1270")
     led = way_open("Cycle", "(?!Your location|Tate).+", ".+")
     shot("links-ride")
     found = dump("links-ride")
-    check("links: OpenStreetMap's for a way by bicycle is read as well", led and logged(asked + ", from another place, CYCLE", since), [n.get("text") for n in found if n.get("text")][:12])
+    check("OpenStreetMap's for a way by bicycle is read as well", led and logged(asked + ", from another place, CYCLE", since), [n.get("text") for n in found if n.get("text")][:12])
     # A text that was shared, in two lines
     at_map()
     since = now()
@@ -5119,7 +5165,7 @@ def _():
     time.sleep(2)
     shot("links-shared")
     dump("links-shared")
-    check("links: a text that is shared with the app is looked for on our page", got and "10 Downing Street" in " ".join(got[-1]) and logged(handed, since), got)
+    check("a text that is shared with the app is looked for on our page", got and "10 Downing Street" in " ".join(got[-1]) and logged(handed, since), got)
     # The address of a web page is nobody's business but the phone's
     at_map()
     begun, since = len(photon.asked), now()
@@ -5127,7 +5173,7 @@ def _():
     looked = until(lambda: logged(r"Search page: \d+ letters searched", since), 60)
     time.sleep(8)
     shot("links-page")
-    check("links: a web address that is shared is told to nobody online", looked and len(photon.asked) == begun and not logged("Search page: (world places|online search|places far away)", since),
+    check("a web address that is shared is told to nobody online", looked and len(photon.asked) == begun and not logged("Search page: (world places|online search|places far away)", since),
           (bool(looked), photon.asked[begun:]))
     # The app's own list of shortcuts at its icon
     at_map()
@@ -5135,18 +5181,51 @@ def _():
     page = wait_for("More search options", 40)
     shot("links-search")
     dump("links-search")
-    check("links: the launcher's shortcut to the search opens our page", page and find(SEARCH_PAGE) and field_text() == "", field_text())
+    check("the launcher's shortcut to the search opens our page", page and find(SEARCH_PAGE) and field_text() == "", field_text())
+    # Over what else can be open. The pin for a spot on the map: the page that asked for one was there again once the pin had to go, over the way of the link
+    at_map()
+    tap_for("Directions", "Choose destination")
+    tap_for("Choose destination", "Choose on map")
+    pinned = tap_for("Choose on map", "Select", 30, text_only=True)
+    follow("google.navigation:q=51.5081,-0.0761")
+    led = way_open("Drive|Walk|Cycle", "Your location", ".+")
+    time.sleep(3)
+    shot("links-pin")
+    found = dump("links-pin")
+    check("a way comes in place of the pin for a spot on the map, with no page over it", pinned and led and shown(found, WAYS) and not any(n.get("class") == "android.widget.EditText" for n in found),
+          (bool(pinned), bool(led), [n.get("text") for n in found if n.get("text")][:8]))
+    # OsmAnd's own search, and OsmAnd's own kinds of links
+    def their_search():
+        """OsmAnd's page for a search, which is a window of its own."""
+        at_map()
+        tap_for(SEARCH_BAR, SEARCH_PAGE)
+        return tap_for("More search options", "Categories", 30, text_only=True)
+    theirs = their_search()
+    follow("https://osmand.net/map?pin=51.5194,-0.1270")
+    there = until(lambda: [g for g in [brought()] if g and g[0] == "place"], 40)
+    shot("links-osmand")
+    found = dump("links-osmand")
+    check("the place of one of OsmAnd's own links is not behind its search", theirs and there and not shown(found, "Categories"), (bool(theirs), there, [n.get("text") for n in found if n.get("text")][:8]))
+    at_map()
+    page = tap_for(SEARCH_BAR, SEARCH_PAGE)
+    follow("https://osmand.net/map/navigate/?end=51.5194,-0.1270&profile=pedestrian")
+    led = way_open("Walk", "Your location", ".+")
+    shot("links-osmand-way")
+    found = dump("links-osmand-way")
+    check("nor is the way of one behind our search page", page and led and not any(n.get("class") == "android.widget.EditText" for n in found),
+          (bool(page), bool(led), [n.get("text") for n in found if n.get("text")][:8]))
+    at_map()
     follow("geo:nowhere")
     back_there = until(lambda: any(shown(found, SEARCH_BAR) or shown(found, SEARCH_PAGE) for found in [nodes()]), 40)
     shot("links-nowhere")
-    check("links: one that names no place leaves the app as it was", back_there, [n.get("text") for n in nodes() if n.get("text")][:6])
+    check("one that names no place leaves the app as it was", back_there, [n.get("text") for n in nodes() if n.get("text")][:6])
     # Something to load comes only when somebody has said so
     at_map()
     view("https://osmand.net/open-gpx?url=https%3A%2F%2Fwww.example.org%2Friver-walk.gpx")
     question = wait_for("Load this track.", 40)
     shot("links-track")
     found = dump("links-track")
-    check("links: one that has a track to load is asked about first", question and shown(found, r".*river-walk.*example\.org.*", text_only=True) and shown(found, "Load") and shown(found, "Cancel"),
+    check("one that has a track to load is asked about first", question and shown(found, r".*river-walk.*example\.org.*", text_only=True) and shown(found, "Load") and shown(found, "Cancel"),
           [n.get("text") for n in found if n.get("text")][:6])
     tap("Cancel", 2)
     at_map()
@@ -5168,7 +5247,7 @@ def _():
     led = way_open("Walk", "Your location", ".+")
     shot("links-cold")
     found = dump("links-cold")
-    check("links start: one for a way starts the app, and has its directions there", led and logged(ASKED_WAY + ", WALK", since), [n.get("text") for n in found if n.get("text")][:12])
+    check("one for a way starts the app, and has its directions there", led and logged(ASKED_WAY + ", WALK", since), [n.get("text") for n in found if n.get("text")][:12])
     # Both ends are names, and each is looked for in its turn
     at_map()
     since = now()
@@ -5176,7 +5255,7 @@ def _():
     led = way_open("Walk", "Tate Modern.*", "British Museum.*")
     shot("links-words")
     found = dump("links-words")
-    check("links start: a way between two places that are names only", led and logged(ASKED_WAY + ", from another place, WALK", since), [n.get("text") for n in found if n.get("text")][:12])
+    check("a way between two places that are names only", led and logged(ASKED_WAY + ", from another place, WALK", since), [n.get("text") for n in found if n.get("text")][:12])
     at_map()
     tap_for("Menu", "All tools")
     tap_for("Settings", "Distance units")
@@ -5190,7 +5269,7 @@ def _():
     led = way_open("Drive|Walk|Cycle", "Your location", ".*Doughty.*")
     shot("links-over")
     found = dump("links-over")
-    check("links start: the directions are not behind OsmAnd's settings", theirs and led and logged(ASKED_WAY, since), (theirs, [n.get("text") for n in found if n.get("text")][:12]))
+    check("the directions are not behind OsmAnd's settings", theirs and led and logged(ASKED_WAY, since), (theirs, [n.get("text") for n in found if n.get("text")][:12]))
     # A phone that may not be asked where it is: the way begins somewhere else then
     places = [f"android.permission.ACCESS_{kind}_LOCATION" for kind in ("FINE", "COARSE")]
     try:
@@ -5208,7 +5287,7 @@ def _():
         page = wait_for("Choose start point", 40)
         shot("links-refused")
         found = dump("links-refused")
-        check("links start: where the app may not know the phone's place, the directions ask for another start", page and not field_text(), [n.get("text") for n in found if n.get("text")][:12])
+        check("where the app may not know the phone's place, the directions ask for another start", page and not field_text(), [n.get("text") for n in found if n.get("text")][:12])
     finally:
         stop()
         for place in places:
@@ -5230,7 +5309,7 @@ def _():
     wait_for(SEARCH_BAR, 60)
     time.sleep(10)
     shot("links-again")
-    check("links start: what was looked for once is not looked for again when Android has ended the app", first and ended and shown(nodes(), SEARCH_BAR) and not brought()
+    check("what was looked for once is not looked for again when Android has ended the app", first and ended and shown(nodes(), SEARCH_BAR) and not brought()
           and not logged(HANDED, since), (first, ended, brought()))
     at_map()
 
@@ -8616,19 +8695,19 @@ def _():
     kept = "Delete kept pieces of the map and photos"
     opened = open_privacy() and to_row(kept, 40)
     deleted = opened and tap_for(kept, "Delete", text_only=True) and tap_for("Delete", "Deleted", 60, text_only=True)
-    check("privacy: what is kept of the map and of photos can be deleted there", deleted)
+    check("what is kept of the map and of photos can be deleted there", deleted)
     over(51.5081, -0.1281, 16)
     opened = open_privacy()
     time.sleep(3)
     shot("privacy")
     found = dump("privacy")
-    check("privacy: a row of the settings opens the page, and the app goes online directly", opened and chip_on(found, "Directly"),
+    check("a row of the settings opens the page, and the app goes online directly", opened and chip_on(found, "Directly"),
           [n.get("text") for n in shown(found, "Directly|Through Tor|VPN only|Never")])
     ways_out = [bounds(n) for n in shown(found, "Directly|Through Tor|VPN only|Never", text_only=True)]
-    check("privacy: the four ways to go online stand in one line", len(ways_out) == 4 and max(b[1] for b in ways_out) - min(b[1] for b in ways_out) < 20, ways_out)
+    check("the four ways to go online stand in one line", len(ways_out) == 4 and max(b[1] for b in ways_out) - min(b[1] for b in ways_out) < 20, ways_out)
     found = to_row("OpenFreeMap · .*") or []
     told = [n.get("text") for n in shown(found, "OpenFreeMap · .*")]
-    check("privacy: it tells how often the map's server was asked", told and re.fullmatch(r"OpenFreeMap · Asked (once|\d+ times), (last )?at \d.*", told[0]), told)
+    check("it tells how often the map's server was asked", told and re.fullmatch(r"OpenFreeMap · Asked (once|\d+ times), (last )?at \d.*", told[0]), told)
     more = to_row("More about Photon, by komoot")
     whole = more and tap_for("More about Photon, by komoot", "What it keeps, by its own words", text_only=True)
     time.sleep(1)
@@ -8643,7 +8722,7 @@ def _():
         finger.move((540, 1700, 540, 1000), ms=500, hold=200)
         time.sleep(1)
         found = nodes()
-    check("privacy: a tap tells who a service is, what it keeps and how it is without it", whole and told >= set(wanted) - {"The last questions"}, sorted(told))
+    check("a tap tells who a service is, what it keeps and how it is without it", whole and told >= set(wanted) - {"The last questions"}, sorted(told))
 
     # One service less
     def turn_photon(on):
@@ -8660,7 +8739,7 @@ def _():
     time.sleep(7)
     shot("privacy-off")
     dump("privacy-off")
-    check("privacy: a service that is switched off there is not asked any more", off and len(photon.asked) == begun, (off, photon.asked[begun:]))
+    check("a service that is switched off there is not asked any more", off and len(photon.asked) == begun, (off, photon.asked[begun:]))
     # The questions of today are there to be read, also those to a server that is none of the services
     on = turn_photon(True)
     begun = len(photon.asked)
@@ -8673,11 +8752,11 @@ def _():
     shot("privacy-others")
     dump("privacy-others")
     seen = " ".join(n.get("text") for n in shown(found, r"(?s).*/api/\?.*"))
-    check("privacy: what was asked last can be read there", on and asked and "trattoria mario firenze" in seen, (bool(on), bool(asked), seen[:200]))
+    check("what was asked last can be read there", on and asked and "trattoria mario firenze" in seen, (bool(on), bool(asked), seen[:200]))
     found = to_row("Clear the counts and questions above", 30) or []
     shot("privacy-end")
     dump("privacy-end")
-    check("privacy: at its end it has what stays on the phone, to be deleted", all(shown(found, p, text_only=True) for p in (
+    check("at its end it has what stays on the phone, to be deleted", all(shown(found, p, text_only=True) for p in (
         "Recent searches and places", "Delete kept pieces of the map and photos")))
 
     # Never
@@ -8708,9 +8787,9 @@ def _():
         dump("privacy-shut-search")
         counts = out.counts()
         looked_up = out.lookups()
-        check("privacy: with the app offline nothing leaves the phone, not at its start either", page and counts == (0, 0) and not looked_up and len(photon.asked) == begun,
+        check("with the app offline nothing leaves the phone, not at its start either", page and counts == (0, 0) and not looked_up and len(photon.asked) == begun,
               (counts, looked_up, out.open_ones()))
-        check("privacy: and the map and the search say why", map_says and said, (map_says, said))
+        check("and the map and the search say why", map_says and said, (map_says, said))
 
         # Through Tor
         stop()
@@ -8722,7 +8801,7 @@ def _():
         drawn = wait_map()
         shot("privacy-tor")
         by_tor = tor.servers(since)
-        check("privacy: through Tor the map is drawn", drawn and ("tiles.openfreemap.org", True) in by_tor, by_tor)
+        check("through Tor the map is drawn", drawn and ("tiles.openfreemap.org", True) in by_tor, by_tor)
         begun = len(photon.asked)
         typed("getreidegasse 9 salzburg")
         found_far = until(lambda: len(photon.asked) > begun, 30)
@@ -8733,8 +8812,8 @@ def _():
         shot("privacy-tor-stop")
         dump("privacy-tor-stop")
         by_tor, counts, looked_up = tor.servers(since), out.counts(), out.lookups()
-        check("privacy: so are the search and the departures of a station", found_far and ("api.tfl.gov.uk", True) in by_tor and ("10.0.2.2", True) in by_tor, by_tor)
-        check("privacy: Tor is told the names of the servers, and nothing goes past it", all(named for _, named in by_tor) and counts and counts[0] > 0 and counts[1] == 0 and not looked_up,
+        check("so are the search and the departures of a station", found_far and ("api.tfl.gov.uk", True) in by_tor and ("10.0.2.2", True) in by_tor, by_tor)
+        check("Tor is told the names of the servers, and nothing goes past it", all(named for _, named in by_tor) and counts and counts[0] > 0 and counts[1] == 0 and not looked_up,
               (counts, looked_up, out.open_ones(), by_tor))
 
         # Nobody there
@@ -8746,7 +8825,7 @@ def _():
         dump("privacy-no-tor")
         time.sleep(5)
         counts = out.counts()
-        check("privacy: without Tor the map says so, with a button, and nothing goes out", said and counts and counts[1] == 0, (bool(said), counts))
+        check("without Tor the map says so, with a button, and nothing goes out", said and counts and counts[1] == 0, (bool(said), counts))
         page = open_privacy()
         said = wait_for("Tor is not running", 20)
         shot("privacy-tor-page")
@@ -8754,7 +8833,7 @@ def _():
         tor.open()
         again_there = wait_for("Tor is running", 30)
         at_map()
-        check("privacy: once Tor is there again the map goes on by itself", page and said and again_there and wait_map(seconds=90), (said, again_there))
+        check("once Tor is there again the map goes on by itself", page and said and again_there and wait_map(seconds=90), (said, again_there))
 
         # A VPN that is not on
         page = open_privacy() and tap_for("VPN only", "No VPN is on", text_only=True)
@@ -8766,7 +8845,7 @@ def _():
         dump("privacy-no-vpn")
         time.sleep(5)
         counts = out.counts()
-        check("privacy: without a VPN nothing goes out where one is wanted", page and said and counts and counts[1] == 0 and not tor.servers(since), (bool(said), counts, tor.servers(since)))
+        check("without a VPN nothing goes out where one is wanted", page and said and counts and counts[1] == 0 and not tor.servers(since), (bool(said), counts, tor.servers(since)))
     finally:
         stop()
         sh(f"rm -f {file}")
@@ -8779,7 +8858,7 @@ def _():
     """The app that goes online with a VPN only. All that it asks goes by that one, the names of the servers too. Nothing goes out once it is gone, or where it carries only what is meant for a
     network at home; and what was made while the app went by it goes no way of its own afterwards. The VPN is one of the checks' own (vpn.py)."""
     vpn = TestVpn()
-    check("vpn: there is one for the test", vpn.is_there)
+    check("there is one for the test", vpn.is_there)
     if not vpn.is_there:
         return
     out = WaysOut(by_vpn=True)
@@ -8807,14 +8886,14 @@ def _():
         time.sleep(2)
         shot("vpn-search")
         servers, names, (counts, looked_up) = vpn.servers(), vpn.names(), gone_out()
-        check("vpn: with a VPN the map is drawn, and the search asks", on and drawn and found_far and "tiles.openfreemap.org" in names and any(s.startswith("10.0.2.2:") for s in servers),
+        check("with a VPN the map is drawn, and the search asks", on and drawn and found_far and "tiles.openfreemap.org" in names and any(s.startswith("10.0.2.2:") for s in servers),
               (on, bool(drawn), bool(found_far), names[:12], servers[:12]))
-        check("vpn: and nothing goes past it, the look-up of names neither", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
+        check("and nothing goes past it, the look-up of names neither", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
         page = open_privacy()
         said = wait_for("A VPN is on", 20, text_only=True)
         shot("vpn-page")
         dump("vpn-page")
-        check("vpn: the page says that it is on", page and said)
+        check("the page says that it is on", page and said)
 
         # It ends
         at_map()
@@ -8826,10 +8905,10 @@ def _():
         dump("vpn-gone")
         time.sleep(5)
         counts, looked_up = gone_out()
-        check("vpn: once it is gone nothing goes out, and the map says so", ended and said and counts == (0, 0) and not looked_up, (ended, bool(said), counts, looked_up, out.open_ones()))
+        check("once it is gone nothing goes out, and the map says so", ended and said and counts == (0, 0) and not looked_up, (ended, bool(said), counts, looked_up, out.open_ones()))
         on = vpn.start()
         at_map()
-        check("vpn: once it is there again the map goes on by itself", on and wait_map(seconds=90))
+        check("once it is there again the map goes on by itself", on and wait_map(seconds=90))
 
         # One that carries only what is meant for a network at home. Android sends the rest past it, also what an app asks that is bound to it
         vpn.stop()
@@ -8843,7 +8922,7 @@ def _():
         shot("vpn-part-page")
         dump("vpn-part-page")
         counts, looked_up = gone_out()
-        check("vpn: with one that carries only a part nothing goes past it, and the app says why", on and said and page and counts and counts[1] == 0 and not looked_up,
+        check("with one that carries only a part nothing goes past it, and the app says why", on and said and page and counts and counts[1] == 0 and not looked_up,
               (on, bool(said), bool(page), counts, looked_up))
 
         # As the app is bound to a VPN Android puts its own way online in place of the app's. The client that follows Google's short links is made then, and lives as long as the app does
@@ -8859,7 +8938,7 @@ def _():
         time.sleep(20)
         shot("vpn-never")
         counts, looked_up = gone_out()
-        check("vpn: what was made meanwhile does not go out either once the app is to stay offline", on and opened and page and counts == (0, 0) and not looked_up,
+        check("what was made meanwhile does not go out either once the app is to stay offline", on and opened and page and counts == (0, 0) and not looked_up,
               (on, bool(opened), bool(page), counts, looked_up, out.open_ones()))
     finally:
         stop()
@@ -8885,7 +8964,7 @@ def _():
     """The app with the real Tor between it and the services: the map, photos, an address far away and a way beyond the phone's maps are there as without it, and nothing goes past Tor. TfL answers
     nobody who comes from there: the journeys and the departures of London are Transitous's then."""
     there = start_tor()
-    check("through tor: Tor has found its way", there)
+    check("Tor has found its way", there)
     if not there:
         return
     out = WaysOut()
@@ -8902,21 +8981,21 @@ def _():
         over(40.8359, 14.2488, 15)
         drawn = wait_map(seconds=120)
         shot("real-tor-map")
-        check("through tor: the map of a town far away is drawn", drawn)
+        check("the map of a town far away is drawn", drawn)
         follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
         wait_for("British Museum", 60)
         whole_sheet()
         photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
         time.sleep(4)
         shot("real-tor-photos")
-        check("through tor: a place has its photos and its words", photos)
+        check("a place has its photos and its words", photos)
         since = now()
         typed("getreidegasse 9 salzburg")
         found_far = until(lambda: logged(r"Search page: places far away, [1-9]\d* found in", since), 60)
         time.sleep(2)
         shot("real-tor-search")
         found = dump("real-tor-search")
-        check("through tor: the search finds an address far away", found_far and shown(found, "Getreidegasse 9.*", text_only=True), [n.get("text") for n in shown(found, "(?i)getreide.*")])
+        check("the search finds an address far away", found_far and shown(found, "Getreidegasse 9.*", text_only=True), [n.get("text") for n in shown(found, "(?i)getreide.*")])
 
         # Further than the phone's map
         since = now()
@@ -8926,7 +9005,7 @@ def _():
         came = tap_for("Driving.*", ROUTE, 120, tries=2)
         shot("real-tor-way")
         dump("real-tor-way")
-        check("through tor: a way that the phone cannot find comes from online", came and logged(r"Way online: \d+ in \d+ ms", since), came)
+        check("a way that the phone cannot find comes from online", came and logged(r"Way online: \d+ in \d+ ms", since), came)
 
         since = now()
         at_map()
@@ -8940,16 +9019,16 @@ def _():
         turned = logged("Public transport: TfL turns this way online away.*", since)
         by_tfl = shown(found, "Powered by TfL Open Data", text_only=True)
         # Should Tor come out where TfL does answer, the journeys are its own
-        check("through tor: journeys in London are there, from Transitous where TfL turns Tor away", came and rows(found, JOURNEY) >= 2 and (turned or by_tfl), (came, bool(turned), bool(by_tfl), rows(found, JOURNEY)))
+        check("journeys in London are there, from Transitous where TfL turns Tor away", came and rows(found, JOURNEY) >= 2 and (turned or by_tfl), (came, bool(turned), bool(by_tfl), rows(found, JOURNEY)))
         at_map()
         follow("geo:51.5074,-0.1223?q=51.5074,-0.1223(Embankment)")
         wait_for(SHEET, 60, text_only=True)
         due = wait_for(r"\d+ min|Due", 90, text_only=True)
         shot("real-tor-stop")
         dump("real-tor-stop")
-        check("through tor: so are the departures of a station", due)
+        check("so are the departures of a station", due)
         counts, looked_up = out.counts(), out.lookups()
-        check("through tor: and nothing of all that has gone past it", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
+        check("and nothing of all that has gone past it", counts and counts[0] > 0 and counts[1] == 0 and not looked_up, (counts, looked_up, out.open_ones()))
         def turned_away():
             page = open_privacy() and to_row("Transport for London · .*")
             return page and wait_for("It turns this connection away, so Transitous is asked about London, if that is on.", 10)
@@ -8962,7 +9041,7 @@ def _():
             said = turned_away()
         shot("real-tor-page")
         dump("real-tor-page")
-        check("through tor: the page on privacy says who turns the app away", said or not turned, bool(said))
+        check("the page on privacy says who turns the app away", said or not turned, bool(said))
     finally:
         stop()
         for file in files:
