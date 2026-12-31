@@ -422,9 +422,18 @@ def close_up():
     tap("My location", 4)
     return wait_map()
 
+def scale_is_there():
+    """The new engine's, by both systems: in feet or miles, and in metres or kilometres."""
+    return shown(nodes(), r"Scale: [\d.,]+ (?:ft|mi), [\d.,]+ k?m")
+
 def scale():
-    """The distance on the map's scale bar, in metres. The sheet of a place has one as well, and stands higher."""
-    for n in shown(nodes(), r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
+    """The distance on the map's scale, in metres: of the new engine's the one that it tells in those. OsmAnd's bar is on the sheet of a place as well, and stands higher there."""
+    found = nodes()
+    ours = shown(found, r"Scale: .*, \d+ k?m")
+    if ours:
+        number, unit = ours[0].get("content-desc").split(", ")[-1].split()
+        return float(number) * {"km": 1000, "m": 1}[unit]
+    for n in shown(found, r"[\d.,]+ ?(mi|yd|ft|km|m)", text_only=True):
         if bounds(n)[1] < 2150:
             continue
         number, unit = re.fullmatch(r"([\d.,]+) ?(\w+)", n.get("text")).groups()
@@ -819,7 +828,43 @@ def _():
         check("a start draws the map's signs ahead of need", ahead and int(ahead[-1][1]) > 0,
               ahead and ahead[-1][0])
 
-@step("dropped pin", 25, "dropped-pin")
+# Of what a Plus Code is made. The four letters of the region are not there where the town says it
+PLUS_LETTERS = "23456789CFGHJMPQRVWX"
+PLUS_CODE = rf"(?:[{PLUS_LETTERS}]{{4}})?[{PLUS_LETTERS}]{{4}}\+[{PLUS_LETTERS}]{{2}}(?: .+)?"
+COORDINATES = r"(-?\d+\.\d{5}), (-?\d+\.\d{5})"
+LONDON_CODES = "9C3X"
+
+def code_at(code, region=LONDON_CODES):
+    """The middle of the field that a Plus Code stands for, an eighth of a thousandth of a degree wide and high."""
+    letters = code.split(" ")[0].replace("+", "")
+    letters = letters if len(letters) == 10 else region + letters
+    down = across = 0
+    for i in range(0, 10, 2):
+        down, across = down * 20 + PLUS_LETTERS.index(letters[i]), across * 20 + PLUS_LETTERS.index(letters[i + 1])
+    return (down + 0.5) / 8000 - 90, (across + 0.5) / 8000 - 180
+
+def spot_said(found):
+    """What the sheet of a dropped pin says of where that is: its code, its coordinates, and whether the two are one spot."""
+    code, at = ([n.get("text") for n in shown(found, p, text_only=True)] for p in (PLUS_CODE, COORDINATES))
+    if not (code and at):
+        return None, None, False
+    at = tuple(float(part) for part in re.fullmatch(COORDINATES, at[0]).groups())
+    # The coordinates are rounded to a hundred-thousandth, and the code is not made from the rounded ones
+    return code[0], at, all(abs(a - b) <= 1 / 16000 + 0.00001 for a, b in zip(code_at(code[0]), at))
+
+def length_of(text):
+    number, unit = re.fullmatch(r"([\d.,]+)\s?(\w+)", text).groups()
+    return float(number.replace(",", "")) * {"mi": 1609.34, "yd": 0.9144, "ft": 0.3048, "km": 1000, "m": 1}[unit]
+
+def pin_dropped(x=400, y=900):
+    """A long press there on the map, and what the sheet that comes says of the spot."""
+    finger.move((x, y, x, y), ms=100, hold=2000)
+    wait_for("Dropped pin", 30, text_only=True)
+    # The town comes with the address, some seconds after the sheet
+    until(lambda: (spot_said(nodes())[0] or "").endswith(" London"), 20)
+    return spot_said(nodes())
+
+@step("dropped pin", 35, "dropped-pin")
 def _():
     at_map()
     wait_map()
@@ -836,6 +881,141 @@ def _():
         # The new engine draws the pin with its map; OsmAnd does not paint it over the map
         marks = engine_said(r"marks on the map: (.*the pin of a place.*?)(?: \{|$)", since)
         check("the pin is the engine's", marks, marks and marks[-1][1])
+    found = nodes()
+    check("half up, with its Plus Code and its coordinates", all(shown(found, p, text_only=True) for p in ("Dropped pin", PLUS_CODE, COORDINATES)),
+          [n.get("text") for n in found if n.get("text")][:10])
+
+@step("pin card", 900, "pin-card pin-what pin-pasted pin-found pin-measure pin-measure-way pin-measure-more pin-measure-turned pin-measure-back pin-parked pin-far pin-far-off", extra=True)
+def _():
+    """What the sheet of a dropped pin has, which is no place of its own: its address, its Plus Code and its coordinates, each to be passed on with a tap, the car that is to be kept
+    there, and how far it is from there to wherever the map is moved, as the crow flies. Where the phone has no map its address comes from online."""
+    over(51.5081, -0.1281, 17)
+    code, at, is_one = pin_dropped()
+    time.sleep(2)
+    shot("pin-card")
+    found = dump("pin-card")
+    title = shown(found, r".*\w.*, .*London.*", text_only=True)
+    check("a dropped pin has its address, its Plus Code with the town and its coordinates", title and code and code.endswith(" London") and is_one, (code, at, bool(title)))
+    check("and what one can do from there is in view under them", all(0 < (top_of(found, p, text_only=True) or 0) < SCREEN_FOOT - 100 for p in ("Measure distance", "Save parking")))
+    stands = top_of(found, "Dropped pin", text_only=True)
+    def comes_back():
+        """As high as it came at first, and not all the way up over the map."""
+        top = top_of(nodes(), "Dropped pin", text_only=True)
+        return top is not None and stands is not None and abs(top - stands) < 80
+    led = tap_for("Directions", ROUTE, 90, text_only=True)
+    time.sleep(1)
+    back()
+    check("Back from the directions leads to it as it was", led and until(comes_back, 20), (bool(led), top_of(nodes(), "Dropped pin", text_only=True), stands))
+    asked = tap_for("What is a Plus Code\\?", "A short code for a spot.*", 10)
+    shot("pin-what")
+    tap("OK", 2, text_only=True)
+    check("a word tells what such a code is", asked and wait_gone("A short code for a spot.*", 10))
+
+    # It is copied by a tap, and whoever gets it finds the spot by it
+    tap(re.escape(code or "no code"), 2, text_only=True)
+    at_map()
+    tap_for(SEARCH_BAR, SEARCH_PAGE)
+    sh("input keyevent 279")
+    pasted = until(lambda: field_text() == code, 10)
+    time.sleep(4)
+    shot("pin-pasted")
+    dump("pin-pasted")
+    enter()
+    opened = wait_for("Dropped pin", 40, text_only=True)
+    again_, there, _ = spot_said(nodes())
+    shot("pin-found")
+    dump("pin-found")
+    check("a tap on it copies it, and the search opens that spot", pasted and opened and there and at and all(abs(a - b) < 0.0002 for a, b in zip(there, at)), (field_text(), again_, there))
+
+    # Measured by the way of a finger. On the map of a link with z=17 a tile is 256 dp wide, and a throw is no measure
+    over(51.5081, -0.1281, 17)
+    pin_dropped()
+    PIXEL = 40_075_017 * math.cos(math.radians(51.508)) / 2 ** 17 / (256 * 2.625)
+    LONG = r"[\d.,]+\s?(?:mi|yd|ft)"
+    def length():
+        text = [n.get("text") for n in shown(nodes(), LONG, text_only=True)]
+        return length_of(text[0]) if text else None
+    def pull(x, y):
+        """The map goes with a finger by that many pixels. False if it went on by itself then."""
+        since = now()
+        finger.move((540 - x // 2, 1150 - y // 2, 540 + x // 2, 1150 + y // 2), ms=1200, hold=500)
+        time.sleep(3)
+        return not engine_said("glides on from", since)
+    def close_to(value, wanted):
+        return value is not None and abs(value - wanted) <= wanted * 0.1 + 1
+    begun = tap_for("Measure distance", "Move the map to see how far it is", 20, text_only=True)
+    time.sleep(2)
+    shot("pin-measure")
+    found = dump("pin-measure")
+    check("it can be measured from there, with nothing else on the map", begun and close_to(length(), 0) and shown(found, "Add point", text_only=True)
+          and not shown(found, "Restaurants", text_only=True) and shown(found, "Scale: .*"), length())
+    calm = pull(0, -400)
+    south = length()
+    shot("pin-measure-way")
+    dump("pin-measure-way")
+    # A dark line with a light edge from the middle up to where it began
+    line = screen().count((0x22, 0x27, 0x2E), (530, 830, 550, 1130), near=24)
+    check("how far it is goes with the map", close_to(south, 400 * PIXEL) or not calm, f"{south} m for {400 * PIXEL:.0f} m")
+    check("a line leads from where it began to the ring in the middle", line > 300, line)
+    tap("Add point", 2, text_only=True)
+    calm = pull(-400, 0) and calm
+    both = length()
+    last = [n.get("text") for n in shown(nodes(), LONG + " from the last point", text_only=True)]
+    shot("pin-measure-more")
+    dump("pin-measure-more")
+    check("a point there, and it goes on from that", (close_to(both, 800 * PIXEL) and last and close_to(length_of(last[0].split(" from")[0]), 400 * PIXEL)) or not calm,
+          (both, last, f"{800 * PIXEL:.0f} m"))
+    try:
+        sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+        time.sleep(8)
+        turned = length()
+        shot("pin-measure-turned")
+    finally:
+        sh("settings put system user_rotation 0")
+        time.sleep(6)
+    check("it stays while the phone is turned, and back", close_to(turned, both or 0) and close_to(length(), both or 0), (turned, length()))
+    tap("Take the last point away", 2)
+    straight = length()
+    check("the last point can be taken away", close_to(straight, 400 * 2 ** 0.5 * PIXEL) or not calm, f"{straight} m for {400 * 2 ** 0.5 * PIXEL:.0f} m")
+    tap("Clear", 2)
+    empty = wait_for("Move the map until the ring is where it begins", 10, text_only=True) and find("Start here", text_only=True)
+    back()
+    left = wait_for("Dropped pin", 20, text_only=True) and until(comes_back, 10)
+    shot("pin-measure-back")
+    found = dump("pin-measure-back")
+    check("all of it goes at once as well, and Back leads to the pin again as it was", empty and left and not shown(found, "Start here", text_only=True),
+          (bool(empty), top_of(found, "Dropped pin", text_only=True), stands))
+
+    parked = tap_for("Save parking", "Parked car", 30, text_only=True)
+    time.sleep(2)
+    shot("pin-parked")
+    check("the car can be kept there", parked and find(r"Since \d+:\d\d.*", text_only=True))
+    tap_for("Clear", "Parking spot cleared", 15, text_only=True)
+
+    # Where the phone has no map: the Louvre's court
+    def far():
+        over(48.8611, 2.3364, 17)
+        since = now()
+        finger.move((400, 900, 400, 900), ms=100, hold=2000)
+        wait_for("Dropped pin", 30, text_only=True)
+        asked = until(lambda: logged("Place: (an|no) address of a pin from online", since), 20)
+        time.sleep(2)
+        return asked and asked[-1][1], nodes()
+    said, found = far()
+    shot("pin-far")
+    dump("pin-far")
+    where = shown(found, ".*Paris.*", text_only=True)
+    code, at, is_one = spot_said(found)
+    check("where the phone has no map its address comes from online", said == "an" and where and is_one and len(code) == 11, (said, [n.get("text") for n in where][:2], code))
+    off = set_online(False)
+    said, found = far()
+    shot("pin-far-off")
+    dump("pin-far-off")
+    code, at, is_one = spot_said(found)
+    check("and nobody is asked with the search online switched off", off and said is None and is_one and not shown(found, ".*Paris.*", text_only=True), (said, code))
+    set_online(True)
+    at_map()
+    tap("My location", 4)
 
 @step("zoom", 165, "zoomed-in zoomed-out double-tap")
 def _():
@@ -884,7 +1064,7 @@ def _():
     shot("double-tap")
     check("a double tap zooms in", far and tapped and tapped <= far / 1.5, f"{far} to {tapped} m")
 
-@step("tilt", 290, "tilted tilted-pin tilted-level with-phone", extra=True)
+@step("tilt", 380, "tilted tilted-pin tilted-level with-phone", extra=True)
 def _():
     """Two fingers side by side lean the new engine's map back when they go up, and set it level when they go
     down, as does a tap on the compass, which shows while the map leans. A long press on the map that leans
@@ -985,6 +1165,26 @@ def _():
     level = until(lambda: engine_said(r"the lean has come to (\d+) degrees", since), 20)
     check("a drag ends the turning with the phone and leaves the map as it is", stays and compass and level
           and int(level[-1][1]) == 0, f"{stays and stays[-1][0]}; {level and level[-1][0]}")
+    # How near the map is then: the first tap brings it near only from afar, the second nearer, the third back a little
+    zooms = []
+    for zoom in (8, 14):
+        over(51.4700, -0.0600, zoom)
+        since = now()
+        tap("My location", 4)
+        said = until(lambda: logged(r"Map screen: at the location, zoom ([\d.]+)", since), 15)
+        zooms.append(float(said[-1][1]) if said else None)
+    check("the location button brings the map near from afar, and leaves it as near as it is from near by", zooms[0] == 15 and zooms[1] == 14, zooms)
+    here = until(lambda: (lambda at: at and near(at, (540, 1184), 60) and at)(dot()), 15)
+    zooms = []
+    for _ in range(2):
+        since = now()
+        tap("My location", 4)
+        said = until(lambda: logged(r"Map screen: at the location, zoom ([\d.]+)", since), 15)
+        zooms.append(float(said[-1][1]) if said else None)
+    time.sleep(2)
+    after = dot()
+    check("a tap more brings it nearer, and one more back a little, with the location in the middle", here and zooms == [17, 16]
+          and after and near(after, here, 40), (zooms, here, after))
 
 @step("gestures", 480, "one-finger turned turned-north zoomed-and-turned", extra=True)
 def _():
@@ -1541,7 +1741,7 @@ def home_card():
         wait_for("Set location", 30)
     return nodes()
 
-@step("home", 200, "home-card home-way home home-sign")
+@step("home", 240, "home-card home-way home home-sign home-chip")
 def _():
     at_map()
     found = home_card()
@@ -1589,6 +1789,26 @@ def _():
     else:
         # With OsmAnd's engine there is nothing of ours to be seen
         taken.add("home-sign")
+
+    # The first of the chips over the map
+    at_map()
+    locate(True)
+    def chip():
+        """What stands behind the name of home in the row of chips, if it is the first of them."""
+        found = nodes()
+        own, others = (shown(found, name, text_only=True) for name in ("Home", "Restaurants"))
+        if not own or not others or bounds(own[0])[0] >= bounds(others[0])[0]:
+            return None
+        return [n.get("text") for n in shown(found, TIME, text_only=True) if abs(middle(n)[1] - middle(own[0])[1]) < 25] or None
+    told = until(chip, 60)
+    shot("home-chip")
+    dump("home-chip")
+    led = told and tap_for("Home", ROUTE, 60, text_only=True)
+    time.sleep(2)
+    number, _ = big_time(nodes()) if led else (None, None)
+    check("the first chip over the map is the way home, with how long it takes, and leads to the directions there",
+          told and led and number and abs(number - lasts(told[0])) <= 1, (told, number))
+    at_map()
 
 @step("first way", 300, "way-first way-none way-led way-begun", extra=True)
 def _():
@@ -4646,13 +4866,17 @@ def _():
     again_ = until(lambda: is_half(nodes(), "National Gallery"), 15)
     shot("half-up-again")
     check("pulled up to the top, it goes back to there", up and again_, sheet_top(nodes(), "National Gallery"))
-    # Its own location button: over a sheet that is half up the location would come to lie behind that
+    # The location button is not there over a sheet that is half up: the location would come to lie behind that
+    none = not find("My location")
+    finger.move((540, 1300, 540, 1900), ms=500, hold=200)
+    low = until(lambda: (sheet_top(nodes(), "National Gallery") or 0) > 1700, 10)
+    check("the location button stands over the sheet only once that is low", none and low and wait_for("My location", 10), (none, sheet_top(nodes(), "National Gallery")))
     locate(True)
     tap("My location", 4)
     wait_map(ABOVE_SHEET)
     here = dot()
     shot("half-up-located")
-    check("the location button takes the map to the location, and the sheet down", near(here, (540, 1184), 60)
+    check("it takes the map to the location, and the sheet stays low", near(here, (540, 1184), 60)
           and (sheet_top(nodes(), "National Gallery") or 0) > 1700, (here, sheet_top(nodes(), "National Gallery")))
     back(2)
     check("and Back closes it", until(lambda: find(SEARCH_BAR) and not find(SHEET, text_only=True), 20))
@@ -8608,7 +8832,7 @@ def _():
     check("an address is known as saved when it is looked for again", kept and known, (kept, known))
     at_map()
 
-@step("settings", 240, "settings settings-dark settings-more settings-all")
+@step("settings", 280, "settings settings-scale settings-dark settings-more settings-all")
 def _():
     """The settings used most on a page of our own, one list as in Google Maps; OsmAnd's settings are its rows."""
     at_map()
@@ -8628,6 +8852,24 @@ def _():
     on = until(avoided, 10)
     tap("Motorways", 2, text_only=True)
     check("routes by car avoid motorways once that is chosen", not before and on and until(lambda: not avoided(), 10))
+    # The scale is there while somebody zooms, or always
+    if on_engine():
+        tap("Always", 2, text_only=True)
+        at_map()
+        wait_map()
+        time.sleep(5)
+        stays = scale_is_there()
+        shot("settings-scale")
+        tap_for("Menu", "All tools")
+        tap_for("Settings", "Scale on the map")
+        tap("While zooming", 2, text_only=True)
+        at_map()
+        goes = until(lambda: not scale_is_there(), 15)
+        tap_for("Menu", "All tools")
+        tap_for("Settings", "Theme")
+        check("the scale is on the map for good, or while somebody zooms", stays and goes, (bool(stays), bool(goes)))
+    else:
+        taken.add("settings-scale")
     # The page and the map turn dark at once, and light again
     page = (0, 300, 1080, 2300)
     tap("Dark", 2, text_only=True)

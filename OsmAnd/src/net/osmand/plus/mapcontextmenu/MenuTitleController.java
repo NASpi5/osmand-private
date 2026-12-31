@@ -207,19 +207,32 @@ public abstract class MenuTitleController {
 
 	protected void acquireStreetName() {
 		addressLookupRequest = new AddressLookupRequest(getLatLon(), new GeocodingLookupService.OnAddressLookupResult() {
+			private boolean isAskedOnline; // Mapsand
+
 			@Override
 			public void geocodingDone(String address) {
 				MapActivity mapActivity = getMapActivity();
 				if (addressLookupRequest != null && mapActivity != null) {
-					addressLookupRequest = null;
-					if (Algorithms.isEmpty(address)) {
-						streetStr = PointDescription.getAddressNotFoundStr(mapActivity);
-					} else {
-						streetStr = address;
+					// Mapsand: that of a pin where the phone has no map can come from online. Another place can be open by then
+					if (Algorithms.isEmpty(address) && !isAskedOnline && displayStreetNameInTitle()) {
+						isAskedOnline = true;
+						AddressLookupRequest asked = addressLookupRequest;
+						net.osmand.plus.mine.map.MapScreenPlugin mine = net.osmand.plus.plugins.PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+						if (mine != null && mine.askForAddress(getLatLon(), found -> {
+							if (addressLookupRequest == asked) {
+								geocodingDone(found);
+							}
+						})) {
+							return;
+						}
 					}
+					addressLookupRequest = null;
+					// Mapsand: no address is no street either. "Dropped pin" stood under other names, and was passed on as an address
+					boolean isNone = Algorithms.isEmpty(address);
+					streetStr = isNone ? "" : address;
 
 					if (displayStreetNameInTitle()) {
-						setNameStr(streetStr);
+						setNameStr(isNone ? PointDescription.getAddressNotFoundStr(mapActivity) : address);
 						getPointDescription().setName(nameStr);
 					}
 					onSearchAddressDone();

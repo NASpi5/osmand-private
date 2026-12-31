@@ -27,7 +27,8 @@ internal class OpenPlace private constructor(private val location: LatLon, priva
 			sheetRise.open { show(activity) }
 		} else {
 			show(activity)
-			if (isUp && menu.isActive) {
+			// That of a pin comes half up by itself
+			if (isUp && menu.isActive && menu.currentMenuState == MenuState.HEADER_ONLY) {
 				menu.slideUp()
 			}
 		}

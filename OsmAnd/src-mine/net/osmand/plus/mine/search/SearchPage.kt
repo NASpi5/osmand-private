@@ -1393,12 +1393,7 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	private fun loadSuggestions() {
-		val favorites = app.favoritesHelper
-		state.shortcuts = listOf(
-			Shortcut(SpecialPointType.HOME, app.getString(R.string.mine_home), app.getString(R.string.mine_home_address),
-				R.drawable.mine_ic_home, favorites.getSpecialPoint(SpecialPointType.HOME)),
-			Shortcut(SpecialPointType.WORK, app.getString(R.string.mine_work), app.getString(R.string.mine_work_address),
-				R.drawable.mine_ic_work, favorites.getSpecialPoint(SpecialPointType.WORK)))
+		state.shortcuts = ownPlaces(app)
 		state.car = parkedCar(app)
 		tellDrives()
 		// Reads the history database. For a point of a route: the places that routes went to as well

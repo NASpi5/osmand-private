@@ -75,6 +75,9 @@ private val UNITS = listOf(
 	MetricsConstants.MILES_AND_YARDS to R.string.mine_settings_units_yards,
 	MetricsConstants.MILES_AND_FEET to R.string.mine_settings_units_feet)
 
+/** When the scale is on the map. */
+private val SCALES = listOf(false to R.string.mine_settings_scale_zooming, true to R.string.mine_settings_scale_always)
+
 private val AVOIDED = SettingsPage.AVOIDABLE.zip(listOf(R.string.mine_settings_avoid_motorways,
 	R.string.mine_settings_avoid_tolls, R.string.mine_settings_avoid_ferries))
 
@@ -129,6 +132,9 @@ private fun Settings(page: SettingsPage) {
 					Column(Modifier.verticalScroll(rememberScrollState())) {
 						Chips(R.string.mine_settings_theme, THEMES, { state.theme == it }, page::setTheme)
 						Chips(R.string.mine_settings_units, UNITS, { state.units == it }, page::setUnits)
+						if (state.engine) {
+							Chips(R.string.mine_settings_scale, SCALES, { state.scale == it }, page::setScale)
+						}
 						Chips(R.string.mine_settings_avoid, AVOIDED, { it in state.avoided }) {
 							page.setAvoided(it, it !in state.avoided)
 						}

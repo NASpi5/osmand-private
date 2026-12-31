@@ -5,9 +5,11 @@ import net.osmand.PlatformUtil
 import net.osmand.data.Amenity
 import net.osmand.data.City
 import net.osmand.data.City.CityType
+import net.osmand.data.LatLon
 import net.osmand.data.Street
 import net.osmand.search.core.ObjectType
 import net.osmand.search.core.SearchResult
+import net.osmand.util.LocationParser
 import net.osmand.util.MapUtils
 import java.io.IOException
 import java.net.ConnectException
@@ -425,7 +427,7 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 	private fun goOn(news: Found) {
 		val list = list()
 		// "Pizza Soho" is no name: then it is pizza in Soho. "10 Downing Street, London" is none either, but all of it was found
-		val isAnswered = news.beginning > 0 || list.isSurelyName || list.isCalledSo || question.isByComma && question.what.any { it.isDigit() }
+		val isAnswered = news.beginning > 0 || list.isSurelyName || list.isCalledSo || isCodeFound(news) || question.isByComma && question.what.any { it.isDigit() }
 			&& news.best.any(NameRanking(news.searched)::answers)
 		val here = host.around(true)
 		if (!isAnswered) {
@@ -443,6 +445,10 @@ internal class TypedSearch(private val host: SearchHost, private val text: Strin
 			!guess() -> end()
 		}
 	}
+
+	/** A Plus Code tells the spot by itself, wherever that is: "QM36+36 St Albans". */
+	private fun isCodeFound(news: Found): Boolean = news.results.any { it.objectType == ObjectType.LOCATION && it.`object` is LatLon }
+		&& LocationParser.parseOpenLocationCode(name) != null
 
 	/**
 	 * With nothing of the name anywhere, it may be what one gets in some kind of places, and these are looked for. False if nobody can tell of

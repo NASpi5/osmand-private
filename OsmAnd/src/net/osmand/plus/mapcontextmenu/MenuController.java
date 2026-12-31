@@ -275,7 +275,8 @@ public abstract class MenuController extends BaseMenuController implements Colla
 			}
 		}
 		if (menuController == null) {
-			menuController = new PointDescriptionMenuController(mapActivity, pointDescription);
+			// Mapsand: a dropped pin comes half up, and has a card with its code and its coordinates
+			menuController = new net.osmand.plus.mine.place.PinController(mapActivity, pointDescription);
 		}
 		menuController.menuType = menuType;
 		menuController.setLatLon(latLon);

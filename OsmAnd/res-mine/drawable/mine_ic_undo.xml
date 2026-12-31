@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An arrow that turns back: the last step is taken back: our own drawing -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<path
+		android:pathData="M8.6,4.6L4.2,9l4.4,4.4M4.6,9h9.4a5.3,5.3 0 0 1 0,10.6h-4.8"
+		android:strokeColor="#FF000000"
+		android:strokeWidth="1.9"
+		android:strokeLineCap="round"
+		android:strokeLineJoin="round" />
+</vector>
