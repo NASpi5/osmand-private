@@ -48,9 +48,10 @@ private class RoadsLab(private val maps: File) {
 	private val readers by lazy { maps.listFiles().orEmpty().filter { it.name.startsWith("Gb_") && it.name.endsWith(".obf") }
 		.map { BinaryMapIndexReader(RandomAccessFile(it, "r"), it) }.toTypedArray() }
 
-	private fun context(router: RoutePlannerFrontEnd, profile: String = "car"): RoutingContext {
+	/** [wish]: one of the router's options that is on. */
+	private fun context(router: RoutePlannerFrontEnd, profile: String = "car", wish: String = ""): RoutingContext {
 		val limits = RoutingConfiguration.RoutingMemoryLimits(1024, 1024)
-		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>())
+		val config = RoutingConfiguration.getDefault().build(profile, limits, HashMap<String, String>(if (wish.isEmpty()) emptyMap() else mapOf(wish to "true")))
 		return router.buildRoutingContext(config, null, readers, RouteCalculationMode.NORMAL).apply {
 			leftSideNavigation = true
 			calculationProgress = RouteCalculationProgress()
@@ -179,6 +180,7 @@ private class RoadsLab(private val maps: File) {
 		}
 		paces()
 		stops()
+		kinds()
 		println("$right ways as wanted, $wrong not")
 		return wrong == 0
 	}
@@ -271,6 +273,53 @@ private class RoadsLab(private val maps: File) {
 			}
 		}
 		stopsOf(aheadOn(way("car", trips[1].from, trips[1].to)))
+	}
+
+	/** What the roads of a way are like, and that by the map itself. */
+	private fun kinds() {
+		val rides = listOf(
+			Trip("Westminster Bridge to the Tower", LatLon(51.50115, -0.12330), LatLon(51.50960, -0.07650)),
+			Trip("Little Venice to Camden Lock", LatLon(51.52190, -0.18300), LatLon(51.54150, -0.14560)),
+			Trip("Trafalgar Square to King's Cross", LatLon(51.50800, -0.12810), LatLon(51.53080, -0.12380)),
+			Trip("Waterloo to Greenwich", LatLon(51.50310, -0.11320), LatLon(51.48270, -0.00960)),
+			Trip("Paddington to Stratford", LatLon(51.51660, -0.17690), LatLon(51.54190, -0.00330)),
+			Trip("Hyde Park Corner to the Natural History Museum", LatLon(51.50270, -0.15270), LatLon(51.49670, -0.17640)),
+			Trip("Kentish Town to Highgate", LatLon(51.55040, -0.14060), LatLon(51.57130, -0.14910)),
+		)
+		val drives = trips + listOf(
+			Trip("Greenwich to Poplar", LatLon(51.48270, -0.00960), LatLon(51.51060, -0.01690)),
+			Trip("Woolwich to North Woolwich", LatLon(51.49160, 0.06500), LatLon(51.50050, 0.06250)),
+		)
+		val walks = rides.take(3) + Trip("Embankment to the National Theatre", LatLon(51.50720, -0.12230), LatLon(51.50710, -0.11420))
+		for ((profile, some) in listOf("bicycle" to rides, "car" to drives, "pedestrian" to walks)) {
+			for (trip in some) {
+				for (style in if (profile == "bicycle") listOf("", "driving_style_safety", "driving_style_speed") else listOf("")) {
+					val router = RoutePlannerFrontEnd().apply { setDefaultHHRoutingConfig() }
+					val way = router.searchRoute(context(router, profile, style), trip.from, trip.to, null)?.list.orEmpty()
+					val roads = WayRoads.of(way)
+					println("${trip.name}, $profile $style: %.1f km; %s; pushed %.0f m, unpaved %.0f m, stairs %d, tolls %s, ferry %s, zone %.0f %%".format(metresOf(way) / 1000,
+						Ride.entries.joinToString { "%s %.0f %%".format(it, roads.share(it) * 100) }, roads.pushed, roads.unpaved, roads.stairs, roads.hasTolls, roads.hasFerry, roads.zone / metresOf(way) * 100))
+					println("  " + tagsOf(way))
+				}
+			}
+		}
+	}
+
+	/** So many metres of a way are on roads with such tags, the most first. */
+	private fun tagsOf(way: List<RouteSegmentResult>): String {
+		val metres = HashMap<String, Double>()
+		for (stretch in way) {
+			val road = stretch.getObject()
+			val tags = road.types.orEmpty().map { road.region.quickGetEncodingRule(it) }.filter { it.tag in TAGS }.map { if (it.tag == "highway") it.value else "${it.tag}=${it.value}" }.sorted().joinToString("+")
+			metres[tags] = (metres[tags] ?: 0.0) + stretch.distance
+		}
+		return metres.entries.sortedByDescending { it.value }.take(9).joinToString("; ") { "%s %.0f".format(it.key, it.value) }
+	}
+
+	private fun IntArray?.orEmpty() = this ?: IntArray(0)
+
+	private companion object {
+		val TAGS = setOf("highway", "bicycle", "cycleway", "bicycle_road", "cyclestreet", "path_bicycle_designated", "surface", "tracktype", "toll", "route", "low_emission_zone", "footway")
 	}
 
 	/** Where the piece of the route begins and ends. */
