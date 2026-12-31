@@ -29,6 +29,10 @@ public class SpatialPipelineSearch {
 	public static int MIN_RESULTS_PARTIAL = 0; // for testing now
 	// Mapsand: how many objects a search joins at most. One takes 130 to 320 bytes, so that is about a quarter of the memory
 	private static final long MAX_JOINED = Runtime.getRuntime().maxMemory() / 1024;
+	// Mapsand: in how many ways a step shares out the words among names at most. Two dozen words that half the map is named by
+	// ("street road park station market ...") had 1.5 million of them after four steps, some 130 bytes each, and then no
+	// memory was left. No text of the search lab that names a place comes over 45,000
+	private static final int MAX_MASKS = 150_000;
 	// Mapsand: of what has only some of the words so many are read, the best by their prescore. "cafe de flore" read all 5800
 	// cafés there are, and the emulator took 17 s for that
 	private static final int LIMIT_READ_PARTIAL = 300;
@@ -273,8 +277,10 @@ public class SpatialPipelineSearch {
 		if (!b.parent.isComputed()) {
 			computeGeoCross(b.parent, null, 0);
 		}
-		HashSkipTileQuadTree<SpatialPipelineObjectRes> parentTree = b.parent.ensureTreeBuilt();
-		HashSkipTileQuadTree<SpatialPipelineObjectRes> edgeTree = b.edge.ensureTreeBuilt();
+		// Mapsand: once nothing is joined any more, nothing has to be made ready for that either
+		boolean isEnough = ctx.isJoinedEnough();
+		HashSkipTileQuadTree<SpatialPipelineObjectRes> parentTree = isEnough ? null : b.parent.ensureTreeBuilt();
+		HashSkipTileQuadTree<SpatialPipelineObjectRes> edgeTree = isEnough ? null : b.edge.ensureTreeBuilt();
 
 		HashSkipTileQuadTree<SpatialPipelineObjectRes> resTree = null;
 		TLongObjectHashMap<List<SpatialPipelineObjectRes>> resObjectsByMasks = new TLongObjectHashMap<>();
@@ -888,13 +894,24 @@ public class SpatialPipelineSearch {
 	}
 
 	private int runSearch(int tokensSize, int depth, List<SpatialObjectsBucket> currentLevel) throws IOException {
-		while (depth < ctx.settings.PIPELINE_MAX_STEPS && !currentLevel.isEmpty()) {
+		boolean tooMany = false; // Mapsand
+		while (depth < ctx.settings.PIPELINE_MAX_STEPS && !currentLevel.isEmpty() && !tooMany) {
 			ctx.metrics.resetDepth();
 			if (depth > 0) {
 				ctx.metrics.masksComputeTimer.start();
 				List<SpatialObjectsBucket> nextLevel = new ArrayList<>();
+				int masks = 0;
 				for (SpatialObjectsBucket b : currentLevel) {
+					int before = nextLevel.size();
 					computeChildrenMasksCross(b, ctx.initBuckets, nextLevel);
+					// Mapsand: see MAX_MASKS
+					for (int i = before; i < nextLevel.size(); i++) {
+						masks += nextLevel.get(i).getMasksCount();
+					}
+					if (masks > MAX_MASKS || ctx.isCancelled()) {
+						tooMany = true;
+						break;
+					}
 				}
 				ctx.metrics.logMasksCross(ctx, currentLevel, nextLevel, depth);
 				currentLevel = nextLevel;

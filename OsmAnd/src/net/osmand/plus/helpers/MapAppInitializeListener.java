@@ -96,6 +96,10 @@ public class MapAppInitializeListener implements AppInitializeListener {
 		if (!renderingViewSetup) {
 			app.getOsmandMap().setupRenderingView();
 		}
+		// Mapsand: a map that came after what is waited for in onProgress, as by a short link that started the app, still has its trip to restore
+		if (!app.getRoutingHelper().isFollowingMode()) {
+			activity.getRestoreNavigationHelper().checkRestoreRoutingMode();
+		}
 		activity.getMapView().refreshMap(false);
 		activity.getDashboard().updateLocation(true, true, false);
 		activity.findViewById(R.id.init_progress).setVisibility(View.GONE);

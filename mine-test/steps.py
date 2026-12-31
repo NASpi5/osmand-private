@@ -2674,7 +2674,7 @@ def end_trip():
         tap("End the trip", 1)
     return wait_for(SEARCH_BAR, 30)
 
-@step("trip screen", 700, "trip-card trip-fast trip-turn trip-moved trip-whole trip-raised trip-voice trip-lost trip-ask trip-left-out", extra=True)
+@step("trip screen", 760, "trip-card trip-fast trip-turn trip-moved trip-whole trip-raised trip-options trip-voice trip-lost trip-ask trip-left-out", extra=True)
 def _():
     """What there is to see and to do on a trip, as in Google Maps: the card with the next turn has those after it beside it, and the map goes to each. A map that
     was moved has a button that brings it back, another shows all of the way. The sheet at the foot has the rest when it is pulled up, with all turns in a list.
@@ -2783,6 +2783,15 @@ def _():
     check("a tap on one of them shows it", there and third is not None and abs(third - turns[2][2]) <= 150, (third, says, turns[2:3]))
     back(2)
     check("and Back goes back to the trip", until(lambda: card(NEXT_TURN), 20) and find("Stop navigation") and not find(FOLLOW))
+    # A tap on public transport would leave this trip without a way
+    opened = pull() and tap("Route options", 1, text_only=True) and until(lambda: shown(nodes(), "(Walking|Cycling).*"), 20)
+    time.sleep(2)
+    shot("trip-options")
+    found = dump("trip-options")
+    check("the directions of a trip have the ways to go along a road, and no journeys", opened and shown(found, "Driving.*") and not shown(found, "Public transport.*"),
+          [n.get("text") or n.get("content-desc") for n in found if n.get("text") or n.get("content-desc")][:14])
+    tap("Close", 2)
+    wait_for("Stop navigation", 20)
 
     # The three signs are there for eight seconds, and a look at the screen takes some of them
     voice = find("Voice")
@@ -3587,7 +3596,16 @@ def _():
     tap("Close", 3)
     at_map()
 
-@step("where to", 660, "where-to where-to-typed where-to-way where-turned where-home where-home-way where-from where-from-way", extra=True)
+def way_open(head, *ends):
+    """The directions, by that way of travelling, once they have a route. The bar at the top has both ends, and no other words."""
+    def there():
+        found = nodes()
+        bar = [text for _, text in sorted((middle(n)[1], n.get("text")) for n in shown(found, ".+", text_only=True) if 100 <= middle(n)[1] <= 480)]
+        return shown(found, WAYS) and shown(found, head, text_only=True) and shown(found, ROUTE, text_only=True) and len(bar) >= len(ends) \
+            and all(re.fullmatch(end, text, re.I) for end, text in zip(ends, bar))
+    return until(there, 90)
+
+@step("where to", 840, "where-to where-to-typed where-to-way where-turned where-home where-home-way where-from where-from-way where-pin where-pin-way where-pin-turned", extra=True)
 def _():
     """The round button of the directions, with no trip planned: a page with both ends of the way, the ways to travel and the places
     that may be meant, as in Google Maps. OsmAnd opens its sheet of directions with nothing in it."""
@@ -3700,6 +3718,29 @@ def _():
     check("there is nothing to set off on from there: the steps come first",
           shown(found, "Steps", text_only=True) and not shown(found, "Start", text_only=True))
     tap("Close", 3)
+    # A spot of the map under a pin. The other end is known, so the directions come right after OsmAnd's screen for that, and the app ended there. A phone that is
+    # turned meanwhile has made another screen of the map, and the spot is for that one
+    sh("settings put system accelerometer_rotation 0")
+    for name, what in (("where-pin-way", "a spot chosen on the map is where the way goes"), ("where-pin-turned", "also when the phone was turned until it was chosen")):
+        over(51.5194, -0.1270, 16)
+        tap_for("Directions", "Choose destination")
+        asks("Your location", "Choose destination")
+        tap_for("Choose destination", "Choose on map")
+        asked = tap_for("Choose on map", "Select", 30, text_only=True)
+        time.sleep(2)
+        if name == "where-pin-way":
+            shot("where-pin")
+            dump("where-pin")
+        else:
+            for turn in (1, 0):
+                sh(f"settings put system user_rotation {turn}")
+                time.sleep(6)
+            asked = wait_for("Select", 30, text_only=True)
+        led = asked and tap("Select", 1, text_only=True) and way_open("Walk|Drive|Cycle", "Your location", ".+")
+        shot(name)
+        found = dump(name)
+        check(what, led, (bool(asked), [n.get("text") for n in found if n.get("text")][:8]))
+        tap("Close", 3)
     at_map()
 
 def film(name, act, seconds=12):
@@ -3911,7 +3952,7 @@ def later(hours):
         (OUT / f"logcat-before-{len(list(OUT.glob('logcat-before-*'))) + 1}.txt").write_bytes(adb("logcat", "-d"))
         sh("logcat -b main -c")
 
-@step("beam", 860, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-later beam-after", extra=True)
+@step("beam", 960, "beam-walk beam-bus beam-turned beam-with-phone beam-directions beam-trip beam-old-trip beam-goes-on beam-resumed beam-later beam-kept beam-after", extra=True)
 def _():
     """The phone's place is a blue disc with a beam for the way the phone points, also while somebody walks or sits in a bus, as in Google Maps. It is an arrow on
     a trip only. OsmAnd has the arrow as soon as anything moves the phone. A trip that nobody has ended goes on by itself for a while only, whether the app was
@@ -4010,6 +4051,21 @@ def _():
     shot("beam-goes-on")
     check("a trip that was left days ago is only offered when the app is opened", aged != kept and offered and stays and waits and engine_said(disc, since), (aged != kept, bool(offered), bool(stays), waits))
     check("and goes on at a tap", goes_on and arrows, (goes_on, bool(arrows)))
+    # A trip that was halted, and goes on by the button of its notification with the map away: it has only just gone on when the map comes back
+    sh("am broadcast -a OSMAND_PAUSE_NAVIGATION_SERVICE_ACTION")
+    time.sleep(2)
+    sh("input keyevent HOME")
+    time.sleep(2)
+    with later(hours=1):
+        sh("am broadcast -a OSMAND_RESUME_NAVIGATION_SERVICE_ACTION")
+        time.sleep(3)
+        sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+        on = wait_for("Stop navigation", 60)
+        time.sleep(4)
+        shot("beam-resumed")
+        found = nodes()
+    check("a trip that somebody halted and went on with elsewhere is still on when the map comes back", on and shown(found, "Stop navigation") and not shown(found, offer, text_only=True),
+          (bool(on), [n.get("text") for n in found if n.get("text")][:6]))
     # Now the app lives on with it, as it does with every trip, and is on the screen again hours later
     sh("input keyevent HOME")
     time.sleep(3)
@@ -4022,14 +4078,24 @@ def _():
         shot("beam-later")
         found = dump("beam-later")
         same = not engine_said("attached", since)
+        # Nothing else knows where it led to, and Android ends an app that nobody looks at
+        stop()
+        launched, started = time.time(), now()
+        launch(3)
+        kept = until(lambda: shown(nodes(), offer, text_only=True), 60)
+        shot("beam-kept")
         declined = tap("Close", 2) and not shown(nodes(), offer, text_only=True)
     check("nobody has ended a trip for hours: the app offers it as well where it was never closed", offered and discs and same and not shown(found, "Stop navigation"), (bool(offered), bool(discs), same))
+    check("the offer is still there when the app was closed meanwhile", kept)
     check("and it is gone when somebody declines", declined)
     if find("Stop navigation"):
         end_trip()
     at = dot()
     shot("beam-after")
-    check("and a disc again once the trip is over", at and find(SEARCH_BAR), at)
+    found = nodes()
+    check("and a disc again once the trip is over", at and shown(found, SEARCH_BAR), at)
+    # OsmAnd's own signs for a car were left on the map after a trip that somebody had gone on with
+    check("nothing of the trip is left on the map", not shown(found, "mph|km/h", text_only=True))
     at_map()
 
 @step("typos", 110, "typos")
@@ -4969,14 +5035,6 @@ def _():
 HANDED = "Map screen: another app has handed over words to look for"
 ASKED_WAY = "Map screen: a link asks for a way"
 
-def way_open(head, *ends):
-    """The directions, by that way of travelling, once they have a route. The bar at the top has both ends."""
-    def there():
-        found = nodes()
-        tops = [next((middle(n)[1] for n in shown(found, end, text_only=True) if 100 <= middle(n)[1] <= 480), None) for end in ends]
-        return shown(found, WAYS) and shown(found, head, text_only=True) and shown(found, ROUTE, text_only=True) and None not in tops and tops[0] < tops[1]
-    return until(there, 90)
-
 def share(text):
     """What the share sheet of another app does with it."""
     sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{text}' {PKG}")
@@ -5143,7 +5201,7 @@ def _():
         page = wait_for("Choose start point", 40)
         shot("links-refused")
         found = dump("links-refused")
-        check("links start: where the app may not know the phone's place, the directions ask for another start", page and field_text() == "", [n.get("text") for n in found if n.get("text")][:12])
+        check("links start: where the app may not know the phone's place, the directions ask for another start", page and not field_text(), [n.get("text") for n in found if n.get("text")][:12])
     finally:
         stop()
         for place in places:

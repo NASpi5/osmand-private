@@ -57,7 +57,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 	override val services = OnlineSearch(android.content.Context(), answers)
 	override val world = WorldPlaces(answers, maps::covers)
 	override val photon = Photon(android.content.Context(), answers)
-	override val isChoosing: Boolean get() = false
+	/** The text is for an end of a way, and not for the map. */
+	override var isChoosing = false
 	override var above = emptyList<RowAbove>()
 
 	/** What was opened before: it has a row above the list for each text that it fits. */
@@ -133,8 +134,8 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 	/** As the page does it: the key takes a kind of places at once, and home and work. */
 	private fun begin(text: String, submitted: Boolean, isAgain: Boolean = false) {
 		mayTell = isToBeTold(text)
-		val question = ways.read(text)
-		val areLines = !question.isRoute && !question.isNearMe && isLondon()
+		val question = if (isChoosing) questions.read(text) else ways.read(text)
+		val areLines = !isChoosing && !question.isRoute && !question.isNearMe && isLondon()
 		val named = if (areLines) lines.of(text) else emptyList()
 		val meant = (if (areLines && lines.areAllMeant(text)) listOf(toRow(AllLines, "Tube and train status")) else emptyList()) + named.filter { it.isMeant }.map(::toRow)
 		above = (meant + rowsAbove(question) + named.filter { !it.isMeant }.map(::toRow)).map { RowAbove(words.titleOf(it), it) } +
@@ -142,7 +143,7 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 		val own = ownPlace(question.name)
 		if (submitted && meant.isNotEmpty()) {
 			carryOut(Choice.Open(meant.first()), question.wishes)
-		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute) {
+		} else if (submitted && question.kind != null && question.where.isEmpty() && !question.isMaybeName && !question.isRoute && !isChoosing) {
 			carryOut(Choice.Open(words.rowOf(question.kind, question, null)), question.wishes)
 		} else if (submitted && own != null && (question.from.isEmpty() || ways.isStartKnown(question, true))) {
 			carryOut(Choice.Open(own), question.wishes)
@@ -218,6 +219,9 @@ internal class LabHost(private val maps: LabMaps, kindsFile: File, thingsFile: F
 
 	/** What stands there with the key that is pressed: see [QuickRows]. */
 	private fun rowsAbove(question: Question): List<SearchResult> {
+		if (isChoosing) {
+			return listOfNotNull(ownPlace(question.name))
+		}
 		val kind = question.kind
 		val completions = questions.completions(question).map { words.rowOf(it.kind!!, it, null) }
 		if (kind != null && question.where.isEmpty()) {

@@ -642,7 +642,8 @@ public class ContextMenuLayer extends OsmandMapLayer implements ChangeMarkerPosi
 		mapActivity.enableDrawer();
 	}
 
-	private void quitMovingMarker() {
+	// Mapsand: was private. Called also where the screen for it is closed by something else, as a link for a way
+	public void quitMovingMarker() {
 		MapActivity mapActivity = getMapActivity();
 		if (mapActivity == null) {
 			return;

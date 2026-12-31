@@ -605,9 +605,11 @@ public class PointLocationLayer extends OsmandMapLayer
 	/**
 	 * Mapsand: with our map screen the location is an arrow on a trip only. Else it is the disc, with the beam for the way the phone
 	 * points, also while one walks or sits in a bus, as in Google Maps. OsmAnd has the arrow as soon as anything moves the phone.
+	 * A trip by one of the phone's own public transport lines is no exception: nobody is led along a road there.
 	 */
 	private boolean isDiscOnly() {
-		return !getApplication().getRoutingHelper().isFollowingMode() && !view.isCarView()
+		RoutingHelper routing = getApplication().getRoutingHelper();
+		return (!routing.isFollowingMode() || routing.isPublicTransportMode()) && !view.isCarView()
 				&& PluginsHelper.isActive(net.osmand.plus.mine.map.MapScreenPlugin.class);
 	}
 

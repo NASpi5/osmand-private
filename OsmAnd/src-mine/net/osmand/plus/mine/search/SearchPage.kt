@@ -51,8 +51,10 @@ import net.osmand.plus.download.IndexItem
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mine.directions.mode
 import net.osmand.plus.mine.directions.modesInOrder
+import net.osmand.plus.mine.map.MapScreenPlugin
 import net.osmand.plus.mine.place.WayLink
 import net.osmand.plus.mine.transit.TransitSources
+import net.osmand.plus.plugins.PluginsHelper
 import net.osmand.plus.poi.PoiUIFilter
 import net.osmand.plus.routepreparationmenu.data.PointType
 import net.osmand.plus.search.ShowQuickSearchMode
@@ -463,10 +465,27 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		return PointDescription(if (name == null) PointDescription.POINT_TYPE_LOCATION else PointDescription.POINT_TYPE_ADDRESS, name.orEmpty())
 	}
 
-	/** An end of the new way is a spot on the map. Back from there leads to the page as it was. */
-	private fun chooseOnMap(way: NewWay, point: PointType) = SpotOnMap(point == PointType.START) { spot ->
-		if (spot == null) open("", state.night, point, way) else choose(way, point, WayEnd(spot))
-	}.ask(activity)
+	/** An end of the new way is a spot on the map. The phone may be turned until it is chosen: then it is for the page that is there by then. */
+	private fun chooseOnMap(way: NewWay, point: PointType) {
+		val kept = Kept("", point, way, state.travel)
+		SpotOnMap(point == PointType.START) { there, spot ->
+			PluginsHelper.getActivePlugin(MapScreenPlugin::class.java)?.spotChosen(there, kept, spot)
+		}.ask(activity)
+	}
+
+	/** Back from there: with the [spot], or without one to the page as it was. */
+	fun spotChosen(kept: Kept, spot: LatLon?) {
+		val way = kept.way
+		val point = kept.point
+		if (spot == null || way == null || point == null) {
+			restore(kept)
+			return
+		}
+		state.night = app.daynightHelper.isNightMode(ThemeUsageContext.MAP)
+		state.travels = modesInOrder(app)
+		state.travel = kept.travel
+		choose(way, point, WayEnd(spot))
+	}
 
 	/** As it was left, with what it had found. */
 	fun reopen(night: Boolean) = open(query.trim(), night)
@@ -1298,7 +1317,8 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 
 	/** OsmAnd's own search page has more: addresses step by step, coordinates, history. */
 	fun openFullSearch() {
-		val text = query
+		// More than that it could not take at once
+		val text = if (questions.isLetter(query)) questions.read(query).name else query
 		close()
 		mapSearch.clear()
 		val center = app.osmandMap.mapView.rotatedTileBox.centerLatLon

@@ -51,7 +51,9 @@ public class RestoreNavigationHelper {
 	public void checkRestoreRoutingMode() {
 		// This situation could be when navigation suddenly crashed and after restarting
 		// it tries to continue the last route
-		if (settings.FOLLOW_THE_ROUTE.get() && !routingHelper.isRouteCalculated() && !routingHelper.isRouteBeingCalculated()) {
+		// Mapsand: by one of the phone's own public transport lines there is never a route, and a trip that is on kept its line only until the phone was turned
+		boolean isOnByLine = routingHelper.isFollowingMode() && routingHelper.isPublicTransportMode();
+		if (settings.FOLLOW_THE_ROUTE.get() && !routingHelper.isRouteCalculated() && !routingHelper.isRouteBeingCalculated() && !isOnByLine) {
 			LOG.info("Try to restore route - proceed");
 			restoreRoutingMode();
 		} else {
@@ -106,7 +108,8 @@ public class RestoreNavigationHelper {
 	/** Mapsand: somebody goes on with a trip that was put away. */
 	public void goOn(@NonNull OldTrip.Offer trip) {
 		LOG.info("Try to restore route - somebody goes on with it");
-		settings.setApplicationMode(trip.getMode());
+		// Not as the one that is used when no trip is on: the map goes back to that at its end
+		settings.setApplicationMode(trip.getMode(), false);
 		routingHelper.setAppMode(trip.getMode());
 		// Until its track is read: a destination without a trip counts as left over, and goes
 		settings.FOLLOW_THE_ROUTE.set(true);
