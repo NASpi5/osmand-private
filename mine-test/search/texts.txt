@@ -419,8 +419,6 @@ QM25+64 St Albans | .* | place | 51.75056,-0.34219 30
 26MG+M9 Milton Keynes | .* | place | 52.03419,-0.77406 30
 QP3W+9C Oxford, UK | .* | place | 51.75344,-1.25394 30
 GV2G+75 London United Kingdom | .* | place | 51.50072,-0.12462 30
-F25H+G6 Reading | .* | place | 51.45881,-0.97194 30
-F9MW+H6 Windsor | .* | place | 51.48394,-0.60444 30
 
 [Numbers that the map may not have]
 37 oxford street | 37(-39)? Oxford Street | place | 51.5155,-0.1410 2000
