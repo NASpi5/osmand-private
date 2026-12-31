@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,9 +58,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import net.osmand.plus.R
 import net.osmand.plus.mine.map.MineTheme
+import net.osmand.plus.mine.tor.TorNews
+import net.osmand.plus.mine.tor.TorStage
 import java.util.Date
 
 private val WAYS_OUT = listOf(
@@ -163,10 +169,7 @@ private fun WayOut(page: PrivacyPage) {
 				Text(stringResource(if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_open_part else R.string.mine_privacy_vpn_open),
 					Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
 			}
-			Door.TOR -> if (state.hasLooked) {
-				WayState(state.noWay == null, R.string.mine_privacy_tor_on, R.string.mine_privacy_tor_off,
-					if (state.hasOrbot) R.string.mine_door_open_orbot else R.string.mine_door_get_orbot, page::openOrbot)
-			}
+			Door.TOR -> TorState(page.tor, page::renewTor)
 			Door.VPN -> if (state.hasLooked) {
 				WayState(state.noWay == null, R.string.mine_privacy_vpn_on, if (state.vpn == VpnCover.PART) R.string.mine_privacy_vpn_part else R.string.mine_privacy_vpn_off,
 					R.string.mine_door_vpn_settings, page::openVpnSettings)
@@ -180,10 +183,70 @@ private fun WayOut(page: PrivacyPage) {
 		}) {
 			Text(stringResource(note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 		}
+		if (state.door == Door.TOR) {
+			TorRights(page::openTorPage)
+		}
 	}
 }
 
-/** Whether Tor or the VPN is there, and where one turns it on or off. */
+/** How far Tor is, and what one can do about it. */
+@Composable
+private fun TorState(news: TorNews, onRenew: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	val percent = news.percent
+	Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+		when (news.stage) {
+			TorStage.OFF, TorStage.CONNECTS -> if (percent == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+				else CircularProgressIndicator({ percent / 100f }, Modifier.size(20.dp), strokeWidth = 2.dp)
+			TorStage.READY -> Icon(painterResource(R.drawable.mine_ic_check), null, Modifier.size(20.dp), tint = colors.primary)
+			TorStage.STUCK, TorStage.OFFLINE, TorStage.FAILED -> Icon(painterResource(R.drawable.mine_ic_alert), null, Modifier.size(20.dp), tint = colors.error)
+		}
+		Text(when (news.stage) {
+			TorStage.OFF, TorStage.CONNECTS -> if (percent == null) stringResource(R.string.mine_privacy_tor_connects) else stringResource(R.string.mine_privacy_tor_comes, percent)
+			TorStage.READY -> stringResource(R.string.mine_privacy_tor_on)
+			TorStage.STUCK -> stringResource(R.string.mine_privacy_tor_stuck)
+			TorStage.OFFLINE -> stringResource(R.string.mine_privacy_tor_offline)
+			TorStage.FAILED -> stringResource(R.string.mine_privacy_tor_off)
+		}, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+		when (news.stage) {
+			TorStage.READY -> TextButton(onClick = onRenew) { Text(stringResource(R.string.mine_privacy_tor_renew)) }
+			TorStage.STUCK, TorStage.FAILED -> TextButton(onClick = onRenew) { Text(stringResource(R.string.mine_privacy_tor_again)) }
+			else -> Unit
+		}
+	}
+}
+
+/** Who made it, and on what terms the app has it. */
+@Composable
+private fun TorRights(onPage: () -> Unit) {
+	var isOpen by remember { mutableStateOf(false) }
+	Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+		Text(stringResource(R.string.mine_privacy_tor_rights), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+		Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+			LinkText(stringResource(R.string.mine_privacy_tor_page), onPage)
+			LinkText(stringResource(R.string.mine_privacy_tor_licences)) { isOpen = true }
+		}
+	}
+	if (isOpen) {
+		val context = LocalContext.current
+		val parts by produceState(emptyList<String>()) {
+			value = withContext(Dispatchers.IO) { context.resources.openRawResource(R.raw.mine_tor_licences).bufferedReader().use { it.readText() } }.split(Regex("\n{2,}"))
+		}
+		AlertDialog(
+			onDismissRequest = { isOpen = false },
+			title = { Text(stringResource(R.string.mine_privacy_tor_licences)) },
+			text = {
+				LazyColumn {
+					items(parts.size) { index -> Text(parts[index], Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodySmall) }
+				}
+			},
+			confirmButton = { TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.shared_string_close)) } },
+			containerColor = MaterialTheme.colorScheme.surface
+		)
+	}
+}
+
+/** Whether the VPN is there, and where one turns it on or off. */
 @Composable
 private fun WayState(isThere: Boolean, @StringRes thereId: Int, @StringRes goneId: Int, @StringRes actionId: Int, onAct: () -> Unit) {
 	val colors = MaterialTheme.colorScheme

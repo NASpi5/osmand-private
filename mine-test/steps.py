@@ -9181,7 +9181,7 @@ def _():
         at_map()
         tor.close()
         out.start()
-        said = told_on_map("geo:41.8902,12.4922?z=14", "Not online: Tor is not running", "Get Orbot")
+        said = told_on_map("geo:41.8902,12.4922?z=14", "Not online: Tor is not running", "Privacy")
         shot("privacy-no-tor")
         dump("privacy-no-tor")
         time.sleep(5)
@@ -9412,6 +9412,152 @@ def _():
         preset("mapsand_search", {"photon": photon.address})
         out.end()
         subprocess.run(["sudo", "systemctl", "stop", "tor@default"], capture_output=True)
+        fresh()
+
+def own_tor():
+    """The process of the Tor that is in the app, by its number. There is none unless the app goes online by it."""
+    return sh(f"pidof {PKG}:tor").strip()
+
+def tor_there(since, seconds):
+    """How many milliseconds it took from its start, or from another network, until it was there."""
+    said = until(lambda: logged(r"Tor: there after (\d+) ms", since), seconds)
+    return int(said[-1][1]) if said else None
+
+@step("tor inside", 1700, "tor-starts tor-stuck-map tor-stuck-page tor-there tor-licences tor-map tor-photos tor-search tor-offline tor-directly", extra=True)
+def _():
+    """The Tor that is in the app: there is none of it until somebody wants it. From then on all that the app asks goes by it, and nothing past it. It says how far it is, and where a network lets nobody through
+    to it; it goes on with the next network, comes back should it go down, and is gone once the app goes online directly."""
+    # Its own connections come by here, so it is seen who they go to
+    relays = SocksServer()
+    out = WaysOut()
+    files = []
+    try:
+        stop()
+        files.append(preset("mapsand_privacy", {"behind": relays.spot}))
+        # Photon as it really is: Tor goes to nobody at home
+        preset("mapsand_search", {})
+        fresh()
+        check("where nobody wants it there is no Tor", not own_tor(), own_tor())
+
+        # At first in a network that lets nobody through to it
+        relays.close()
+        page = open_privacy()
+        begun = time.time()
+        chosen = page and tap_for("Through Tor", "Tor is connecting.*", 20, text_only=True)
+        shot("tor-starts")
+        stuck = wait_for("Tor does not get through.*", 150, text_only=True)
+        say("it took", round(time.time() - begun), "s to say so")
+        at_map()
+        with time_to_act(60):
+            said = told_on_map("geo:48.2082,16.3738?z=14", "Not online: Tor does not get through", "Privacy")
+            shot("tor-stuck-map")
+            page = said and tap_for("Privacy", "Tor does not get through.*", 20, text_only=True)
+        shot("tor-stuck-page")
+        dump("tor-stuck-page")
+        check("in a network that blocks it the page says so, and the map too, with a button to the page", chosen and stuck and said and page, (bool(chosen), stuck, bool(said), bool(page)))
+        relays.open()
+        since = now()
+        tap("Try again", text_only=True)
+        took = tor_there(since, 240)
+        running = took is not None and wait_for("Tor is running", 30, text_only=True)
+        shot("tor-there")
+        dump("tor-there")
+        check("another try gets it through", running, took and f"{took} ms")
+        texts = to_row("Licences of Tor", 6) and tap_for("Licences of Tor", "TOR", 20, text_only=True)
+        shot("tor-licences")
+        dump("tor-licences")
+        check("its licences are there to be read", texts)
+        back()
+
+        # From a start on, where the app has questions of its own. What was open says goodbye before that
+        stop()
+        time.sleep(3)
+        gone = not own_tor()
+        out.start()
+        since, begun = now(), time.time()
+        fresh()
+        took = tor_there(since, 120)
+        check("it ends with the app and is there again with it", gone and took is not None and own_tor(), (gone, took and f"{took} ms"))
+        # Naples, where nobody has looked before
+        over(40.8359, 14.2488, 15)
+        drawn = wait_map(seconds=120)
+        shot("tor-map")
+        check("by it the map of a town far away is drawn", drawn)
+        follow("geo:51.5194,-0.1270?q=51.5194,-0.1270(British Museum)")
+        wait_for("British Museum", 60)
+        whole_sheet()
+        photos = until(lambda: logged(r"Place: Wikipedia has [1-9]\d* letters and [1-9]\d* photos", since), 90)
+        time.sleep(4)
+        shot("tor-photos")
+        check("a place has its photos and its words", photos)
+        typed("getreidegasse 9 salzburg")
+        found_far = until(lambda: logged(r"Search page: places far away, [1-9]\d* found in", since), 60)
+        time.sleep(2)
+        shot("tor-search")
+        found = dump("tor-search")
+        check("the search finds an address far away", found_far and shown(found, "Getreidegasse 9.*", text_only=True), [n.get("text") for n in shown(found, "(?i)getreide.*")])
+        relays_asked, counts, looked_up = relays.servers(begun), out.counts(), out.lookups()
+        check("the phone talks to Tor's relays, whose names nobody has to look up, and to nobody else", relays_asked and not any(named for _, named in relays_asked) and counts and counts[0] > 0
+              and counts[1] == 0 and not looked_up, (len(relays_asked), counts, looked_up, out.open_ones()))
+
+        def seen_as():
+            """Under which address a server sees who comes by the app's Tor."""
+            lines = [line.split() for line in sh("cat /proc/net/tcp").splitlines()[1:]]
+            ports = [int(line[1].split(":")[1], 16) for line in lines if len(line) > 7 and line[3] == "0A" and line[7] == out.uid]
+            if not ports:
+                return "no port"
+            adb("forward", "tcp:19050", f"tcp:{ports[0]}")
+            try:
+                said = subprocess.run(["curl", "-sS", "-m", "60", "-A", "map-app-test/1.0", "--socks5-hostname", "127.0.0.1:19050", "https://check.torproject.org/api/ip"], capture_output=True, text=True)
+            finally:
+                adb("forward", "--remove", "tcp:19050")
+            return (said.stdout or said.stderr).strip()
+        before = seen_as()
+        page = open_privacy()
+        since = now()
+        renewed = page and tap("New addresses", text_only=True)
+        took = tor_there(since, 90)
+        after = seen_as()
+        check("a server sees an address of Tor's, and after a tap another one as a rule", '"IsTor":true' in before and '"IsTor":true' in after and renewed and took is not None, (before, after, took))
+
+        pid, since = own_tor(), now()
+        sh(f"kill -9 {pid}")
+        took = tor_there(since, 120)
+        check("should it go down it comes back", pid and took is not None and own_tor() not in ("", pid), took and f"{took} ms")
+        with offline():
+            waits = wait_for("Tor waits: the phone has no connection", 60, text_only=True)
+            shot("tor-offline")
+        since = now()
+        goes_on = wait_for("Tor is running", 120, text_only=True)
+        check("without a network it waits, and goes on with the next one", waits and goes_on, (waits, goes_on))
+
+        # Off the screen for longer than it is kept. Android may put the whole app to sleep before that
+        at_map()
+        sh("input keyevent KEYCODE_HOME")
+        time.sleep(330)
+        pid = own_tor()
+        state = "gone" if not pid else "asleep" if sh(f"cat /sys/fs/cgroup/uid_{out.uid}/pid_{pid}/cgroup.freeze").strip() == "1" else "still at work"
+        since = now()
+        launch()
+        took = tor_there(since, 120)
+        check("off the screen for long it is at work no more, and there again with the app", state != "still at work" and took is not None, (state, took and f"{took} ms"))
+
+        page = open_privacy()
+        since = now()
+        direct = page and tap("Directly", text_only=True)
+        gone = until(lambda: not own_tor(), 20)
+        time.sleep(1)
+        shot("tor-directly")
+        found = dump("tor-directly")
+        check("once the app goes online directly it is gone", direct and gone and not shown(found, "Tor (is|does|waits).*"), (bool(direct), bool(gone)))
+    finally:
+        sh("svc wifi enable; svc data enable")
+        stop()
+        for file in files:
+            sh(f"rm -f {file}")
+        preset("mapsand_search", {"photon": photon.address})
+        out.end()
+        relays.close()
         fresh()
 
 @step("names", 150, "town-name glide-stopped", extra=True)

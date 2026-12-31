@@ -9,7 +9,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.RouteInfo
 import android.os.Build
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Patterns
 import androidx.core.content.ContextCompat
@@ -18,6 +17,11 @@ import net.osmand.osm.io.NetworkUtils
 import net.osmand.plus.OsmandApplication
 import net.osmand.plus.mine.NO_NAME
 import net.osmand.plus.mine.leastPatience
+import net.osmand.plus.mine.tor.OtherTor
+import net.osmand.plus.mine.tor.OwnTor
+import net.osmand.plus.mine.tor.TorNews
+import net.osmand.plus.mine.tor.TorStage
+import net.osmand.plus.mine.tor.TorWay
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -25,7 +29,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
-import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
 import java.net.URL
@@ -35,14 +38,13 @@ import java.net.URLStreamHandlerFactory
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** How the app goes online. */
 enum class Door(val id: String) {
 	/** As any app does: who is asked sees the phone's address. */
 	OPEN("open"),
-	/** Through Tor, which the app Orbot brings along: who is asked sees an address somewhere in the world. */
+	/** Through Tor, which the app brings along ([OwnTor]): who is asked sees an address somewhere in the world. */
 	TOR("tor"),
 	/** Only while a VPN is on that takes all that goes out: who is asked sees that one's address. */
 	VPN("vpn"),
@@ -52,7 +54,15 @@ enum class Door(val id: String) {
 
 /** Why nothing goes out just now. */
 enum class NoWayOut {
-	NO_TOR, NO_VPN,
+	/** It could not be started. */
+	NO_TOR,
+	/** It is on its way. */
+	TOR_STARTS,
+	/** It does not get through. */
+	TOR_STUCK,
+	/** The phone has no network. Told only where the app is to go by Tor: else a question finds that out itself. */
+	OFFLINE,
+	NO_VPN,
 	/** One is on, for the network at home or at work: what is not meant for there goes past it. */
 	PART_VPN,
 	SHUT
@@ -98,10 +108,13 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 	/** Who was asked since the app was started, and what the last questions were. */
 	val sent = SentLately()
 
-	/** Where Tor listens. */
-	private val tor: InetSocketAddress = preferences.getString(TOR, null)?.let(::spotOf) ?: InetSocketAddress(LOCAL, TOR_PORT)
-
 	private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+	/** The app's own, unless the preferences name another one: that is for the tests. */
+	private val tor: TorWay = preferences.getString(TOR, null)?.let(::spotOf)?.let { OtherTor(it, ::tellTor) } ?: OwnTor(app, preferences.getString(BEHIND, null), ::tellTor)
+
+	/** How Tor is. Whoever draws it draws it anew once it is otherwise. */
+	val torNews: TorNews get() = tor.news
 
 	/** These lead to Android's own connections: they are made before the door is in place, and what is made from them stays what they are. */
 	private val plain = listOf("http", "https").associateWith { URL("$it://localhost/") }
@@ -117,11 +130,6 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 
 	/** Connections that go or went by the way chosen now, as long as somebody still has them. */
 	private val handedOut: MutableSet<URLConnection> = Collections.newSetFromMap(WeakHashMap())
-
-	@Volatile
-	private var torSeen = true
-	private var torSeenAt = 0L
-	private val isLookingOut = AtomicBoolean()
 
 	@Volatile
 	private var refusedAt = 0L
@@ -193,8 +201,7 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		if (chosen != Door.VPN) {
 			bindTo(null)
 		}
-		torSeenAt = 0
-		torSeen = true
+		tor.choose(chosen == Door.TOR)
 		leastPatience = if (chosen == Door.TOR) TOR_PATIENCE_MILLIS else 0
 		selector = Selector()
 		ProxySelector.setDefault(selector)
@@ -218,17 +225,20 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		}
 	}
 
-	/**
-	 * Why nothing goes out just now, or null if the way is free. Looks for Tor and the VPN, which takes a moment. The main thread has none to spare: there the
-	 * last look at Tor counts, and a question that finds nobody fails.
-	 */
-	fun whyShut(): NoWayOut? = whyShut(chosen)
+	/** Why nothing goes out just now, or null if the way is free. */
+	fun whyShut(): NoWayOut? = way().why
 
-	private fun whyShut(door: Door): NoWayOut? = when (door) {
-		Door.OPEN -> null
-		Door.TOR -> if (isTorThere()) null else NoWayOut.NO_TOR
-		Door.VPN -> whyNoVpn()
-		Door.SHUT -> NoWayOut.SHUT
+	/** The way of a question by the [door]: none for the reason [why], to [tor], or as any other. */
+	private class Way(val door: Door, val why: NoWayOut? = null, val tor: InetSocketAddress? = null)
+
+	private fun way(): Way {
+		val door = chosen
+		return when (door) {
+			Door.OPEN -> Way(door)
+			Door.TOR -> tor.spot()?.let { Way(door, tor = it) } ?: Way(door, whyNoTor())
+			Door.VPN -> Way(door, whyNoVpn())
+			Door.SHUT -> Way(door, NoWayOut.SHUT)
+		}
 	}
 
 	/** Whether a part of OsmAnd may open a connection of its own to [host], which this door knows nothing of. What stands in the same network as the phone is not online. */
@@ -241,50 +251,29 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 			refusedAt = now
 			onRefused?.invoke(why)
 		}
-		if (why == NoWayOut.NO_TOR) {
-			lookOutForTor()
+		if (chosen == Door.TOR) {
+			tor.want()
 		}
 	}
 
-	private fun isTorThere(): Boolean {
-		if (Looper.myLooper() == Looper.getMainLooper()) {
-			if (!torSeen) {
-				lookOutForTor()
-			}
-			return torSeen
-		}
-		synchronized(tor) {
-			val now = SystemClock.elapsedRealtime()
-			if (torSeenAt == 0L || now - torSeenAt > if (torSeen) TOR_KEPT_MILLIS else NO_TOR_KEPT_MILLIS) {
-				torSeen = try {
-					Socket(Proxy.NO_PROXY).use { it.connect(tor, LOOK_MILLIS) }
-					true
-				} catch (e: IOException) {
-					false
-				}
-				torSeenAt = SystemClock.elapsedRealtime()
-			}
-			return torSeen
+	private fun whyNoTor(): NoWayOut = when (tor.news.stage) {
+		TorStage.FAILED -> NoWayOut.NO_TOR
+		TorStage.STUCK -> NoWayOut.TOR_STUCK
+		TorStage.OFFLINE -> NoWayOut.OFFLINE
+		// It may have come in this very moment
+		TorStage.OFF, TorStage.CONNECTS, TorStage.READY -> NoWayOut.TOR_STARTS
+	}
+
+	/** Those who wait for a connection may ask again. */
+	private fun tellTor() {
+		if (chosen == Door.TOR) {
+			LOG.info("Going online: Tor is there")
+			listeners.forEach { it() }
 		}
 	}
 
-	/** Tor comes and goes without a word to the app, unlike a network. So where it was missed somebody looks for it, and tells those who wait for a connection once it is there. */
-	private fun lookOutForTor() {
-		if (chosen != Door.TOR || !isLookingOut.compareAndSet(false, true)) {
-			return
-		}
-		thread(name = "mapsand-tor", isDaemon = true) {
-			val began = SystemClock.elapsedRealtime()
-			while (chosen == Door.TOR && !isTorThere() && SystemClock.elapsedRealtime() - began < LOOK_OUT_MILLIS) {
-				Thread.sleep(LOOK_OUT_STEP_MILLIS)
-			}
-			isLookingOut.set(false)
-			if (chosen == Door.TOR && torSeen) {
-				LOG.info("Going online: Tor is there")
-				listeners.forEach { it() }
-			}
-		}
-	}
+	/** Every service sees another address from now on. If Tor does not run: another try. */
+	fun renewTor() = tor.renew()
 
 	/** What the VPN takes that is on. */
 	val vpnCover: VpnCover get() = vpn()?.let(::coverOf) ?: VpnCover.NONE
@@ -359,20 +348,22 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 			if (isOnPhone(url.host)) {
 				return if (proxy == null) same.openConnection() else same.openConnection(proxy)
 			}
-			val door = chosen
-			val why = whyShut(door)
-			if (why != null) {
-				refuse(why)
-				throw DoorShutException(why)
+			val way = way()
+			if (way.why != null) {
+				refuse(way.why)
+				throw DoorShutException(way.why)
 			}
 			sent.note(url)
 			val connection = when {
-				door == Door.TOR -> same.openConnection(Proxy(Proxy.Type.SOCKS, tor))
+				way.tor != null -> same.openConnection(Proxy(Proxy.Type.SOCKS, way.tor))
 				proxy != null -> same.openConnection(proxy)
 				else -> same.openConnection()
 			}
 			synchronized(handedOut) { handedOut.add(connection) }
-			if (chosen != door) {
+			if (way.tor != null) {
+				tor.want()
+			}
+			if (chosen != way.door) {
 				// Another way was chosen at this very moment, and those of before are broken off already
 				throw DoorShutException(whyShut())
 			}
@@ -391,14 +382,17 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 			if (isOnPhone(host)) {
 				return listOf(Proxy.NO_PROXY)
 			}
-			val door = chosen
-			val why = whyShut(door)
-			if (why != null) {
-				refuse(why)
+			val way = way()
+			if (way.why != null) {
+				refuse(way.why)
 				return listOf(DEAD_END)
 			}
 			sent.see(uri)
-			return if (door == Door.TOR) listOf(Proxy(Proxy.Type.SOCKS, tor)) else system?.select(uri).orEmpty().ifEmpty { listOf(Proxy.NO_PROXY) }
+			if (way.tor != null) {
+				tor.want()
+				return listOf(Proxy(Proxy.Type.SOCKS, way.tor))
+			}
+			return system?.select(uri).orEmpty().ifEmpty { listOf(Proxy.NO_PROXY) }
 		}
 
 		override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) {
@@ -418,22 +412,12 @@ class OnlineDoor(private val app: OsmandApplication) : URLStreamHandlerFactory {
 		const val PREFERENCES = "mapsand_privacy"
 		private const val DOOR = "door"
 
-		/** Another place where Tor listens, as "host:port". For whoever has told Orbot so, and for the tests. */
+		/** For the tests, both as "host:port": another Tor that the app is to go by instead of its own, and a SOCKS server that its own one is to go by. */
 		private const val TOR = "tor"
-		private const val LOCAL = "127.0.0.1"
-		private const val TOR_PORT = 9050
+		private const val BEHIND = "behind"
 
 		/** At this port nobody answers. */
-		private val DEAD_END = Proxy(Proxy.Type.HTTP, InetSocketAddress(LOCAL, 9))
-
-		/** On the phone itself somebody is there at once, or not at all. */
-		private const val LOOK_MILLIS = 400
-		private const val TOR_KEPT_MILLIS = 5000L
-		private const val NO_TOR_KEPT_MILLIS = 1000L
-
-		/** For so long after it was missed, and so often. After that the next one who misses it begins anew. */
-		private const val LOOK_OUT_MILLIS = 600_000L
-		private const val LOOK_OUT_STEP_MILLIS = 2000L
+		private val DEAD_END = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))
 
 		/** Tor needs so long at times until it has found a way. */
 		private const val TOR_PATIENCE_MILLIS = 20_000

@@ -107,8 +107,11 @@ class SettingsPage(private val activity: MapActivity, tiles: TilePlaces) {
 		state.open = true
 	}
 
-	/** Who gets to know what, from the row of its own or from that of [service]. */
-	fun openPrivacy(service: AskedService? = null) = privacy.open(state.night, service)
+	/** Who gets to know what, from the row of its own or from that of [service], or from the map without this page. */
+	fun openPrivacy(service: AskedService? = null, night: Boolean = state.night) {
+		state.night = night
+		privacy.open(night, service)
+	}
 
 	private fun read() {
 		val settings = app.settings
