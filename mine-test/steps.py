@@ -3624,7 +3624,8 @@ def _():
     tap("Close", 3)
     at_map()
 
-THEIR_SEARCH = "Type to search all"
+# The second one while the map is away from where the phone is
+THEIR_SEARCH = "Type to search all|Search .+ away"
 
 def their_search():
     """OsmAnd's own page for a search, which is a window over the map. Its row is the last one of our page, under all that was looked for before."""
@@ -6611,10 +6612,10 @@ def _():
         dump("back-search")
         check("the places of a search come by themselves too, with nothing typed anew", none and not early and came and logged(asked_again, since), (bool(none), len(early), came))
 
-        # "Start", and Back before the way is there
+        # "Start", and Back before the way is there. A slow emulator takes its time to press Back
         fresh()
         locate(True)
-        server.takes = 8
+        server.takes = 20
         follow(link)
         ready = wait_for(fort, 60) and wait_for("Start", 30, text_only=True)
         since = now()
@@ -6627,6 +6628,7 @@ def _():
         check("Back calls a trip off that has not begun yet, and nothing of it is left", ready and off and not shown(found, "Stop navigation") and not shown(found, "Driving.*")
               and len(spots(screen(), ROUTE_LINE, ABOVE_WAYS)) < 5, (ready, bool(off), [n.get("text") for n in found if n.get("text")][:8]))
         at_map()
+        server.takes = 8
         follow(link)
         ready = wait_for(fort, 60) and wait_for("Start", 30, text_only=True)
         since = now()
@@ -8446,7 +8448,11 @@ def _():
     typed("british museum")
     second = row(other) and tap_row(other) and save_to("Starred places")
     at_map()
-    opened = page()
+    # A first try may have ended with all of them off the map
+    page()
+    if switch(nodes(), "Saved places on the map") is False:
+        tap("Saved places on the map", 2, text_only=True)
+    opened = wait_for("Your lists", 10, text_only=True)
     got = asked("brit")
     shot("saves-typed")
     found = dump("saves-typed")
@@ -8493,7 +8499,7 @@ def _():
     stop()
     locate(True)
     started, launched = now(), time.time()
-    view("osmand.api://add_favorite?lat=51.5033&lon=-0.1195&name=Early+bird&category=Want+to+go")
+    view("osmand.api://add_favorite?lat=51.5033&lon=-0.1195&name=Early+bird&category=Early+birds")
     wait_for(SEARCH_BAR + "|" + SHEET, 60)
     time.sleep(15)
     fresh()
@@ -8911,6 +8917,8 @@ def _():
         say("rules:", out.said.strip() or "in place", "the network outside:", outside)
         stop()
         time.sleep(2)
+        # What the engine has kept of the map it does not ask for: these places were looked at by the steps before, or by the first try
+        sh(f"rm -f /data/data/{PKG}/files/mbgl-offline.db*")
         preset("mapsand_privacy", {"door": "vpn"})
         on = vpn.start()
         out.start()
@@ -9112,6 +9120,11 @@ def _():
     # A sheet is open. The map is thrown, and a finger comes down and lifts while it glides: before, that was a
     # tap on the map, which closed the open place. Where the emulator was too slow for a throw, the map lies still by
     # then, and the finger is a tap: that closes the place, and it is opened anew
+    def was_late(since):
+        """The map had come to rest before the finger came: Android tells a tap a third of a second after it, to wait for a second one."""
+        text = sh(f"logcat -d -v epoch -T '{since}' 'net.osmand:V' '*:S'")
+        rest, taps = ([float(m[1]) for m in re.finditer(r"^\s*(\d+\.\d+) .*" + said, text, re.M)] for said in ("Map engine: moved by hand", "On click event"))
+        return bool(rest) and any(tap - rest[0] > 0.4 for tap in taps)
     glided = False
     kept = False
     for _ in range(4):
@@ -9120,10 +9133,11 @@ def _():
             finger.move((400, 900, 400, 900), ms=100, hold=2000)
             opened = bool(wait_for(SHEET, 30, text_only=True))
         since = now()
-        finger.move((540, 900, 540, 560), ms=110)
+        # As far as a thumb throws: such a glide lasts for a second and a half, and the next finger takes one to come
+        finger.move((540, 1000, 540, 440), ms=60)
         finger.move((540, 700, 540, 700), ms=30)
         time.sleep(2)
-        glided = [g for g in engine_said(r"glides on from (\d+) px a second, for (\d+) px", since) if int(g[2]) >= 200]
+        glided = [g for g in engine_said(r"glides on from (\d+) px a second, for (\d+) px", since) if int(g[2]) >= 200 and not was_late(since)]
         kept = bool(shown(nodes(), SHEET, text_only=True))
         if glided:
             break
