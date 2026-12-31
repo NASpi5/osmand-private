@@ -11,6 +11,7 @@
 # "%" tells where in London one gets each of the things of mine_things.txt.
 # "!" is a text that means nothing, or not yet: it only has to come to an end. And ">" has all that is to be in view of the list, with the
 # key that is pressed and in the end, "~" before what is only there in the end, and "!" before what is not to be.
+# In [An end of a way] a text is typed where a way begins or ends, or a link has it: one place is taken there, or the page stays with its list ("stays").
 
 [Kinds of places]
 coffee | Coffee | list
@@ -2238,6 +2239,33 @@ café con terraza | Coffee with outdoor seating | list
 supermarkt geöffnet | Supermarkets open now | list
 meat and fish | Meat and fish | list
 bacon and eggs in camden | Bacon and eggs in Camden.* | list
+
+[An end of a way]
+48 doughty street, london | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 doughty street | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 doughty street, london wc1n 2lx | 48 Doughty Street | place | 51.5237,-0.1164 200
+48 Doughty Street, London, WC1N 2LX, United Kingdom | 48 Doughty Street | place | 51.5237,-0.1164 200
+221b baker street, london | 221B Baker Street | place | 51.5238,-0.1586 200
+10 downing street, london | 10 Downing Street | place | 51.5034,-0.1276 200
+10 downing street | 10 Downing Street | place | 51.5034,-0.1276 200
+30 st mary axe, london | 30 St\.? Mary Axe.*|The Gherkin | place | 51.5145,-0.0803 200
+tate modern | Tate Modern | place | 51.5076,-0.0994 300
+british museum, london | British Museum | place | 51.5194,-0.1270 300
+the shard, london | The Shard | place | 51.5045,-0.0865 300
+king's cross station | .*King.s Cross.* | place | 51.5308,-0.1238 500
+heathrow airport | .*Heathrow.* | place | 51.4700,-0.4543 4000
+doughty street, london | Doughty Street | place | 51.5237,-0.1164 500
+doughty street | Doughty Street | place | 51.5237,-0.1164 500
+oxford street, london | Oxford Street | place | 51.5150,-0.1440 1500
+wc1n 2lx | WC1N 2LX | place | 51.5237,-0.1164 300
+camden town | Camden Town | place | 51.5390,-0.1426 1500
+cambridge | Cambridge | place | 52.2053,0.1192 5000
+# Only the person can tell which of them is meant
+high street | High Street | stays
+10 high street | 10 High Street | stays
+10 high street, london | 10 High Street | stays
+tesco, london | Tesco.* | stays
+starbucks | Starbucks | stays
 
 # What neither the phone nor Wikipedia knows is looked for in all of the world, by all of what was typed: Photon has the answers
 [Anywhere in the world]

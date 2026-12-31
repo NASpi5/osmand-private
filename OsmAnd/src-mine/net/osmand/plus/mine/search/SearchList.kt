@@ -1058,8 +1058,24 @@ internal class SearchList(private val question: Question, private val around: La
 		first.result.takeIf { farAway.none { it.match.isAsGoodAs(first.match) && distanceTo(it.result) <= farthest && (isInTown(it.result) || !isInTown(first.result))
 			&& !isNear(it.result.location, first.result.location, SAME_PLACE_METRES) } } }
 
-	/** What the search key does. [online]: how it stands with the search of a service online for the name. */
+	/**
+	 * What the search key does. [online]: how it stands with the search of a service online for the name. An end of a way is one place: there a house is taken where the
+	 * map would have shown all that goes by the text.
+	 */
 	fun choose(online: Online): Choice {
+		val choice = choiceOf(online)
+		return (if (isChoosing && choice is Choice.ShowAll && !choice.isToTell) houseOf(choice.results) else null)?.let { Choice.Open(it) } ?: choice
+	}
+
+	/** "48 Doughty Street, London": the house comes first, and no other one that has each of the words is anywhere else. */
+	private fun houseOf(places: List<SearchResult>): SearchResult? {
+		fun isMeant(place: SearchResult) = (place.objectType == ObjectType.HOUSE || place.objectType == ObjectType.STREET)
+			&& (place in finds.atSpot || ranking.answers(place))
+		return places.firstOrNull { it.objectType != ObjectType.SUGGESTION }?.takeIf { first ->
+			isMeant(first) && places.none { it.objectType == first.objectType && isMeant(it) && !isNear(it.location, first.location, SAME_PLACE_METRES) } }
+	}
+
+	private fun choiceOf(online: Online): Choice {
 		points.firstOrNull()?.let { return Choice.Open(it) }
 		// But nobody asks for the way to saffron where a restaurant is called so
 		if (question.isRoute && question.kind != null && question.where.isEmpty() && !isChoosing && (question.kind.soldAt.isEmpty() || named.isEmpty())) {
