@@ -45,6 +45,9 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 	/** Those whose way a server was to be asked for, and could not be. */
 	private val missed = HashSet<String>()
 
+	/** Those that there is no way by. */
+	private val none = mutableStateMapOf<String, Boolean>()
+
 	/** Counts the trips: an answer for one before says nothing about this one. */
 	private var trip = 0
 	private var underWay = false
@@ -75,6 +78,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 			val key = (route.appMode ?: routing.appMode).stringKey
 			take(key, route)
 			coming.remove(key)
+			none.remove(key)
 			missed.remove(key)
 			if (missed.isNotEmpty() && online.hasTold(route)) {
 				// It answers again
@@ -88,6 +92,9 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		if (hasNone) {
 			// That was looked for as well as it could be
 			coming.remove(routing.appMode.stringKey)
+			if (isSurelyNone(routing.appMode, route, to)) {
+				none[routing.appMode.stringKey] = true
+			}
 		}
 		if (!underWay && (hasNone || route.isCalculated || routing.isPublicTransportMode)) {
 			askNext()
@@ -114,6 +121,13 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 	/** The time by this mode is not known yet, but it will be, or that there is no way. */
 	fun isComing(mode: ApplicationMode): Boolean = mode.stringKey in coming
 
+	/** There is no way by this mode: it was looked for, on all the maps that it takes. */
+	fun hasNone(mode: ApplicationMode): Boolean = mode.stringKey in none
+
+	/** Not because a map is missing, and a server that was asked has said so, too. */
+	private fun isSurelyNone(mode: ApplicationMode, route: RouteCalculationResult?, to: LatLon): Boolean =
+		online.failureOf(mode, to)?.let { it == OnlineWays.Failure.NO_WAY } ?: (route?.hasMissingMaps() != true)
+
 	/** The directions are left: no more is worked out for them. What is known stays on the tabs while their sheet goes. */
 	fun stop() {
 		if (underWay) {
@@ -129,6 +143,7 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 		stop()
 		end = null
 		missed.clear()
+		none.clear()
 		routes.clear()
 		if (seconds.isNotEmpty()) {
 			seconds.clear()
@@ -166,6 +181,8 @@ class ModeTimes(private val app: OsmandApplication, private val traffic: Traffic
 							traffic.ask(route)
 						} else if (online.failureOf(mode, to)?.isPassing == true) {
 							missed.add(key)
+						} else if (isSurelyNone(mode, route, to)) {
+							none[key] = true
 						}
 						coming.remove(key)
 						LOG.info("The trip by $key: ${seconds[key]} s, found in $took ms")

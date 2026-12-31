@@ -108,7 +108,8 @@ fun DirectionsHead(sheet: DirectionsSheet) {
 
 @Composable
 private fun RoundButtons(sheet: DirectionsSheet) {
-	SheetButton(R.drawable.mine_ic_options, stringResource(R.string.mine_way_options), sheet::openOptions, sheet.state.isTransit && sheet.tabs.isTransitWished)
+	SheetButton(R.drawable.mine_ic_options, stringResource(R.string.mine_way_options), sheet::openOptions,
+		if (sheet.state.isTransit) sheet.tabs.isTransitWished else sheet.options.avoided.isNotEmpty())
 	SheetButton(R.drawable.mine_ic_close, stringResource(R.string.mine_close), sheet::close)
 }
 
@@ -125,7 +126,8 @@ private val TAB_SIZES = listOf(TabSize(14.sp, 36.dp), TabSize(14.sp, 28.dp), Tab
 @Composable
 private fun Tabs(tabs: ModeTabs, modifier: Modifier, top: Dp) {
 	val colors = MaterialTheme.colorScheme
-	val times = tabs.tabs.map { tab -> tabs.timeBy(tab.mode) }
+	val times = tabs.tabs.map { tab -> tabs.timeBy(tab.mode) ?: if (tabs.hasNone(tab.mode)) NO_TIME else null }
+	val noWay = stringResource(R.string.mine_way_not_found)
 	// A time that is on its way has its room already: nothing moves when it comes
 	val rooms = tabs.tabs.mapIndexed { index, tab -> times[index] ?: if (tabs.isTimeComing(tab.mode)) USUAL_TIME else null }
 	val measurer = rememberTextMeasurer()
@@ -174,7 +176,8 @@ private fun Tabs(tabs: ModeTabs, modifier: Modifier, top: Dp) {
 						Icon(painterResource(tab.icon), null, Modifier.size(TAB_ICON), tint = colour)
 						times[index]?.let {
 							Spacer(Modifier.width(TAB_GAP))
-							Text(it, style = style.sized(size.text), color = colour, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+							Text(it, if (it == NO_TIME) Modifier.semantics { contentDescription = noWay } else Modifier, style = style.sized(size.text), color = colour, maxLines = 1,
+								softWrap = false, overflow = TextOverflow.Visible)
 						}
 					}
 				}
@@ -193,34 +196,45 @@ private fun List<Dp>.sum(): Dp = fold(0.dp) { sum, width -> sum + width }
 
 private fun TextStyle.sized(size: TextUnit) = copy(fontSize = size)
 
-/** The way that is chosen: how long it takes in large, when one is there, how far it is, and what there is to know of it. */
+/** The way that is chosen, under what it keeps away from. */
 @Composable
 fun DirectionsSummary(sheet: DirectionsSheet) {
+	MineTheme(sheet.state.night) {
+		Column(Modifier.fillMaxSize()) {
+			if (sheet.options.avoided.isNotEmpty()) {
+				AvoidedChips(sheet.options, Modifier.fillMaxWidth().height((DirectionsSheet.CHIPS_DP * maxOf(1f, LocalDensity.current.fontScale)).dp).padding(top = 4.dp))
+			}
+			Way(sheet)
+		}
+	}
+}
+
+/** How long the way takes in large, when one is there, how far it is, and what there is to know of it. */
+@Composable
+private fun Way(sheet: DirectionsSheet) {
 	val state = sheet.state
 	val list = sheet.list.state
-	MineTheme(state.night) {
-		val colors = MaterialTheme.colorScheme
-		val line = list.lines.firstOrNull { it.isRoute } ?: list.lines.firstOrNull()
-		if (line == null) {
-			if (list.isLate) {
-				Finding()
-			}
-			return@MineTheme
+	val colors = MaterialTheme.colorScheme
+	val line = list.lines.firstOrNull { it.isRoute } ?: list.lines.firstOrNull()
+	if (line == null) {
+		if (list.isLate) {
+			Finding()
 		}
-		val time = bigTime(LocalContext.current, line.seconds)
-		// As in Google Maps, for a car: from green to red by the traffic. Neither while that is asked for
-		val traffic = line.traffic
-		val colour = if (!state.isByCar || traffic != null && traffic.load == null) colors.onSurface else colorResource(timeColor(traffic?.load, state.night))
-		Row(Modifier.fillMaxSize().padding(horizontal = SIDE).alpha(if (list.isLate) FAINT else 1f)) {
-			Column(Modifier.padding(top = 12.dp).widthIn(min = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-				Text(time.number, fontSize = 27.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = colour)
-				Text(time.rest, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, color = colour)
-			}
-			Column(Modifier.padding(start = 16.dp, top = 15.dp)) {
-				About(line.hours, listOf(line.rank))
-				About(line.distance, listOf(traffic?.about, line.via, list.climb?.let { stringResource(it.about) }))
-				line.roads?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant) }
-			}
+		return
+	}
+	val time = bigTime(LocalContext.current, line.seconds)
+	// As in Google Maps, for a car: from green to red by the traffic. Neither while that is asked for
+	val traffic = line.traffic
+	val colour = if (!state.isByCar || traffic != null && traffic.load == null) colors.onSurface else colorResource(timeColor(traffic?.load, state.night))
+	Row(Modifier.fillMaxSize().padding(horizontal = SIDE).alpha(if (list.isLate) FAINT else 1f)) {
+		Column(Modifier.padding(top = 12.dp).widthIn(min = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+			Text(time.number, fontSize = 27.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, maxLines = 1, color = colour)
+			Text(time.rest, fontSize = 16.sp, lineHeight = 18.sp, maxLines = 1, color = colour)
+		}
+		Column(Modifier.padding(start = 16.dp, top = 15.dp)) {
+			About(line.hours, listOf(line.rank))
+			About(line.distance, listOf(traffic?.about, line.via, list.climb?.let { stringResource(it.about) }))
+			line.roads?.let { Text(it, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant) }
 		}
 	}
 }
@@ -294,6 +308,8 @@ private val TABS_START = 18.dp
 private val TAB_ICON = 18.dp
 private val TAB_GAP = 8.dp
 private const val USUAL_TIME = "00 min"
+/** In the place of a time where there is no way. */
+private const val NO_TIME = "\u2013"
 private const val LINE_MILLIS = 200
 /** The way of before, while another is worked out, once that takes a while. */
 private const val FAINT = 0.4f

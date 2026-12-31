@@ -86,6 +86,9 @@ fun TransitCardUi(planner: TransitPlanner) {
 					return@Column
 				}
 				TimeRow(planner)
+				if (state.hasStops) {
+					Text(stringResource(R.string.mine_transit_without_stops), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium)
+				}
 				words(state.choices.map { it.journey }, planner.options.wish).takeIf { it.isNotEmpty() }?.let { words ->
 					Text(words.map { stringResource(it) }.joinToString(" "), Modifier.padding(start = SIDE, end = SIDE, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium,
 						color = colors.onSurfaceVariant)
