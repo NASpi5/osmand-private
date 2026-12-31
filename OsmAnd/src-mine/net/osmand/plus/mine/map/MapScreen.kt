@@ -44,6 +44,7 @@ import net.osmand.plus.mine.engine.MapEngine
 import net.osmand.plus.mine.location.LocationNotice
 import net.osmand.plus.mine.navigation.Arrival
 import net.osmand.plus.mine.navigation.NavigationPanels
+import net.osmand.plus.mine.navigation.OldTrip
 import net.osmand.plus.mine.parking.ParkingNotice
 import net.osmand.plus.mine.parking.ParkingSpot
 import net.osmand.plus.mine.place.LinkedEnd
@@ -202,8 +203,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	private var nameByPin: String? = null
 	private var isPlaceOpen = false
 
-	/** Directions from where the phone is, while the user is asked whether the app may know that. */
-	private var waitingWay: AskedWay? = null
+	private val takeLinkedWay = Runnable { openLinkedWay() }
+
+	/** How often a link has waited for a trip to come back. */
+	private var tripLooks = 0
 
 	/** True while our panels show the route and OsmAnd's widgets stay away. */
 	val isNavigating: Boolean get() = navigation.state.shown
@@ -418,10 +421,8 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		placeTime.update()
 		searchPage.onResume()
 		listSheet.renew()
-		plugin.linkedWay?.let {
-			plugin.linkedWay = null
-			openWay(it)
-		}
+		plugin.linkedTrack.attach(activity)
+		openLinkedWay()
 	}
 
 	fun detach() {
@@ -431,13 +432,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			plugin.keptList = listSheet.keep()
 			plugin.keptOpener = listOpener
 			plugin.keptStart = quickStart.keep()
-			plugin.keptRemoved = offered?.takeIf { (notice, _) -> notice === state.notice }?.second
+			// What was removed on the page of the saved places is the later one
+			plugin.keptRemoved = savedPage.edits.removed?.takeIf { savedPage.state.open } ?: offered?.takeIf { (notice, _) -> notice === state.notice }?.second
 		} else {
 			timeWindow.close()
 		}
 		// The questions for a key go with the screen
 		plugin.tomtom.endTrial()
 		plugin.transitSources.rail.endTrial()
+		plugin.linkedTrack.detach()
+		hudContainer.removeCallbacks(takeLinkedWay)
 		// It would stay beside the next pin without a name: the map knows it longer than this screen lives
 		MapEngine.namePin(null)
 		doorNotice.detach()
@@ -609,10 +613,19 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		state.notice = Notice(R.string.mine_saved_removed, R.string.mine_undo, removed.says(activity)) { saveSheet.undo(removed) }.also { offered = it to removed }
 	}
 
-	/** A trip that was on a while ago, and that nobody has ended, can go on with a tap. */
-	fun offerTrip(to: String, goOn: Runnable) {
-		val said = if (to.isEmpty()) null else activity.getString(R.string.mine_trip_old_to, to)
-		state.notice = Notice(R.string.mine_trip_old, R.string.mine_trip_go_on, said, goOn::run)
+	/** A trip that was on a while ago, and that nobody has ended. */
+	val oldTrip: OldTrip.Offer? get() = plugin.oldTrip.offer
+
+	/** It goes on. */
+	fun goOn(trip: OldTrip.Offer) {
+		plugin.oldTrip.getOn()
+		plugin.oldTrip.offer = null
+		activity.restoreNavigationHelper.goOn(trip)
+	}
+
+	/** Nobody wants to go there any more. */
+	fun dropOldTrip() {
+		plugin.oldTrip.offer = null
 	}
 
 	/** Right after the start OsmAnd has yet to read the saved places, the parked car among them. */
@@ -806,6 +819,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		if (following) {
 			// By car, by bicycle or on foot from now on
 			journey.giveWay()
+		}
+		if (oldTrip != null && (following || routing.isRoutePlanningMode)) {
+			// Somebody goes somewhere else by now
+			dropOldTrip()
 		}
 		if (state.searchTitle != null && transitSheet.isOverMap) {
 			transitSheet.leave()
@@ -1190,11 +1207,18 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		}
 	}
 
+	/** What was said last of the location. */
+	private var ofLocation: Notice? = null
+
 	/** Why the location is not to be seen, or is an old one, and what to do about it. */
 	private fun tellOfLocation() {
 		val notice = locationNotice.find()
 		if (state.barVisible) {
-			state.notice = notice
+			// With nothing to say it takes away its own word only, and not the "Undo" of something else
+			if (notice != null || state.notice === ofLocation) {
+				state.notice = notice
+			}
+			ofLocation = notice
 		} else if (notice != null) {
 			app.showShortToastMessage(notice.text)
 		}
@@ -1309,25 +1333,56 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	}
 
 	/**
+	 * The way that a link asks for opens once its time has come. A link may have started the app: then the maps are opened first, and the trip has to be there again that
+	 * the app was ended on, since somebody is asked then what the link is to be for that.
+	 */
+	fun openLinkedWay() {
+		hudContainer.removeCallbacks(takeLinkedWay)
+		val way = plugin.linkedWay
+		if (way == null || !app.settings.MAP_ACTIVITY_ENABLED) {
+			return
+		}
+		val areMapsComing = app.isApplicationInitializing && !app.resourceManager.isIndexesLoadedOnStart
+		// Nobody waits long for a trip: it may have nowhere to go by now
+		val isTripComing = app.settings.FOLLOW_THE_ROUTE.get() && !app.routingHelper.run { isFollowingMode || isPauseNavigation } && tripLooks < MOST_TRIP_LOOKS
+		if (areMapsComing || isTripComing) {
+			if (!areMapsComing) {
+				tripLooks++
+			}
+			hudContainer.postDelayed(takeLinkedWay, LINK_STEP_MILLIS)
+			return
+		}
+		plugin.linkedWay = null
+		openWay(way)
+	}
+
+	/** OsmAnd's settings, and what it shows beside its map, lie over all of ours. */
+	private fun closeOsmAndPages() {
+		activity.fragmentsHelper.dismissSettingsScreens()
+		if (activity.dashboard.isVisible) {
+			activity.dashboard.hideDashboard()
+		}
+	}
+
+	/**
 	 * The way that a link asks for: its directions, whatever was open. One end of it, or both, may be there in words only, as the address of a shop is: that is looked for on our
 	 * search page first. On a trip there is one already, and somebody is asked what this is to be for it.
 	 */
-	fun openWay(link: WayLink) {
+	private fun openWay(link: WayLink) {
 		val from = link.from
 		val to = link.to
 		LOG.info("Map screen: a link asks for a way" + (if (from == null) "" else ", from another place") + link.by?.let { ", $it" }.orEmpty())
 		if (quickStart.isWaiting) callOffStart()
+		closeOsmAndPages()
 		closePages()
 		closeList()
 		clearSearch()
 		val isOnTrip = app.routingHelper.run { isFollowingMode || isPauseNavigation }
+		val stops = link.stops.mapNotNull { stop -> stop.at?.let { AskedStop(it, describe(stop)) } }
 		when {
-			to.at != null && (isOnTrip || from == null || from.at != null) -> findWay(AskedWay(to.at, describe(to), from?.at, from?.let { describe(it) }, link.by,
-				stops = link.stops.mapNotNull { stop -> stop.at?.let { AskedStop(it, describe(stop)) } }))
+			to.at != null && (isOnTrip || from == null || from.at != null) -> findWay(AskedWay(to.at, describe(to), from?.at, from?.let { describe(it) }, link.by, stops = stops))
 			isOnTrip -> searchPage.searchFor(to.words.orEmpty(), state.night)
-			// It finds both ends of a way that is typed
-			to.at == null && from != null && from.at == null -> searchPage.searchFor("${from.words} to ${to.words}", state.night)
-			else -> searchPage.openForWay(state.night, link)
+			else -> searchPage.openForWay(state.night, link, stops)
 		}
 	}
 
@@ -1340,6 +1395,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun searchFor(words: String, at: LatLon?) {
 		LOG.info("Map screen: another app has handed over words to look for" + if (at == null) "" else ", with a spot")
 		if (quickStart.isWaiting) callOffStart()
+		closeOsmAndPages()
 		closePages()
 		if (at != null) {
 			app.mapViewTrackingUtilities.isMapLinkedToLocation = false
@@ -1494,7 +1550,7 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	/** Directions to a place whose sheet is not open. */
 	private fun findWay(way: AskedWay) {
 		if (way.from == null && !OsmAndLocationProvider.isLocationPermissionAvailable(app)) {
-			waitingWay = way
+			plugin.waitingWay = way
 			ActivityCompat.requestPermissions(activity,
 				arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
 				OsmAndLocationProvider.REQUEST_LOCATION_PERMISSION)
@@ -1514,13 +1570,11 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		tidyMap.showDirections()
 	}
 
-	/** The user has answered whether the app may know where the phone is: directions from there go on now. */
+	/** Somebody has answered whether the app may know where the phone is: directions from there go on now, or ask where else they are to begin. */
 	fun onLocationAllowed(isAllowed: Boolean) {
-		val way = waitingWay
-		waitingWay = null
-		if (way != null && isAllowed) {
-			findWay(way)
-		}
+		val way = plugin.waitingWay ?: return
+		plugin.waitingWay = null
+		if (isAllowed) findWay(way) else searchPage.openForWay(state.night, way)
 	}
 
 	/** The cross in the search bar: what was found goes, and so does the place whose sheet is open. */
@@ -1541,7 +1595,16 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 	fun openLayers() = layersSheet.open(state.night)
 
 	/** All kinds of places: behind the last of the chips. */
-	fun openKinds() = kindsSheet.open(state.night)
+	fun openKinds() {
+		if (quickStart.isWaiting) callOffStart()
+		kindsSheet.open(state.night)
+	}
+
+	/** The microphone of the search bar. */
+	fun listen() {
+		if (quickStart.isWaiting) callOffStart()
+		voice.listen()
+	}
 
 	private fun openConfigureMap() {
 		// It would lie over that
@@ -1551,7 +1614,10 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 			AndroidUtils.getCenterViewCoordinates(layersButton))
 	}
 
-	fun showCategory(category: MapCategory) = mapSearch.showCategory(category)
+	fun showCategory(category: MapCategory) {
+		if (quickStart.isWaiting) callOffStart()
+		mapSearch.showCategory(category)
+	}
 
 	/** Like Google Maps: no compass while north is up, unless the profile says otherwise. */
 	private fun hideIdleCompass() {
@@ -1567,6 +1633,9 @@ class MapScreen(val activity: MapActivity, private val plugin: MapScreenPlugin) 
 		val LOG = PlatformUtil.getLog(MapScreen::class.java)
 		/** OsmAnd's word for it. */
 		const val CAR_PARK = "parking"
+		/** A link that has to wait looks this often whether its time has come, and so often for a trip that is to come back: ten seconds. */
+		const val LINK_STEP_MILLIS = 250L
+		const val MOST_TRIP_LOOKS = 40
 		const val BAR_HEIGHT_DP = 60
 		const val CHIPS_HEIGHT_DP = 48
 		const val TURN_PANEL_DP = 112

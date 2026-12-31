@@ -137,11 +137,14 @@ class Questions(private val kinds: PlaceKinds) {
 	private class WayWords(val words: List<String>, val travel: Travel?)
 
 	fun read(text: String): Question {
-		if ("://" in text) {
+		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		if ("://" in text && words.size <= MOST_WORDS) {
 			// A link has commas and numbers in it, and none of them says where
 			return Question(text.trim())
 		}
-		var words = text.trim().split(' ').filter { it.isNotEmpty() }
+		if (text.length > MOST_LETTERS || words.size > MOST_WORDS) {
+			return readLetter(text.trim())
+		}
 		val all = words.size
 		// "go home" is the way there
 		if (words.size > 1 && words.last().lowercase() in OWN
@@ -383,6 +386,18 @@ class Questions(private val kinds: PlaceKinds) {
 
 	private fun isInStreet(words: List<String>): Boolean = isRoad(words.last()) || words.any { word -> word.any(Char::isDigit) }
 
+	/**
+	 * A whole letter, as another app hands it over when somebody shares a message. OsmAnd's search tries all words with each other, and for fifty of them no phone has the memory. But an
+	 * address may be in it: the number of a house, and what follows that up to the last postcode. Else it is its first words.
+	 */
+	private fun readLetter(text: String): Question {
+		val code = POSTCODE.findAll(text).lastOrNull() ?: return Question(text.split(' ').filter { it.isNotEmpty() }.take(LETTER_WORDS).joinToString(" "))
+		val words = text.substring(0, code.range.first).split(' ').filter { it.isNotEmpty() }.takeLast(LETTER_WORDS)
+		val number = words.dropLast(1).indexOfLast { it[0].isDigit() }
+		val part = (words.drop(maxOf(0, number)) + code.value).joinToString(" ")
+		return address(part) ?: Question(part)
+	}
+
 	/** Null for a text without a postcode, or with nothing else. */
 	private fun address(text: String): Question? {
 		val code = POSTCODE.findAll(text).lastOrNull() ?: return null
@@ -562,6 +577,11 @@ class Questions(private val kinds: PlaceKinds) {
 		phrase.indices.all { words[at + it].replace("'", "").replace("’", "").equals(phrase[it], ignoreCase = true) }
 
 	private companion object {
+		/** More than that is no question any more. */
+		const val MOST_LETTERS = 300
+		const val MOST_WORDS = 24
+		const val LETTER_WORDS = 12
+
 		fun phrases(vararg all: String): List<List<String>> = all.map { it.split(' ') }.sortedByDescending { it.size }
 
 		val NEAR_ENDS = phrases(NEAR_ME, "nearby", "near by", "near here", "near to me", "nearest to me", "closest to me",

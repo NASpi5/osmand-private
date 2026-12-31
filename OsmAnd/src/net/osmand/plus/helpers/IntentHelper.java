@@ -77,7 +77,6 @@ import net.osmand.plus.settings.fragments.BaseSettingsFragment;
 import net.osmand.plus.settings.fragments.ExportSettingsFragment;
 import net.osmand.plus.settings.fragments.SettingsScreenType;
 import net.osmand.plus.track.fragments.TrackMenuFragment;
-import net.osmand.plus.utils.AndroidNetworkUtils;
 import net.osmand.plus.utils.AndroidUtils;
 import net.osmand.plus.views.OsmandMapTileView;
 import net.osmand.plus.views.mapwidgets.configure.dialogs.ConfigureScreenFragment;
@@ -724,19 +723,8 @@ public class IntentHelper {
 					name += IndexConstants.GPX_FILE_EXT;
 				}
 				// Mapsand: not before somebody has said so, and not over a track of that name
-				new net.osmand.plus.mine.map.LinkedTrack(mapActivity).ask(url, name, file -> {
-					AndroidNetworkUtils.downloadFileAsync(url, file,
-							error -> {
-								if (error == null) {
-									String downloaded = app.getString(R.string.shared_string_download_successful);
-									app.showShortToastMessage(R.string.ltr_or_rtl_combine_via_colon, downloaded, file.getName());
-								} else {
-									app.showShortToastMessage(R.string.error_occurred_loading_gpx);
-								}
-								return true;
-							});
-					return kotlin.Unit.INSTANCE;
-				});
+				net.osmand.plus.mine.map.MapScreenPlugin mine = PluginsHelper.getActivePlugin(net.osmand.plus.mine.map.MapScreenPlugin.class);
+				(mine != null ? mine.getLinkedTrack() : new net.osmand.plus.mine.map.LinkedTrack(app)).ask(mapActivity, url, name);
 
 				clearIntent(intent);
 				return true;

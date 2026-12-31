@@ -10,14 +10,14 @@ internal class LinkParts(link: String) {
 
 	val host: String
 	val path: String
-	private val asked: Map<String, String>
+	private val asked: List<Pair<String, String>>
 	private val behind: String
 
 	init {
 		val parts = LINK.find(link.trim())?.groupValues
 		host = parts?.get(1).orEmpty().lowercase(Locale.ROOT)
 		path = parts?.get(2).orEmpty()
-		asked = valuesOf(parts?.get(3).orEmpty())
+		asked = pairsOf(parts?.get(3).orEmpty())
 		behind = parts?.get(4).orEmpty()
 	}
 
@@ -27,7 +27,10 @@ internal class LinkParts(link: String) {
 	val isApple: Boolean get() = host == "maps.apple.com"
 
 	/** What is asked for by one of those names, the first that the link has. */
-	fun asked(vararg names: String): String? = names.firstNotNullOfOrNull { asked[it] }?.trim()?.ifEmpty { null }
+	fun asked(vararg names: String): String? = names.firstNotNullOfOrNull { name -> asked.lastOrNull { it.first == name } }?.second?.trim()?.ifEmpty { null }
+
+	/** Each of that name, where a link can have several. */
+	fun all(name: String): List<String> = asked.filter { it.first == name }.map { it.second }
 
 	/** The parts of the path that come after [start], without the spot and the numbers that Google puts behind them. Null if the link does not lead there. */
 	fun after(start: String): List<String>? {
@@ -50,11 +53,13 @@ internal class LinkParts(link: String) {
 		private val MAP = Regex("map=\\d+(?:\\.\\d+)?/([+-]?\\d+(?:\\.\\d+)?)/([+-]?\\d+(?:\\.\\d+)?)")
 
 		/** An "&" that no name comes after is one of the words. */
-		private val NEXT = Regex("&(?=[a-z_]+=)", RegexOption.IGNORE_CASE)
+		private val NEXT = Regex("&(?=[a-z_-]+=)", RegexOption.IGNORE_CASE)
+
+		private fun pairsOf(asked: String): List<Pair<String, String>> = asked.split(NEXT).filter { '=' in it }
+			.map { decoded(it.substringBefore('=')).lowercase(Locale.ROOT) to decoded(it.substringAfter('=')) }
 
 		/** "a=1&b=2" by the names. */
-		fun valuesOf(asked: String): Map<String, String> = asked.split(NEXT).filter { '=' in it }
-			.associate { decoded(it.substringBefore('=')).lowercase(Locale.ROOT) to decoded(it.substringAfter('=')) }
+		fun valuesOf(asked: String): Map<String, String> = pairsOf(asked).toMap()
 
 		/** A percent sign that stands for nothing but itself is left as it is. */
 		fun decoded(text: String): String = try {
@@ -70,12 +75,13 @@ internal class LinkParts(link: String) {
  * Not 0,0, by which an app says that it knows none.
  */
 fun spotOf(text: String): LatLon? {
-	val numbers = WITH_COMMAS.matchEntire(text)?.destructured?.let { (a, b, c, d) -> "$a.$b" to "$c.$d" }
-		?: SPOT.matchEntire(text)?.destructured?.let { (a, b) -> a to b } ?: return null
+	val said = text.trim()
+	val numbers = WITH_COMMAS.matchEntire(said)?.destructured?.let { (a, b, c, d) -> "$a.$b" to "$c.$d" }
+		?: SPOT.matchEntire(said)?.destructured?.let { (a, b) -> a to b } ?: return null
 	val latitude = numbers.first.toDouble()
 	val longitude = numbers.second.toDouble()
 	return if ((latitude != 0.0 || longitude != 0.0) && MapUtils.isValidLatLon(latitude, longitude)) LatLon(latitude, longitude) else null
 }
 
-private val SPOT = Regex("\\s*(?:loc:)?\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*,\\s*([+-]?\\d+(?:\\.\\d+)?)(?:\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?)?\\s*")
-private val WITH_COMMAS = Regex("\\s*([+-]?\\d+),(\\d+)\\s*,\\s*([+-]?\\d+),(\\d+)\\s*")
+private val SPOT = Regex("(?:loc:)?\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*,\\s*([+-]?\\d+(?:\\.\\d+)?)(?:\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?)?")
+private val WITH_COMMAS = Regex("([+-]?\\d+),(\\d+)\\s*,\\s*([+-]?\\d+),(\\d+)")

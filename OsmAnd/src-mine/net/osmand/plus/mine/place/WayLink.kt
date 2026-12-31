@@ -27,7 +27,7 @@ class WayLink private constructor(val from: LinkedEnd?, val to: LinkedEnd, val s
 			return when {
 				parts.isGoogle -> ofGoogle(parts, link)
 				parts.isOpenStreetMap -> if (parts.after("/directions") == null) null else ofOpenStreetMap(parts)
-				parts.isApple -> between(parts.asked("saddr", "source"), parts.asked("daddr", "destination"), by = byName(parts.asked("dirflg", "mode")))
+				parts.isApple -> between(parts.asked("saddr", "source"), parts.asked("daddr", "destination"), parts.all("waypoint"), byName(parts.asked("dirflg", "mode")))
 				else -> null
 			}
 		}
@@ -87,10 +87,11 @@ class WayLink private constructor(val from: LinkedEnd?, val to: LinkedEnd, val s
 		/** Null for where the phone is, and for what only Google's own list of places can tell. */
 		private fun endOf(text: String?, spot: LatLon? = null): LinkedEnd? {
 			val said = text?.trim().orEmpty()
-			val label = LABEL.find(said)
-			val at = spotOf(if (label == null) said else said.substring(0, label.range.first))
+			// "51.5080,-0.1281 (Trafalgar Square)"
+			val label = if (said.endsWith(')')) said.indexOf('(') else -1
+			val at = spotOf(if (label < 0) said else said.substring(0, label))
 			return when {
-				at != null -> LinkedEnd(at, label?.groupValues?.get(1)?.trim()?.ifEmpty { null })
+				at != null -> LinkedEnd(at, if (label < 0) null else said.substring(label + 1, said.length - 1).trim().ifEmpty { null })
 				said.isEmpty() || said.lowercase() in HERE || said.startsWith("place_id:") -> null
 				else -> LinkedEnd(spot, said)
 			}
@@ -107,7 +108,6 @@ class WayLink private constructor(val from: LinkedEnd?, val to: LinkedEnd, val s
 		private val NAVIGATION = Regex("(?:google|osmand)\\.navigation:/*\\??(.*)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 		private val STOP = Regex("!2m2!1d(-?\\d+(?:\\.\\d+)?)!2d(-?\\d+(?:\\.\\d+)?)")
 		private val MEANS = Regex("!3e(\\d)")
-		private val LABEL = Regex("\\s*\\(([^()]*)\\)$")
 		private val HERE = setOf("my location", "my+location", "your location", "current location", "here")
 	}
 }

@@ -32,6 +32,7 @@ import net.osmand.osm.AbstractPoiType
 import net.osmand.plus.OsmAndLocationProvider
 import net.osmand.plus.R
 import net.osmand.plus.mine.BackOnline
+import net.osmand.plus.mine.directions.AskedStop
 import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.QuickStart
 import net.osmand.plus.mine.directions.leadingMode
@@ -362,18 +363,30 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 	}
 
 	/**
-	 * Directions that a [link] asks for, where one of their ends is there in words only: these are looked for at once. The directions open with the place that is chosen, or by
-	 * themselves if there is just one of that name.
+	 * Directions that a [link] asks for, where one of their ends or both are there in words only: these are looked for at once, the start before where it leads. The directions open
+	 * with the places that are chosen, or by themselves if there is just one of each name.
 	 */
-	fun openForWay(night: Boolean, link: WayLink) {
+	fun openForWay(night: Boolean, link: WayLink, stops: List<AskedStop>) {
 		val from = link.from
 		val start = if (from == null) WayEnd.HERE else from.at?.let { WayEnd(it, from.name) }
+		val end = link.to.at?.let { WayEnd(it, link.to.name) }
 		openForWay(night)
 		link.by?.mode(app)?.takeIf { it in state.travels }?.let { state.travel = it }
-		state.newWay = NewWay(start, link.to.at?.let { WayEnd(it, link.to.name) })
-		val missing = if (start == null) PointType.START else PointType.TARGET
-		state.routePoint = missing
-		setText((if (missing == PointType.START) from else link.to)?.words.orEmpty())
+		state.newWay = NewWay(start, end, stops, if (end == null) link.to.words else null)
+		if (start == null) lookFor(PointType.START, from?.words) else lookFor(PointType.TARGET, link.to.words)
+	}
+
+	/** Directions from where the phone is, where the app may not know that: they begin somewhere else. */
+	fun openForWay(night: Boolean, way: AskedWay) {
+		openForWay(night)
+		way.mode(app)?.takeIf { it in state.travels }?.let { state.travel = it }
+		state.newWay = NewWay(null, WayEnd(way.to, way.name.name.orEmpty().ifEmpty { null }), way.stops)
+	}
+
+	/** An end of the new way, by the words that a link has for it. */
+	private fun lookFor(point: PointType, words: String?) {
+		state.routePoint = point
+		setText(words.orEmpty())
 		submit()
 	}
 
@@ -424,6 +437,9 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		val end = now.end
 		if (start == null || end == null) {
 			open("", state.night, null, now)
+			if (end == null && now.words != null) {
+				lookFor(PointType.TARGET, now.words)
+			}
 			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
@@ -431,14 +447,14 @@ class SearchPage(private val activity: MapActivity, private val mapSearch: MapSe
 		if (to == null) {
 			app.showShortToastMessage(R.string.mine_way_no_start)
 			// The page may have made room for the map, and what was chosen there stays
-			open("", state.night, null, NewWay(start))
+			open("", state.night, null, NewWay(start, null, now.stops))
 			AndroidUtils.hideSoftKeyboard(activity, view)
 			return
 		}
 		close()
 		mapSearch.clear()
 		LOG.info("Search page: directions to a place that was asked for" + (if (start.isHere) "" else ", from another") + ", by ${state.travel?.stringKey}")
-		onDirections(AskedWay(to, describe(end), start.at, if (start.isHere) null else describe(start), chosen = state.travel))
+		onDirections(AskedWay(to, describe(end), start.at, if (start.isHere) null else describe(start), chosen = state.travel, stops = now.stops))
 	}
 
 	/** Without a name OsmAnd looks up what is there. */

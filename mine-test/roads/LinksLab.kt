@@ -49,6 +49,15 @@ private class LinksLab {
 			&& isAt(LatLon(point.latitude, point.longitude), at ?: LatLon(0.0, 0.0)), point)
 	}
 
+	/** A text of another app can be anything, and is read before the map is there. */
+	private fun quick(what: String, link: String) {
+		val began = System.nanoTime()
+		val way = WayLink.of(link)
+		val search = SearchLink.of(link)
+		val millis = (System.nanoTime() - began) / 1_000_000
+		check("$what is read at once", millis < 1500, "$millis ms, ${if (way != null) "a way" else if (search != null) "a search" else "neither"}")
+	}
+
 	fun run() {
 		val square = LatLon(51.508, -0.1281)
 		val museum = LatLon(51.5194, -0.127)
@@ -72,6 +81,8 @@ private class LinksLab {
 		way("https://www.openstreetmap.org/directions?from=51.5080%2C-0.1281&to=British%20Museum#map=15/51.51/-0.12", End(words = "British Museum"), End(square))
 		way("https://maps.apple.com/?daddr=1+Strand,+London&dirflg=r", End(words = "1 Strand, London"), by = Travel.TRANSIT)
 		way("https://maps.apple.com/directions?source=51.508,-0.1281&destination=51.5194,-0.127&mode=driving", End(museum), End(square), Travel.DRIVE)
+		way("https://maps.apple.com/directions?source=51.508,-0.1281&waypoint=51.5081124,-0.0759493&waypoint=Covent+Garden&destination=British+Museum&mode=cycling", End(words = "British Museum"), End(square),
+			Travel.CYCLE, listOf(tower))
 		way("google.navigation:q=48+Doughty+Street,+London", End(words = "48 Doughty Street, London"))
 		way("google.navigation:q=51.5194,-0.1270&mode=b", End(museum), by = Travel.CYCLE)
 		way("google.navigation:///?ll=51.5194,-0.1270&mode=w", End(museum), by = Travel.WALK)
@@ -88,6 +99,18 @@ private class LinksLab {
 		search("https://www.openstreetmap.org/search?query=Covent%20Garden#map=16/51.5194/-0.1270", "Covent Garden", museum)
 		search("https://www.openstreetmap.org/search?query=Covent%20Garden", "Covent Garden")
 
+		search("https://maps.apple.com/search?query=pizza&center=51.5194,-0.127&span=0.02,0.02", "pizza", museum)
+		search("https://maps.apple.com/?q=fish+%26+chips&sll=51.5194,-0.127&z=14", "fish & chips", museum)
+		search("https://maps.apple.com/?address=1+Strand,+London", "1 Strand, London")
+		search("https://maps.apple.com/frame?center=51.5194,-0.127&span=0.02,0.02", null, museum)
+
+		quick("a link with many blanks", "https://maps.google.com/?daddr=1+Strand" + "+".repeat(40_000) + "x")
+		quick("a link with many brackets", "google.navigation:q=" + "(".repeat(40_000))
+		quick("a link with many numbers", "https://www.google.com/maps/dir/a/b/data=" + "!2m2!1d1".repeat(5_000))
+		quick("a link with many parts", "https://www.google.com/maps/dir/?api=1&" + "destination&".repeat(5_000))
+
+		other("https://maps.apple.com/place?coordinate=51.5194,-0.127&name=British+Museum")
+		other("https://maps.apple.com/?ll=51.5194,-0.127&q=British+Museum")
 		other("https://www.google.com/maps/place/British+Museum/@51.5194,-0.127,17z")
 		other("https://www.google.com/maps/dir/?api=1&destination=place_id:ChIJB9OTMDIbdkgRp0JWbW8Zsf8")
 		other("https://www.google.com/search?q=directions+to+the+british+museum")

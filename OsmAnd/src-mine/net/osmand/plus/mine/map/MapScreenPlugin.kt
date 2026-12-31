@@ -14,6 +14,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.mapcontextmenu.MapContextMenu
 import net.osmand.plus.mapcontextmenu.MenuController.MenuState
 import net.osmand.plus.mine.directions.AskedTime
+import net.osmand.plus.mine.directions.AskedWay
 import net.osmand.plus.mine.directions.OtherRoutes
 import net.osmand.plus.mine.directions.OtherRoutesLayer
 import net.osmand.plus.mine.directions.PlannedTimes
@@ -123,8 +124,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 
 	private val parkedCar = ParkingWatch(app) { screen?.carChanged(it) }
 
-	/** Whether a trip that was on when the app was closed is to go on by itself. */
-	private val oldTrip = OldTrip(app)
+	/** Whether a trip that is on when the map comes back goes on by itself, and one that does not. */
+	val oldTrip = OldTrip(app)
 
 	/** Photos of places and what they are. */
 	val wikipedia = Wikipedia(app)
@@ -275,6 +276,8 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { it.activity === activity }?.onResume()
 	}
 
+	override fun mapActivityPause(activity: MapActivity) = oldTrip.onLeave()
+
 	override fun mapActivityDestroy(activity: MapActivity) {
 		if (screen?.activity === activity) {
 			screen?.detach()
@@ -304,16 +307,20 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 		screen?.takeIf { isActive && it.activity === activity }?.placeClosed()
 	}
 
-	/** A trip of a while ago was found at the start of the app, which nobody has ended. It does not go on by itself: see [offerTrip]. */
-	fun isTripLongAgo(): Boolean = isActive && oldTrip.isLongAgo()
-
-	/** That one can go on with a tap. */
-	fun offerTrip(activity: MapActivity, to: String, goOn: Runnable) {
-		screen?.takeIf { it.activity === activity }?.offerTrip(to, goOn)
-	}
-
-	/** The way that a link asks for, until the map is on the screen, which opens it. */
+	/** The way that a link asks for, until the map is on the screen, which opens it. The map may have been there first, where the link had to start the app. */
 	var linkedWay: WayLink? = null
+		set(way) {
+			field = way
+			if (way != null && app.settings.MAP_ACTIVITY_ENABLED) {
+				screen?.openLinkedWay()
+			}
+		}
+
+	/** Directions from where the phone is, while somebody is asked whether the app may know that. */
+	var waitingWay: AskedWay? = null
+
+	/** The track that a link has the app load, while somebody is asked about it. */
+	val linkedTrack = LinkedTrack(app)
 
 	/** Words that another app has handed over are looked for on our own search page: see [MapScreen.searchFor]. */
 	fun searchFor(activity: MapActivity, words: String, at: LatLon?): Boolean {
@@ -398,7 +405,10 @@ class MapScreenPlugin(app: OsmandApplication) : OsmandPlugin(app) {
 	val isNavigating: Boolean get() = screen?.isNavigating == true
 
 	/** Each new place of the phone, with the app on the screen or not. */
-	override fun updateLocation(location: Location?) = tripLog.onFix(location)
+	override fun updateLocation(location: Location?) {
+		tripLog.onFix(location)
+		oldTrip.onFix()
+	}
 
 	/** OsmAnd is about to say when to turn: not if the voice is to do no more than warn. */
 	val saysTurns: Boolean get() = !isActive || tripVoice.saysTurns

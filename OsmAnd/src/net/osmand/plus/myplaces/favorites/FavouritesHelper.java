@@ -84,7 +84,7 @@ public class FavouritesHelper {
 		}
 	};
 
-	private boolean favoritesLoaded;
+	private volatile boolean favoritesLoaded; // Mapsand: volatile, a save on another thread asks for it
 	private long lastModifiedTime;
 
 	public FavouritesHelper(@NonNull OsmandApplication app) {
@@ -293,6 +293,10 @@ public class FavouritesHelper {
 		}
 
 		boolean changed = merge(extGroups, groups);
+		// Mapsand: what was saved before the files were read for the first time is one of them too
+		if (!favoritesLoaded) {
+			changed |= takeAlong(favoriteGroups, groups);
+		}
 
 		flatGroups = groups;
 		favoriteGroups = new ArrayList<>(groups.values());
@@ -300,6 +304,7 @@ public class FavouritesHelper {
 		recalculateCachedFavPoints();
 		sortAll();
 		invalidateFavoriteFolderCache();
+		favoritesLoaded = true; // Mapsand: was at the end, and nothing is saved before it is set
 
 		File legacyExternalFile = fileHelper.getLegacyExternalFile();
 		// Force save favorites to file if internals are different from externals
@@ -314,8 +319,30 @@ public class FavouritesHelper {
 		} else {
 			updateLastModifiedTime();
 		}
-		favoritesLoaded = true;
 		notifyListeners();
+	}
+
+	/** Mapsand: takes the places that were saved in the first seconds of a start into those that were read from the files. */
+	private boolean takeAlong(@NonNull List<FavoriteGroup> early, @NonNull Map<String, FavoriteGroup> groups) {
+		for (FavoriteGroup earlyGroup : early) {
+			FavoriteGroup group = groups.get(earlyGroup.getName());
+			if (group == null) {
+				groups.put(earlyGroup.getName(), earlyGroup);
+				continue;
+			}
+			for (FavouritePoint point : earlyGroup.getPoints()) {
+				SpecialPointType type = point.getSpecialPointType();
+				if (type != null) {
+					// There is one home, one work and one parked car: the newest
+					group.getPoints().removeIf(before -> before.getSpecialPointType() == type);
+				} else {
+					point.setName(group.getUniquePointName(point.getName()));
+				}
+				point.setVisible(group.isVisible());
+				group.getPoints().add(point);
+			}
+		}
+		return !early.isEmpty();
 	}
 
 	private void applyPendingDeletions(@NonNull Map<String, FavoriteGroup> groups,
@@ -827,6 +854,17 @@ public class FavouritesHelper {
 	}
 
 	private void saveFavoriteGroups(@NonNull List<FavoriteGroup> groups, boolean saveAllGroups, boolean async, @Nullable FavoritesListener listener) {
+		// Mapsand: in the first seconds of a start the files have places that were not read yet. They would count as deleted, all of them
+		if (saveAllGroups && !favoritesLoaded) {
+			addListener(new FavoritesListener() {
+				@Override
+				public void onFavoritesLoaded() {
+					removeListener(this);
+					saveCurrentPointsIntoFile(true, listener);
+				}
+			});
+			return;
+		}
 		updateLastModifiedTime();
 		FavoritesListener saveListener = listener == null ? saveFavoritesListener : new FavoritesListener() {
 			@Override
